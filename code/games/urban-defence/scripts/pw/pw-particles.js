@@ -878,25 +878,26 @@
       if (PW.debugHitboxes && PW.noteHit) PW.noteHit(ownerId, speed);   // (the hitbox debug view)
     }
 
-    // Drawing. Close up (a cell a pixel or more on screen) the particles are the pixels of one image
-    // the size of the view, a pixel to a cell, laid over the world scaled as its chunks are: a frame
-    // costs one image however many fly. One see-through over another of a different colour in the
-    // same cell is laid over it (the colour over the one under: src-over), as the fills were - one
-    // fill a colour, so the same colour twice in a cell does not deepen. Far out (several cells to
-    // a pixel), the cells are filled as rectangles, batched by colour.
+    // Drawing. The particles are the pixels of one image laid over the world: a frame costs one
+    // image however many fly. Close up (a cell a pixel or more on screen) it is a pixel to a cell,
+    // scaled as the world's chunks are; far out (several cells to a pixel) a pixel of the screen,
+    // each cell in the pixel it falls in, drawn as it is. One see-through over another of a
+    // different colour in the same pixel is laid over it (the colour over the one under: src-over);
+    // the same colour twice does not deepen. (Far out they were filled as rectangles batched by
+    // colour - but a blast's flying pixels each carry a colour of their own, their heat's glow on
+    // their stuff's: a fill for nearly every one, two to three times the image's cost.)
     let sheet = null, sheetCtx = null, sheetImage = null, sheetPx = null, sheetW = 0, sheetH = 0;
     let lastBox = null;
     function over(s, d) {
-      const sa = (s >>> 24) / 255, da = (d >>> 24) / 255 * (1 - sa), a = sa + da;
-      const ch = (k) => Math.round((((s >>> k) & 255) * sa + ((d >>> k) & 255) * da) / a);
-      return (Math.round(a * 255) << 24 | ch(16) << 16 | ch(8) << 8 | ch(0)) >>> 0;
+      const sa = (s >>> 24) / 255, da = (d >>> 24) / 255 * (1 - sa), a = sa + da, ks = sa / a, kd = da / a;
+      const r = Math.round((s & 255) * ks + (d & 255) * kd), g = Math.round((s >>> 8 & 255) * ks + (d >>> 8 & 255) * kd), b = Math.round((s >>> 16 & 255) * ks + (d >>> 16 & 255) * kd);
+      return (Math.round(a * 255) << 24 | b << 16 | g << 8 | r) >>> 0;
     }
     function draw(renderer) {
       const { ctx, camera, view } = renderer;
-      const z = camera.zoom;
-      if (z < 1) { drawFills(renderer); return; }
-      const ox = Math.floor(camera.x), oy = Math.floor(camera.y);
-      const bw = Math.ceil(view.width / z) + 2, bh = Math.ceil(view.height / z) + 2;
+      const z = camera.zoom, far = z < 1, cx0 = camera.x, cy0 = camera.y;
+      const ox = far ? 0 : Math.floor(cx0), oy = far ? 0 : Math.floor(cy0);
+      const bw = far ? view.width + 1 : Math.ceil(view.width / z) + 2, bh = far ? view.height + 1 : Math.ceil(view.height / z) + 2;
       if (!sheet || sheetW < bw || sheetH < bh) {
         sheetW = Math.max(bw, sheetW); sheetH = Math.max(bh, sheetH);
         sheet = document.createElement('canvas');
@@ -913,13 +914,13 @@
       const put = (c, x, y) => {
         const a = c >>> 24;
         if (!a) return;
-        const sx = x - ox, sy = y - oy;
+        const sx = far ? Math.round((x - cx0) * z) : x - ox, sy = far ? Math.round((y - cy0) * z) : y - oy;
         if (sx < 0 || sy < 0 || sx >= bw || sy >= bh) return;
         const k = sy * SW + sx, d = P[k];
         P[k] = a === 255 || !d ? c : d === c ? d : over(c, d);
         if (sx < bx0) bx0 = sx; if (sx > bx1) bx1 = sx; if (sy < by0) by0 = sy; if (sy > by1) by1 = sy;
       };
-      plot(put, camera.x, camera.y, camera.x + view.width / z, camera.y + view.height / z);
+      plot(put, cx0, cy0, cx0 + view.width / z, cy0 + view.height / z);
       // (what changed - this frame's pixels and last frame's cleared - goes to the canvas)
       const box = bx1 >= 0 ? [bx0, by0, bx1, by1] : null;
       const up = lastBox && box ? [Math.min(lastBox[0], bx0), Math.min(lastBox[1], by0), Math.max(lastBox[2], bx1), Math.max(lastBox[3], by1)] : box || lastBox;
@@ -928,27 +929,8 @@
       if (!box) return;
       const w = bx1 - bx0 + 1, h = by1 - by0 + 1;
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(sheet, bx0, by0, w, h, Math.round((ox + bx0 - camera.x) * z), Math.round((oy + by0 - camera.y) * z), Math.round(w * z), Math.round(h * z));
-    }
-    function drawFills(renderer) {
-      const { ctx, camera, view } = renderer;
-      const z = camera.zoom;
-      const size = Math.max(1, Math.round(z));
-      const x0 = camera.x, y0 = camera.y;
-      const groups = new Map();
-      const put = (c, x, y) => {
-        let list = groups.get(c);
-        if (!list) { list = []; groups.set(c, list); }
-        list.push(Math.round((x - x0) * z), Math.round((y - y0) * z));
-      };
-      plot(put, x0, y0, x0 + view.width / z, y0 + view.height / z);
-      for (const [c, list] of groups) {
-        const a = (c >>> 24) / 255;
-        ctx.fillStyle = `rgba(${c & 255},${c >>> 8 & 255},${c >>> 16 & 255},${a})`;
-        ctx.beginPath();
-        for (let k = 0; k < list.length; k += 2) ctx.rect(list[k], list[k + 1], size, size);
-        ctx.fill();
-      }
+      if (far) ctx.drawImage(sheet, bx0, by0, w, h, bx0, by0, w, h);
+      else ctx.drawImage(sheet, bx0, by0, w, h, Math.round((ox + bx0 - cx0) * z), Math.round((oy + by0 - cy0) * z), Math.round(w * z), Math.round(h * z));
     }
     // Every particle in view (x0, y0)-(x1, y1), as the cells it covers in its colour now: put(c, x, y).
     function plot(put, x0, y0, x1, y1) {
