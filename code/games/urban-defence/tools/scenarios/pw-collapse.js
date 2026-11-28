@@ -84,8 +84,10 @@ run(20);
 check(A.health < 0.25 && (A.failures || []).some((r) => r === 'pancake' || r === 'drop'), `a tower that loses its whole ground floor comes straight down (health ${A.health.toFixed(2)}, failures ${JSON.stringify(A.failures)})`);
 check(B.health < 0.25 && (B.failures || []).some((r) => r === 'crushed' || r === 'overhang'), `a tower that loses one side tips over that way (health ${B.health.toFixed(2)}, failures ${JSON.stringify(B.failures)})`);
 // (a tower dropping into its footprint breaks apart storey by storey as it sinks into its own
-// rubble; one that tips over shatters into chunks where it lands)
-check(maxPieces >= 2 && (fragments.stats.chunks > 0 || (fragments.stats.crushSteps || 0) > 3), `the falling building breaks into rigid pieces that break apart as they land (${maxPieces} pieces at once, ${fragments.stats.chunks} chunks, ${fragments.stats.crushSteps || 0} storeys crushed as it sank)`);
+// rubble; one that tips over shatters into chunks where it lands. Both, every time: the hinged
+// tower of before 5e49389 swung down whole - 3 pieces, no chunks - and passed on the storeys it
+// happened to crush as it sank, or failed on them, seed by seed)
+check(maxPieces >= 10 && fragments.stats.chunks >= 20, `the falling building breaks into rigid pieces that break apart as they land (${maxPieces} pieces at once, ${fragments.stats.chunks} chunks, ${fragments.stats.crushSteps || 0} storeys crushed as it sank)`);
 check(fragments.list.length === 0, `everything has come to rest after 30 s (${fragments.list.length} pieces still moving)`);
 // (N40O: falling buildings never sink into the ground; they come apart as they fall - shedding
 // their loosest cells, the parts that no longer hang together going their own ways)

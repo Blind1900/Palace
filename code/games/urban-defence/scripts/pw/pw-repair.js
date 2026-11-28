@@ -536,6 +536,10 @@
         }
         const wanted = (cell.print ? cell.print.mat : c.mat[i]) & ID_MASK;
         if (now === wanted && PW.getOwner(world, cell.x, cell.y) === b.id) { kill(idx, cell); return 'again'; }
+        // A core cell is never built over - its own building's or not: only a blast takes it. (On
+        // seed 7 at 3ac33b4 a sag pushed a bed's core cells a row down into its steel; built over
+        // as the building's own cells, 29 of them were lost for good - hearts are not rebuilt.)
+        if (now === M.CORE) return 'skip';
         const openish = now === M.AIR || now === M.WATER || PW.mat.phase[now] === PW.PHASE.GAS;
         if (!openish && !LOOSE[now] && PW.getOwner(world, cell.x, cell.y) !== b.id) {
           // A risen core standing in the cell moves on later: the work waits its turn again.
