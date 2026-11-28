@@ -108,17 +108,25 @@ for (let s = 0; s < 40 && !eng.cities.some((c) => c.kind === 'farm' && c.fromSta
 const farm = eng.cities.find((c) => c.kind === 'farm' && c.fromStart === start.id);
 check(!!farm && farm.faction === 'left', `a farm takes root beside it, of its own (${farm ? `farm ${farm.id} at ${farm.x}` : 'none yet'})`);
 // (N120: its growth replaces the trees in its way - none left standing in a lot it built)
-let trees = 0;
+// (N120 refined, 2026-11-28, WGM's ruling - the rule's word is "stands": a standing tree's wood
+// anywhere in the lot fails; a tree the growth felled, lying as a log (its record fallen), fails
+// only inside the building proper - through a wall, on a room's floor - and lying on the works or
+// the apron beside it is ground clutter, not a tree left standing)
+const recAt = (x, y, fallen) => (world.flora || []).some((r) => !!r.fallen === fallen && x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height);
+let trees = 0, logs = 0;
 for (const lot of [start.main, ...start.rings.left, ...start.rings.right]) {
   const p = lot && lot.placed;
   if (!p) continue;
+  const rec = lot.owner ? world.buildings[lot.owner - 1] || world.buildings.find((q) => q && q.id === lot.owner) : null;
   for (let y = p.y0; y <= p.y1; y += 2) for (let x = p.x0; x <= p.x1; x += 2) {
     // (a tree's or a bush's wood - the grass's little tufts that come back over bare ground are not trees)
     const fl = PW.getFlags(world, x, y);
-    if ((fl & PW.FLAG.FLORA) && (fl & PW.FLAG.WOOD) && PW.getLayer(world, 'deco', x, y)) trees += 1;
+    if (!((fl & PW.FLAG.FLORA) && (fl & PW.FLAG.WOOD) && PW.getLayer(world, 'deco', x, y))) continue;
+    const inBody = !!rec && !!rec.body && x >= rec.body.left && x <= rec.body.right && y < rec.ground;
+    if (recAt(x, y, false) || !recAt(x, y, true) || inBody) trees += 1; else logs += 1;
   }
 }
-check(trees === 0, `no tree stands inside a lot it built (${trees} plant cells showing)`);
+check(trees === 0, `no tree stands inside a lot it built (${trees} plant cells showing${logs ? `; ${logs} of a felled log lying on its works, outside the building` : ''})`);
 await view('n115-starting-capital', start.x, world.groundTop[start.x] - 120, 2);
 // N129 (the user's clarification): the starting base has its tunnel from the start of the game - a
 // shaft growing straight down from the centre bottom of its core bunker, at level 1.

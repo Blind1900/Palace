@@ -602,6 +602,7 @@
         particles.spawn(bx, by - 1, vx * 0.3 + (random() - 0.5) * 80, -30 - random() * 60, WOOD_DEBRIS, data.color[j] || 0, F.LAND, 6);
       }
       for (const gi of cells) { const q = grid[gi] - 1; data.solid[q] = 0; data.color[q] = 0; grid[gi] = 0; }
+      for (const l of p.limbs || []) relimb(p, l);
       p.mass = Math.max(1, p.mass - wood);
       p.snaps += 1;
       p.reshape = true;
@@ -661,7 +662,7 @@
       reoutline(p);
       plantOf(p);
       p.rigidGirth = rigid;
-      for (const l of p.limbs || []) limbOutline(p, l);
+      for (const l of p.limbs || []) { relimb(p, l); limbOutline(p, l); }
     }
     // ---- A plant's limbs bend --------------------------------------------------------------------
     // Wood gives before it breaks. A limb of a falling plant - a branch or twig thinner than its
@@ -685,6 +686,7 @@
     const LIMB_DRAWS = 16;        // limbs moved to where they bend to in a tick, at most (the rest the tick after)
     let contacts = 0, nBent = 0, nLimbPts = 0, limbDraws = 0;
     const bent = [], limbPt = new Float32Array(OUTLINE_MAX * 3);
+    let bodyOf = new Int32Array(0);   // (limbAt's scratch: which body of a plant's wood each cell of its grid is in)
     // (world cell (X, Y), as the piece was formed, in its grid; -1 outside it)
     const cellOf = (p, X, Y) => {
       const gu = X - p.ox0 - p.u0, gv = Y - p.oy0 - p.v0;
@@ -701,7 +703,7 @@
       const c0 = grid[p.ptCell[j]] - 1;
       if (c0 < 0 || !girth || data.solid[c0] !== 1) return null;
       const of = p.limbOf || (p.limbOf = new Int16Array(data.x.length));
-      if (of[c0]) return of[c0] > 0 ? p.limbs[of[c0] - 1] : null;
+      if (of[c0]) { const l = of[c0] > 0 ? p.limbs[of[c0] - 1] : null; return l && !l.gone ? l : null; }
       const limbs = p.limbs || (p.limbs = []);
       if (limbs.length >= LIMBS_MAX) return null;
       const g0 = Math.max(1, girth[c0]);
@@ -712,34 +714,74 @@
           if ((du || dv) && nu >= 0 && nv >= 0 && nu < gw && nv < gh) visit(nv * gw + nu);
         }
       };
-      // (the wood joined to g no stouter than it, in no other limb, out from g a cell at a time -
-      // each with the one it was reached from - and whether there was more of it than a limb's)
+      // (the wood joined to g no stouter than it, out from g a cell at a time - each with the one it
+      // was reached from - and whether there was more of it than a limb's. A twig on it that struck
+      // first - too slight to bend apart, or bending as a limb of its own - grows out of it all the
+      // same, and goes with it: left out, it hung in the air where it was as the limb bent away,
+      // apart from the plant. A stouter limb's wood is that limb's.)
       const wood = (g) => {
         const cells = [g], from = [-1], seen = new Set(cells);
         for (let q = 0; q < cells.length && cells.length <= LIMB_CELLS; q += 1) {
           each(cells[q], (ni) => {
             const k = grid[ni] - 1;
-            if (seen.has(ni) || k < 0 || data.solid[k] !== 1 || girth[k] > g0 || of[k]) return;
+            if (seen.has(ni) || k < 0 || data.solid[k] !== 1 || girth[k] > g0 || (of[k] > 0 && limbs[of[k] - 1].g0 > g0)) return;
             seen.add(ni); cells.push(ni); from.push(q);
           });
         }
         return { cells, from, more: cells.length > LIMB_CELLS };
       };
-      // (its joint: going along its wood from where it struck, the first cell by stouter wood - or,
-      // none, the one nearest the plant's middle)
       const start = p.ptCell[j], near = wood(start);
-      const mu = p.gx - p.u0, mv = p.gy - p.v0;
-      let joint = -1, best = Infinity;
-      for (let q = 0; q < near.cells.length && joint < 0; q += 1) {
-        each(near.cells[q], (ni) => { const k = grid[ni] - 1; if (k >= 0 && data.solid[k] === 1 && girth[k] > g0) joint = near.cells[q]; });
+      // (none bends here: too slight, or a crown's twigs crossing one another into too much of it)
+      const none = () => { for (const g of near.cells) { const k = grid[g] - 1; if (of[k] <= 0) of[k] = -1; } return null; };
+      if (near.more || near.cells.length < LIMB_MIN) return none();
+      // (the plant's other wood touching it, a body at a time: the greatest is what it grows from,
+      // and its joint is its first cell by that, going along it from where it struck - or, no
+      // other wood touching it, the cell nearest the plant's middle. Any other is joined to the
+      // plant only through it - a stouter knot out beyond it, a broken piece's far end - and hangs
+      // on it: it goes with it as it bends, or it would be left where it was, in the air. A
+      // stouter limb hanging there is that limb's: then none of it bends apart.)
+      if (bodyOf.length < gw * gh) bodyOf = new Int32Array(gw * gh); else bodyOf.fill(0, 0, gw * gh);
+      const bodies = [];
+      for (const g of near.cells) bodyOf[g] = -1;
+      for (const g of near.cells) {
+        each(g, (ni) => {
+          const k = grid[ni] - 1;
+          if (bodyOf[ni] || k < 0 || data.solid[k] !== 1) return;
+          const b = { id: bodies.length + 1, n: 0, limb: false };
+          bodies.push(b); bodyOf[ni] = b.id;
+          for (const queue = [ni]; queue.length;) {
+            const h = queue.pop(), e = grid[h] - 1, o = of[e];
+            b.n += 1;
+            if (o > 0 && !limbs[o - 1].gone && limbs[o - 1].g0 > g0) b.limb = true;
+            each(h, (mi) => { const e2 = grid[mi] - 1; if (!bodyOf[mi] && e2 >= 0 && data.solid[e2] === 1) { bodyOf[mi] = b.id; queue.push(mi); } });
+          }
+        });
       }
-      if (joint < 0) for (const g of near.cells) { const d = (g % gw + 0.5 - mu) ** 2 + (((g / gw) | 0) + 0.5 - mv) ** 2; if (d < best) { best = d; joint = g; } }
-      // (all that grows out from there: a limb bends whole - or, a crown's twigs crossing one
-      // another into too much of it, none of it bends apart)
-      const out = near.more ? near : wood(joint);
-      if (out.more || out.cells.length < LIMB_MIN) { for (const g of near.cells) of[grid[g] - 1] = -1; return null; }
+      let main = null, joint = -1;
+      for (const b of bodies) if (!main || b.n > main.n) main = b;
+      if (main) for (let q = 0; q < near.cells.length && joint < 0; q += 1) each(near.cells[q], (ni) => { if (bodyOf[ni] === main.id) joint = near.cells[q]; });
+      if (joint < 0) {
+        const mu = p.gx - p.u0, mv = p.gy - p.v0;
+        let best = Infinity;
+        for (const g of near.cells) { const d = (g % gw + 0.5 - mu) ** 2 + (((g / gw) | 0) + 0.5 - mv) ** 2; if (d < best) { best = d; joint = g; } }
+      }
+      const hang = new Set(bodies.filter((b) => b !== main).map((b) => b.id));
+      if (bodies.some((b) => b !== main && b.limb)) return none();
+      // (all that grows out from there, and all that hangs on it: a limb bends whole)
+      const out = wood(joint);
+      if (hang.size) {
+        const seen = new Set(out.cells);
+        for (let q = 0; q < out.cells.length && out.cells.length <= LIMB_CELLS; q += 1) {
+          each(out.cells[q], (ni) => { if (!seen.has(ni) && hang.has(bodyOf[ni])) { seen.add(ni); out.cells.push(ni); out.from.push(q); } });
+        }
+        if (out.cells.length > LIMB_CELLS) return none();
+      }
       const { cells, from } = out, nWood = cells.length;
-      // (its leaves: out from its wood, a cell at a time, through leaves not touching other wood)
+      // (the twigs bending as limbs of their own that it takes in: they bend with it now)
+      const taken = new Set();
+      for (const g of cells) { const o = of[grid[g] - 1]; if (o > 0) taken.add(o); }
+      // (its leaves: out from its wood, a cell at a time, through leaves not touching other wood -
+      // and every leaf of a twig it took in)
       const mine = new Set(cells);
       let ring = cells.slice();
       for (let d = 0; d < LIMB_LEAVES && ring.length; d += 1) {
@@ -747,7 +789,7 @@
         for (const g of ring) {
           each(g, (ni) => {
             const k = grid[ni] - 1;
-            if (mine.has(ni) || k < 0 || data.solid[k] || !data.color[k] || of[k]) return;
+            if (mine.has(ni) || k < 0 || data.solid[k] || !data.color[k] || (of[k] && !taken.has(of[k]))) return;
             let other = false;
             each(ni, (mi) => { const e = grid[mi] - 1; if (e >= 0 && data.solid[e] === 1 && !mine.has(mi)) other = true; });
             if (other) return;
@@ -755,6 +797,13 @@
           });
         }
         ring = next;
+      }
+      for (const o of taken) {
+        for (const k of limbs[o - 1].ks) {
+          if (data.solid[k] || !data.color[k]) continue;
+          const g = cellOf(p, data.x[k], data.y[k]);
+          if (g >= 0 && grid[g] === k + 1 && !mine.has(g)) { mine.add(g); cells.push(g); }
+        }
       }
       const id = limbs.length + 1, n = cells.length, kj = grid[joint] - 1, jx = data.x[kj], jy = data.y[kj];
       const ks = new Int32Array(n), up = new Int32Array(n).fill(-1), rx = new Float32Array(n), ry = new Float32Array(n), f = new Float32Array(n), qOf = new Map();
@@ -767,10 +816,61 @@
       for (let q = 0; q < n; q += 1) f[q] = bendShare(Math.hypot(rx[q], ry[q]), L);
       const l = { id, ks, up, qOf, rx, ry, f, jx, jy, L, g0, I: Math.max(1, I), ring: Math.max(5, Math.min(16, 3 + 2.5 * g0)), max: LIMB_BEND + LIMB_BEND_THIN / g0,
         theta: 0, omega: 0, drawn: 0, stiff: false, pressedAt: 0, hitAt: -1, n: 0, sx: 0, sy: 0, fx: 0, fy: 0, k: 0 };
+      // (a twig taken in lies as it was bent when it was: it is this limb's wood now, and bends no more by itself)
+      for (const o of taken) Object.assign(limbs[o - 1], { gone: true, theta: 0, omega: 0, drawn: 0, pts: new Int32Array(0), ptQ: new Int32Array(0) });
       limbOutline(p, l);
       limbs.push(l);
       stats.limbs = (stats.limbs || 0) + 1;
       return l;
+    }
+    // (a plant that lost wood - a branch snapped off, a part gone its own way: see snapBranch,
+    // remake: a cell of a limb that grew from wood no longer there is joined again to a cell of it
+    // beside it, as its wood lay when the limb was made, that is still joined to its joint - so as
+    // it bends it keeps by wood that is there, and does not swing on by itself, apart from the
+    // plant. The rest bends on as it did)
+    const restKey = (u, v) => (u + 2048) * 4096 + (v + 2048);
+    function relimb(p, l) {
+      if (l.gone) return;
+      const { data } = p, of = p.limbOf, { ks, up, rx, ry } = l, n = ks.length;
+      const isWood = (q) => q === 0 || up[q] >= 0;
+      const alive = (q) => data.solid[ks[q]] === 1 && of[ks[q]] === l.id;
+      // (its wood still joined to its joint, cell to cell, as the limb was made: a cell's parent comes before it)
+      const held = new Uint8Array(n);
+      let orphans = 0;
+      for (let q = 0; q < n; q += 1) {
+        if (!isWood(q) || !alive(q)) continue;
+        if (q === 0 || held[up[q]]) held[q] = 1; else orphans += 1;
+      }
+      if (!orphans || !held[0]) return;
+      // (each cell cut off from its joint, joined to one beside it that is held - out from those, a cell at a time)
+      const rest = new Map();
+      for (let q = 0; q < n; q += 1) if (isWood(q) && alive(q)) rest.set(restKey(rx[q], ry[q]), q);
+      const from = new Int32Array(n).fill(-1), joined = [];
+      for (let more = true; more;) {
+        more = false;
+        for (let q = 1; q < n; q += 1) {
+          if (held[q] || !isWood(q) || !alive(q)) continue;
+          for (let dy = -1; dy <= 1 && !held[q]; dy += 1) for (let dx = -1; dx <= 1 && !held[q]; dx += 1) {
+            const e = (dx || dy) ? rest.get(restKey(rx[q] + dx, ry[q] + dy)) : undefined;
+            if (e !== undefined && held[e]) { held[q] = 1; from[q] = e; joined.push(q); more = true; }
+          }
+        }
+      }
+      if (!joined.length) return;
+      // (renumbered: the rest in its order, then what was joined again, each after the cell it is joined to)
+      const keep = [];
+      for (let q = 0; q < n; q += 1) if (from[q] < 0) keep.push(q);
+      keep.push(...joined);
+      const at = new Int32Array(n).fill(-1);
+      keep.forEach((q, i) => { at[q] = i; });
+      const ks2 = new Int32Array(n), up2 = new Int32Array(n).fill(-1), rx2 = new Float32Array(n), ry2 = new Float32Array(n), f2 = new Float32Array(n), qOf2 = new Map();
+      keep.forEach((q, i) => {
+        ks2[i] = ks[q]; rx2[i] = rx[q]; ry2[i] = ry[q]; f2[i] = l.f[q]; qOf2.set(ks[q], i);
+        const u = from[q] >= 0 ? from[q] : up[q];
+        if (u >= 0) up2[i] = at[u];
+      });
+      Object.assign(l, { ks: ks2, up: up2, rx: rx2, ry: ry2, f: f2, qOf: qOf2 });
+      limbOutline(p, l);   // (its outline points, by its cells as they are numbered now)
     }
     // (a limb's points of the plant's outline, and which way each faces unbent)
     function limbOutline(p, l) {
@@ -805,6 +905,7 @@
     // bent, pushes the plant back there, as hard as the spring of it (it is light: what pushes on
     // it, it passes on). Too hard a blow snaps it.
     function flexOn(p, l, c, s, h) {
+      if (l.gone) return;   // (taken into a stouter limb since it struck: see limbAt)
       const n = l.n, mx = l.sx / n, my = l.sy / n;
       const [jx, jy] = toWorld(p, c, s, l.jx - p.ox0 + 0.5, l.jy - p.oy0 + 0.5);
       const rx = mx - jx, ry = my - jy, share = bendShare(Math.hypot(rx, ry), l.L);
