@@ -54,7 +54,9 @@
     // N122 (the user's): in a match a seed's one building - its main - takes this long to grow
     // fully, at each level (and its next level can't be bought until it has): the crews' pace is
     // set by it (pw-repair), not by its cores
-    const GROW_SECS = { capital: 180, military: 120, farm: 90 };
+    // (N139, the user's, 2026-11-25: no building takes more than 11 seconds to build - the seed
+    // buildings' N122 minutes with them; the upgrade stays on offer while one grows)
+    const GROW_SECS = PW.SLOW_SEEDS ? { capital: 180, military: 120, farm: 90 } : { capital: 11, military: 11, farm: 11 };
     // (a neutral town in a match has no side to pay its way - N130: it grows on the match's own
     // clock, free; outside a match the world's own stock keeps it, as ever)
     const purseOf = (city) => (city && city.faction && !(city.faction === 'neutral' && city.neutralGrows) && world.stock && world.stock[city.faction]) || null;

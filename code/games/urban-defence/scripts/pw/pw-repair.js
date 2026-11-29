@@ -361,15 +361,17 @@
     // (N122: the seconds a paced building has been growing - world time, at the build speed)
     const paceElapsed = (b) => ((world.tick || 0) - (b.paceAt || 0)) / 60 * (world.buildSpeed || 1);
     // (N122: the cells of a paced building's blueprint a second - counted once per build)
-    function paceOf(b) {
+    function cellsOf(b) {
       const c = b.canvas;
       if (!b.paceCells && c) {
         let n = 0;
         for (let i = 0; i < c.mat.length; i += 1) n += (c.mat[i] ? 1 : 0) + (c.back && c.back[i] ? 1 : 0);
         b.paceCells = Math.max(1, n);
       }
-      return (b.paceCells || 1) / b.paceSecs;
+      return b.paceCells || 1;
     }
+    const BUILD_MAX = 11;   // N139: seconds (at the build speed) any building takes at the most
+    function paceOf(b) { return cellsOf(b) / b.paceSecs; }
     function scan(b, job) {
       const c = b.canvas, W = c.width;
       for (let n = 0; n < SCAN_COLS && job.scanCol < W; n += 1, job.scanCol += 1) {
@@ -716,8 +718,13 @@
         // its kind's time (b.paceSecs, set by the growth), whatever its cores
         // (a little ahead of its time, then held whole-but-for-the-touches until the time is up)
         const pace = b.paceSecs && b.buildFree ? paceOf(b) * 1.15 : 0;
-        if (pace) job.budget = Math.min(pace * dt * 2 + 2, (job.budget || 0) + dt * pace);
-        else job.budget = Math.min(alive * CELLS_PER_HM * 2, (job.budget || 0) + dt * alive * CELLS_PER_HM / RATE);
+        // N139 (the user's, 2026-11-25): no building takes more than BUILD_MAX seconds to build - a
+        // site's crews lay at least its blueprint's cells in that time, whatever its cores
+        const floor = b.underConstruction && !PW.NO_FAST_BUILD ? cellsOf(b) / BUILD_MAX * 1.1 : 0;
+        if (pace || floor > alive * CELLS_PER_HM / RATE) {
+          const r = Math.max(pace, floor);
+          job.budget = Math.min(r * dt * 2 + 2, (job.budget || 0) + dt * r);
+        } else job.budget = Math.min(alive * CELLS_PER_HM * 2, (job.budget || 0) + dt * alive * CELLS_PER_HM / RATE);
         const before = stats.restored + stats.backRestored + stats.recycled + (stats.dug || 0);
         // N100: the stuff from the heap running low - the next rows from under the bed, and the
         // building comes down onto what is left (a few times a second at most); home, what is left

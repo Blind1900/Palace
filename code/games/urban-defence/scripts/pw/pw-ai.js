@@ -113,6 +113,10 @@
       if (G.fielded(match, side) + 3 > G.armyCap(match, side)) order.push('capital');
       if (p.sm < 120) order.push('farm');
       if (brain.posture !== 'rush') order.push('military', 'capital', 'farm');
+      // (N139 exposed: a rushing commander with no military city burned its 30-55 s cadence on
+      // empty picks for whole matches - each look armed the clock and bought nothing. Rushing,
+      // it still raises its capital when the military has nothing to raise.)
+      else order.push('capital');
       for (const kind of order) {
         const c = pick(kind);
         if (!c) continue;
@@ -364,6 +368,11 @@
       posture();
       fight();   // (its hands in the fight - every look, beside the one thing it does)
       // (one thing a look, the most pressing first - in the order its posture puts them)
+      // (N139 exposed: with 11-second builds arm and attack have something to do at EVERY look,
+      // and the one-thing-a-look chain starved upgrade for whole matches - a commander sitting on
+      // a full war chest never raised a city. Rich, it raises as a free action beside the look;
+      // upgrade()'s own 30-55 s cadence still paces the buys.)
+      if (G.purse(match, side).hm >= KEEP_HM * 4) upgrade();
       const order = brain.posture === 'fortify' ? [rebuild, defend, bombard, arm, upgrade, hack]
         : brain.posture === 'rush' ? [rebuild, attack, bombard, arm, hack, upgrade, grow]
           // (arming before the next seed: it keeps its own pace - DEPLOY_EVERY - and a side

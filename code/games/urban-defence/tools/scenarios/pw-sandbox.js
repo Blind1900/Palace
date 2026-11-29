@@ -1,6 +1,9 @@
 // M2 sandbox physics check (run with --page=pixel-world.html --params=seed=N).
 const { world, layout, sim, particles } = pwApp;
 const { M } = PW;
+// (N139: the flood's 6 ms sim bound measures the PHYSICS - the deliberately faster build crews
+// would ride inside it and dull the canary, so they keep the old pace here; PS's call, 2026-11-29)
+PW.NO_FAST_BUILD = true;
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
 const shots = [];
