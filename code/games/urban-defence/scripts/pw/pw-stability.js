@@ -51,6 +51,8 @@
   const SPIRE_MAX = 15000;    // cells: (a "column" bigger than this is no column)
   const ROCK = new Uint8Array(64);
   ROCK[M.STONE] = 1; ROCK[M.ORE] = 1;
+  const PAVING = new Uint8Array(64);
+  PAVING[M.ASPHALT] = 1; PAVING[M.ROADBED] = 1;
   const SLENDER_ABOVE = 300, SLENDER_SIDE = 40;   // how far round a disturbance columns are looked for
   // Ground over a hollow - a cave or a blasted void shut in under a thick cover of ground - does not
   // cave in as a chimney: it sags. The ground over it sinks into it column by column, the most over
@@ -98,9 +100,12 @@
     let tick = 0;
 
     // Ground that can break loose: natural or made ground no building or tunnel owns.
+    // (a road's paving too - asphalt, its bed - unowned: laid over a heap that has gone from under
+    // it, or left at the edge of a crater, it holds out over the void only as far as its cohesion,
+    // and a piece of it left hanging in the open comes down - nothing floats)
     const breakable = (i, x, y) => {
       const id = mat[i] & ID_MASK;
-      return terrain[id] && phase[id] === PW.PHASE.SOLID && cohesion[id] < 255 && !PW.getOwner(world, x, y);
+      return (terrain[id] || PAVING[id]) && phase[id] === PW.PHASE.SOLID && cohesion[id] < 255 && !PW.getOwner(world, x, y);
     };
     // A cell that bears weight: anything solid or heaped (a building, rubble, ground), or a propped
     // tunnel (its timbering holds its roof up). Air, gas and water do not.

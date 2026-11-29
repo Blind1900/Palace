@@ -225,6 +225,27 @@
   // tank: it climbs those steps as it would the hill they hold back. Loose debris it flattens (see
   // flatten): no support either - its tracks press down through it to the ground.
   const RAM_HARD = 0.65;
+  // What lies on a loose heap - a slab of paving, a lump of packed rubble, HEAP_SLAB
+  // thick at most, on the heap or over a hollow it settled into, HEAP_GAP at most - is loose with it
+  // to a tank: its tracks press it down into the heap, as the debris (the user's: little bumps are
+  // nothing for tracks). It never stands over them as a roof, 'no room', nor holds them up a heap's
+  // height over the ground the rest of the heap is pressed down to, 'drop'. (Unowned only: a
+  // building's own is the building's - see meets.)
+  const LIES = new Uint8Array(64);
+  for (const id of [M.ASPHALT, M.ROADBED, M.RUBBLE]) if (id !== undefined) LIES[id] = 1;
+  const HEAP_GAP = 3, HEAP_SLAB = 8;
+  function onHeap(world, x, y, id) {
+    const { mat, width: W, height: H } = world;
+    let b = y + 1, s = 1;
+    while (b < H && s <= HEAP_SLAB && LIES[mat[b * W + x] & ID_MASK]) { b += 1; s += 1; }
+    if (s > HEAP_SLAB) return false;
+    for (let g = 0; g <= HEAP_GAP && b < H; g += 1, b += 1) {
+      const under = mat[b * W + x] & ID_MASK;
+      if (CRUSHED[under]) return true;
+      if (PW.mat.phase[under] > PW.PHASE.GAS) return false;
+    }
+    return false;
+  }
   const CRUSHED = new Uint8Array(64);
   for (const id of [M.DEBRIS, M.LOOSE_SOIL, M.LOOSE_STONE, M.ASH]) CRUSHED[id] = 1;
   const PLAIN = 0, GHOST = 1, RAMS = 2, FLAT = 3;
@@ -237,7 +258,7 @@
     const o = PW.getOwner(world, x, y);
     // (a barricade across a road tunnel - N104: its own side's it drives through, another's it runs over)
     if (o >= 50000) { const bar = PW.barricadeAt(world, x, y, m); return !bar ? PLAIN : t && t.side && bar.side === t.side ? GHOST : RAMS; }
-    if (o <= 0) return PLAIN;
+    if (o <= 0) return LIES[id] && onHeap(world, x, y, id) ? FLAT : PLAIN;
     const b = world.buildings && world.buildings[o - 1];
     // (a base's fence or T-wall - N89, the user's: its own side's it drives through, another's it runs
     // down, wherever round the base it stands)
@@ -256,11 +277,12 @@
     if (x < 1 || x >= W - 1) return -1;
     const f = Math.max(1, Math.min(H - 1, Math.round(from))), y0 = Math.max(1, f - STEP - 4), y1 = Math.min(H - 1, f + 120);
     const bears = (y) => solidFor(world, t, x, y, mat[y * W + x]);
-    if (bears(f)) {
-      let y = f;
-      while (y > y0 && bears(y - 1)) y -= 1;
-      return y;
-    }
+    const top = (y) => { while (y > y0 && bears(y - 1)) y -= 1; return y; };
+    if (bears(f)) return top(f);
+    // (`from` just under what bears it - a wheel hanging on its spring under the lip of a floor it
+    // rolls onto, the hull pitched down off a step onto it: that floor, a spring's travel over it at
+    // most - never the ground under the floor, the tank through it)
+    for (let y = f - 1; y >= Math.max(y0, f - SPRING_UP - 1); y -= 1) if (bears(y)) return top(y);
     for (let y = f + 1; y <= y1; y += 1) if (bears(y)) return y;
     return -1;
   }
@@ -548,7 +570,8 @@
       if (floor < 0 || floor - yl > PRESS_DEEP) continue;
       let n = 0, paint = 0;
       for (let y = Math.max(1, yl - t.art.height); y < floor; y += 1) {
-        if (!CRUSHED[mat[y * W + x] & ID_MASK]) continue;
+        const id = mat[y * W + x] & ID_MASK;
+        if (!CRUSHED[id] && !(LIES[id] && meets(world, t, x, y, mat[y * W + x]) === FLAT)) continue;
         if (!paint) paint = PW.getLayer(world, 'paint', x, y);
         PW.set(world, x, y, M.AIR);
         n += 1;
@@ -647,6 +670,13 @@
       const lame = t.hp < BURNS ? 0.45 : t.hp < SMOKES ? 0.8 : 1;
       const want = t.drive * VMAX * lame * (1 - CLIMB * Math.max(0, -t.drive * Math.sin(t.angle))) * (1 - WADE_SLOW * t.wet);
       t.blocked = want ? ahead(world, t, Math.sign(want)) : '';
+      // (held up by ground no one owns standing over its way - paving left in the air when the heap
+      // went from under it - its nose nudges it: the ground there is looked at again, and what
+      // hangs with nothing under it comes down (see pw-stability). Once a second at most.)
+      if (t.blocked === 'no room' && t.stopCell && world.stability && (world.tick || 0) - (t.nudgedAt ?? -1e9) > 60) {
+        const [sx, sy] = t.stopCell;
+        if (!PW.getOwner(world, sx, sy)) { t.nudgedAt = world.tick || 0; world.stability.disturb(sx - 8, sy - 8, sx + 8, sy + 8); }
+      }
       let goal = want;
       if (want && treeHold(world, t, Math.sign(want))) goal = 0;
       if (t.blocked) {
