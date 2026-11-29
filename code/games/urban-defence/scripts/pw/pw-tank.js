@@ -51,6 +51,7 @@
                                 // one in their screenshot - 1.6 m, past an Abrams' rated 1.07 m step, its
                                 // long tracks and the hull bridging it)
   const DROP = 16;              // cells it goes down straight at most (it stops at a higher edge)
+  const MAX_DESCENT = 60;       // degrees it goes down at most, a face falling more than a DROP (it stops at its brink)
   const LOOK = 96;              // cells ahead of its leading wheel it looks at the ground (room to brake, and
                                 // to tell a slope a degree over MAX_SLOPE: a cell in 60)
   const NOSE = 60;              // cells from its middle its nose and lower plate reach, and a little
@@ -401,7 +402,7 @@
     let x = Math.round(lx), prev = surface(world, x, ly, t);
     t.stopCell = null; t.stopAt = null; t.looked = 0;
     if (prev < 0) return '';
-    const tanMax = Math.tan(MAX_SLOPE * deg);
+    const tanMax = Math.tan(MAX_SLOPE * deg), tanDown = Math.tan(MAX_DESCENT * deg);
     HS[0] = prev;
     let kNow = 0;
     const stop = (k, why) => { t.room = k - t.art.nose; t.stopAt = [x, HS[kNow], why]; t.looked = kNow; return why; };
@@ -414,6 +415,10 @@
       // plank from column j lies on the ground there if no steeper than that)
       for (let j = k - 1, least = Infinity; j >= 0; j -= 1) {
         const rise = HS[j] - h, s = k - j;
+        // (and down: a face falling more than a DROP, steeper than MAX_DESCENT, however it is drawn -
+        // a cliff of little steps, each short of a DROP, is a cliff: it stops at its brink, never
+        // noses down it to hang on its gun)
+        if (-rise > DROP && -rise > s * tanDown + SLACK) return stop(j, 'drop');
         if (rise <= least * s + 1e-9 && rise > STEP && rise > s * tanMax + SLACK) {
           // (it stops at the foot of that rise - a slope drawn in cells rises with a level cell
           // here and there)
@@ -670,12 +675,16 @@
       const lame = t.hp < BURNS ? 0.45 : t.hp < SMOKES ? 0.8 : 1;
       const want = t.drive * VMAX * lame * (1 - CLIMB * Math.max(0, -t.drive * Math.sin(t.angle))) * (1 - WADE_SLOW * t.wet);
       t.blocked = want ? ahead(world, t, Math.sign(want)) : '';
-      // (held up by ground no one owns standing over its way - paving left in the air when the heap
-      // went from under it - its nose nudges it: the ground there is looked at again, and what
-      // hangs with nothing under it comes down (see pw-stability). Once a second at most.)
+      // (held up by paving or rubble no one owns standing over its way - left in the air when the
+      // heap went from under it - its nose nudges it: the ground there is looked at again, and what
+      // hangs with nothing under it comes down (see pw-stability). Once a second at most, and once
+      // for each place it is held up at: a rock face or a roof it does not move)
       if (t.blocked === 'no room' && t.stopCell && world.stability && (world.tick || 0) - (t.nudgedAt ?? -1e9) > 60) {
-        const [sx, sy] = t.stopCell;
-        if (!PW.getOwner(world, sx, sy)) { t.nudgedAt = world.tick || 0; world.stability.disturb(sx - 8, sy - 8, sx + 8, sy + 8); }
+        const [sx, sy] = t.stopCell, key = sy * world.width + sx;
+        if (key !== t.nudgedCell && !PW.getOwner(world, sx, sy) && LIES[PW.get(world, sx, sy) & ID_MASK]) {
+          t.nudgedAt = world.tick || 0; t.nudgedCell = key;
+          world.stability.disturb(sx - 8, sy - 8, sx + 8, sy + 8);
+        }
       }
       let goal = want;
       if (want && treeHold(world, t, Math.sign(want))) goal = 0;

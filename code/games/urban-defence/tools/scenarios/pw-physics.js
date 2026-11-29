@@ -4,6 +4,11 @@
 // and felled trees come down onto the ground, bending their limbs, never sinking into it.
 const { world, layout, stability } = pwApp;
 const { M } = PW;
+// (N139: the towns' crews keep the old pace here - their faster clock made the world round the
+// tree stand busier, and the litter of section 4b, the same physics, came out a row over its line
+// on seed 3: the sections measure the physics, not the building; as pw-sandbox does - PS's call,
+// 2026-11-29)
+PW.NO_FAST_BUILD = true;
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
 const shots = [];

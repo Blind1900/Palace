@@ -100,13 +100,18 @@
     let tick = 0;
 
     // Ground that can break loose: natural or made ground no building or tunnel owns.
-    // (a road's paving too - asphalt, its bed - unowned: laid over a heap that has gone from under
-    // it, or left at the edge of a crater, it holds out over the void only as far as its cohesion,
-    // and a piece of it left hanging in the open comes down - nothing floats)
     const breakable = (i, x, y) => {
       const id = mat[i] & ID_MASK;
-      return (terrain[id] || PAVING[id]) && phase[id] === PW.PHASE.SOLID && cohesion[id] < 255 && !PW.getOwner(world, x, y);
+      return terrain[id] && phase[id] === PW.PHASE.SOLID && cohesion[id] < 255 && !PW.getOwner(world, x, y);
     };
+    // (a road's paving - asphalt, its bed, no one's - stands as it is laid, as a building's steel
+    // does, reaching out over a cut or a portal as the road was made; but a piece of it left hanging
+    // in the open, joined to nothing that stands - laid on a heap that has gone from under it -
+    // comes down: nothing floats. It is judged by the last pass only, what holds is followed out
+    // through it, and it anchors nothing by itself. Judging every paving cell's reach as ground's
+    // broke roads at the portals into holes nothing mends, and slowed the roads' long suites)
+    const paving = (i, x, y) => PAVING[mat[i] & ID_MASK] === 1 && !PW.getOwner(world, x, y);
+    const judged = (i, x, y) => breakable(i, x, y) || paving(i, x, y);
     // A cell that bears weight: anything solid or heaped (a building, rubble, ground), or a propped
     // tunnel (its timbering holds its roof up). Air, gas and water do not.
     // (open sky above the ground is never a tunnel, so its flags are not looked up)
@@ -228,7 +233,7 @@
         for (let k = sc.seedK; k < end; k += 1) {
           const x = x0 + (k % bw), y = y0 + ((k / bw) | 0), i = y * W + x;
           if (reach[k] === FAR || !holds(i, x, y)) continue;
-          if (y === y1 || x === x0 || x === x1 || !breakable(i, x, y)) { linked[k] = 1; queue.push(k); }
+          if (y === y1 || x === x0 || x === x1 || !judged(i, x, y)) { linked[k] = 1; queue.push(k); }
         }
         sc.seedK = end;
         if (sc.seedK < n || left <= 0) return -1;
@@ -252,7 +257,7 @@
         for (let k = sc.finK; k < end; k += 1) {
           if (linked[k] || reach[k] === FAR) continue;
           const x = x0 + (k % bw), y = y0 + ((k / bw) | 0), i = y * W + x;
-          if (holds(i, x, y) && breakable(i, x, y)) { out.push(i); reach[k] = FAR; }
+          if (holds(i, x, y) && judged(i, x, y)) { out.push(i); reach[k] = FAR; }
         }
         sc.finK = end;
         if (sc.finK < n) return -1;
@@ -281,7 +286,7 @@
       const until = Math.min(out.length, region.scan.done + BREAKS_PER_TICK);
       // (still ground that can break: something else - a rising core, a landing piece - may have
       // taken the cell since it was looked at)
-      for (; region.scan.done < until; region.scan.done += 1) { const i = out[region.scan.done], x = i % W, y = (i / W) | 0; if (breakable(i, x, y)) breakLoose(x, y, mat[i]); }
+      for (; region.scan.done < until; region.scan.done += 1) { const i = out[region.scan.done], x = i % W, y = (i / W) | 0; if (judged(i, x, y)) breakLoose(x, y, mat[i]); }
       if (region.scan.done < out.length) return -1;
       // Slender columns (see SLENDER), where ground just broke away - round it and up over it: row
       // by row from the top, each run of natural ground with open air at both its ends stands as
