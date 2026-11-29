@@ -65,7 +65,15 @@
     const G = PW.GRAVITY;
     const F = PW.PARTICLE;
     const list = [];
-    const stats = { spawned: 0, shattered: 0, chunks: 0, debris: 0, dust: 0, crushed: 0, chipped: 0, ms: 0 };
+    // (and the counts kept only once something happens, on it from the start: a key added mid-fall
+    // throws away the steps compiled against it - see pw-core's createWorld)
+    const stats = { spawned: 0, shattered: 0, chunks: 0, debris: 0, dust: 0, crushed: 0, chipped: 0, ms: 0,
+      brokeOff: undefined, coreSpared: undefined, crumbled: undefined, crumples: undefined, crushSteps: undefined, dented: undefined,
+      fellOut: undefined, folded: undefined, footCrushed: undefined, frameless: undefined, glanced: undefined, ground: undefined,
+      landedPlants: undefined, limbBends: undefined, limbs: undefined, pancakeGround: undefined, pancaked: undefined, parted: undefined,
+      ploughed: undefined, pushed: undefined, rained: undefined, reoutlined: undefined, restCracked: undefined, ruins: undefined,
+      shed: undefined, smashed: undefined, snapped: undefined, splashes: undefined, stripped: undefined, struckTroops: undefined,
+      swept: undefined, torn: undefined, unburied: undefined };
     const random = PW.createRandom(9173);
     let time = 0;
 

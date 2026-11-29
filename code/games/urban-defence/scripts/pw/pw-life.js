@@ -113,7 +113,10 @@
   function createLife(world) {
     const W = world.width;
     let cursor = 0, tick = 0;
-    const stats = { regrown: 0, tufts: 0, unscorched: 0 };
+    // (and those kept only once something happens, on it from the start - see pw-core's createWorld)
+    const stats = { regrown: 0, tufts: 0, unscorched: 0,
+      generations: undefined, grown: undefined, live: undefined, rotted: undefined, seeded: undefined, sprouted: undefined,
+      weathered: undefined, weatheredRubble: undefined };
     const rnd = (x, salt) => (PW.hash3(x, salt, tick) & 1023) / 1023;
     const topId = (x) => PW.get(world, x, world.groundTop[x]) & ID_MASK;
     // (wood splinters - loose, or packed as rubble - by the whole byte)

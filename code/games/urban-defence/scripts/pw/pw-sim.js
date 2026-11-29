@@ -33,7 +33,9 @@
     const hadPowder = new Uint8Array(world.chunkCount);
     const sleptAt = new Int32Array(world.chunkCount);   // tick a chunk with loose stuff last settled
     let stamp = 1, cursor = 0;
-    const stats = { ms: 0, chunks: 0, moves: 0, active: 0, compacted: 0, pending: 0, flown: 0, kinds: {} };
+    // (and those kept only once something happens, on it from the start - see pw-core's createWorld)
+    const stats = { ms: 0, chunks: 0, moves: 0, active: 0, compacted: 0, pending: 0, flown: 0, kinds: {},
+      carriedOut: undefined, ran: undefined, vented: undefined, waterBroke: undefined, waterFlown: undefined, waterSwept: undefined };
 
     function stampsOf(c) {
       let s = stamps[c];

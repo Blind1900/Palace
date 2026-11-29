@@ -68,7 +68,11 @@
     }
     let count = 0;
     const listeners = { chip: null, hitUnit: null };
-    const stats = { count: 0, landed: 0, chipped: 0, chunks: 0 };
+    // (and the counts kept only once something happens, on it from the start: a key added mid-blast
+    // throws away the step compiled against it - see pw-core's createWorld)
+    const stats = { count: 0, landed: 0, chipped: 0, chunks: 0,
+      grains: undefined, chunkCells: undefined, maxChunk: undefined, bigChunks: undefined, shattered: undefined, cracked: undefined,
+      lumps: undefined, lumpCells: undefined, gasLost: undefined };
 
     // A chunk: a particle that is a clump of cells flying together (see breakage). Its cells are
     // kept as offsets from its anchor (its bottom row, in the middle), the particle's position.
@@ -195,13 +199,13 @@
         const x = Math.floor(pend.x[k]), y = Math.floor(pend.y[k]);
         const [tx, ty] = tileOf(x, y, kind, rule, TILE);
         const key = (kind * 65536 + (ty & 65535)) * 65536 + (tx & 65535);
-        let g = groups.get(key);
-        if (!g) { g = []; g.tx = tx; g.ty = ty; groups.set(key, g); }
-        g.push(k);
+        let tile = groups.get(key);
+        if (!tile) { tile = { tx, ty, ks: [] }; groups.set(key, tile); }
+        tile.ks.push(k);
       }
-      for (const g of groups.values()) {
-        const kind = kindOf(pend.byte[g[0]]), rule = BREAK[kind];
-        const holds = g.length > 1 && (PW.hash3(g.tx, g.ty, kind + 17) & 1023) < rule.chunky * 1024;
+      for (const tile of groups.values()) {
+        const g = tile.ks, kind = kindOf(pend.byte[g[0]]), rule = BREAK[kind];
+        const holds = g.length > 1 && (PW.hash3(tile.tx, tile.ty, kind + 17) & 1023) < rule.chunky * 1024;
         // (cells of the tile that touch each other are one chunk: looked up in a small grid over
         // the tile, stamped for this tile alone - a blast lets go of tens of thousands at once)
         stamp += 1;
@@ -217,7 +221,10 @@
         }
         for (const k of g) {
           if (doneStamp[k] === stamp) continue;
-          const part = [k];
+          // (one list, emptied for each chunk - launch takes what it needs from it: a new one for
+          // each of tens of thousands of cells kept the step being thrown away and made again)
+          const part = partList;
+          part.length = 0; part.push(k);
           doneStamp[k] = stamp;
           if (holds) for (let q = 0; q < part.length && part.length < CHUNK_CELLS; q += 1) {
             const cx = Math.floor(pend.x[part[q]]), cy = Math.floor(pend.y[part[q]]);
@@ -236,12 +243,14 @@
     const tileAt = new Int32Array(TILE_GRID * TILE_GRID), tileStamp = new Uint32Array(TILE_GRID * TILE_GRID), doneStamp = new Uint32Array(PEND_MAX);
     const lumpAt = new Uint32Array(64 * 64);
     let stamp = 0, lumpStamp = 0;
+    const partList = [], keepList = [];   // (see flushDebris, launch)
     // Send the cells `part` (pending entries) off as one chunk - or, a single cell, as a grain; some
     // go as dust, some as shrapnel thrown off faster.
     function launch(part, kind, rule) {
       let keep = part;
       if (part.length > 1 && (rule.dust || rule.shard)) {
-        keep = [];
+        keep = keepList;
+        keep.length = 0;
         for (const k of part) {
           const h = (PW.hash3(Math.floor(pend.x[k]), Math.floor(pend.y[k]), 0xd5) & 1023) / 1024;
           if (h < rule.dust) {
@@ -532,6 +541,9 @@
     // ground is: a drop, a grain or a lump flying at it strikes it, and nothing comes to rest in
     // it; one already inside - set there - may move on out of it)
     const shut = (j) => { const b = world.boreBits; return b !== undefined && b !== null && (b[j >> 3] >> (j & 7) & 1) === 1; };
+    // (the deco layer at a cell inside the map, from its chunks - `deco`: world.deco - as PW.getLayer reads it)
+    const CS = PW.CHUNK_SHIFT, CM = PW.CHUNK_MASK, CX = world.chunksX;
+    const decoAt = (deco, x, y) => { const c = deco[(y >> CS) * CX + (x >> CS)]; return c ? c[(y & CM) << CS | x & CM] : 0; };
     // (and a drop of water falls through a grate - stairs, the opening over a flight: M.PLATFORM -
     // as water in the grid runs through it: see pw-sim's underGrate)
     const open = (id, fl) => OPEN[id] === 1 || (id === M.WATER && (fl & F.WATER) === 0) || (id === M.PLATFORM && (fl & F.WATER) !== 0);
@@ -622,6 +634,10 @@
     function step(dt) {
       flushDebris();
       const keepSpark = Math.exp(-dt / COOL_SPARK), keepDebris = Math.exp(-dt / COOL_DEBRIS);
+      // (looked up once a tick for the cell-by-cell walk below, where a blast's fast debris crosses
+      // tens of thousands of cells a tick: the bores' bits - laid by the pipes, never in this step -
+      // and the deco layer's chunks, read as PW.getLayer reads them)
+      const bores = world.boreBits || null, deco = world.deco;
       for (let i = count - 1; i >= 0; i -= 1) {
         const fl = flags[i];
         age[i] += dt;
@@ -689,10 +705,8 @@
         // waterlogged (the element table's weights, by the whole byte: see PW.mat.byteWeight).
         const own = cell[i] & ID_MASK;
         const ownWeight = fl & F.LEAF ? (fl & F.SOAKED ? SOAKED_WEIGHT : LEAF_WEIGHT) : own ? BYTE_WEIGHT[cell[i]] : 0;
-        const around = (() => {
-          const cx = px[i] | 0, cy = py[i] | 0;
-          return cy >= 0 && cy < H && cx >= 0 && cx < W ? mat[cy * W + cx] & ID_MASK : M.AIR;
-        })();
+        const ax = px[i] | 0, ay = py[i] | 0;
+        const around = ay >= 0 && ay < H && ax >= 0 && ax < W ? mat[ay * W + ax] & ID_MASK : M.AIR;
         const inLiquid = phase[around] === PW.PHASE.LIQUID;
         // (a hot lump in water is quenched: its heat goes into the water about it, which boils)
         if (inLiquid && temp[i] > 100) { PW.addHeat(world, px[i] | 0, py[i] | 0, (temp[i] - 100) * 0.5); temp[i] = 100 + (temp[i] - 100) * 0.5; }
@@ -739,18 +753,24 @@
         const sx = (nx - x) / steps, sy = (ny - y) / steps;
         let removed = false, floated = false;
         const leafy = (fl & (F.LEAF | F.SOAKED)) === F.LEAF;
+        // (a move well inside the map - all of it two cells or more in from its sides and a row in
+        // from its top and bottom - never reaches its edges: they are not looked at cell by cell,
+        // and a cell's column and row are its coordinates' whole parts)
+        const inside = x >= 2 && nx >= 2 && x < W - 3 && nx < W - 3 && y >= 1 && ny >= 1 && y < H - 2 && ny < H - 2;
         for (let s = 0; s < steps; s += 1) {
           const tx = x + sx, ty = y + sy;
-          const cx = Math.floor(tx), cy = Math.floor(ty);
-          if (cx < 1 || cx >= W - 1) {
-            if (fl & (F.LAND | F.WATER)) { vx[i] = -vx[i] * 0.3; break; }
-            kill(i); removed = true; break;
+          const cx = inside ? tx | 0 : Math.floor(tx), cy = inside ? ty | 0 : Math.floor(ty);
+          if (!inside) {
+            if (cx < 1 || cx >= W - 1) {
+              if (fl & (F.LAND | F.WATER)) { vx[i] = -vx[i] * 0.3; break; }
+              kill(i); removed = true; break;
+            }
+            if (cy < 0) { x = tx; y = ty; continue; }          // above the grid: open sky
+            if (cy >= H) { kill(i); removed = true; break; }
           }
-          if (cy < 0) { x = tx; y = ty; continue; }          // above the grid: open sky
-          if (cy >= H) { kill(i); removed = true; break; }
           const j = cy * W + cx, id = mat[j] & ID_MASK;
           // (a supply line's bore: shut to it from outside - see shut)
-          const intoBore = shut(j) && !shut(Math.floor(y) * W + Math.floor(x));
+          const intoBore = bores !== null && (bores[j >> 3] >> (j & 7) & 1) === 1 && !shut(Math.floor(y) * W + Math.floor(x));
           // (a leaf coming down onto water lies on it; one come up through it rides it: FLOAT)
           if (leafy && !intoBore && ((phase[id] === PW.PHASE.LIQUID && !inLiquid) || (buoyant && OPEN[id]))) {
             px[i] = tx;
@@ -766,7 +786,7 @@
             // hatch - drips straight down out of it: the grating breaks its run - see pw-sim's grate)
             if (id === M.PLATFORM || hatch) vx[i] = 0;
             // Fast heavy debris knocks down plants and smashes lamps and fittings it flies through.
-            if ((fl & F.DAMAGE) && (Math.abs(vx[i]) + Math.abs(vy[i])) > 110 && PW.getLayer(world, 'deco', cx, cy)) {
+            if ((fl & F.DAMAGE) && (Math.abs(vx[i]) + Math.abs(vy[i])) > 110 && decoAt(deco, cx, cy)) {
               // (the blow: its speed and weight - a fast lump of rubble about 1.5)
               const blow = Math.hypot(vx[i], vy[i]) / 200 * Math.max(0.2, weight[cell[i] & ID_MASK] / 80);
               if (!(PW.flora && PW.flora.strike(world, api, cx, cy, blow, vx[i], vy[i]))) {

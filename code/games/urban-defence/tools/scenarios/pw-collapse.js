@@ -18,6 +18,8 @@ const countIn = (x0, x1, y0, y1, ids) => { let n = 0; for (let y = y0; y <= y1; 
 // (a building's core cells wherever they are: in their vaults, or risen out of the ruins)
 const coresUnder = (b) => countIn(b.body.left - 12, b.body.right + 12, b.body.top - 40, b.ground + 40, [M.CORE]);
 const coresA = coresUnder(A), coresB = coresUnder(B);
+// (the world's keys before the blasts: see the shape check below)
+const worldKeys = new Set(Object.keys(world));
 const others = world.buildings.filter((b) => b !== A && b !== B);
 const decoBefore = (b) => { let n = 0; for (let y = b.ground - 120; y < b.ground; y += 1) for (let x = b.body.left - 300; x <= b.body.right + 300; x += 1) if (PW.getLayer(world, 'deco', x, y)) n += 1; return n; };
 const decoA = decoBefore(A);
@@ -89,6 +91,11 @@ check(B.health < 0.25 && (B.failures || []).some((r) => r === 'crushed' || r ===
 // happened to crush as it sank, or failed on them, seed by seed)
 check(maxPieces >= 10 && fragments.stats.chunks >= 20, `the falling building breaks into rigid pieces that break apart as they land (${maxPieces} pieces at once, ${fragments.stats.chunks} chunks, ${fragments.stats.crushSteps || 0} storeys crushed as it sank)`);
 check(fragments.list.length === 0, `everything has come to rest after 30 s (${fragments.list.length} pieces still moving)`);
+// The world keeps its shape through the blasts and the fall: no key is added to it mid-game (one
+// added throws away every hot function compiled against the world at once - the first blast
+// storm's 20-30 ms ticks; the systems' keys are declared in pw-core's createWorld).
+const newKeys = Object.keys(world).filter((k) => !worldKeys.has(k));
+check(newKeys.length === 0, `the world keeps its shape through a collapse - no key added to it (${newKeys.length ? `new: ${newKeys.join(', ')} - declare them in pw-core's createWorld` : 'none added'})`);
 // (N40O: falling buildings never sink into the ground; they come apart as they fall - shedding
 // their loosest cells, the parts that no longer hang together going their own ways)
 check(worstSunk < 0.1, `no falling piece sinks into the ground (at worst ${(worstSunk * 100).toFixed(0)}% of a piece's frame in it${sunkNote ? `: ${sunkNote}` : ''})`);

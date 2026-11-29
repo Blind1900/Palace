@@ -58,7 +58,8 @@
     const charredAt = new Map();    // flat index -> tick a plant's wood there was charred
     const CHAR_COOL = 60 * 60;      // ticks before charcoal can catch again (a later fire, not this one)
     const rects = new Map();        // chunk -> { warm, next: its warm tiles; box: [x0, y0, x1, y1] round them } (see heatTick)
-    const stats = { ms: 0, chunks: 0, burning: 0, ignited: 0, burnedOut: 0, boiled: 0 };
+    // (and those kept only once something happens, on it from the start - see pw-core's createWorld)
+    const stats = { ms: 0, chunks: 0, burning: 0, ignited: 0, burnedOut: 0, boiled: 0, late: undefined, melted: undefined };
     let tick = 0;
     world.fireByOwner = new Map();  // building / infrastructure id -> burning cells (construction delays)
     const HEAT_POOL = 128;          // cold chunks' arrays kept for chunks warming, at most

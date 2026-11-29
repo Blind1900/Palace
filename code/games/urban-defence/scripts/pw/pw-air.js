@@ -35,7 +35,8 @@
     const active = new Map();                      // tile -> steps it has been quiet
     const live = new Uint8Array(TW * TH);          // (the same, as a flag per tile: what every gas
                                                    // cell asks of the air each tick - see at)
-    const stats = { tiles: 0, ms: 0, shattered: 0, lifted: 0 };
+    // (and those kept only once a blast stirs the air, on it from the start - see pw-core's createWorld)
+    const stats = { tiles: 0, ms: 0, shattered: 0, lifted: 0, peakP: undefined, peakV: undefined };
     const advection = PW.mat.advection, phase = PW.mat.phase;
     const clamp = (v) => (v > 40 ? 40 : v < -40 ? -40 : v);
     let loudest = new Float32Array(MAX_TILES);     // per worked tile: its loudest cell this step

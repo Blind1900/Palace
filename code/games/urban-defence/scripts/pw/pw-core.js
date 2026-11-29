@@ -439,6 +439,29 @@
       heatPool: [],
       tick: 0,
     };
+    // Everything the systems keep on the world later is on it from the start, empty: its shape is
+    // set once. A key first added mid-game - the first blast's smokeBursts and scorches, the first
+    // felled tree's floraIndex, the first well - changes the shape every hot function was compiled
+    // against, and the browser throws them all away at once: the first blast storm's 20-30 ms ticks
+    // (V8's "dependent prototype chain changed", dozens of functions a time). A system that keeps
+    // something new on the world adds its key here. (Named stores, one by one: a keyed loop would
+    // turn the world into a slow dictionary.)
+    world.air = world.barricades = world.bendTick = world.bends = world.blastLog = world.boreBits = world.bores = undefined;
+    world.bridgeWorks = world.buildSpeed = world.buildings = world.bunkers = world.capitalGrowth = world.caveBases = undefined;
+    world.clearing = world.colorAt = world.cores = world.craterSize = world.craterX = world.decoHits = world.defence = undefined;
+    world.defenceIssues = world.districts = world.effects = world.emitBubble = world.explosionPhase = world.fireByOwner = undefined;
+    world.flora = world.floraDirty = world.floraFooting = world.floraIndex = world.floraLost = world.floraUnveiling = undefined;
+    world.floraYoung = world.fogSide = world.fragments = world.gallery = world.genTimings = world.grenades = world.growth = undefined;
+    world.heatSystem = world.hits = world.hmDelivered = world.hmStores = world.jets = world.labBlasts = world.layout = undefined;
+    world.lifeGame = world.madeGround = world.massifBottom = world.mechs = world.minePlans = world.miningClaims = undefined;
+    world.miningOps = world.miningTrips = world.mountState = world.mountUnits = world.mounts = world.mountsAt = undefined;
+    world.mountsSeeded = world.onDamage = world.outposts = world.pads = world.particles = world.pickups = world.pipes = undefined;
+    world.props = world.random = world.repair = world.roadClock = world.roadKeptAt = world.roadTunnels = world.ruins = undefined;
+    world.running = world.scorches = world.seedCores = world.settlements = world.shotHits = world.shots = undefined;
+    world.smokeBursts = world.smoulders = world.soil = world.stability = world.stirred = world.stock = world.streetProps = undefined;
+    world.structure = world.styles = world.surface0 = world.tanks = world.terrainTop = world.troops = world.tunnels = undefined;
+    world.vegetationStats = world.vents = world.visionExtra = world.visionGrants = world.visionGrid = world.waterHead = undefined;
+    world.wells = world.wind = world.windSeed = world.wrecks = undefined;
     for (let c = 0; c < chunkCount; c += 1) { clearSimRect(world, c); clearHeatBox(world, c); }
     return world;
   }

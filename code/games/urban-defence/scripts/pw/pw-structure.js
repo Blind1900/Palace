@@ -69,7 +69,10 @@
   function createStructure(world, fragments) {
     const { mat, width: W, height: H } = world;
     const due = new Map();
-    const stats = { analysed: 0, collapses: 0, detached: 0, crumbled: 0, orphans: 0, ms: 0, maxMs: 0, last: null };
+    // (and those kept only once something happens, on it from the start - see pw-core's createWorld)
+    const stats = { analysed: 0, collapses: 0, detached: 0, crumbled: 0, orphans: 0, ms: 0, maxMs: 0, last: null,
+      clearFound: undefined, clearMaxMs: undefined, clearMs: undefined, clearRound: undefined, clearRoundAt: undefined,
+      lastDetached: undefined, scaffolded: undefined, swept: undefined, unchanged: undefined };
     let tick = 0;
     const isStructure = (id) => phase[id] === PW.PHASE.SOLID && (structural[id] || groundMat[id]);
     // The water's push on a row of a building (rightward, as a head of water x cells). A building is

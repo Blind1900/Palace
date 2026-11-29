@@ -89,7 +89,11 @@
   function createStability(world, particles) {
     const { mat, width: W, height: H } = world;
     const F = PW.PARTICLE;
-    const stats = { regions: 0, looked: 0, broken: 0, loosened: 0 };
+    // (and those kept only once something happens, on it from the start - see pw-core's createWorld)
+    const stats = { regions: 0, looked: 0, broken: 0, loosened: 0,
+      choked: undefined, hollowMs: undefined, hollowN: undefined, hollowOpen: undefined, maxMs: undefined, maxStage: undefined,
+      ms: undefined, panelsDropped: undefined, recent: undefined, ruinsLoosened: undefined, sagMs: undefined, sagOverMax: undefined,
+      sags: undefined, shivered: undefined, shocks: undefined, stage: undefined, toppled: undefined, topples: undefined };
     const pending = [];
     let tick = 0;
 
