@@ -662,6 +662,18 @@
     if (m.mag <= 0) reload(m);
   }
   function reload(m) { if (m.reload <= 0 && m.ammo > 0 && m.mag < MAG) m.reload = RELOAD; }
+  // The level of the city a mech fires for: the nearest city of its side (a capital, a town) that stands
+  // over it - its level sets how big the missile's burst is. A mech with no city near it fires at level 1.
+  function cityLevel(world, m) {
+    const cities = (world.capitalGrowth && world.capitalGrowth.cities) || [];
+    let best = null, bestD = 900;
+    for (const c of cities) {
+      if (c.fallen || c.faction !== m.side || !(c.level > 0)) continue;
+      const d = Math.abs(c.x - m.x);
+      if (d < bestD) { bestD = d; best = c; }
+    }
+    return best ? best.level : 1;
+  }
   // G: a missile from under its wing at the unit nearest where it is aimed (or that spot).
   function launch(world, m) {
     if (!m || m.dead || m.missiles <= 0 || !PW.shots) return null;
@@ -675,7 +687,7 @@
     const [x, y] = m.P.gun;
     m.missiles -= 1;
     stats.missiles += 1;
-    return PW.shots.fire(world, { kind: 'missile', x, y: y - 2, dx: m.facing * 0.5, dy: -0.87, side: m.side, from: m, target: target || aim, aimDy: target && target.kind !== 'jet' ? 14 : 0 });
+    return PW.shots.fire(world, { kind: 'missile', x, y: y - 2, dx: m.facing * 0.5, dy: -0.87, side: m.side, from: m, target: target || aim, aimDy: target && target.kind !== 'jet' ? 14 : 0, tier: cityLevel(world, m) });
   }
 
   // ---- Struck, hurt, destroyed ------------------------------------------------------------------------------

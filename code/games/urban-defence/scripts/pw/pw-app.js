@@ -602,11 +602,12 @@
     }
   });
   // (N126: the cursor over the world, handed to PS's missile aim each frame - null off the canvas)
-  let cursorWorld = null;
-  canvas.addEventListener('pointerleave', () => { cursorWorld = null; });
+  let cursorWorld = null, cursorScreen = null;
+  canvas.addEventListener('pointerleave', () => { cursorWorld = null; cursorScreen = null; });
   canvas.addEventListener('pointermove', (event) => {
     if (!renderer) return;
     cursorWorld = toWorld(event);
+    { const r = canvas.getBoundingClientRect(); cursorScreen = { x: event.clientX - r.left, y: event.clientY - r.top, sx: canvas.width / r.width, sy: canvas.height / r.height }; }
     if (match && PW.gameUI) PW.gameUI.pointerMove(event, toWorld(event));
     if (tool === 'digL' || tool === 'digR') planDig(tool === 'digL' ? 'left' : 'right', toWorld(event));
     if (!drag.active) return;
@@ -697,10 +698,32 @@
     }
   }
   let frames = 0, fpsClock = performance.now(), fps = 0, last = performance.now(), accumulator = 0;
+  // Unit mode's crosshair: a simple red ring at the cursor. Each round fired opens it (its bloom), flashes
+  // it orange and jolts it a little; the flash and the shake fade in a moment, the bloom closes as the gun settles.
+  function drawCrosshair(now) {
+    const h = PW.troops && PW.troops.held && PW.troops.held();
+    canvas.style.cursor = h && !h.dead && cursorScreen ? 'none' : '';   // (the ring is the cursor in unit mode)
+    if (!h || h.dead || !cursorScreen) return;
+    const ctx = canvas.getContext('2d');
+    const bloom = h.bloom || 0, flash = h.flash || 0;
+    const jolt = flash * 2.5, jx = Math.sin(now * 0.09) * jolt, jy = Math.cos(now * 0.11) * jolt;
+    const cx = (cursorScreen.x * cursorScreen.sx + jx), cy = (cursorScreen.y * cursorScreen.sy + jy);
+    const k = Math.min(cursorScreen.sx, cursorScreen.sy);
+    const r = (6 + bloom * 12) * k;
+    ctx.save();
+    ctx.lineWidth = 2 * k;
+    ctx.strokeStyle = flash > 0.05 ? `rgba(255,150,40,${0.6 + 0.4 * flash})` : 'rgba(235,40,40,0.95)';
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.beginPath(); ctx.arc(cx, cy, 1.6 * k, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
   let speed = 1;   // N6: a watched match may run fast (the game bar's speed)
   function frame(now) {
     accumulator = Math.min(accumulator + (now - last) / 1000 * speed, DT * 3 * speed);
     last = now;
+    // (unit mode: the held trooper's rifle follows the cursor in real time, every frame)
+    { const h = PW.troops && PW.troops.held && PW.troops.held(); if (h && cursorWorld && !h.dead) h.aim = { x: cursorWorld.x, y: cursorWorld.y }; }
     // (the frame's own costs from here: whatever ticks a test ran between frames are not this one's)
     for (const k in perf.frame) perf.frame[k] = 0;
     // A heavy moment runs the world a touch slow instead of stuttering: once the ticks this
@@ -736,6 +759,7 @@
       try { PW.drawUnitsHook(renderer); } finally { for (const [list, all] of kept) world[list] = all; }
     }
     drawSelection(renderer);   // N78: the selected unit's bracket
+    drawCrosshair(now);
     if (selected && (frames & 7) === 0) renderUnitPanel();   // and its live readout
     renderer.drawDeco();
     if (renderer.drawLeaves) renderer.drawLeaves(now / 1000);   // N9: the crowns sway

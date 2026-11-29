@@ -832,7 +832,10 @@
     const m = muzzle(t);
     let dx = t.facing, dy = 0;
     if (t.aim) { dx = t.aim.x - m.x; dy = t.aim.y - m.y; if (Math.sign(dx) && Math.sign(dx) !== t.facing) t.facing = Math.sign(dx); }
-    const shot = PW.shots.fire(world, { kind: 'bullet', x: m.x, y: m.y, dx, dy, side: t.side, from: t, spread: t.crouch ? 0.01 : 0.025 });
+    // (the crosshair's bloom: each round opens it a little more, closing again as the gun settles - and flashes it)
+    const bloom = t.bloom || 0;
+    const shot = PW.shots.fire(world, { kind: 'bullet', x: m.x, y: m.y, dx, dy, side: t.side, from: t, spread: (t.crouch ? 0.01 : 0.025) + bloom * 0.05 });
+    t.bloom = Math.min(1, bloom + 0.22); t.flash = 1;
     t.mag -= 1; t.cooldown = ROF; t.firedAt = world.tick || 0;
     stats.fired += 1;
     if (PW.shots.report) PW.shots.report(world, m.x, m.y, Math.sign(dx) || t.facing, 0, 1);
@@ -872,7 +875,12 @@
     const list = world.troops;
     if (list && list.length) {
       current = world;
-      for (const t of list) { passing = t.side || null; stepOne(world, t, dt); }
+      for (const t of list) {
+        passing = t.side || null; stepOne(world, t, dt);
+        // (the crosshair's bloom settles and its flash fades - see the mouse aim in pw-app)
+        if (t.bloom) t.bloom = Math.max(0, t.bloom - dt * 0.9);
+        if (t.flash) t.flash = Math.max(0, t.flash - dt * 6);
+      }
       passing = null;
       for (let q = list.length - 1; q >= 0; q -= 1) if (list[q].dead && list[q].deadFor > CORPSE) list.splice(q, 1);
     }

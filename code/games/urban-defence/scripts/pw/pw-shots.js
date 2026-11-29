@@ -93,7 +93,8 @@
     const speed = spec.speed ?? (k.missile ? k.launch : k.speed);
     const shot = { kind, k, x: spec.x, y: spec.y, vx: dx * speed + (spec.vx0 || 0), vy: dy * speed + (spec.vy0 || 0),
       e: k.punch || 0, side: spec.side || null, from: spec.from || null, target: spec.target || null, aimDy: spec.aimDy || 0,
-      age: 0, fuel: k.burn || 0, run: 0, wet: false, done: false, n: seq, id: stats.fired, look: spec.look || null, x0: spec.x, y0: spec.y };
+      age: 0, fuel: k.burn || 0, run: 0, wet: false, done: false, n: seq, id: stats.fired, look: spec.look || null, x0: spec.x, y0: spec.y,
+      tier: Math.max(1, spec.tier | 0 || 1) };
     (world.shots || (world.shots = [])).push(shot);
     stats.fired += 1;
     return shot;
@@ -442,10 +443,16 @@
     const big = s.k.blast ? 10 : s.kind === 'bullet' ? 3 : 7;
     for (let n = 0; n < big; n += 1) particles.spawn(x + 0.5 + (rnd() - 0.5) * 2, y - 0.5, (rnd() - 0.5) * 40 + s.vx * 0.02, -60 - rnd() * 90 * (big / 5), M.WATER, 0, F().WATER, 4);
   }
+  // (the user's: missile blasts get larger at later city levels - each level past the first adds a quarter
+  // to both the blast's reach and its power)
+  const tierScale = (tier) => 1 + 0.25 * (Math.max(1, tier | 0) - 1);
   function burst(world, s, x, y) {
     s.done = true; s.x = x; s.y = y;
     stats.burst += 1;
-    const [radius, power] = s.k.blast;
+    const [base, basePower] = s.k.blast;
+    // (a missile's burst grows with the city that fired it: its level - see tierScale)
+    const grow = s.k.missile && !s.k.prox ? tierScale(s.tier) : 1;
+    const radius = base * grow, power = basePower * grow;
     if (PW.explode) PW.explode(world, world.particles, { x, y, radius, power });
   }
   // A round strikes a unit: the unit takes it (see its target); an explosive one bursts on it.
