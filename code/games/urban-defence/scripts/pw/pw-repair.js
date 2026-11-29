@@ -76,6 +76,44 @@
     const REST_LOOKS = 3, REST_STEADY = 12, REST_EVERY = 20, REST_GIVE_UP = 30 * 60;
     // (the ground row the building first stood on: it never comes down past it)
     const homeOf = (b) => (b.homeGround !== undefined ? b.homeGround : b.ground);
+    // (the user's, 2026-11-30: a building is rebuilt when its units can WALK OUT of it.
+    // Doorways are the spans between gate piers; each must stand open a trooper's height
+    // off its own floor line. The crews clear what blocks a doorway - unowned, not the
+    // bundle's, not water - and a doorway another's cells wall stays a site's problem.)
+    const TROOPER_H = 25;
+    const doorways = (b) => {
+      const piers = (b.gates || []).slice().sort((p, q) => p.x - q.x), out = [];
+      for (let i = 0; i + 1 < piers.length; i += 1) {
+        const gap = piers[i + 1].x - piers[i].x;
+        if (gap >= 4 && gap <= 40) out.push([piers[i].x + 1, piers[i + 1].x - 1]);
+      }
+      return out;
+    };
+    const doorBlocked = (b, x) => {
+      const f = PW.foundations && PW.foundations.floorLineAt ? PW.foundations.floorLineAt(b, x) : b.ground;
+      for (let y = f - 1; y > f - TROOPER_H; y -= 1) {
+        if (PW.mat.phase[PW.get(world, x, y) & 63] > PW.PHASE.GAS) return y;
+      }
+      return 0;
+    };
+    const gatesPass = (b) => doorways(b).every(([a, c]) => { for (let x = a; x <= c; x += 1) if (doorBlocked(b, x)) return false; return true; });
+    const clearGates = (b) => {
+      for (const [a, c] of doorways(b)) {
+        for (let x = a; x <= c; x += 1) {
+          const f = PW.foundations && PW.foundations.floorLineAt ? PW.foundations.floorLineAt(b, x) : b.ground;
+          for (let y = f - 1; y > f - TROOPER_H; y -= 1) {
+            const cid = PW.get(world, x, y) & 63;
+            if (PW.mat.phase[cid] <= PW.PHASE.GAS) continue;
+            const o = PW.getOwner(world, x, y);
+            if ((o && o !== b.owner) || o >= 60000 || cid === PW.M.PIPE || cid === PW.M.WATER || (PW.getFlags(world, x, y) & PW.FLAG.HOLLOW)) continue;
+            PW.set(world, x, y, PW.M.AIR, { quiet: true });
+            if (o) PW.setOwner(world, x, y, 0);
+          }
+        }
+        PW.refreshGroundTop(world, Math.max(4, a - 1));
+        for (let x = a; x <= c; x += 1) PW.refreshGroundTop(world, x);
+      }
+    };
     const bundleAt = (x, y) => (PW.get(world, x, y) & ID_MASK) === M.PIPE || (PW.getFlags(world, x, y) & PW.FLAG.HOLLOW) !== 0;
     const tunnelAt = (x, y) => (PW.getFlags(world, x, y) & PW.FLAG.TUNNEL) !== 0;
     // (the bundle's bed beside its bore is the line's, not the heap)
@@ -90,7 +128,12 @@
     const openAt = (x, y) => PW.mat.phase[PW.get(world, x, y) & ID_MASK] <= PW.PHASE.GAS && !PW.getOwner(world, x, y);
     // (what the bed may come down into: open air, loose wreck, the mound, the bundle - re-laid after)
     const giveAt = (b, x, y) => !tunnelAt(x, y) && (openAt(x, y) || looseAt(x, y) || bundleAt(x, y)
-      || ((PW.get(world, x, y) & ID_MASK) === M.FILL && !PW.getOwner(world, x, y)));
+      || ((PW.get(world, x, y) & ID_MASK) === M.FILL && !PW.getOwner(world, x, y))
+      // (N154: the street's own bed on the last rows home - a followed first seat keeps the road
+      // bed beside its floor, and one such cell at home+2 held a whole come-down 33 rows up for
+      // ever on seed 7. The town re-paves its street under a landed building as it always has.)
+      || (y >= homeOf(b) - 4 && !PW.getOwner(world, x, y)
+        && ((PW.get(world, x, y) & ID_MASK) === M.ROADBED || (PW.get(world, x, y) & ID_MASK) === M.ASPHALT)));
     // (1) At rest: the building's lot - the body and the fence round it, down to where its heap
     // lies - quiet, no ball of it still rising or floating, a few looks running. Quiet is PS's
     // recipe with the solids judged by the heap's own profile (as the re-found's look does: smoke
@@ -582,9 +625,6 @@
         if (particles && F && (stats.restored & 3) === 0) {
           particles.spawn(cell.x + 0.5, cell.y + 0.5, ((PW.hash2(cell.x, cell.y) & 63) - 32) * 0.6, -26, M.DEBRIS | 3 << 6, 0, 0, 3);
         }
-        // The god's foam: now and then a small white colony of Life plays over the fresh work
-        // and dies away (black and white are the dead machine god's colours; pw-life runs it).
-        if (world.lifeGame && (PW.hash2(cell.x, cell.y) & 31) === 7) world.lifeGame.seed(cell.x, cell.y - 3, 2, world.lifeGame.WHITE);
         kill(idx, cell);
         return true;
       };
@@ -688,6 +728,13 @@
               // (home: the rest of the mound goes)
             } else if (b.paceSecs && b.buildFree && paceElapsed(b) < b.paceSecs) {
               // (N122: built, it is not whole till its kind's time is up - the last touches)
+            } else if (!gatesPass(b)) {
+              // (the user's, 2026-11-30: a rebuilt building COUNTS rebuilt only once its own
+              // units pass its gates - a doorway the heap, a bank or the works left walled is
+              // the crews' to clear before the site closes. clearGates takes the unowned
+              // blockage out of each doorway; what it cannot take - another's cells, the
+              // bundle - keeps the job open and the building a site.)
+              clearGates(b);
             } else {
               if (b.mound && homeOf(b) <= b.ground + 3) b.mound = null;
               const stock = world.stock && world.stock[b.side];

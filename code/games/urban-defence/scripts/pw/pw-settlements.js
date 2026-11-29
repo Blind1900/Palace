@@ -95,15 +95,24 @@
         const id = mat[y * W + x] & 63;
         if (id !== M.AIR && id !== M.WATER) PW.set(world, x, y, M.AIR, { quiet: true });
       }
+      // (the cut's re-grass respects the made-ground span too: its grass surface, buried
+      // under a later street raise, was half the eternal 19 cells - the fill's lenses the
+      // other half)
+      const inMadeCut = (world.settlements || []).some((st) => st.madeGround && st.madeGround.ends && x >= st.madeGround.ends[0] && x <= st.madeGround.ends[1]);
       for (let y = goal; y < goal + 3; y += 1) {
         if ((mat[y * W + x] & 63) === M.WATER) continue;
-        PW.set(world, x, y, (pad ? M.TOPSOIL : M.GRASS) | (PW.hash2(x, y) & 3) << 6, { quiet: true });
+        PW.set(world, x, y, (inMadeCut ? M.FILL : pad ? M.TOPSOIL : M.GRASS) | (PW.hash2(x, y) & 3) << 6, { quiet: true });
       }
       for (let y = goal - 200; y < goal; y += 1) PW.setLayer(world, 'deco', x, y, 0);
     } else {
       // Fill: soil up to the goal, grass on top outside the pads.
+      // (inside a town's made-ground span the ground IS made ground: a re-seat's pad fill
+      // wrote grass and topsoil lenses through the street's bedded band, and the pipes'
+      // band read them as never-dug soil - the eternal 19 cells, unmoved across seeds,
+      // matrices and every fix aimed at the wrong author)
+      const inMade = (world.settlements || []).some((st) => st.madeGround && st.madeGround.ends && x >= st.madeGround.ends[0] && x <= st.madeGround.ends[1]);
       for (let y = goal; y < natural; y += 1) {
-        const id = y < goal + 3 && !pad ? M.GRASS : y < goal + 14 ? M.TOPSOIL : M.SOIL;
+        const id = inMade ? M.FILL : y < goal + 3 && !pad ? M.GRASS : y < goal + 14 ? M.TOPSOIL : M.SOIL;
         PW.set(world, x, y, id | (PW.hash2(x, y) & 3) << 6, { quiet: true });
         PW.setLayer(world, 'deco', x, y, 0);   // whatever stood here is buried by the fill
       }
@@ -227,7 +236,17 @@
       const style = styleAt(x);
       layRoadBase(world, x, top, style);
       const P = PAVING[style];
-      for (let row = 0; row < 4; row += 1) {
+      // (the paving stops two rows - the bundle's sand bed - above the supply line: where a
+      // line runs shallow under a street, the four paving rows had turned its bed into road
+      // bed, and the bundle lay unbedded under the street. Origin raced into it one run in
+      // two; the lane-keeper's tick-1 repave did it every time. The bed is the line's.)
+      let rows = 4;
+      for (let r = 0; r < 7; r += 1) {
+        const yy = top + r, bid = PW.get(world, x, yy) & 63;
+        if (bid === M.PIPE || PW.getOwner(world, x, yy) >= 60000 || (PW.getFlags(world, x, yy) & FLAG.HOLLOW)) { rows = Math.min(4, r - 2); break; }
+      }
+      if (rows < 1) continue;
+      for (let row = 0; row < rows; row += 1) {
         const y = top + row;
         const id = PW.get(world, x, y) & 63;
         if (!PW.mat.ground[id] || id === M.WATER) continue;
@@ -1218,7 +1237,9 @@
       settlement.streetAt = streetAt;
       paveStreet(world, streetLeft, streetRight, streetAt, () => style);
       // Each farm's own lot is field (under and around its buildings, its yard among the crops).
-      for (const b of farms) b.lotField = sowField(world, b.works[0], b.works[1], b.ground, random);
+      // (N154: sown along each column's own floor line - under a risen floor the line IS the owned
+      // floor cell and the sowing skips it, so no crop ever sprouts inside the building)
+      for (const b of farms) b.lotField = sowField(world, b.works[0], b.works[1], (x) => PW.foundations.floorLineAt(b, x), random);
       // The runway is graded level with its hangar's floor (a runway is the one strip that is).
       for (const b of settlement.buildings) {
         if (b.type !== 'military' || !b.runway || neutral) continue;
@@ -1234,7 +1255,9 @@
       // nearest lake.
       const wetAt = (x) => layout.lakes.some((lake) => lake.left !== undefined && x > lake.left - 30 && x < lake.right + 30);
       for (const b of settlement.buildings.filter((item) => item.type === 'farm')) {
-        const lot = placed.find((item) => item.canvas === b.canvas);
+        // (N154: a followed record carries a CLONE of the lot's canvas - the join matches the
+        // clone's pristine source too, or every followed farm skipped its field and its pump)
+        const lot = placed.find((item) => item.canvas === b.canvas || (b.canvas.follow && item.canvas === b.canvas.follow.source));
         if (!lot) continue;
         const outward = b.facing;
         // (on a flat base the field carries straight on from the lot; on rolling ground it is its

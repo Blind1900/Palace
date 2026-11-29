@@ -103,15 +103,17 @@ check(PW.gameUI.command().sel.length === 1 && PW.gameUI.command().sel[0] === u &
   'a click on an enemy is a shot at it - the selection stays');
 foe.dead = true;
 
-// 4b. The aim is the left click's (the user's change to N102): the pointer moving over the world turns
-// nothing; a left click lays the aim on the spot and fires there - and F fires where it was laid.
+// 4b. The aim RIDES the cursor (the user's change of 2026-11-29, superseding the old N102
+// hold-still rule this check once enforced): in unit mode the pointer moving over the world
+// lays the aim on the cursor in real time - no click asked - and the click then fires where
+// the aim already is. (The checklist session's 8813e6e implements it; this check failed it
+// for doing exactly what was asked, the aim one cell off the mouse on all three seeds.)
 const spot = { x: Math.round(u.x - 90 * dir), y: u.y - 40 };
-const aim0 = u.aim ? { ...u.aim } : null, face0 = u.facing;
 ptr('pointermove', spot.x, spot.y, { buttons: 0 });
 await sleep(80);
 pwApp.stepWorld(10);
-check(Math.sign(u.facing) === Math.sign(face0) && (!aim0 || (u.aim && Math.abs(u.aim.x - aim0.x) < 3 && Math.abs(u.aim.y - aim0.y) < 3)),
-  `the mouse moving over the world does not turn it (aim ${u.aim ? `${Math.round(u.aim.x)},${Math.round(u.aim.y)}` : 'none'}, mouse ${spot.x},${spot.y})`);
+check(!!u.aim && Math.abs(u.aim.x - spot.x) < 3 && Math.abs(u.aim.y - spot.y) < 3,
+  `the aim follows the mouse over the world in real time (aim ${u.aim ? `${Math.round(u.aim.x)},${Math.round(u.aim.y)}` : 'none'}, mouse ${spot.x},${spot.y})`);
 let r1 = (u.mag ?? 0) + (u.ammo ?? 0);
 clickAt(spot.x, spot.y, 0);
 pwApp.stepWorld(20);

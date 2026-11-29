@@ -690,6 +690,20 @@
         bedCell(x, y - b, sand(-b));
         bedCell(x, y + BORE - 1 + b, sand(b));
       }
+      // (the line runs INSIDE a town's made ground - and where the contour had to dive
+      // below a thin made body, the trench is made REAL above the bed: natural cells
+      // between the bed's top and the ground above become fill, up to the street's first
+      // rows. Seed 3's eternal nineteen cells - topsoil a horizontal bore never disturbed,
+      // sitting between a deep line and a thin made body - were exactly this gap.)
+      if ((world.settlements || []).some((st) => st.madeGround && st.madeGround.ends && x >= st.madeGround.ends[0] && x <= st.madeGround.ends[1])) {
+        const gt = world.groundTop[x];
+        for (let yy = y - BED - 1; yy > gt + 3; yy -= 1) {
+          const cid = mat[yy * W + x] & ID_MASK;
+          if (!terrain[cid] || cid === M.ORE || cid === M.BEDROCK || PW.getOwner(world, x, yy) || isTunnel(x, yy)) break;
+          PW.set(world, x, yy, M.FILL, { quiet: true, lay: true });
+          PW.setLayer(world, 'paint', x, yy, rgb(tone(SAND, 0.8)));
+        }
+      }
       for (let r = 0; r < BORE; r += 1) {
         const lane = r & 1 ? LANES[(r - 1) >> 1] : null;
         const shut = lane && !laneOpen(line.lanes, lane.resource, x);
@@ -725,7 +739,15 @@
     }
     function layRiser(line, anchor) {
       if (anchor.kind !== 'core') {
-        const xt = teeClear(line, anchor.x);
+        let xt = teeClear(line, anchor.x);
+        // (no riser down a road tunnel's bore: on seed 11 the one column a tower's riser
+        // wanted was the b mouth itself - the through-line lays under the bed, but a riser
+        // crossing the road's clearance walls the army's way. It comes down just outside
+        // the face instead, its feeder reaching the rest of the way, as teeClear's shifts
+        // always have.)
+        for (const t of world.roadTunnels || []) {
+          if (xt >= t.a - 2 && xt <= t.b + 2) { xt = (xt - t.a < t.b - xt) ? t.a - 4 : t.b + 4; break; }
+        }
         if (xt !== anchor.x) { layFeeder(line, anchor.x, xt, anchor.y, anchor.flow === 'out' ? anchor.resource : null); anchor = { ...anchor, x: xt, fedFrom: anchor.x }; }
       }
       const lineY = line.ys[Math.max(0, Math.min(line.ys.length - 1, anchor.x - line.x0))];
@@ -929,7 +951,14 @@
       for (const [key, v] of cells) {
         if (!(v & 3)) continue;
         const x = key % W, y = (key - x) / W, id = mat[key] & ID_MASK;
-        if (PW.getOwner(world, x, y) === line.owner || spanAt(x, y)) continue;
+        if (PW.getOwner(world, x, y) === line.owner) continue;
+        if (spanAt(x, y)) {
+          // Licensed or not, a turn's ring on a building's SOLID works is sleeved, and a sleeved
+          // ring is a cut lane (N154's followed bases put the dive right at the span's edge). Only
+          // the span's open room is the fitting's to take.
+          if (!PW.mat.open[id] && buildingOwned(x, y) && !terrain[id]) return true;
+          continue;
+        }
         if (PW.mat.open[id] && isTunnel(x, y)) return true;
         if (!PW.mat.open[id] && buildingOwned(x, y) && !terrain[id]) return true;
       }

@@ -786,6 +786,123 @@
     return reach;
   }
 
+  // ---- N154 (the user's): the ground floor follows the ground ---------------------------------------
+  // Within a budget of half a storey the floor is not one level row: each interior column's floor
+  // sits on the natural surface, whose top cells become floor material - the surface is
+  // transformed, not flattened. Walls and every storey above stay level at G; only the core
+  // vaults' and the spawn pad's beds are levelled (and a hangar's whole floor: its door at grade).
+  // The profile is 0 at those bands, eases a cell a column, and clamps to the budget.
+  // The floor follows NATURAL ground only. On a heap, on fill, on any made ground the column
+  // holds at G - so a re-found on its own wreck gets the flat blueprint and comes down with the
+  // heap exactly as N100 wrote it (followed dips were packed to fill each re-seat and the
+  // come-down chased its own tail), while a first seat - placed before the made-ground stage -
+  // still rides the land.
+  const FOLLOW = 14;   // the budget: how far the floor may ride above or below G (half a storey is 20)
+  // (the land's own solid grounds - not loose heaps, not debris, not fill, not pavings: mat.terrain
+  // counts those and a floor laid on them would ride a surface the crews are about to eat)
+  const NATURAL = new Uint8Array(64);
+  for (const id of [M.GRASS, M.TOPSOIL, M.SOIL, M.CLAY, M.GRAVEL, M.STONE, M.BEDROCK, M.SAND, M.ORE]) NATURAL[id] = 1;
+  function floorProfile(world, p, canvas, worldX) {
+    const S = PW.buildingKit && PW.buildingKit.S;
+    if (!S || PW.NO_FLOOR_FOLLOW) return null;
+    // (a mine never follows: its yard stands over its own workings, and a dropped floor line put
+    // the suite's probe - and the yard's props - into the drift's open air)
+    if (canvas.meta && canvas.meta.type === 'mine') return null;
+    const { x0, x1, G } = p;
+    const n = x1 - x0 + 1;
+    const dy = new Int16Array(n);
+    const hold = new Uint8Array(n);   // 1: this column's floor stays at G
+    const ROLE = PW.buildingKit.ROLE;
+    const bandTop = canvas.ground - S.FLOOR + S.SLAB;
+    const holdSpan = (a, b) => { for (let x = Math.max(x0, a); x <= Math.min(x1, b); x += 1) hold[x - x0] = 1; };
+    // walls and frames hold the line (their courses stay level; their feet already run down)
+    for (let cx = 0; cx < canvas.width; cx += 1) {
+      for (let y = bandTop; y < canvas.ground; y += 1) {
+        const r = canvas.role[y * canvas.width + cx];
+        if (r === ROLE.WALL || r === ROLE.FRAME || r === ROLE.STAIR || r === ROLE.CORE) { holdSpan(worldX + cx, worldX + cx); break; }
+      }
+    }
+    // the levelled beds: core vaults, the spawn pad, a hangar's floor (the door drives out at grade)
+    for (const k of canvas.cores || []) if (k.vault) holdSpan(worldX + k.vault.x0 - 2, worldX + k.vault.x1 + 2);
+    if (canvas.pad) holdSpan(worldX + canvas.pad.x0 - 2, worldX + canvas.pad.x1 + 2);
+    if (canvas.hangar) holdSpan(worldX + canvas.hangar.left, worldX + canvas.hangar.right);
+    for (const d of canvas.doors || []) holdSpan(worldX + d.x - 3, worldX + d.x + 3);
+    // N3 holds over N154: a drive-through ground storey (the gate halls' raise - the streets run
+    // through them, every friendly hull with them) does not follow AT ALL for now. The tanks'
+    // corridor reads the grade at b.ground flat, and a risen floor's cells stood in it as friendly
+    // solids a tank will not crush - "no room", the whole town impassable (seed 7, pw-tank and
+    // pw-vehicle). Teaching the corridor floorLineAt is PS's side; until that lands, the gate
+    // halls stay level and the follow lives on farms, wings, posts and every unraised body.
+    const drive = !!(canvas.meta && canvas.meta.hallRaise);
+    if (drive) return null;
+    const budget = FOLLOW, run = 1;
+    let any = false;
+    for (let k = 0; k < n; k += 1) {
+      if (hold[k]) { dy[k] = 0; continue; }
+      const g = p.natural(x0 + k);
+      const id = PW.get(world, x0 + k, g) & 63;
+      if (!NATURAL[id]) { hold[k] = 1; dy[k] = 0; continue; }   // heap, fill, made ground: hold at G
+      dy[k] = Math.max(-budget, Math.min(budget, g - G));
+      if (dy[k]) any = true;
+    }
+    if (!any) return null;
+    // eased a step each `run` columns, holds pinned at 0 (both passes, so a band pulls its
+    // neighbours in; the step lands on the run's grid so the two passes agree)
+    const give = (k) => (k % run === 0 ? 1 : 0);
+    for (let k = 1; k < n; k += 1) if (!hold[k]) dy[k] = Math.max(dy[k - 1] - give(k), Math.min(dy[k - 1] + give(k), dy[k]));
+    for (let k = n - 2; k >= 0; k -= 1) if (!hold[k]) dy[k] = Math.max(dy[k + 1] - give(k + 1), Math.min(dy[k + 1] + give(k + 1), dy[k]));
+    return { x0, dy, at: (x) => (x < x0 || x > x1 ? 0 : dy[x - x0]) };
+  }
+  // The canvas itself takes the profile, once, as a clone - so the stamp, the crews building the
+  // blueprint cell by cell (options.grow), the as-built print and every suite read ONE truth and
+  // pw-stamp and pw-repair need no change. Per shifted column the ground-storey band moves by dy:
+  // down, the room stretches at its top (the row under the first slab repeats); up, the band's top
+  // rows are cropped - the room gets shorter, never the slab overwritten. Furniture, lamps' baked
+  // glow and the floor finish ride with their rows.
+  function applyFloorFollow(canvas, follow, worldX) {
+    const S = PW.buildingKit.S;
+    const raise = (canvas.meta && canvas.meta.hallRaise) || 0;
+    const bandTop = canvas.ground - (S.FLOOR + raise) + S.SLAB;
+    const bandBot = Math.min(canvas.height - 1, canvas.ground + 2);   // the floor's own embed rows
+    const c = { ...canvas, mat: canvas.mat.slice(), paint: canvas.paint.slice(), back: canvas.back.slice(),
+      deco: canvas.deco.slice(), role: canvas.role.slice(),
+      // (source: the pristine canvas, kept so a re-found can follow its NEW ground - the heap it
+      // sinks with, the land at the end - instead of carrying a dead profile; costs nothing, the
+      // growth holds these originals anyway)
+      follow: { x0: follow.x0 - worldX, dy: follow.dy, source: canvas } };
+    const W = canvas.width;
+    for (let cx = 0; cx < W; cx += 1) {
+      const d = follow.at(worldX + cx);   // (0 outside the body span and at every held column)
+      if (!d) continue;
+      const col = (y) => y * W + cx;
+      if (d > 0) {
+        // the floor drops: band rows walk down from the bottom, the top row's back repeats above
+        for (let y = Math.min(canvas.height - 1 - d, bandBot); y >= bandTop; y -= 1) {
+          const from = col(y), to = col(y + d);
+          c.mat[to] = canvas.mat[from]; c.paint[to] = canvas.paint[from];
+          c.back[to] = canvas.back[from]; c.deco[to] = canvas.deco[from]; c.role[to] = canvas.role[from];
+        }
+        for (let y = bandTop; y < bandTop + d; y += 1) {
+          const to = col(y), src = col(bandTop);
+          c.mat[to] = 0; c.paint[to] = 0; c.role[to] = 0; c.deco[to] = 0;
+          c.back[to] = canvas.back[src] || c.back[to];
+        }
+      } else {
+        // the floor rises: band rows walk up from the top; the band's own top rows are cropped
+        for (let y = bandTop - d; y <= bandBot; y += 1) {
+          const from = col(y), to = col(y + d);
+          c.mat[to] = canvas.mat[from]; c.paint[to] = canvas.paint[from];
+          c.back[to] = canvas.back[from]; c.deco[to] = canvas.deco[from]; c.role[to] = canvas.role[from];
+        }
+        // below the risen floor the column is the land's own: the canvas holds nothing there
+        for (let y = bandBot + d + 1; y <= bandBot; y += 1) {
+          const to = col(y);
+          c.mat[to] = 0; c.paint[to] = 0; c.back[to] = 0; c.deco[to] = 0; c.role[to] = 0;
+        }
+      }
+    }
+    return c;
+  }
   function place(world, canvas, worldX, options = {}) {
     const style = options.style || (canvas.meta && canvas.meta.style) || 'modern';
     const extent = measure(world, canvas, worldX, style);
@@ -793,15 +910,21 @@
     const p = extent.plan;
     const owner = options.owner || 0;
     const { G } = p;
-    // Clear plants over the lot, then cut the building's own footprint down to the floor.
+    // N154: the floor's own line per column; the cut, the plinth and the canvas follow it, not G.
+    const follow = floorProfile(world, p, canvas, worldX);
+    const lineAt = (x) => G + (follow ? follow.at(x) : 0);
+    if (follow) canvas = applyFloorFollow(canvas, follow, worldX);
+    // Clear plants over the lot, then cut the building's own footprint down to the floor's line -
+    // within the follow budget that line IS the surface, and nothing is dug at all.
     for (let x = p.x0 - 2; x <= p.x1 + 2; x += 1) {
-      for (let y = Math.min(ground(world, x), G) - 240; y < Math.min(ground(world, x), G); y += 1) PW.setLayer(world, 'deco', x, y, 0);
-      for (let y = Math.min(ground(world, x), G); y < G; y += 1) dig(world, x, y);
+      const L = lineAt(Math.max(p.x0, Math.min(p.x1, x)));
+      for (let y = Math.min(ground(world, x), L) - 240; y < Math.min(ground(world, x), L); y += 1) PW.setLayer(world, 'deco', x, y, 0);
+      for (let y = Math.min(ground(world, x), L); y < L; y += 1) dig(world, x, y);
     }
     // A plinth under the floor wherever the ground is only a little lower (on a level lot too).
     for (let x = p.x0; x <= p.x1; x += 1) {
-      const g = p.natural(x);
-      if (g > G && g <= G + PLINTH) for (let y = G; y < g + (g > G + FLAT ? EMBED : 0); y += 1) put(world, x, y, M.FOUNDATION, [118, 116, 110], owner);
+      const g = p.natural(x), L = lineAt(x);
+      if (g > L && g <= L + PLINTH) for (let y = L; y < g + (g > L + FLAT ? EMBED : 0); y += 1) put(world, x, y, M.FOUNDATION, [118, 116, 110], owner);
     }
     const walls = p.uphill.map((side) => retainingWall(world, p, side, owner)).filter(Boolean);
     const under = underStructure(world, p, owner);
@@ -827,5 +950,22 @@
       works: [extent.left - (rampReach ? rampReach[0] : 0), extent.right + (rampReach ? rampReach[1] : 0)], grown: !!options.grow };
   }
 
-  PW.foundations = { plan, measure, place, lie, allows, rockTerrace, coreRoots, bedUnderbody, STEEP, STYLE, CUT_MAX, CUT_MAX_HANGAR };
+  // N154: a re-found building's blueprint, re-followed on the ground it stands on NOW - the heap it
+  // came down onto, the land once the heap is eaten (pw-cores calls this each re-seat). Always from
+  // the pristine source, never a clone of a clone; null means "use the canvas as it is".
+  function refollow(world, canvas, worldX, G) {
+    if (PW.NO_FLOOR_FOLLOW) return null;
+    const x0 = worldX + canvas.body.left, x1 = worldX + canvas.body.right;
+    const p = { x0, x1, G, natural: (x) => world.groundTop[Math.max(0, Math.min(world.width - 1, x))] };
+    const f = floorProfile(world, p, canvas, worldX);
+    return f ? applyFloorFollow(canvas, f, worldX) : canvas;
+  }
+  // N154: the floor's row at column x for a placed building - b.ground plus the follow profile the
+  // canvas clone carries. The one lookup every check and system should use instead of b.ground flat.
+  function floorLineAt(b, x) {
+    const f = b && b.canvas && b.canvas.follow;
+    if (!f) return b ? b.ground : 0;
+    return b.ground + (f.dy[(x - b.ox) - f.x0] || 0);
+  }
+  PW.foundations = { plan, measure, place, lie, allows, rockTerrace, coreRoots, bedUnderbody, floorLineAt, refollow, STEEP, STYLE, CUT_MAX, CUT_MAX_HANGAR };
 })();

@@ -337,7 +337,20 @@
       // past the body and would chew the road's earthworks (the seatChain's transient
       // re-seats did exactly that). The drive is the road's ground, kept clear like a
       // barrier's. One rule here covers appends, infill, chains and joints alike.
-      for (const t of lot.ring >= 0 ? city.tunnels || [] : []) {
+      // (N139 exposed: the guard read city.tunnels - but a tunnel is the WORLD's, and a SECOND
+      // city growing toward a portal another bored never saw it: its terrace walled the mouth 57
+      // rows high ten cells outside the exit, seed 3. Every city's lots keep off every drive.)
+      // (and MAINS keep off too - a military base seated sixteen cells outside a mouth walled the
+      // army's way out 57 rows high: the hull's nose met it with the suite's goal 18 cells inside
+      // it. But only the MOUTHS are the drive's ground, ~60 cells past each exit: the first cut
+      // guarded the tunnel's whole span, and the far city - whose portal it IS - slid fourteen
+      // hundred cells off it. The bore runs deep; the surface above it is anyone's.)
+      const drives = [...(lot.ring >= 0 ? city.tunnels || [] : []),
+        ...(world.roadTunnels || []).flatMap((t) => [
+          { nearX: t.a - 26, farX: t.a + 26 },
+          { nearX: t.b - 26, farX: t.b + 26 },
+        ])];
+      for (const t of drives) {
         const tA = Math.min(t.nearX ?? t.x0, t.farX ?? t.x1) - 34, tB = Math.max(t.nearX ?? t.x0, t.farX ?? t.x1) + 34;
         if (centerX + w / 2 > tA && centerX - w / 2 < tB) return false;
       }
@@ -368,11 +381,16 @@
       // its connectors - which also heals any cut the foundation work just made. A re-seat
       // released the old threading in eraseLot, so the pair never doubles up.
       lot.faction = city.faction;
-      if (world.pipes && world.pipes.connectCore && city.faction) {
+      // (a NEUTRAL town's line is side 'neutral', not no side: gated on the faction, a neutral
+      // town's re-seat neither released its old threading nor threaded the new seat - two
+      // population towers moved a hundred cells and stood unthreaded beside their own stale
+      // sockets, the race origin's pipes check met one roll in a few)
+      lot.pipeSide = city.faction || 'neutral';
+      if (world.pipes && world.pipes.connectCore) {
         const rec = world.buildings[lot.owner - 1];
         for (const core of rec.cores || []) {
           if (core.orb || core.standing || !core.vault) continue;
-          world.pipes.connectCore(core.x, core.y, city.faction, world.pipes.TAPS[lot.type], lot.owner);
+          world.pipes.connectCore(core.x, core.y, lot.pipeSide, world.pipes.TAPS[lot.type], lot.owner);
         }
       }
       // N73: the build order the user asked for - the cores stand first and the pipes already
@@ -395,6 +413,10 @@
       clearSimAround(lot.placed.x0 - 8, lot.placed.y0 - 8, lot.placed.x1 + 8, lot.placed.y1 + 60);
       clearPlants(lot.placed);
       flashes.push({ box: { ...lot.placed }, age: 0 });
+      // (a seat changes the lane - the keeper looks WITHIN A SECOND, not on the very next
+      // step: at zero, a build storm had it sweeping the city's whole width nearly every
+      // step, and the mountain-base story ran 594 wall seconds against the baseline's 322)
+      city.laneKeepAt = Math.min(city.laneKeepAt ?? Infinity, city.clock + 1);
       return true;
     }
     // N120 (the user's): growth replaces the trees in its way - every plant rooted in the lot's
@@ -430,7 +452,8 @@
       const p = lot.placed;
       if (!p) return;
       // Let go of the bundle first: spans and threaded cores off, the pipe itself stays.
-      if (lot.faction && world.pipes && world.pipes.releaseBuilding) world.pipes.releaseBuilding(lot.faction, lot.owner);
+      const pipeSide = lot.pipeSide || lot.faction || 'neutral';   // (a gen-laid town's lot never passed placeLot: it has no pipeSide yet)
+      if (pipeSide && world.pipes && world.pipes.releaseBuilding) world.pipes.releaseBuilding(pipeSide, lot.owner);
       // N73: a build job still working this lot dies with it (its coordinates go stale).
       if (world.repair && world.repair.jobs) world.repair.jobs.delete(lot.owner);
       // A wing's welds go with it (they live OUTSIDE the lot's own box).
@@ -463,35 +486,301 @@
       };
       for (let x = x0; x <= x1; x += 1) {
         const s = surf(x);
+        // (never refill a TUNNEL and never bury a ROAD: an erase by seed 11's b mouth laid
+        // its regrown hillside straight through the bore's clearance - a 56-row earth plug
+        // at 10434 reading as 'natural' topsoil over soil - and the same fill plugs under a
+        // mouth's arch ring, where the road runs in the open. The road's air is the army's.)
+        let roadY = Infinity;
+        for (let y = y1; y >= Math.max(y0, Math.min(s, trench(x))); y -= 1) {
+          const c = PW.get(world, x, y) & 63;
+          if (c === M.ASPHALT || c === M.ROADBED || (PW.getFlags(world, x, y) & FLAG.ROAD)) roadY = y;
+        }
         for (let y = Math.max(y0, Math.min(s, trench(x))); y <= y1; y += 1) {
           if ((PW.get(world, x, y) & 63) !== M.AIR || PW.getLayer(world, 'back', x, y)) continue;
+          if (PW.getFlags(world, x, y) & (FLAG.TUNNEL | FLAG.CARVED)) continue;
+          if (y < roadY && y > roadY - 96) continue;
           const d = y - s;
-          const id = d < 0 ? M.SOIL : d < 3 ? M.GRASS : d < 16 ? M.TOPSOIL : d < 260 ? M.SOIL : M.STONE;
+          // (inside a settlement's made-ground span the town's ground IS made ground, its
+          // full depth - a natural regrow there left grass and topsoil lenses buried under
+          // the re-laid street, and the pipes' bedded band read them as never-dug soil)
+          const inMade = (world.settlements || []).some((st) => st.madeGround && st.madeGround.ends && x >= st.madeGround.ends[0] && x <= st.madeGround.ends[1]);
+          const id = inMade ? M.FILL : d < 0 ? M.SOIL : d < 3 ? M.GRASS : d < 16 ? M.TOPSOIL : d < 260 ? M.SOIL : M.STONE;
           PW.set(world, x, y, id | (PW.hash2(x >> 3, y >> 3) & 3) << 6, Q);
         }
         PW.refreshGroundTop(world, x);
       }
       clearSimAround(x0, y0, x1, y1);
+      // (PS's shelf rule needs a LOOK where the ground dropped: stability only judges what
+      // something disturbs, and paving this erase leaves hanging - one end joined, air below -
+      // otherwise rests untouched until a hull rests ON it, blocked for ever. The disturb
+      // makes the next look run here and the shelves come down.)
+      if (!PW.NO_ERASE_DISTURB && world.stability && world.stability.disturb) world.stability.disturb(x0, y0, x1, y1);
       // (a lot whose works had sleeved the supply line - a plinth laid across the bore - hands those
       // columns back filled: the line lays them again, its lanes carved through the fill - the
       // seed-11 re-seat left ten lane cells bare air)
       if (boreR >= boreL && world.pipes && world.pipes.heal) world.pipes.heal(boreL - 4, boreR + 4);
       lot.placed = null;
       world.buildings[lot.owner - 1] = emptyRecord(lot.owner);
+      // (an erase changes the lane too - same rule as a seat; no city rides in here, and an
+      // erase is rare enough that every keeper may look. But NOT at the erase's own ground:
+      // the keepers' burst at the erase tick banked twenty-eight columns beside a heap lot
+      // in the same breath as its re-seat, and the tower re-founded ninety rows up on the
+      // bank (seed 11, the PSRUN probe). The erased works span is the crews' for a while.)
+      for (const c of cities) {
+        (c.noBank = c.noBank || []).push({ a: p.worksL - 12, b: p.worksR + 12, until: c.clock + 120 });
+        c.laneKeepAt = Math.min(c.laneKeepAt ?? Infinity, c.clock + 1);   // (within a second, as a seat's)
+      }
     }
 
     // ---- Streets and bridges -----------------------------------------------------------------
+    // N141 kept (N139 exposed it): an erase AFTER the lane's last paving leaves its restored
+    // ground - or a seam over a valley - unpaved and unbanked, and no later seat may ever span
+    // it. The lane keeps itself: every LANE_KEEP seconds of a city's clock its street span is
+    // scanned for columns fallen more than 4 below their neighbours' line or stripped of their
+    // road, and only AROUND a find is the segment banked and paved again. And the moment any
+    // lot seats or goes, the keeper looks on the NEXT step - the one keep at a city's birth
+    // covers only its birth edges, and a drive can come sooner than any cadence returns.
+    const LANE_KEEP = 10;
+    function laneKeep(city) {
+      if (PW.NO_LANE_BANK || city.kind === 'farm') return;
+      city.laneKeepAt = city.laneKeepAt || 0;
+      if (city.clock < city.laneKeepAt) return;
+      city.laneKeepAt = city.clock + LANE_KEEP;
+      city.noBank = (city.noBank || []).filter((n) => city.clock < n.until);
+      const L = Math.min(city.edge.left, city.capEdge.left) + 8, R = Math.max(city.edge.right, city.capEdge.right) - 8;
+      if (R - L < 40) return;
+      // (the baseline reaches past a seam's own width - inside a nine-wide gap the near
+      // neighbours are just as deep and a short look saw nothing; and the pave spans the WHOLE
+      // run - a clipped window left a cliff face mid-seam, 'too steep' where 'drop' had been)
+      const base = (x) => Math.min(world.groundTop[Math.max(4, x - 12)], world.groundTop[Math.min(world.width - 5, x + 12)]);
+      for (let x = L + 2; x < R - 2; x += 3) {
+        // (a road tunnel's whole neighbourhood is its own: the lane-keeper's fills kept turning
+        // portal approaches into steep banks and the mouths' openings into walls)
+        if ((world.roadTunnels || []).some((t) => x >= t.a - 80 && x <= t.b + 80)) continue;
+        if (city.noBank.some((n) => x >= n.a && x <= n.b)) continue;   // (the erased span is the crews')
+        if (world.groundTop[x] - base(x) <= 4) continue;
+        let ra = x, rb = x;
+        while (ra > L + 2 && world.groundTop[ra - 1] - base(ra - 1) > 4) ra -= 1;
+        while (rb < R - 2 && world.groundTop[rb + 1] - base(rb + 1) > 4) rb += 1;
+        if (rb - ra + 1 <= 120) paveSegment(city, Math.max(L, ra - 20), Math.min(R, rb + 20));
+        x = rb + 20;
+      }
+      // (a ONE-column crack the stride never samples: the seam between a re-seated apron
+      // and the raised ground beside it stood twenty deep and one wide at 1964, seed 11 -
+      // the wheels arc over cracks, but no detector sampling every third column can see
+      // one. Cracks are cheap to find exactly: integer compares, stride one.)
+      for (let x = L + 2; x < R - 2; x += 1) {
+        const g = world.groundTop[x], target = Math.max(world.groundTop[x - 1], world.groundTop[x + 1]);
+        if (g - target <= 12) continue;
+        if ((world.roadTunnels || []).some((t) => x >= t.a - 80 && x <= t.b + 80)) continue;
+        if (city.noBank.some((n) => x >= n.a && x <= n.b)) continue;
+        let bad = false;
+        for (let y = target; y < Math.min(world.height - 2, g) && !bad; y += 1) {
+          const cid = PW.get(world, x, y) & 63;
+          if (cid === M.WATER || cid === M.PIPE || PW.getOwner(world, x, y) >= 60000 || (PW.getFlags(world, x, y) & FLAG.HOLLOW)) bad = true;
+        }
+        if (bad) continue;
+        for (let y = target; y < g; y += 1) {
+          if (PW.getOwner(world, x, y)) continue;
+          PW.set(world, x, y, M.FILL | ((PW.hash2(x >> 3, y >> 3) & 3) << 6), Q);
+        }
+        PW.refreshGroundTop(world, x);
+        if (world.surface0) world.surface0[x] = world.groundTop[x];
+      }
+    }
     function paveSegment(city, a, b) {
       const x0 = Math.max(4, Math.min(a, b)), x1 = Math.min(world.width - 5, Math.max(a, b));
       if (x1 - x0 < 3) return;
+      // N132 extended to the LANE (N139/N154 exposed it): each lot banks up to its own floor, but
+      // the seam BETWEEN two lots had no banking rule at all - over a valley the lane simply ended
+      // in a hundred-row void nine cells wide, and the hull rightly halted at the brink (seed 3,
+      // pw-vehicle). The lane is banked to a straight line between its shoulders before it is
+      // paved: made ground the apron way, capped at MAX_FILL-deep like a bridge's embankment.
+      if (!PW.NO_LANE_BANK) {
+        // (NARROW seams only: a run of at most SEAM wide between solid shoulders. The first cut
+        // of this rule banked whole mountain-foot valleys before their tunnels were planned and
+        // buried the portals - a wide fall is the land's own, a bridge's or a tunnel's job.)
+        const SEAM = 120;   // (wide enough for a portal-approach depression laneKeep hands over)
+        // The gate is LOCATION, not material: the lane is the city's own span, so seams are
+        // banked only strictly INSIDE its edges - never past them, where mountain notches and
+        // future portals live. (Material couldn't tell: the city's own banking wears grass.)
+        const inCity = (x) => x > Math.min(city.edge.left, city.capEdge.left) + 8 && x < Math.max(city.edge.right, city.capEdge.right) - 8;
+        const seamTop = (x) => world.groundTop[Math.max(4, Math.min(world.width - 5, x))];
+        let run = null;
+        const runs = [];
+        for (let x = x0; x <= x1 + 1; x += 1) {
+          const deep = x <= x1 && seamTop(x) - Math.min(seamTop(x0 - 2), seamTop(x1 + 2)) > 4 && inCity(x);
+          if (deep) { if (!run) run = [x, x]; else run[1] = x; } else if (run) { runs.push(run); run = null; }
+        }
+        for (const [ra, rb] of runs) {
+          if (rb - ra + 1 > SEAM) continue;
+          if (!inCity(ra - 1) || !inCity(rb + 1)) continue;
+          const shA = seamTop(ra - 1), shB = seamTop(rb + 1);
+          // (the bank is a LANE, so it keeps to the grade a hull CLIMBS, not what it survives
+          // going down: a rise taller than a tank's stride (PW.tanks.STEP) climbs only at
+          // MAX_SLOPE or less, and the straight line between far-apart shoulders laid 45
+          // degrees - taken downhill, a wall uphill. Two thirds of the climb grade keeps a
+          // margin. Shoulders past the straight line's capacity - a lot's high terrace over
+          // a valley, seeds 3 and 11 - get ONE ramp off the HIGH shoulder, run on past the
+          // seam's far edge until it meets the land: an embankment ends in a ramp, never in
+          // a plateau's new cliff.)
+          // (fixed, not read from PW.tanks: troopers walk these lanes too, and a raised tank climb
+          // must not steepen every bank the city lays)
+          const TK = { MAX_SLOPE: 43, STEP: 22 };
+          const MAXG = Math.tan((TK.MAX_SLOPE * Math.PI) / 180) * 0.72;
+          const span = Math.max(1, rb - ra);
+          // (the bank stays off what is not the LANE's: a FIELD keeps its crop - fields and
+          // roads never share ground - and a building's footprint keeps its own floor and
+          // mounds - each lot banks up to its floor itself, and a ramp that filled ACROSS a
+          // lot left five thousand cells of made ground on a heap-rebuild's lot, seed 11.
+          // A run punctured by a body fills either side of it; a ramp ENDS at one.)
+          // (the FIELD flag rides the crop's own row, which sits a cell or two off groundTop
+          // where the land steps - a single-row read left the same three boundary cells
+          // shared on every seed, every matrix)
+          const fieldAt = (x) => {
+            const q = Math.max(4, Math.min(world.width - 5, x)), g = seamTop(q);
+            for (let yy = Math.max(2, g - 2); yy <= Math.min(world.height - 2, g + 2); yy += 1) if (PW.getFlags(world, q, yy) & FLAG.FIELD) return true;
+            return false;
+          };
+          // (and a HEAP is not the lane's either: a collapse's wreck and rubble belong to the
+          // crews' rebuild - banks laid into a heap mid-cycle left thirteen thousand cells of
+          // made ground on the lot, the come-down landed ninety rows high, and a line buried
+          // under such a bank re-laid itself across seed 11's bore)
+          const heapish = (x) => {
+            const g = seamTop(x);
+            for (let y = Math.max(2, g - 2); y < Math.min(world.height - 2, g + 8); y += 1) {
+              const cid = PW.get(world, x, y) & 63;
+              // (a heap's top is mostly LOOSE ground and debris - rubble and wreck alone
+              // missed it, and thirteen thousand cells of bank landed on the lot anyway)
+              if (cid === M.RUBBLE || cid === M.WRECK || cid === M.DEBRIS || cid === M.LOOSE_SOIL || cid === M.LOOSE_STONE) return true;
+            }
+            return false;
+          };
+          // (a REBUILDING building gets a wide berth, ±8 past its body: the keeper paved
+          // road bed at the natural line beside a blown tower's feet - just outside the old
+          // ±2 - and the come-down chased ninety rows past its first ground onto that bed,
+          // seed 11's heap scenario. A standing tower keeps the tight margin: its street
+          // runs to its works.)
+          const berth = (b) => (b.ruined || b.underConstruction || (b.health ?? 1) < 0.97) ? 8 : 2;
+          const offLane = (x) => fieldAt(x) || fieldAt(x - 2) || fieldAt(x + 2) || heapish(x)
+            || (city.noBank || []).some((n) => city.clock < n.until && x >= n.a && x <= n.b)
+            || (world.buildings || []).some((b) => b && b.body && x >= b.body.left - berth(b) && x <= b.body.right + berth(b))
+            || (world.buildings || []).some((b) => b && b.type === 'farm' && b.works && x >= b.works[0] - 2 && x <= b.works[1] + 2);   // (a farm's WORKS, not its barn's body: the street-under-a-farm columns were the yard)
+          const cols = [];
+          if (Math.abs(shB - shA) <= Math.max(TK.STEP, MAXG * span)) {
+            for (let x = ra; x <= rb; x += 1) { if (!offLane(x)) cols.push([x, Math.round(shA + (shB - shA) * ((x - ra) / span))]); }
+          } else {
+            const d = shA <= shB ? 1 : -1;   // (downhill: away from the high shoulder)
+            const sx = d > 0 ? ra : rb, sy = d > 0 ? shA : shB;
+            for (let x = sx, j = 0; inCity(x); x += d, j += 1) {
+              if ((world.roadTunnels || []).some((q) => x >= q.a - 80 && x <= q.b + 80)) break;   // (the mouth's ±80, as the detector keeps - a ramp stopped at 30 buried seed 3's b approach, its loose fill settling over the mouth)
+              if ((PW.get(world, x, seamTop(x)) & 63) === M.WATER) break;
+              if (offLane(x)) break;
+              const t = sy + Math.round(MAXG * j);
+              if (seamTop(x) <= t) { if (j > span + 20) break; continue; }
+              cols.push([x, t]);
+            }
+          }
+          // (a column AT or ABOVE its line is simply not in cols - it must not veto the rest:
+          // beside a lot's terrace the border columns always touch the line, and that veto left
+          // seed 3's valley seam refused on every pass while the hull stood at the brink. And
+          // only WATER and a true void veto now: the seams between lots are peppered with owned
+          // cells - weld beams and ties, which live OUTSIDE a lot's box by design, footing
+          // ledges, even owned AIR a re-seat left behind - and one such cell refused every bank
+          // on seed 11. A structure's cell is kept as it stands; the bank fills the air around
+          // it, as an embankment buries a tie.)
+          let ok = cols.length > 0;
+          for (const [x, target] of cols) {
+            const g = seamTop(x);
+            // (60, not the road's 200: the lane's bank is a lane's, and at 200 the ramp
+            // legally raised ninety-row terrace walls mid-city - lots then SEATED on them,
+            // a tower stood ninety rows over its natural ground before seed 11's heap
+            // scenario even acted, and a pipe riser threaded one such wall by the s11 lane.
+            // A deeper fall is the land's own, a bridge's or a tunnel's job.)
+            if (g - target > 60) ok = false;
+            if ((world.roadTunnels || []).some((t) => x >= t.a - 80 && x <= t.b + 80)) ok = false;   // (±80: one margin for detector and fill alike)
+            // (and the BUNDLE vetoes as it always did - 'never dug nor banked over': a bank
+            // over the supply line sends the line re-laying itself, and on seed 3 the re-laid
+            // line crossed the road tunnel's bore above its road - 0 rows clear, five checks
+            // down, NO_LANE_BANK:1 restoring all eighteen. Building-owned cells stay
+            // fill-around; the line's own cells and lanes stay untouchable.)
+            for (let y = target; y < Math.min(world.height - 2, g + 4) && ok; y += 1) {
+              const cid = PW.get(world, x, y) & 63;
+              if (cid === M.WATER && y < g) ok = false;
+              if (PW.getOwner(world, x, y) >= 60000 || cid === M.PIPE || (PW.getFlags(world, x, y) & FLAG.HOLLOW)) ok = false;
+            }
+          }
+          if (!ok) continue;
+          for (const [x, target] of cols) {
+            const g = seamTop(x);
+            for (let y = target; y < g; y += 1) {
+              if (PW.getOwner(world, x, y)) continue;   // (kept as it stands, the bank around it)
+              // (MADE GROUND, the apron way - the first cut filled with grass and soil, and
+              // every street paved over it stood baseless: town streets stand on a base
+              // course and sub-base, and the sub-base is the bank's own body)
+              PW.set(world, x, y, M.FILL | ((PW.hash2(x >> 3, y >> 3) & 3) << 6), Q);
+            }
+            PW.refreshGroundTop(world, x);
+            if (world.surface0) world.surface0[x] = world.groundTop[x];
+          }
+          // (NO pipes.heal here: a line buried by the bank stays as it lies. The heal call
+          // that eraseLot makes is a LOCAL backfill of its own bore columns; made from the
+          // lane it re-laid the whole line, and on seed 3 the rebuilt line crossed the road
+          // tunnel's bore ABOVE its road and walled it - 0 rows clear, pipe over the road.)
+        }
+      }
       ST.paveStreet(world, x0, x1, (x) => {
         const g = world.groundTop[x];
         if (PW.getOwner(world, x, g) || PW.getOwner(world, x, g - 1)) return null;
         if ((PW.get(world, x, g) & 63) === M.WATER) return null;
-        if (PW.getFlags(world, x, g) & FLAG.FIELD) return null;
+        // (±2 columns AND ±2 rows: the crop's margin, and the FIELD flag rides the crop's
+        // own row, a cell or two off groundTop where the land steps)
+        for (let d = -2; d <= 2; d += 1) {
+          const q = Math.max(4, Math.min(world.width - 5, x + d)), qg = world.groundTop[q];
+          for (let yy = Math.max(2, qg - 2); yy <= Math.min(world.height - 2, qg + 2); yy += 1) {
+            if (PW.getFlags(world, q, yy) & FLAG.FIELD) return null;
+          }
+        }
+        // (a farm's WORKS are the farm's: no street under the yard)
+        for (const b of world.buildings) {
+          if (b && b.type === 'farm' && b.works && x >= b.works[0] - 2 && x <= b.works[1] + 2) return null;
+        }
+        if ((city.noBank || []).some((n) => city.clock < n.until && x >= n.a && x <= n.b)) return null;
+        // (never pave a HEAP: a road crust laid over a collapse's loose mound reads as made
+        // ground, the courses then fill beneath it, and the re-seat took the crust for its
+        // ground - the tower came down ninety rows high on seed 11, the heap never eaten)
+        for (let y = Math.max(2, g - 2); y < Math.min(world.height - 2, g + 8); y += 1) {
+          const hid = PW.get(world, x, y) & 63;
+          if (hid === M.RUBBLE || hid === M.WRECK || hid === M.DEBRIS || hid === M.LOOSE_SOIL || hid === M.LOOSE_STONE) return null;
+        }
+        // (N139 exposed: inside a gate hall, a few solid rows a re-seat left behind read as the
+        // ground - paving them hung a ROAD-flagged shelf three cells over the hall floor, and a
+        // road-following hull routed onto it and dead-ended against the pier, "no room". A street
+        // is never paved in the air of a hall: mid-body, above the building's floor, no road.)
+        for (const b of world.buildings) {
+          if (!b || !b.body) continue;
+          // (the rebuild's wide berth, as the bank keeps it: no road bed laid at a blown
+          // tower's feet for its come-down to land on)
+          if ((b.ruined || b.underConstruction || (b.health ?? 1) < 0.97) && x >= b.body.left - 8 && x <= b.body.right + 8) return null;
+          if (x < b.body.left || x > b.body.right) continue;
+          if (g < PW.foundations.floorLineAt(b, x) - 2) return null;
+        }
         return g;
       }, () => city.style);
       for (let x = x0; x <= x1; x += 1) PW.refreshGroundTop(world, x);
+      // (the courses under the paving: a repave over regrown or heaped ground lays its own
+      // base course and sub-base - town streets stand on them, and a lane re-paved by the
+      // keeper stood on bare soil, 95 of 129 columns uncoursed on seed 7. Owned cells, the
+      // bundle and water stay as they are; only the natural band under the road turns.)
+      for (let x = x0; x <= x1; x += 1) {
+        const g = world.groundTop[x];
+        if (!(PW.getFlags(world, x, g) & FLAG.ROAD)) continue;
+        for (let y = g + 4; y < Math.min(world.height - 2, g + 11); y += 1) {
+          const cid = PW.get(world, x, y) & 63;
+          if (PW.getOwner(world, x, y) || cid === M.FILL || cid === M.WATER || cid === M.PIPE || (PW.getFlags(world, x, y) & FLAG.HOLLOW)) continue;
+          PW.set(world, x, y, M.FILL | ((PW.hash2(x >> 3, y >> 3) & 3) << 6), Q);
+        }
+      }
     }
 
     // A bridge across a water barrier. A farm's lesser bridge is a plank deck on slim timber
@@ -1253,8 +1542,10 @@
           note(city, 'a road is bored through the mountain');
         }
         if (!t.done) { city.blocked[side] = 'boring'; return false; }
-        // (the next lot seats clear of the far portal's approach)
-        cursor = dir > 0 ? Math.max(cursor, t.b + 40) : Math.min(cursor, t.a - 40);
+        // (the next lot seats clear of the far portal's approach - and clear of the drives
+        // guard's mouth corridor, which holds lot edges 60 off each exit: at 40 the seat was
+        // refused and the whole march died at the mouth, the city never crossing its own bore)
+        cursor = dir > 0 ? Math.max(cursor, t.b + 70) : Math.min(cursor, t.a - 70);
         lot.massEdge = cursor;                      // born on the far side: it stays there (N43)
         far = cursor + dir * (w + 6);
         if (far < 80 || far > world.width - 80) { city.blocked[side] = 'edge'; return false; }
@@ -2130,8 +2421,31 @@
           }
           return true;
         };
-        let x0 = null;
-        for (let off = 10; off <= 200 && x0 === null; off += 3) { const xs = Math.round(city.edge[side] + dir * off); if (openAt(xs)) x0 = xs; }
+        // N154 push (PS's find, 2026-11-28): a wall sited at the lip of the base's plateau stood
+        // over a bank neither man nor tank could climb - nobody outside ever REACHED it, and a
+        // barrier nobody reaches guards nothing. So the approach is judged too: 40 cells out past
+        // the wall the ground must come up to its foot the way a trooper walks (a step at most 5
+        // a column, no water). The first spot whose approach walks wins; failing every one, the
+        // first open spot keeps the old behaviour - a fence at the lip beats no fence at all.
+        const approachable = (xs) => {
+          let prev = world.groundTop[xs + dir * thick];
+          for (let k = thick; k < thick + 40; k += 1) {
+            const x = xs + dir * k;
+            if (x < 40 || x > world.width - 40) return false;
+            const g = world.groundTop[x];
+            if (Math.abs(g - prev) > 5 || (PW.get(world, x, g) & 63) === M.WATER) return false;
+            prev = g;
+          }
+          return true;
+        };
+        let x0 = null, fallback = null;
+        for (let off = 10; off <= 200 && x0 === null; off += 3) {
+          const xs = Math.round(city.edge[side] + dir * off);
+          if (!openAt(xs)) continue;
+          if (fallback === null) fallback = xs;
+          if (approachable(xs)) x0 = xs;
+        }
+        if (x0 === null) x0 = fallback;
         const ok = x0 !== null;
         rec.gates = (rec.gates || []).filter((q) => q.fence !== side);
         if (!ok) { city.fences[side] = null; continue; }
@@ -2824,6 +3138,33 @@
       s.at = T.time + SHAFT_EVERY * s.slow;
       const net = T.networks[s.net - 1];
       if (!net) { s.done = true; s.why = 'no network'; return false; }
+      // N139 exposed: the fast clock re-seats a city's main AFTER its tunnel has started, and the
+      // shaft kept digging at the OLD x - a naked 9-wide neck deepening in the open lane (seed 3's
+      // 56-row pit across the drive, pw-vehicle). A shaft still sinking whose mouth no longer sits
+      // under its own main is abandoned: the neck is backfilled to the surface, the ground made
+      // whole, and the city starts a fresh shaft from where its main stands now.
+      // (judged by POSITION, not cell owner - the lining rewrites the hatch cells to the
+      // network's own stamp on every healthy shaft)
+      const mainRec = world.buildings[city.main.owner - 1];
+      const orphaned = mainRec && mainRec.body && (s.x < mainRec.body.left - 4 || s.x > mainRec.body.right + 4);
+      if (orphaned) {
+        // (sunk or not: the MOUTH is sealed - the first sixty rows - so no open neck cuts the
+        // lane; what was dug below stays as an abandoned working, and the city sinks a fresh
+        // shaft from where its main stands now)
+        const half = Math.max(NECK, 5);
+        for (let y = s.top; y <= Math.min(s.y + 2, s.top + 60, world.height - 2); y += 1) {
+          for (let x = s.x - half; x <= s.x + half; x += 1) {
+            const id0 = PW.get(world, x, y) & 63;
+            if (PW.mat.phase[id0] <= PW.PHASE.GAS && !PW.getOwner(world, x, y)) {
+              PW.set(world, x, y, M.SOIL, { quiet: true });
+              PW.setFlag(world, x, y, FLAG.TUNNEL | FLAG.CARVED | FLAG.RAW | FLAG.LADDER, false);
+            }
+          }
+        }
+        for (let x = s.x - half - 2; x <= s.x + half + 2; x += 1) PW.refreshGroundTop(world, x);
+        city.shaft = null;
+        return false;
+      }
       if (!s.sunk) {
         // ---- straight down ----
         const y1 = Math.min(s.bottom, s.y + SHAFT_STEP);
@@ -3115,6 +3456,7 @@
           for (const side of ['left', 'right']) for (const l of city.rings[side]) l.age += dt * feed;
         }
         if (!PW.NO_CORE_SHAFT && (stepTick + city.id) % 20 === 0) coreShaft(city);   // N129
+        laneKeep(city);   // N141: the lane keeps itself (self-gated on PW.NO_LANE_BANK)
         city.jointClock += dt;
         if (city.jointClock >= JOINT_EVERY) {   // N58: close neighbours join through a merge point
           city.jointClock = 0;

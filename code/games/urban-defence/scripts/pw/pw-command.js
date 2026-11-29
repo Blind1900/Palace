@@ -45,7 +45,9 @@
       for (const b of world.buildings || []) {
         if (!b || !b.body || b.dismantled) continue;
         const B = b.body;
-        if (x < B.left || x > B.right || y < B.top || y > b.ground + 2) continue;
+        // (N154: a followed floor dips below b.ground - the click reaches each column's own floor
+        // row, or the lowest rooms of a downhill building could never be selected; PS's find)
+        if (x < B.left || x > B.right || y < B.top || y > PW.foundations.floorLineAt(b, x) + 2) continue;
         if (!best || (B.right - B.left) < (best.body.right - best.body.left)) best = b;
       }
       return best;

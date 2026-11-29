@@ -239,6 +239,10 @@
 
   // Surface height (row of the first ground cell) for every column.
   const GRADE_MARGIN = 5;   // degrees under the tanks' climb the slopes are laid at (see surfaceProfile)
+  // (the land's OWN steepest grade, fixed: it was read from PW.tanks.MAX_SLOPE, so raising what a
+  // tank climbs would have regraded every mountain to match - the tank's limit reshaping the land.
+  // 43 is the value the 11-24 ruling laid the mountains at; a change here is a change to the land.)
+  const LAND_SLOPE = 43;
   function surfaceProfile(world, layout, seed) {
     const W = world.width;
     const surface = new Float32Array(W);
@@ -342,7 +346,7 @@
     // climb a tank can - PW.tanks.MAX_SLOPE. Laid at GRADE_MARGIN under it: the cells are whole rows,
     // and the rounding of a graded line adds up to a row in any stretch - laid at the limit less one
     // degree it measured 45 over eight columns, past what a tank climbs)
-    const TANK_SLOPE = (PW.tanks && PW.tanks.MAX_SLOPE) || 43;
+    const TANK_SLOPE = LAND_SLOPE;
     const GRADE = Math.tan((TANK_SLOPE - GRADE_MARGIN) * Math.PI / 180), LAND_GRADE = 0.45;
     const gradeAt = (x) => (relief[x] > 0.02 ? GRADE : LAND_GRADE);
     for (let x = 1; x < W; x += 1) { const g = gradeAt(x); if (surface[x] < surface[x - 1] - g) surface[x] = surface[x - 1] - g; }
@@ -588,7 +592,7 @@
   // N133: what the scree and the talus banked up is held to the land's grade as well - any crest
   // left steeper than a tank climbs is cut back to it (lakes' bowls and shores aside)
   function gradeCut(world, layout, surface, top) {
-    const { mat, width: W } = world, G = Math.tan((((PW.tanks && PW.tanks.MAX_SLOPE) || 43) - GRADE_MARGIN) * Math.PI / 180);
+    const { mat, width: W } = world, G = Math.tan((LAND_SLOPE - GRADE_MARGIN) * Math.PI / 180);
     // (an added lake's banks are land, graded like the rest - left alone, seed 11's had a seven-row
     // step a tank could not climb out of the shallows by)
     const wet = (x) => layout.lakes.some((l) => Math.abs(x - l.x) < l.half * (l.added ? 0.95 : 1.3));

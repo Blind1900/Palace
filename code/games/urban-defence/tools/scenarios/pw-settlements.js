@@ -60,8 +60,16 @@ for (const s of settlements) {
     const shaftX = b.workings ? b.workings.x : null;   // a mine's shaft mouth is meant to be open
     for (let x = b.body.left + 4; x <= b.body.right - 4; x += 6) {
       if (shaftX !== null && Math.abs(x - shaftX) <= 20) continue;
-      const id = PW.get(world, x, b.ground) & 63;
-      if (!PW.mat.ground[id] && !PW.mat.structural[id]) floating += 1;
+      // (N154: the floor follows the ground - probe each column's own floor row, not b.ground flat.
+      // And a column where the CANVAS ITSELF lays no floor - a barn's open underfloor between its
+      // bearers, an eave column past the floor's edge - is the design, not a hole: the flat probe
+      // used to land on the levelled cut there; the followed one lands in the opening.)
+      const fy = PW.foundations.floorLineAt(b, x);
+      const id = PW.get(world, x, fy) & 63;
+      if (PW.mat.ground[id] || PW.mat.structural[id]) continue;
+      const c = b.canvas, rel = x - b.ox, cfy = fy - b.oy;
+      const drawn = c && rel >= 0 && rel < c.width && cfy >= 0 && cfy < c.height && c.mat[cfy * c.width + rel];
+      if (drawn) floating += 1;
     }
   }
   check(floating === 0, `${s.side}@${s.site.x0}: ground under every building (${floating} open columns)`);

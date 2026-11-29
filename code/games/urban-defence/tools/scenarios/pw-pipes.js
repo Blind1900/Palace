@@ -68,6 +68,14 @@ for (const s of world.settlements) {
     let crossing = false;
     for (let y = g; y <= bottom + 3 && !crossing; y += 1) if (PW.getFlags(world, x, y) & PW.FLAG.TUNNEL) crossing = true;
     if (crossing) continue;
+    // (a column a building's buried work crosses carries that work in place of the made
+    // ground - as the made-ground suite has always ruled. The under-floor earth beneath a
+    // buried masonry wing is the building's own, not the street's: three such columns
+    // held the eternal cells, nineteen then twelve, while five engine fixes hunted
+    // writers who had never written them.)
+    let ownedCol = false;
+    for (let y = g + 4; y < top - BED && !ownedCol; y += 1) { const o = PW.getOwner(world, x, y); ownedCol = o > 0 && o < 50000; }
+    if (ownedCol) continue;
     columns += 1;
     for (let y = g + 4; y < top - BED; y += 1) if (NATURAL.includes(id(x, y)) && !PW.getOwner(world, x, y)) soilLeft += 1;
     // Properly bedded: inside the made ground with made ground running on below - or sleeved

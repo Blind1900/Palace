@@ -46,7 +46,33 @@ check(ringR.length >= 3, `the ring has towers to cross (${ringR.length} on the r
 // halls, streets and ramps. (Marching the whole of an arbitrarily large ring is not the
 // rule, and only adds the city's far churn as noise.)
 const crossR = ringR.slice(0, Math.min(5, ringR.length));
-const from = main.placed.worksR + 30, to = crossR[crossR.length - 1].placed.worksR + 20;
+// (the hull sets off from OPEN LANE, and the hull is ~116 LONG: its whole span must be
+// clear at the set-down, not its centre column. Seed 11 taught both halves: first the
+// centre stood over a sunken lot's ghosted body and the hull fell 90 rows nose-first;
+// then the centre was clear but the REAR overlapped a 94-row bank and the front a ghosted
+// room, and settle() wedged it at 60 degrees before the drive began (PS's trace). Open
+// lane = no own body within the span, and the ground across it inside a stride of the
+// centre's; failing that, the first body-clear column keeps the old behaviour.)
+let from = main.placed.worksR + 30;
+// (body-clear ±60 proved unsatisfiable: inside a grown city a lot's body stands every
+// hundred cells, so no 120-cell window is ever free of one, and the walk kept the bad
+// start. GROUND is the judge: a ghosted body under a level surface bears the hull - it
+// settles to the hall's own floor and drives through, the design's rule - while a bank
+// face or a drop inside the span is what wedged it.)
+const groundEven = (x) => {
+  const g0 = world.groundTop[x];
+  for (let d = -60; d <= 60; d += 6) { if (Math.abs(world.groundTop[Math.max(4, Math.min(world.width - 5, x + d))] - g0) > (PW.tanks.STEP || 22)) return false; }
+  return true;
+};
+let pick = -1;
+for (let x = from; x < from + 480 && pick < 0; x += 6) { if (groundEven(x)) pick = x; }
+from = pick >= 0 ? pick : from;
+checks.push(`INFO start ${from} (worksR+30 was ${main.placed.worksR + 30}), gt ${world.groundTop[from]}`);
+// (the goal sits INSIDE the last crossed tower's works - past its body, before its apron ends.
+// +20 overshot onto whatever lies beyond: on seed 3 the ring's terrace ends there over a natural
+// valley a hundred rows down, and the hull rightly halted at the brink - a correct stop read as
+// a failure. Crossing the five towers is the rule; the land past the city is not.)
+const to = crossR[crossR.length - 1].placed.worksR - 6;
 
 // 1. the friendly crossing: the tallest hull, the city's own side.
 // A friendly hull GHOSTS its own side's buildings - it never rams one. PS's ram() stamps
@@ -65,11 +91,24 @@ let lastX = friend.x, still = 0, ticks = 0, waited = 0;
 for (; ticks < 60 * 120 + waited && still < 5 && friend.x < to; ticks += 1) {
   pwLab.stepWorld(1);
   if ((ticks % 60) === 59) { if (Math.abs(friend.x - lastX) < 2) still += 1; else still = 0; lastX = friend.x; }
-  if (friend.blocked && still >= 1 && waited < WAIT_MAX) {
+  if ((friend.blocked || still >= 2) && waited < WAIT_MAX) {
     const site = world.buildings.find((b) => b && b.underConstruction && !b.ruined && b.body && b.body.right >= friend.x && b.body.left <= friend.x + 58 + 60);
-    if (site) {
+    // (and not only a SITE: a collapse's heap the crews are still eating, loose ground a
+    // lane is mid-heal over - the city carries its own given its crews' time, the user's
+    // doctrine, and the drive's one moment was a dice roll against a live city. The hull
+    // waits as it would at real roadworks, inside the same WAIT_MAX budget.)
+    let works = !!site;
+    for (let x = Math.round(friend.x) - 20; x <= Math.round(friend.x) + 140 && !works; x += 4) {
+      const g = world.groundTop[Math.max(4, Math.min(world.width - 5, x))];
+      for (let y = Math.max(2, g - 4); y < Math.min(world.height - 2, g + 8) && !works; y += 2) {
+        const cid = PW.get(world, Math.max(4, Math.min(world.width - 5, x)), y) & 63;
+        works = cid === PW.M.RUBBLE || cid === PW.M.WRECK || cid === PW.M.DEBRIS || cid === PW.M.LOOSE_SOIL || cid === PW.M.LOOSE_STONE;
+      }
+    }
+    if (works) {
       let k = 0;
-      for (; k < WAIT_MAX - waited && site.underConstruction && !site.ruined; k += 1) pwLab.stepWorld(1);
+      const slice = Math.min(WAIT_MAX - waited, 60 * 20);
+      for (; k < slice && (!site || (site.underConstruction && !site.ruined)); k += 1) pwLab.stepWorld(1);
       waited += k; ticks += k; still = 0; lastX = friend.x;
       PW.tanks.drive(friend, 1);
     }

@@ -231,6 +231,17 @@
       }
       // (its corridor is scannable again: one more look over the blueprint)
       if (world.repair) world.repair.notify(b.id);
+      // (a core that comes home AFTER its town's line ran the gen threading was never
+      // connected at all - two population towers rolled unthreaded whenever their units
+      // settled late. Home is when the bundle takes it.)
+      const P2 = world.pipes;
+      if (P2 && P2.connectCore && P2.lines && P2.TAPS && P2.TAPS[b.type]) {
+        for (const l of P2.lines) {
+          if (!(l.settlement && l.settlement.buildings && l.settlement.buildings.includes(b))) continue;
+          if (!l.cores.some((q) => q.x === core.x)) P2.connectCore(core.x, core.homeY, l.side, P2.TAPS[b.type], b.id);
+          break;
+        }
+      }
       stats.settled = (stats.settled || 0) + 1;
     }
     // Throw loose cells that land on a core that stands in the open off it, outward from the
@@ -351,8 +362,14 @@
           PW.setOwner(world, x, y, 0);
         }
       }
-      // 2. The new placement: the same blueprint, its ground row on the surface.
-      const fresh = PW.buildingRecord(world, { canvas: c, x: b.ox, y: b.oy + dy }, {});
+      // 2. The new placement: the same blueprint, its ground row on the surface. N154: a followed
+      // blueprint is re-followed on the ground it stands on NOW - the old profile was the old
+      // land's, and carried onto the heap it dipped the floor band below grade, which the packing
+      // above turned into a fill mound the come-down then stalled on (seed 7's heap rebuild).
+      const c2 = (c.follow && c.follow.source && PW.foundations && PW.foundations.refollow
+        && PW.foundations.refollow(world, c.follow.source, b.ox, b.oy + dy + c.ground)) || c;
+      if (c2 !== c) b.canvas = c2;
+      const fresh = PW.buildingRecord(world, { canvas: c2, x: b.ox, y: b.oy + dy }, {});
       if (b.y === b.oy) b.y += dy;
       for (const key of ['oy', 'ground', 'body', 'floors', 'stairs', 'doors', 'slots', 'panels', 'devices', 'windows', 'storage', 'hatches', 'gates', 'hangar', 'pad', 'floating']) b[key] = fresh[key];
       b.cores.forEach((core, i) => {
@@ -458,6 +475,13 @@
       // let go of nothing, and the beds were threaded twice)
       const sides = new Set();
       if (P && P.releaseBuilding && P.lines) for (const l of P.lines) if (l.cores.some((q) => q.building === b.id)) sides.add(l.side);
+      // (a refound whose cores already left the line - dropped by an earlier release, or
+      // their x moved with the new seat - found no side here and was never threaded again:
+      // two population towers flickered unthreaded roll after roll. The town's nearest
+      // line is the fallback; releaseBuilding on it is a no-op if nothing was held.)
+      if (P && P.releaseBuilding && !sides.size && P.lines) {
+        for (const l of P.lines) { if (l.settlement && l.settlement.buildings && l.settlement.buildings.includes(b)) { sides.add(l.side); break; } }
+      }
       for (const side of sides) {
         P.releaseBuilding(side, b.id);
         const taps = P.TAPS && P.TAPS[b.type];

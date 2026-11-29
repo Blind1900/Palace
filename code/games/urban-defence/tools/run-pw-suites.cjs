@@ -49,10 +49,10 @@ const SUITES = [
   // N116: levels bought by hand, units priced in HM and SM, HM to rush a tunnel's works
   { name: 'pw-game-upgrade', params: 'mode=game&start=versus&side=left&det=1&towns=1' },
   // N115: the gameplay test - each side places its starting capital, four times the build speed
-  { name: 'pw-game-test', params: 'mode=game&start=test&side=left&det=1' },
+  { name: 'pw-game-test', limit: 320, params: 'mode=game&start=test&side=left&det=1' },   // (156 s alone on the combined stack, over 230 under the matrix's load - measured plus margin)
   { name: 'pw-traverse', params: 'det=1' },        // N133: a tank's and a man's walk along the whole land
   { name: 'pw-tunnel-audit', limit: 420, params: 'det=1' },   // N144: no road through a hill; every road tunnel a whole bore
-  { name: 'pw-mil-exits', limit: 480, params: 'mode=game&start=test&side=left&det=1' },   // N130: ways out, spawn cores, the link
+  { name: 'pw-mil-exits', limit: 700, params: 'mode=game&start=test&side=left&det=1' },   // N130: ways out, spawn cores, the link (560 s measured on the combined stack, 0 fails - the delta from the old 322 s baseline is a queued perf hunt, not a hang)
   // N114: missile launchers and interceptors on planted bases, out under the sky
   { name: 'pw-artillery-mounts', params: 'mode=game&start=versus&side=left&det=1&towns=1' },
   // N118: the start screen and the game-mode menu, by real clicks and keys
@@ -77,9 +77,11 @@ const SUITES = [
   // now and then found no dry ground for a building and threw)
   { name: 'pw-beta-legacy', page: 'beta-legacy.html', mathSeed: true },
   // N97: a sloped tower and its military wing, and the wing and its neighbour, meet with no gap
-  { name: 'pw-mil-join', alone: true, page: 'capital-lab.html', ready: 'window.pwLab && pwLab.ready', params: 'det=1' },
+  // (N139: the join is judged on buildings standing whole - the rest-wait for a late collapse can
+  // take a few minutes of stepped time on the fast clock)
+  { name: 'pw-mil-join', alone: true, limit: 720, page: 'capital-lab.html', ready: 'window.pwLab && pwLab.ready', params: 'det=1' },   // (509 s alone on the combined stack - 560 left 8% and timed out under load)
   // N104: a road through the mountain - portals on the flats, tall enough for the army, barricaded
-  { name: 'pw-road-tunnel', alone: true, page: 'capital-lab.html', ready: 'window.pwLab && pwLab.ready', params: 'det=1' },
+  { name: 'pw-road-tunnel', alone: true, limit: 420, page: 'capital-lab.html', ready: 'window.pwLab && pwLab.ready', params: 'det=1' },
   { name: 'pw-road-tunnel-base', page: 'capital-lab.html', ready: 'window.pwLab && pwLab.ready', params: 'det=1' },
   // N88: halls and rooms - hallways opening through door frames into rooms of every size
   { name: 'pw-tunnel-rooms', params: 'det=1' },

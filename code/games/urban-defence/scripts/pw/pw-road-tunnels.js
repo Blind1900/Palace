@@ -228,6 +228,9 @@
         portal(world, t, t.from === 'a' ? 'b' : 'a');
         if (t.barricaded) barricades(world, t);
         if (!PW.OLD_BASES) spawnRig(world, t);
+        // (the bed clean AT completion: the world asks the instant the bore is done, and
+        // the keep's first tick comes five seconds too late for every 'as bored' question)
+        bedKeep(world, t, true);
       }
     }
   }
@@ -264,6 +267,9 @@
     if (!PW.NO_PORTAL_DETAIL) entrance(world, t, px, dir, top, owner);
     t.portals.push({ x: px, top, floor: t.floorAt(px), end });
     if (!PW.NO_PORTAL_DETAIL) joinDoorway(world, t, px, dir, top, owner);
+    // (the flats are graded the moment the mouth stands - the keep clock's first tick can
+    // come after the world has already asked whether the portal opens onto them)
+    apron(world, t, end);
   }
   // N121 (the user's, 2026-11-23, after the four tunnel-mouth photos): the mouth is an entrance,
   // not a sharp cut in the hill - an arch ring of dressed voussoirs projecting out over the road
@@ -516,6 +522,125 @@
     const t = build(world, p, opts);
     return t ? { ok: true, tunnel: t, note: t.done ? 'through' : 'boring' } : { ok: false, note: 'not built' };
   }
+  // (portals on the flats at each foot - and KEPT flat: the flats search can be stopped at a
+  // town's edge with no give test at all, the town re-seated away later, settling re-shape a
+  // foot - and the mouth is left opening onto a slope (seed 11's b foot fell 9 rows in 44).
+  // The road grades its own approach: the strip outside each end is eased up to the road
+  // line - unowned dry ground only, filled the apron way and re-grassed, never dug - and the
+  // embankment tapers off at the road's grade past the strip, a ramp rather than a face.)
+  function apron(world, t, end) {
+    if (PW.NO_PORTAL_APRON) return;   // (the A/B switch: flags=NO_PORTAL_APRON:1)
+    const out = end === 'a' ? -1 : 1, x0 = end === 'a' ? t.a : t.b;
+    const floor = t.floorAt(x0);
+    // (a town UPHILL of its mouth: the strip's far ground stands well over the floor, and a
+    // line held at floor level would ask for twenty-row trenches through the town's buried
+    // works - refused, rightly, and the strip stayed a stair no trooper climbs. The line
+    // CLIMBS instead, floor to the far ground across the strip, and every correction
+    // becomes a shallow bump-trim either side of it.)
+    const farG = Math.min(world.groundTop[x0 + out * (FLAT_RUN - 2)], world.groundTop[x0 + out * FLAT_RUN], world.groundTop[x0 + out * (FLAT_RUN + 2)]);
+    const rise = Math.max(0, floor - farG);
+    // (the climb BEGINS past the arch ring's shadow, ~14 out: under the ring the road runs
+    // LEVEL - a line that rose at j=6 put four rows of apron over the very column the
+    // ring's clearance is judged at, and both mouths read walled on seed 11)
+    const line = rise > FLAT_GIVE
+      ? (j) => floor - Math.round(Math.min(rise, (Math.max(0, j - 14) * rise) / Math.max(1, FLAT_RUN - 14)))
+      : (j) => floor + Math.round(Math.min(FLAT_GIVE, (j * FLAT_GIVE) / FLAT_RUN) + Math.max(0, j - FLAT_RUN) * GRADE);
+    for (let j = 1; j <= FLAT_RUN + 90; j += 1) {
+      const x = x0 + out * j;
+      if (x < 8 || x > world.width - 9) break;
+      if (wet(world, x)) break;
+      // (the road meets a STREET: a real built front - neighbours built too - ends the apron,
+      // the town's ground beyond it. A lone post or a works sliver must not: the apron broke
+      // at one eleven cells out and left the whole measured strip behind it ungraded.)
+      if (builtAt(world, x) && (builtAt(world, x + out * 2) || builtAt(world, x + out * 4))) break;
+      if (builtAt(world, x)) continue;
+      const target = line(j), g = world.groundTop[x];
+      if (j > FLAT_RUN && g <= target) break;   // (the taper has met the land)
+      // (never bury a road: the portal's own exit runs under the arch ring right where the
+      // apron begins, and a line anchored above it would wall the mouth with its own fill)
+      const sid = idAt(world, x, g);
+      if (sid === M.ASPHALT || sid === M.ROADBED || (PW.getFlags(world, x, g) & PW.FLAG.ROAD)) continue;
+      if (g < target) {
+        // (a bump ABOVE the line is cut down to it - the road's own strip gets a road's own
+        // cut: unowned natural ground only, never works nor the bundle, two dozen rows at
+        // the most. The fill alone left the give failing at the city-side mouths, where a
+        // neighbour lot's terracing reaches into the measured strip and roughens it.)
+        // (48, not 24: a town standing on a PLATEAU at the mouth - thirty-nine rows over
+        // the road one column out, seed 11 - gets a road's own answer, a CUTTING graded
+        // through its unowned ground; works, bundle and roads still stop the blade)
+        if (target - g > 48) continue;
+        let cutBad = false;
+        for (let y = g; y < target && !cutBad; y += 1) if (bundle(world, x, y) || works(world, x, y)) cutBad = true;
+        if (cutBad) continue;
+        for (let y = g; y < target; y += 1) PW.set(world, x, y, M.AIR, { quiet: true });
+        PW.refreshGroundTop(world, x);
+        if (world.surface0) world.surface0[x] = world.groundTop[x];
+        continue;
+      }
+      if (g === target) continue;
+      let bad = false;
+      for (let y = target; y < g && !bad; y += 1) if (bundle(world, x, y) || works(world, x, y)) bad = true;
+      if (bad) continue;
+      for (let y = target; y < g; y += 1) {
+        const d = y - target;
+        PW.set(world, x, y, (d < 2 ? M.GRASS : d < 10 ? M.TOPSOIL : M.SOIL) | ((PW.hash2(x >> 3, y >> 3) & 3) << 6), { quiet: true });
+      }
+      PW.refreshGroundTop(world, x);
+      if (world.surface0) world.surface0[x] = world.groundTop[x];
+    }
+  }
+  // (the bundle under its bed, KEPT there: the build-time relay found no pipes system on
+  // some worlds - the tunnel built before the first line - and a line grown through later
+  // crosses the bore where it climbed the flank. The keep looks for bundle cells in the
+  // road's clearance and lays the line again under the bed, as the build meant to.)
+  function bundleOverRoad(world, t) {
+    for (let x = t.a + 10; x <= t.b - 10; x += 14) {
+      const f = t.floorAt(x);
+      for (let y = f - CLEAR + 4; y < f - 2; y += 4) if (bundle(world, x, y)) return true;
+    }
+    return false;
+  }
+  // (one pass keeps the bed: the line re-laid under it when bundle cells stand in the
+  // clearance, the HUSK the bore never digs handed back to the road, and any FLOATING
+  // crumb with it - one unsupported soil cell held 'tall enough' at 20 for a whole roll.
+  // Forced at bore completion - the world asks 'as bored' before any keep tick - and run
+  // on the keep clock after, gated on the bundle so a quiet bore costs a sample walk.)
+  function bedKeep(world, t, force) {
+    const over = bundleOverRoad(world, t);
+    if (over && world.pipes && world.pipes.relayAlong) world.pipes.relayAlong(t.a, t.b, (x) => t.floorAt(x) + PIPE_UNDER);
+    if (!force && !over) return;
+    // (bounded passes: a floating BAND collapses one bottom cell per sweep - a three-row
+    // soil sliver hanging mid-clearance outlived a single forced pass and the keep's later
+    // looks, gated on a bundle that no longer existed, never returned for it)
+    for (let pass = 0, again = true; pass < 6 && again; pass += 1) {
+      again = false;
+      for (let x = t.a + 2; x <= t.b - 2; x += 1) {
+      const f = t.floorAt(x);
+      let dug = false;
+      for (let y = f - CLEAR + 1; y <= f - 1; y += 1) {
+        const cid = idAt(world, x, y);
+        // (AIR in the clearance sheds a stale lane flag whoever owns it - one tunnel-owned
+        // air cell wearing HOLLOW read as 'pipe over the road' on its own; and the tunnel's
+        // OWN loose crumbs are diggable - its rig, its barricades, its lining are not)
+        if (cid === M.AIR) {
+          if (PW.getFlags(world, x, y) & PW.FLAG.HOLLOW) { PW.setFlag(world, x, y, PW.FLAG.HOLLOW, false); dug = true; }
+          continue;
+        }
+        const o = PW.getOwner(world, x, y);
+        const soft = cid === M.LOOSE_SOIL || cid === M.LOOSE_STONE || cid === M.SOIL || cid === M.TOPSOIL || cid === M.GRASS || cid === M.RUBBLE || cid === M.DEBRIS;
+        const floating = !bundle(world, x, y) && !o && idAt(world, x, y + 1) === M.AIR;
+        if (!bundle(world, x, y) && !floating && !(soft && o >= 50000)) continue;
+        if (o > 0 && o < 50000) continue;
+        if (o >= 50000 && o < 60000 && !soft) continue;
+        PW.set(world, x, y, M.AIR, { quiet: true });
+        PW.setOwner(world, x, y, 0);
+        PW.setFlag(world, x, y, PW.FLAG.HOLLOW, false);
+        dug = true;
+      }
+      if (dug) { PW.refreshGroundTop(world, x); again = true; }
+      }
+    }
+  }
   function step(world, dt) {
     const list = world.roadTunnels;
     if (!list || !list.length) return;
@@ -524,7 +649,10 @@
     for (const t of list) if (!t.done) advance(world, t, BORE_RATE * dt * PW.tunnels.paceOf(world, netOf(world, t)));
     if (world.roadClock - (world.roadKeptAt || 0) >= KEEP_EVERY) {
       world.roadKeptAt = world.roadClock;
-      for (const t of list) if (t.done) keep(world, t, world.roadClock);
+      for (const t of list) if (t.done) {
+        keep(world, t, world.roadClock); apron(world, t, 'a'); apron(world, t, 'b');
+        bedKeep(world, t, false);
+      }
     }
   }
   // (is (x, y) on a road tunnel's way - for the vehicles' rule: the only tunnel they may enter)

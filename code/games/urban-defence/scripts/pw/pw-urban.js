@@ -321,6 +321,36 @@
         cells -= 1; frayed -= 1;
       }
       loose.length = 0;
+      // (the line runs INSIDE the made ground - but it was laid before this ground
+      // existed and could not know how deep the body would reach. A thin lens over a
+      // deep line left natural cells between them: seed 3's eternal nineteen, untouched
+      // by four fixes aimed at writers who never wrote them. The ground, laid LAST,
+      // envelops every line under its town: natural cells from the body's bottom down
+      // to the line's bed become the body's own.)
+      if (world.pipes && world.pipes.lines) {
+        for (const ln of world.pipes.lines) {
+          const la = Math.max(t0, ln.x0), lb = Math.min(t1, ln.x1);
+          for (let x = la; x <= lb; x += 1) {
+            const lineTop = ln.ys[x - ln.x0];
+            if (!Number.isFinite(lineTop)) continue;
+            // (first THROUGH the line's own bed and jacket - starting inside the bed's
+            // fill read as 'body reached' and the envelope never filled a cell)
+            let y = lineTop - 2;
+            const madeish = (yy) => { const c = mat[yy * W + x] & ID_MASK; return c === M.FILL || c === M.SLAB || c === M.COURSE || c === M.PIPE; };
+            while (y > world.groundTop[x] + 3 && madeish(y)) y -= 1;
+            for (; y > world.groundTop[x] + 3; y -= 1) {
+              const cid = mat[y * W + x] & ID_MASK;
+              if (cid === M.FILL || cid === M.SLAB || cid === M.COURSE) break;
+              // (AROUND a footing, a stray stone, a fitting - the BODY is the climb's only
+              // stop: breaking on an owned cell left four naturals stranded above it at
+              // each of the last three columns)
+              if (!natural[cid] || PW.getOwner(world, x, y)) continue;
+              PW.set(world, x, y, M.FILL | (PW.hash2(x, y) & 3) << 6, { quiet: true });
+              cells += 1;
+            }
+          }
+        }
+      }
       settlement.madeGround = { x0: t0, x1: t1, cells, frayed, ends };
       report.push({ side: settlement.side, style: settlement.style, x0: t0, x1: t1, cells, frayed });
     }

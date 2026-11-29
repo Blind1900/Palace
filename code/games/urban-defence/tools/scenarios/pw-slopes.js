@@ -57,10 +57,34 @@ for (const lot of placed) {
   }
   check(floating === 0, `${name}: nothing floats (${floating} of ${total} cells unsupported` +
     (floating ? ` at x ${fx0 - p.x0}..${fx1 - p.x0} y ${fy0 - G}..${fy1 - G} from the floor: ${JSON.stringify(fmat)})` : ')'));
-  // The hill is cut back out of the building and its forecourts.
+  // The hill is cut back out of the building and its forecourts - N154: down to the FLOOR'S OWN
+  // LINE, not to one level row. Within the follow budget the ground floor rides the surface
+  // (lot.canvas.follow), and the ground under each column's floor is the land's own to keep.
+  const F = lot.canvas && lot.canvas.follow;
+  const lineAt = (x) => G + (F ? (F.dy[(x - lot.x) - F.x0] || 0) : 0);
   let inside = 0;
-  for (let x = p.x0; x <= p.x1; x += 1) for (let y = lot.y; y < G; y += 1) if (!own(x, y) && PW.mat.ground[id(x, y)]) inside += 1;
-  check(inside === 0, `${name}: no ground left inside the building (${inside} cells)`);
+  for (let x = p.x0; x <= p.x1; x += 1) for (let y = lot.y; y < lineAt(x); y += 1) if (!own(x, y) && PW.mat.ground[id(x, y)]) inside += 1;
+  check(inside === 0, `${name}: no ground left inside the building above its floor line (${inside} cells)`);
+  // N154: where the floor follows, its surface is the building's own solid laid ON the land -
+  // the floor cell at the line, never more than a cell of step between neighbours, the shift
+  // inside the budget. (What lies UNDER the floor is the gift skirt's business, not this check's:
+  // the foundations are the god's gift and own their cells.)
+  if (F) {
+    let rides = 0, cols = 0, badStep = 0, over = 0;
+    for (let x = p.x0 + 1; x <= p.x1; x += 1) {
+      const d = F.dy[(x - lot.x) - F.x0] || 0, dPrev = F.dy[(x - 1 - lot.x) - F.x0] || 0;
+      if (Math.abs(d - dPrev) > 1) badStep += 1;
+      if (Math.abs(d) > 14) over += 1;
+      if (!d) continue;
+      cols += 1;
+      const L = G + d;
+      if (own(x, L) && solid(x, L)) rides += 1;
+    }
+    if (cols) {
+      check(rides >= cols * 0.9, `${name}: the floor rides the ground where it follows (${rides} of ${cols} shifted columns carry their floor cell)`);
+      check(badStep === 0 && over === 0, `${name}: the follow steps a cell a column inside the budget (${badStep} jumps, ${over} over)`);
+    }
+  }
   for (const wall of lot.walls) {
     let left = 0;
     for (let k = 1; k <= wall.court; k += 1) {

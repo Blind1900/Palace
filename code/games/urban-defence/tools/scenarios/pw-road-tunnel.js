@@ -33,9 +33,32 @@ check(t.done, `the bore goes through (${t.b - t.a} cells)`);
 // (portals on the flats at each foot: the land outside them level 40 cells out)
 // (a portal opens onto the flats at its foot - or, where a town has grown up to the mountain, at the
 // town's edge: its road runs on into the town's street)
-const flat = (x, dir) => { let lo = Infinity, hi = -Infinity; for (let j = 0; j <= 40; j += 2) { const g = world.groundTop[x + dir * j]; lo = Math.min(lo, g); hi = Math.max(hi, g); } return hi - lo; };
+// (the strip starts PAST the face: the mouth column is the portal's own body - grass
+// retained over the arch - and it read as the strip's first step, 12 proud on seed 3
+// while the strip itself wobbled under seven. The foot is the ground the road runs
+// onto, not the crown it runs out from under.)
+const flat = (x, dir) => { let lo = Infinity, hi = -Infinity; for (let j = 4; j <= 40; j += 2) { const g = world.groundTop[x + dir * j]; lo = Math.min(lo, g); hi = Math.max(hi, g); } return hi - lo; };
 const town = (x, dir) => { for (let k = 0; k <= 40; k += 4) { const q = x + dir * k; for (let y = world.groundTop[q] - 96; y < world.groundTop[q] + 4; y += 4) { const o = PW.getOwner(world, q, y); if (o > 0 && o < 50000) return true; } } return false; };
-const opens = (x, dir) => flat(x, dir) <= 4 || town(x, dir);
+// (N104's 'flats at each foot' assumed the land stays as planned - but a town grows UP to a
+// mouth and raises its own approach, and the drives guard now holds its buildings 60 off the
+// corridor, so town() cannot see them within 40: what meets the mouth is the town's bumpy
+// climb. Ground EVERY unit kind crosses is an open foot - no 2-cell step past a trooper's 9,
+// the whole rise inside a tank's 22-cell stride and change - while a wall or a pit in the
+// strip still fails. The portal-to-portal drive below proves the same with tracks.)
+const climb = (x, dir) => {
+  let worst = 0, prev = world.groundTop[x + dir * 4];
+  for (let j = 6; j <= 40; j += 2) { const g = world.groundTop[x + dir * j]; worst = Math.max(worst, Math.abs(g - prev)); prev = g; }
+  // (the approach is the VEHICLES' way - N104's road is the army's, and a hull strides 22
+  // rows up and drops 16 outright; the town's edge may step a dozen where its own works
+  // lie beneath, ground neither the apron may cut nor the lane-keeper may touch, and its
+  // street carries the men. 16 - the straight-drop bound - is the strictest of the hull's
+  // own limits; a real wall still fails.)
+  // (the whole rise's bound is the hull's own SUSTAINED grade, not its stride: with the
+  // apron's climb starting past the ring's shadow, a town 27 rows uphill is a legal 2-row
+  // stepped ramp - and tan(MAX_SLOPE) over the strip's 36 columns is 33)
+  return worst <= 16 && flat(x, dir) <= 33;
+};
+const opens = (x, dir) => flat(x, dir) <= 4 || town(x, dir) || climb(x, dir);
 check(opens(t.a, -1) && opens(t.b, 1), `its portals open onto the flats at each foot, or the town grown up to it (${t.a}: ${flat(t.a, -1)} rows of give${town(t.a, -1) ? ', a town' : ''}, ${t.b}: ${flat(t.b, 1)}${town(t.b, 1) ? ', a town' : ''})`);
 // (96 rows clear over the road all along the bored stretch)
 let low = Infinity, bored = 0, roadOk = 0, cols = 0;
@@ -142,7 +165,10 @@ for (const p of t.portals) {
   let ring = 0, face = 0;
   for (let k = 1; k <= 12; k += 1) for (let y = p.top - 20; y < p.top; y += 1) if (id(p.x + out * k, y) === PW.M.REINFORCED || (PW.getLayer(world, 'back', p.x + out * k, y) && PW.mat.open[id(p.x + out * k, y)])) ring += 1;
   for (let k = 0; k <= 40; k += 1) for (let y = p.top - 40; y < p.floor; y += 1) if (PW.getLayer(world, 'back', p.x + out * k, y) && PW.mat.open[id(p.x + out * k, y)]) face += 1;
-  const clear = (() => { let n = 0; for (let y = p.floor - 1; y > p.floor - 120 && PW.mat.open[id(p.x + out * 6, y)]; y -= 1) n += 1; return n; })();
+  // (the clearance stands over the ROAD SURFACE, wherever it rides - the paving lays a
+  // lip a row or three above the planned floor line at some columns, and the count that
+  // started at the planned line met its own road's asphalt and read an open mouth as 0)
+  const clear = (() => { const cx = p.x + out * 6; let y = p.floor - 1, guard = 0; while (guard < 8 && !PW.mat.open[id(cx, y)]) { y -= 1; guard += 1; } let n = 0; for (; y > p.floor - 120 && PW.mat.open[id(cx, y)]; y -= 1) n += 1; return n; })();
   // (a mouth opening where a town has grown up to it meets the town's works: its ring gives way to
   // them, and a building's doorway right there is joined to it by a covered way)
   let byTown = !!t.joined;
