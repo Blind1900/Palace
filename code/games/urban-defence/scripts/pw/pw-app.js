@@ -650,7 +650,21 @@
     }
     return { frames: n, parts: out };
   }
+  // (a throw out of one system's step must not stop the frame loop - a live match froze at
+  // 3:59 on an uncaught TypeError from neutralRaids (the checklist's find). But under det -
+  // the suites' worlds - every throw still THROWS: a swallowed error there is a green that
+  // lies, a world silently corrupt under a passing check. Live play logs it, once a second
+  // at most, and carries on.)
+  let stepThrewAt = 0;
   function stepWorld(n) {
+    if (PW.DETERMINISTIC) return stepWorldInner(n);
+    try { return stepWorldInner(n); } catch (err) {
+      const now = performance.now();
+      if (now - stepThrewAt > 1000) { stepThrewAt = now; console.error('stepWorld carried on past a throw:', err); }
+      return undefined;
+    }
+  }
+  function stepWorldInner(n) {
     for (let k = 0; k < n; k += 1) {
       const s = performance.now();
       lap = s;

@@ -538,8 +538,15 @@
   // Where a unit leaves its base: up on the spawn pad in its hangar floor (N111), else the ground
   // door (a trooper) or the hangar's apron, else the open ground just past the building on the
   // enemy's side.
+  // (a NEUTRAL town's base has no side entry - reading its .dir froze a live match at 3:59,
+  // an uncaught TypeError in the frame loop via neutralRaids (the checklist's find). Its
+  // units head for the map's middle, where whoever provoked it lives.)
+  const sideDir = (match, b) => {
+    const sd = match.sides[ownerOf(b)];
+    return sd ? sd.dir : (b.x < match.world.width / 2 ? 1 : -1);
+  };
   function exitOf(match, b, kind) {
-    const world = match.world, dir = match.sides[ownerOf(b)].dir;
+    const world = match.world, dir = sideDir(match, b);
     // (a town's base sends its units out at the town's gate - the end of its street towards the
     // enemy - not into the lanes between its towers: from the pad it is their first leg)
     const town = (world.settlements || []).find((s) => (s.buildings || []).includes(b));
@@ -628,7 +635,7 @@
     const world = match.world, sig = waysSig(match);
     const kept = b.ways && b.ways.sig === sig ? b.ways : (b.ways = { sig });
     if (kept[kind]) return kept[kind];
-    const dir = match.sides[ownerOf(b)].dir;
+    const dir = sideDir(match, b);
     let r;
     const at = exitOf(match, b, kind);
     if (!at) r = { ok: false, why: 'no living core to deploy from' };
