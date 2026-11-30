@@ -111,6 +111,22 @@
     // through it, and it anchors nothing by itself. Judging every paving cell's reach as ground's
     // broke roads at the portals into holes nothing mends, and slowed the roads' long suites)
     const paving = (i, x, y) => PAVING[mat[i] & ID_MASK] === 1 && !PW.getOwner(world, x, y);
+    // (and a strip of it a cell or two thick with the open air under it - left as a shelf where the
+    // ground went from under the road after it was laid, joined at one end - reaches out over the
+    // void only as far as its cohesion, as ground does: the rest of it comes down. A road's own
+    // thickness - its bed, the made ground under it - over a portal or a cut stands as laid; a
+    // span flagged a BRIDGE is the road's crossing, never judged)
+    const BRIDGE = PW.FLAG.BRIDGE || 0;
+    const shelf = (i, x, y) => {
+      if (!paving(i, x, y) || (BRIDGE && (PW.getFlags(world, x, y) & BRIDGE))) return false;
+      let top = y, bottom = y;
+      while (top > 1 && y - top < 2 && phase[mat[(top - 1) * W + x] & ID_MASK] === PW.PHASE.SOLID) top -= 1;
+      while (bottom < H - 2 && bottom - y < 2 && phase[mat[(bottom + 1) * W + x] & ID_MASK] === PW.PHASE.SOLID) bottom += 1;
+      if (bottom - top + 1 > 2) return false;
+      const j = (bottom + 1) * W + x;
+      return open[mat[j] & ID_MASK] === 1 && !holds(j, x, bottom + 1);
+    };
+    const reaches = (i, x, y) => breakable(i, x, y) || (PAVING[mat[i] & ID_MASK] === 1 && shelf(i, x, y));
     const judged = (i, x, y) => breakable(i, x, y) || paving(i, x, y);
     // A cell that bears weight: anything solid or heaped (a building, rubble, ground), or a propped
     // tunnel (its timbering holds its roof up). Air, gas and water do not.
@@ -159,7 +175,7 @@
           // (the box's bottom row, its sides where ground carries on beyond them, and anything not
           // ground, stand on their own)
           const edge = (x === x0 && bears(i - 1, x - 1, y)) || (x === x1 && bears(i + 1, x + 1, y));
-          if (y === y1 || edge || !breakable(i, x, y)) { reach[row + x - x0] = 0; continue; }
+          if (y === y1 || edge || !reaches(i, x, y)) { reach[row + x - x0] = 0; continue; }
           const below = y + 1 <= y1 ? reach[row + bw + x - x0] : 0;
           if (below !== FAR && holds(i + W, x, y + 1)) reach[row + x - x0] = below;
         }
@@ -178,7 +194,7 @@
         // What reaches out too far breaks (and holds nothing up any more).
         for (let x = x0; x <= x1; x += 1) {
           const here = row + x - x0, i = y * W + x;
-          if (!holds(i, x, y) || !breakable(i, x, y)) continue;
+          if (!holds(i, x, y) || !reaches(i, x, y)) continue;
           if (reach[here] > cohesion[mat[i] & ID_MASK]) { out.push(i); reach[here] = FAR; }
         }
       }

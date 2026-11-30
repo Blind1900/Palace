@@ -264,6 +264,10 @@
     // (a base's fence or T-wall - N89, the user's: its own side's it drives through, another's it runs
     // down, wherever round the base it stands)
     if (FENCE && b && (PW.getFlags(world, x, y) & FENCE)) return t && t.side && (b.faction || b.side) === t.side ? GHOST : RAMS;
+    // (a ruined building's own cells standing out beyond its body - its wreck, still answering to it,
+    // a stub of it proud of the street - are a ruin to every tank, its own side's too: rammed, as
+    // little in its way as a ruin is)
+    if (b && b.ruined && b.body && (x < b.body.left || x > b.body.right)) return id !== M.CORE && hardness[id] <= RAM_HARD ? RAMS : PLAIN;
     if (!b || !(y < b.ground) || !b.body || x < b.body.left || x > b.body.right) return PLAIN;
     if (t && t.side && (b.faction || b.side) === t.side) return GHOST;
     return id !== M.CORE && hardness[id] <= RAM_HARD ? RAMS : PLAIN;
@@ -545,8 +549,11 @@
       t.v -= dir * hardness[m & ID_MASK] * RAM_COST;
       t.rammed = (t.rammed || 0) + 1;
       // (a base's fence run down is that - its push not borne by the base's buildings, as a wall of
-      // theirs it drove into would be)
-      if (o > 0 && o < 50000 && !fence) { const r = hit.get(o); if (r) { r.y0 = Math.min(r.y0, y); r.y1 = Math.max(r.y1, y); } else hit.set(o, { y0: y, y1: y }); }
+      // theirs it drove into would be; nor is a ruin's wreck out beyond its body - see meets: the
+      // ruin is not rammed for it)
+      const ob = o > 0 && o < 50000 && world.buildings ? world.buildings[o - 1] : null;
+      const wreck = !!(ob && ob.ruined && ob.body && (x < ob.body.left || x > ob.body.right));
+      if (o > 0 && o < 50000 && !fence && !wreck) { const r = hit.get(o); if (r) { r.y0 = Math.min(r.y0, y); r.y1 = Math.max(r.y1, y); } else hit.set(o, { y0: y, y1: y }); }
     }
     if (Math.sign(t.v) !== dir) t.v = 0;
     // (driving into it, it pushes with all its tracks' grip, however slowly it grinds on; rolling
