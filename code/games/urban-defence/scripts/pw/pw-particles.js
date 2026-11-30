@@ -72,7 +72,7 @@
     // throws away the step compiled against it - see pw-core's createWorld)
     const stats = { count: 0, landed: 0, chipped: 0, chunks: 0,
       grains: undefined, chunkCells: undefined, maxChunk: undefined, bigChunks: undefined, shattered: undefined, cracked: undefined,
-      lumps: undefined, lumpCells: undefined, gasLost: undefined };
+      lumps: undefined, lumpCells: undefined, gasLost: undefined, evicted: undefined };
 
     // A chunk: a particle that is a clump of cells flying together (see breakage). Its cells are
     // kept as offsets from its anchor (its bottom row, in the middle), the particle's position.
@@ -98,19 +98,44 @@
       return spawnNow(x, y, svx, svy, byte, rgba, fl, lifeSeconds, own, heat);
     }
     const heatHere = (x, y) => PW.heatAt(world, x | 0, y | 0);
+    // Matter before show: the pool full, a grain, a lump or a drop - what carries a cell of the world
+    // - takes the place of a flame, a puff of smoke, a spark, a leaf, a bubble (what carries none:
+    // `effects` of them in the pool), the next one along from where the last was taken; with none
+    // of them near, it is laid in the grid as before. (A blast's fireball and smoke, and the smoke
+    // already over a town, filled the pool, and every splinter and clod a blast threw was laid where
+    // it was thrown from - in a tree's crown, straight down to its foot: a heap, as high as the
+    // world was busy.)
+    const EVICT_LOOK = 512;
+    let effects = 0, evictAt = 0;
+    function evict() {
+      if (!effects) return -1;
+      for (let n = 0; n < EVICT_LOOK; n += 1) {
+        if (evictAt >= count) evictAt = 0;
+        const k = evictAt++;
+        if (cell[k] === 0 && chunkOf[k] < 0) { effects -= 1; stats.evicted = (stats.evicted || 0) + 1; return k; }
+      }
+      return -1;
+    }
+    // (a place in the pool for a particle carrying `byte`: the next free one, or one taken from an
+    // effect for matter; -1 if none)
+    const slotFor = (byte, fl) => (count < capacity ? count++ : byte && (fl & (F.LAND | F.WATER)) ? evict() : -1);
     function spawnNow(x, y, svx, svy, byte, rgba, fl, lifeSeconds = 6, own = 0, heat = 0) {
       if (!heat) heat = fl & F.FIRE ? FIRE_HOT : fl & (F.SMOKE | F.LEAF | F.BUBBLE) ? AMBIENT : heatHere(x, y);
-      if (count >= capacity) {
+      const i = slotFor(byte, fl);
+      if (i < 0) {
         // Over capacity: settle land particles straight into the grid, drop cosmetic ones. (Water
         // is never dropped: shut in, it goes to the nearest open cell.)
         if ((fl & (F.LAND | F.WATER)) && !deposit(x, y, byte, fl, rgba, heat) && (fl & F.WATER)) depositNear(x, y, byte, fl, rgba, heat);
         return -1;
       }
-      const i = count++;
+      put(i, x, y, svx, svy, byte, rgba, fl, lifeSeconds, own, heat);
+      return i;
+    }
+    function put(i, x, y, svx, svy, byte, rgba, fl, lifeSeconds, own, heat) {
       px[i] = x; py[i] = y; vx[i] = svx; vy[i] = svy;
       cell[i] = byte; flags[i] = fl; color[i] = rgba || paletteColor(byte, x, y); painted[i] = rgba ? 1 : 0;
       life[i] = lifeSeconds; age[i] = 0; owner[i] = own; chunkOf[i] = -1; temp[i] = heat;
-      return i;
+      if (cell[i] === 0) effects += 1;
     }
 
     // ---- Breakage ---------------------------------------------------------------------------------
@@ -262,7 +287,9 @@
         }
       }
       if (!keep.length) return;
-      if (keep.length === 1 || !freeChunks.length || count >= capacity) {
+      // (a chunk takes one place in the pool - an effect's, the pool full: see slotFor)
+      const i = keep.length > 1 && freeChunks.length ? slotFor(pend.byte[keep[0]], F.LAND) : -1;
+      if (i < 0) {
         stats.grains = (stats.grains || 0) + keep.length;
         for (const k of keep) spawnNow(pend.x[k], pend.y[k], pend.vx[k], pend.vy[k], pend.byte[k], pend.rgba[k], pend.fl[k], pend.life[k], pend.own[k], pend.heat[k]);
         return;
@@ -277,8 +304,7 @@
       const ax = Math.round(sx / keep.length), m = keep.length;
       const k0 = keep[0], kv = keep[PW.hash2(ax, bottom) % m];
       // (a lump is as hot as its cells were, together)
-      const i = spawnNow(ax + 0.5, bottom + 0.5, pend.vx[kv], pend.vy[kv], pend.byte[k0], pend.rgba[k0], fl, lifeMax, pend.own[k0], heat / m);
-      if (i < 0) return;
+      put(i, ax + 0.5, bottom + 0.5, pend.vx[kv], pend.vy[kv], pend.byte[k0], pend.rgba[k0], fl, lifeMax, pend.own[k0], heat / m || heatHere(ax + 0.5, bottom + 0.5));
       const c = freeChunks.pop(), base = c * CHUNK_CELLS;
       chunkOf[i] = c; chunkN[c] = m;
       // (its cells by place, stamped in a small grid round its anchor - (dx, dy) to (dx + 32,
@@ -366,6 +392,7 @@
     }
     function kill(i) {
       if (chunkOf[i] >= 0) { freeChunks.push(chunkOf[i]); chunkOf[i] = -1; }
+      if (cell[i] === 0) effects -= 1;
       const last = --count;
       if (i === last) return;
       px[i] = px[last]; py[i] = py[last]; vx[i] = vx[last]; vy[i] = vy[last];

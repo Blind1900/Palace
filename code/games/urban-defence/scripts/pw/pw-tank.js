@@ -398,6 +398,16 @@
   // cell off its line at most: its rise is allowed that.)
   const SLACK = 1;
   const HS = new Float64Array(LOOK + 1);
+  // (the far lip of a crack starting at column x, `prev` the near one's height: no further on than
+  // a wheel's arc spans - its columns but the two it rests on - and no drop from the near one)
+  const CRACK = ARC.length - 2;
+  function bridges(world, x, dir, prev, t) {
+    for (let m = 1; m <= CRACK; m += 1) {
+      const y = surface(world, x + dir * m, prev, t);
+      if (y >= 0 && y - prev <= DROP) return true;
+    }
+    return false;
+  }
   // (carried: borne along by a current, deep water ahead does not stop it - it is in it)
   function ahead(world, t, dir, carried = false) {
     const { mat, width: W } = world;
@@ -412,7 +422,10 @@
     const stop = (k, why) => { t.room = k - t.art.nose; t.stopAt = [x, HS[kNow], why]; t.looked = kNow; return why; };
     for (let k = 1; k <= LOOK; k += 1) {
       x += dir;
-      const h = surface(world, x, prev, t);
+      let h = surface(world, x, prev, t);
+      // (a crack narrower than a road wheel's arc it rolls over on its lips, as its wheels do - see
+      // wheelGround - not a drop: a seam between two lots, a slot over a buried line)
+      if ((h < 0 || h - prev > DROP) && bridges(world, x, dir, prev, t)) h = prev;
       HS[k] = h; kNow = k;
       if (h < 0 || h - prev > DROP) return stop(k - 1, 'drop');
       // (back from here: `least` the shallowest of the lines to here from the columns between - a

@@ -131,7 +131,11 @@
       post: spec.post || (spec.unit === 'guard' ? { x, y: gy } : null), working: null,
       // (its orders - see PW.units: a guard holds its post, firing at what comes into its sights)
       order: spec.order || (spec.unit === 'guard' ? { type: 'hold', at: 0 } : null),
-      aim: null, hurtBy: '', fallFrom: gy, seed: ++seq };
+      aim: null, hurtBy: '', fallFrom: gy, seed: ++seq,
+      // (its aim's bloom and flash from its first round on - see fire: on it from the start, so a
+      // trooper's shape is set once - a key added at its first shot threw away what was compiled
+      // against it, see pw-core's createWorld)
+      bloom: 0, flash: 0 };
     (world.troops || (world.troops = [])).push(t);
     current = world;
     stats.created += 1;
