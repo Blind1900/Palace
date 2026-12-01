@@ -178,8 +178,9 @@ else {
   const rampAt = x0 + 480, rise = 50, run20 = Math.round(rise / Math.tan(20 * deg));
   for (let d = 0; d <= run20; d += 1) fill(rampAt + d, g - Math.round(d * Math.tan(20 * deg)), rampAt + d, g - 1, M.STONE);
   fill(rampAt + run20, g - rise, x0 + 1100, g - 1, M.STONE);
+  // (a wall higher than it steps up - 2026-11-30: a step of 35 it climbs)
   const wallAt = rampAt + run20 + 230;
-  fill(wallAt, g - rise - 30, wallAt + 15, g - rise - 1, M.STONE);
+  fill(wallAt, g - rise - T.STEP - 15, wallAt + 15, g - rise - 1, M.STONE);
   const t = T.create(world, { style: 'modern', x: x0 + 140, y: g, facing: 1 });
   T.drive(t, 1);
   let v075 = 0, v15 = 0, worst = 0, worstAt = 0, bumpSprings = 0, onRamp = null;
@@ -274,48 +275,50 @@ else {
   }
 }
 
-// 4b. Steep ground (N72; the user's limit, 43 degrees): it climbs a mountainside of 43 degrees,
-// crawling, and a flight of stairs no steeper - steps 6 cells high and 7 deep, 41 degrees along
-// their nosings - each to the top, and drives on; and it stops short of a mountainside of 47
-// degrees and of a flight of stairs of 45 (steps 6 high and 6 deep): its tracks would lie steeper
-// than it climbs.
+// 4b. Steep ground (N72; the user's limit, 60 degrees since 2026-11-30 - 43 before): it climbs a
+// mountainside of 58 degrees, crawling, and a flight of stairs no steeper - steps 6 cells high and 4
+// deep, 56 degrees along their nosings - each to the top, and drives on; and it stops short of a
+// mountainside of 64 degrees and of a flight of stairs of 63 (steps 6 high and 3 deep): its tracks
+// would lie steeper than it climbs.
 {
   const E = site(1100);
   if (!E) check(false, 'a stretch of the wilds for the climbs');
   else {
     const { x0, g } = E;
-    // (a mountainside of 43 degrees up 90 cells, and a flight of 10 steps 6 high and 7 deep beyond it)
-    const hillAt = x0 + 220, hill = 90, run43 = Math.round(hill / Math.tan(43 * deg));
-    for (let d = 0; d <= run43; d += 1) fill(hillAt + d, g - Math.round(d * Math.tan(43 * deg)), hillAt + d, g - 1, M.STONE);
-    fill(hillAt + run43, g - hill, hillAt + run43 + 160, g - 1, M.STONE);
-    const stairsAt = hillAt + run43 + 160;
-    for (let k = 0; k < 10; k += 1) fill(stairsAt + k * 7, g - hill - (k + 1) * 6, x0 + 1100, g - hill - k * 6 - 1, M.CONCRETE);
+    // (a mountainside of 58 degrees up 90 cells, and a flight of 10 steps 6 high and 4 deep beyond it)
+    const A = T.MAX_SLOPE - 2;
+    const hillAt = x0 + 220, hill = 90, runUp = Math.round(hill / Math.tan(A * deg));
+    for (let d = 0; d <= runUp; d += 1) fill(hillAt + d, g - Math.round(d * Math.tan(A * deg)), hillAt + d, g - 1, M.STONE);
+    fill(hillAt + runUp, g - hill, hillAt + runUp + 160, g - 1, M.STONE);
+    const stairsAt = hillAt + runUp + 160;
+    for (let k = 0; k < 10; k += 1) fill(stairsAt + k * 4, g - hill - (k + 1) * 6, x0 + 1100, g - hill - k * 6 - 1, M.CONCRETE);
     const t = T.create(world, { style: 'modern', x: x0 + 100, y: g, facing: 1 });
     T.drive(t, 1);
     let slowest = Infinity, onHill = null, ticks = 0;
-    while (ticks < 20 * 60 && t.x < hillAt + run43 + 80) {
+    while (ticks < 20 * 60 && t.x < hillAt + runUp + 80) {
       T.step(world, DT); ticks += 1;
-      if (t.x > hillAt + 20 && t.x < hillAt + run43 - 20) { slowest = Math.min(slowest, Math.abs(t.v)); if (!onHill && t.angle < -40 * deg) onHill = { angle: t.angle / deg, v: t.v }; }
+      if (t.x > hillAt + 20 && t.x < hillAt + runUp - 20) { slowest = Math.min(slowest, Math.abs(t.v)); if (!onHill && t.angle < -(A - 4) * deg) onHill = { angle: t.angle / deg, v: t.v }; }
     }
     const upHill = t.y < g - hill + 3 && !t.falling, hillSecs = ticks * DT;
-    if (onHill) await view('tank-mountainside', hillAt + run43 / 2, g - hill / 2, 6);
-    while (ticks < 40 * 60 && t.x < stairsAt + 70 + 80) { T.step(world, DT); ticks += 1; }
+    if (onHill) await view('tank-mountainside', hillAt + runUp / 2, g - hill / 2, 6);
+    while (ticks < 40 * 60 && t.x < stairsAt + 40 + 80) { T.step(world, DT); ticks += 1; }
     const upStairs = t.y < g - hill - 60 + 3 && !t.falling;
-    await view('tank-stairs', stairsAt + 35, g - hill - 40, 6);
+    await view('tank-stairs', stairsAt + 20, g - hill - 40, 6);
     check(upHill && upStairs && onHill && onHill.angle > -T.MAX_SLOPE - 1.5 && slowest < T.VMAX * 0.55,
-      `it climbs ground as steep as its ${T.MAX_SLOPE} degrees: a mountainside of 43, crawling up it (${onHill ? `the hull at ${onHill.angle.toFixed(0)} deg, ${slowest.toFixed(0)} cells/s at the slowest` : 'never on it'}; at the top: ${upHill ? `yes, in ${hillSecs.toFixed(1)} s` : `no - ${t.blocked}`}), and a flight of stairs 6 cells high and 7 deep, 41 along its nosings, to the top (${upStairs ? 'yes' : `no - ${t.blocked}, at ${(t.y - (g - hill)).toFixed(0)}`})`);
+      `it climbs ground as steep as its ${T.MAX_SLOPE} degrees: a mountainside of ${A}, crawling up it (${onHill ? `the hull at ${onHill.angle.toFixed(0)} deg, ${slowest.toFixed(0)} cells/s at the slowest` : 'never on it'}; at the top: ${upHill ? `yes, in ${hillSecs.toFixed(1)} s` : `no - ${t.blocked}`}), and a flight of stairs 6 cells high and 4 deep, 56 along its nosings, to the top (${upStairs ? 'yes' : `no - ${t.blocked}, at ${(t.y - (g - hill)).toFixed(0)}`})`);
     world.tanks.length = 0;
   }
   const F = site(900);
   if (!F) check(false, 'a stretch of the wilds for the climbs too steep');
   else {
     const { x0, g } = F;
-    // (a mountainside of 47 degrees up 60 cells, and beyond it a flight of 10 steps 6 high and 6 deep)
-    const hillAt = x0 + 250, hill = 60, run47 = Math.round(hill / Math.tan(47 * deg));
-    for (let d = 0; d <= run47; d += 1) fill(hillAt + d, g - Math.round(d * Math.tan(47 * deg)), hillAt + d, g - 1, M.STONE);
+    // (a mountainside of 64 degrees up 60 cells, and beyond it a flight of 10 steps 6 high and 3 deep)
+    const B = T.MAX_SLOPE + 4;
+    const hillAt = x0 + 250, hill = 60, run47 = Math.round(hill / Math.tan(B * deg));
+    for (let d = 0; d <= run47; d += 1) fill(hillAt + d, g - Math.round(d * Math.tan(B * deg)), hillAt + d, g - 1, M.STONE);
     fill(hillAt + run47, g - hill, x0 + 400, g - 1, M.STONE);
     const stairsAt = x0 + 640;
-    for (let k = 0; k < 10; k += 1) fill(stairsAt + k * 6, g - (k + 1) * 6, x0 + 900, g - k * 6 - 1, M.CONCRETE);
+    for (let k = 0; k < 10; k += 1) fill(stairsAt + k * 3, g - (k + 1) * 6, x0 + 900, g - k * 6 - 1, M.CONCRETE);
     const a = T.create(world, { style: 'gothic', x: x0 + 120, y: g, facing: 1 });
     const b = T.create(world, { style: 'asian', x: x0 + 500, y: g, facing: 1 });
     for (const t2 of [a, b]) T.drive(t2, 1);
@@ -323,9 +326,58 @@ else {
     const short = (t2, at) => at - t2.x - 58;
     await view('tank-too-steep', stairsAt - 60, g - 40, 6);
     check([a, b].every((t2) => t2.blocked === 'too steep' && t2.v === 0 && !t2.falling && Math.abs(t2.angle) < 3 * deg) && [short(a, hillAt), short(b, stairsAt)].every((d) => d >= -2 && d < 16),
-      `steeper than ${T.MAX_SLOPE} degrees it stops at the foot: a mountainside of 47 (${a.blocked || 'went on'}, its nose ${short(a, hillAt).toFixed(0)} cells off it, the hull at ${(a.angle / deg).toFixed(0)} deg) and a flight of stairs of 45 - 6 high, 6 deep (${b.blocked || 'went on'}, ${short(b, stairsAt).toFixed(0)} off, at ${(b.angle / deg).toFixed(0)} deg)`);
+      `steeper than ${T.MAX_SLOPE} degrees it stops at the foot: a mountainside of ${B} (${a.blocked || 'went on'}, its nose ${short(a, hillAt).toFixed(0)} cells off it, the hull at ${(a.angle / deg).toFixed(0)} deg) and a flight of stairs of 63 - 6 high, 3 deep (${b.blocked || 'went on'}, ${short(b, stairsAt).toFixed(0)} off, at ${(b.angle / deg).toFixed(0)} deg)`);
     world.tanks.length = 0;
   }
+}
+
+// 4b2. More versatile (the user's, 2026-11-30: over bumps, up steeper ground - short of a cliff):
+// each on a course of its own, driven at full drive - a step up of 30 cells, and one of 40 it stops
+// at; a ledge of 30 it drives off, nose down onto the ground below, and one of 45 it stops at the
+// brink of; a boulder 14 high and a sharp crest of 40 at 50 degrees, over which it never stops (it
+// keeps its way as it tips over); a trench 20 wide and 50 deep it rolls over on its lips.
+{
+  // (one stretch, laid afresh for each course: the wilds have room for so many)
+  const V = site(800);
+  const course = (len, lay, from) => {
+    const S = V;
+    if (!S) return null;
+    fill(S.x0, S.g - 170, S.x0 + len, S.g - 1, M.AIR);
+    fill(S.x0, S.g, S.x0 + len, S.g + 60, M.STONE);
+    lay(S.x0, S.g);
+    PW.rebuildGroundTop(world);
+    const t = T.create(world, { style: 'modern', x: S.x0 + from, y: world.groundTop[S.x0 + from], facing: 1 });
+    T.drive(t, 1);
+    let k = 0, slowest = Infinity, up = false, lastX = t.x, still = 0;
+    for (; k < 60 * 30 && t.x < S.x0 + len - 90 && still < 180; k += 1) {
+      T.step(world, DT);
+      if (t.v > T.VMAX * 0.9) up = true;
+      if (up && !t.blocked) slowest = Math.min(slowest, t.v);
+      if (Math.abs(t.x - lastX) < 0.05) still += 1; else still = 0;
+      lastX = t.x;
+    }
+    const out = { t, S, over: t.x >= S.x0 + len - 90, slowest, secs: k * DT };
+    world.tanks.splice(world.tanks.indexOf(t), 1);
+    return out;
+  };
+  const say = (r) => (r ? `${r.over ? 'over' : `stopped ${Math.round(r.t.x - r.S.x0)} in, '${r.t.blocked || (r.t.tipping ? 'tipping' : r.t.falling ? 'falling' : '')}'`} in ${r.secs.toFixed(1)} s` : 'no site');
+  const step30 = course(800, (x0, g) => fill(x0 + 300, g - 30, x0 + 800, g - 1, M.STONE), 120);
+  const step40 = course(800, (x0, g) => fill(x0 + 300, g - 40, x0 + 800, g - 1, M.STONE), 120);
+  check(step30 && step30.over && step40 && !step40.over && step40.t.blocked === 'too steep',
+    `it climbs a step up to ${T.STEP} cells: one of 30 (${say(step30)}), not one of 40 (${say(step40)})`);
+  const ledge30 = course(800, (x0, g) => fill(x0, g - 30, x0 + 400, g - 1, M.STONE), 200);
+  const ledge45 = course(800, (x0, g) => fill(x0, g - 45, x0 + 400, g - 1, M.STONE), 200);
+  check(ledge30 && ledge30.over && !ledge30.t.falling && ledge45 && !ledge45.over && ledge45.t.blocked === 'drop',
+    `it drives off a ledge up to ${T.DROP} cells, nose down onto the ground below: one of 30 (${say(ledge30)}), and stops at the brink of one of 45 (${say(ledge45)})`);
+  const boulder = course(800, (x0, g) => fill(x0 + 380, g - 14, x0 + 400, g - 1, M.STONE), 120);
+  const crest = course(800, (x0, g) => { for (let d = -60; d <= 60; d += 1) { const h = Math.round(40 - Math.abs(d) * Math.tan(50 * deg)); if (h > 0) fill(x0 + 420 + d, g - h, x0 + 420 + d, g - 1, M.STONE); } }, 120);
+  check(boulder && boulder.over && boulder.slowest > T.VMAX * 0.4 && crest && crest.over && crest.slowest > 5,
+    `over bumps it keeps its way: a boulder 14 high (${say(boulder)}, ${boulder ? boulder.slowest.toFixed(0) : '-'} cells/s at the slowest once up to speed), a sharp crest 40 high at 50 degrees (${say(crest)}, ${crest ? crest.slowest.toFixed(0) : '-'} at the slowest - never stopping dead as it tips over it)`);
+  const trench = course(800, (x0, g) => fill(x0 + 400, g, x0 + 419, g + 49, M.AIR), 120);
+  check(trench && trench.over && !trench.t.falling,
+    `it rolls over a trench up to ${T.TRENCH} cells across on its lips: one 20 wide and 50 deep (${say(trench)})`);
+  if (trench) await view('tank-trench', trench.S.x0 + 410, trench.S.g - 20, 6);
+  world.tanks.length = 0;
 }
 
 // 4c. In water (N82): wading, it drives slower and grips the ground the less - its weight borne

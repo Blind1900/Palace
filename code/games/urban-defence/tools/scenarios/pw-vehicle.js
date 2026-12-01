@@ -59,9 +59,13 @@ let from = main.placed.worksR + 30;
 // start. GROUND is the judge: a ghosted body under a level surface bears the hull - it
 // settles to the hall's own floor and drives through, the design's rule - while a bank
 // face or a drop inside the span is what wedged it.)
+// (EVEN: the set-down's own measure, not the tank's STEP - at STEP 35 a stair head down into
+// a tower's forecourt pit passed for even ground on seed 11, a dead end the old tank stops at
+// the brink of and the new one drives down into: the start moved, not the tank)
+const EVEN = 22;
 const groundEven = (x) => {
   const g0 = world.groundTop[x];
-  for (let d = -60; d <= 60; d += 6) { if (Math.abs(world.groundTop[Math.max(4, Math.min(world.width - 5, x + d))] - g0) > (PW.tanks.STEP || 22)) return false; }
+  for (let d = -60; d <= 60; d += 6) { if (Math.abs(world.groundTop[Math.max(4, Math.min(world.width - 5, x + d))] - g0) > EVEN) return false; }
   return true;
 };
 let pick = -1;

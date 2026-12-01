@@ -257,8 +257,11 @@
       // what it falls on can come into its rooms (and a piece hollow enough breaks up the easier).
       // (a building's piece is tens of thousands of cells, made over again as it is crushed: all
       // of this is flat arrays, read by grid index)
-      let inertia = 0;
+      let inertia = 0, fx0 = Infinity, fx1 = -Infinity;
       const gcx = cx - ax, gcy = cy - ay;
+      // (the columns it stood over: its own building under it there is its stump, to grind down
+      // through - see FOOTPRINT)
+      for (let k = 0; k < n; k += 1) { if (X[k] < fx0) fx0 = X[k]; if (X[k] > fx1) fx1 = X[k]; }
       for (let k = 0; k < n; k += 1) {
         const wgt = wt ? wt[k] : SOLID_WEIGHT[SOL[k]];
         if (!wgt) continue;
@@ -276,6 +279,7 @@
         mode: spec.flex ? 'flex' : spec.pivot ? 'hinge' : spec.drop ? 'drop' : 'fly', dir: spec.dir || 1, age: 0, flora: !!spec.flora, wreck: !!spec.wreck,
         spring: spec.flex ? spec.flex.spring : 0, damp: spec.flex ? spec.flex.damp : 0,
         yf: spec.pivot ? spec.pivot.y : spec.floor || 0, crushedRows: 0, base: spec.base ?? H, h0: spec.h0 || gh, still: 0, touched: -1, sunk: spec.sunk || 0,
+        fx0: spec.fx0 ?? fx0, fx1: spec.fx1 ?? fx1,
         hollow: heavy + thin ? thin / (heavy + thin) : 0, shapeMass: mass, partsDue: partsLater, frame: outline.frame || 0,
         // (a great piece of a building just lifted out of the world starts to move on the tick
         // after: the lifting is the work of a tick in itself)
@@ -1457,7 +1461,7 @@
           const x = Math.floor(p.px + (u + 0.5) * c - (v + 0.5) * s), y = Math.floor(p.py + (u + 0.5) * s + (v + 0.5) * c);
           if (!blocking(x, y)) continue;
           // (its own stump under it is crushed instead)
-          if (p.owner && y < p.base && PW.getOwner(world, x, y) === p.owner && (mat[y * W + x] & ID_MASK) !== M.CORE) { crush(x, y, p.owner, mid); continue; }
+          if (p.owner && y < p.base && PW.getOwner(world, x, y) === p.owner && stump(p, x) && (mat[y * W + x] & ID_MASK) !== M.CORE) { crush(x, y, p.owner, mid); continue; }
           const k = g - 1;
           // (out at the surface above it, mostly the way it is going over, some the other way)
           let ty = y;
@@ -1486,6 +1490,13 @@
     // up or down from it (a floor slab is crushed, it carries nothing down) - against the weight on
     // it: a light top stalls on a stump that can hold it; a heavy one comes on down.
     const PANCAKE_MIN = 1200;     // frame cells: lighter tops only hinge
+    // (its own building is its stump - what it grinds down through, pressing its foot, pancaking -
+    // only under it: in the columns it stood over, FOOTPRINT either side. Swinging over onto the rest
+    // of its building - a windmill's tower onto its house - it strikes it as it would another
+    // building's: see the blow in step. It flattened the whole house, the house ground away as its
+    // own stump)
+    const FOOTPRINT = 4;
+    const stump = (p, x) => x >= p.fx0 - FOOTPRINT && x <= p.fx1 + FOOTPRINT;
     const CRUSH_RESIST = 1.3e5;   // how hard a row resists, per load-bearing cell in it, over the weight on it
     const MEMBER = 6;             // a cell carries load down if the frame runs on this far beyond it
     const SELF_MAX = 0.4;         // the share of its own height a piece crushes of itself, at most
@@ -1533,7 +1544,7 @@
           let weight = 0;
           const span = p.gw + 8;
           for (let x = Math.max(1, Math.floor(p.hx - span)); x <= Math.min(W - 2, p.hx + span); x += 1) {
-            if (PW.getOwner(world, x, y) !== p.owner) continue;
+            if (PW.getOwner(world, x, y) !== p.owner || !stump(p, x)) continue;
             const id = mat[y * W + x] & ID_MASK;
             if (id === M.CORE) continue;
             if (structural[id] && !PW.mat.terrain[id]) {
@@ -1707,7 +1718,7 @@
           if (!pinned(p)) plough(p, wx, wy, vx, vy);
           continue;
         }
-        const own = p.owner && PW.getOwner(world, x, y) === p.owner;
+        const own = p.owner && PW.getOwner(world, x, y) === p.owner && stump(p, x);
         // (only above its building's floor: the cores and footings in the ground stay)
         // (another building going up holds against all but a heavy piece: see GROW_HEAVY)
         const spared = !own && p.mass < GROW_HEAVY && PW.growing(world, x, y);

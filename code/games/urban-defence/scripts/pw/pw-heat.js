@@ -29,8 +29,8 @@
   const CAP = new Float32Array(64).fill(1);
   for (const id of [M.AIR, M.SMOKE, M.STEAM, M.DUST]) CAP[id] = 0.1;
   CAP[M.WATER] = 2;
-  for (const id of [M.STEEL, M.BRIDGE, M.PIPE, M.COVER_METAL, M.CORE]) if (id !== undefined) CAP[id] = 1.5;
-  for (const id of [M.WOOD, M.COVER_WOOD, M.GRASS, M.TOPSOIL, M.SOIL, M.LOOSE_SOIL, M.ASH, M.SAND]) if (id !== undefined) CAP[id] = 0.7;
+  for (const id of [M.STEEL, M.BRIDGE, M.PIPE, M.COVER_METAL, M.CORE, M.LATTICE]) if (id !== undefined) CAP[id] = 1.5;
+  for (const id of [M.WOOD, M.COVER_WOOD, M.LATTICE_WOOD, M.GRASS, M.TOPSOIL, M.SOIL, M.LOOSE_SOIL, M.ASH, M.SAND]) if (id !== undefined) CAP[id] = 0.7;
   // (SHARE[a * 64 + b]: what a cell of a gives up, in degrees, for each degree of a flux to a
   // cell of b - 2 cb / (ca + cb); b gains SHARE[b * 64 + a] of it. Together the two always close
   // their gap by twice the flux, as with equal capacities, so the exchange stays as stable.)

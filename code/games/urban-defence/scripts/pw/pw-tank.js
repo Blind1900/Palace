@@ -20,10 +20,12 @@
 //   GUN_DOWN below the hull's line to GUN_UP above it, so it never dips into the hull nose-up nor
 //   points at the sky nose-down - its range follows the hull (N71).
 // A tank drives left or right only, reaching its top speed in 1.5 s, slower uphill - crawling up
-// the steepest. It climbs slopes up to MAX_SLOPE - a mountainside, a flight of stairs - and steps up
-// to STEP cells (a real one's vertical step, about a metre). It will not go into a wall, a tunnel
-// (it has no room there), deep water or over a drop; and where the ground is blown away from under
-// it, it tips over the edge and falls.
+// the steepest. It climbs slopes up to MAX_SLOPE and steps up to STEP cells, goes down slopes up to
+// MAX_DESCENT and drives off a ledge up to DROP high, rolls over a trench up to TRENCH wide, and
+// keeps going over a crest as it tips over it (the user's, 2026-11-30: tanks more versatile over
+// bumps and steeper ground - short of a cliff). It will not go into a wall, a tunnel (it has no
+// room there), deep water or over a higher edge; and where the ground is blown away from under it,
+// it tips over the edge and falls.
 // It drives right through its own side's buildings (N3, N72): all of them over their grade - walls,
 // floors, stairs, piers - are nothing to it; it meets only the roads, the ground and a building's
 // floor at grade, which bears it. An enemy's buildings, and ruins, it rams (N72, N77): what its hull
@@ -46,12 +48,15 @@
   const ACCEL = VMAX / 1.5;     // cells/s^2: from rest to top speed in 1.5 s
   const BRAKE = VMAX / 0.6;     // cells/s^2 to a stop
   const CLIMB = 0.75;           // of its top speed it loses climbing, by the sine of the slope
-  const MAX_SLOPE = 43;         // degrees it climbs, at most - a mountainside, a flight of stairs (the user's)
-  const STEP = 22;              // cells it climbs straight up at most (N107, the user's: over a bank like the
-                                // one in their screenshot - 1.6 m, past an Abrams' rated 1.07 m step, its
-                                // long tracks and the hull bridging it)
-  const DROP = 16;              // cells it goes down straight at most (it stops at a higher edge)
-  const MAX_DESCENT = 60;       // degrees it goes down at most, a face falling more than a DROP (it stops at its brink)
+  // (the user's, 2026-11-30 - tanks more versatile, short of a cliff: what is steeper or higher than
+  // these stays a wall to it, as a mine's shaft and deep water do; the land's own grade is the
+  // terrain's, not these - see pw-gen-terrain)
+  const MAX_SLOPE = 60;         // degrees it climbs, at most (was 43, N72O)
+  const STEP = 35;              // cells it climbs straight up at most - 2.5 m (was 22, N107: a bank 1.6 m high)
+  const DROP = 35;              // cells it drives off a ledge, nose down onto the ground below, at most (was 16)
+  const MAX_DESCENT = 70;       // degrees it goes down at most, a face falling more than a DROP (it stops at its brink)
+  const TRENCH = 30;            // cells across a trench or a crack it rolls over at most, its hull bridging it
+                                // on the lips - 2.1 m (an Abrams is rated for 2.7)
   const LOOK = 96;              // cells ahead of its leading wheel it looks at the ground (room to brake, and
                                 // to tell a slope a degree over MAX_SLOPE: a cell in 60)
   const NOSE = 60;              // cells from its middle its nose and lower plate reach, and a little
@@ -274,6 +279,10 @@
   }
   // (does cell (x, y) bear tank t, or stand in its way?)
   const solidFor = (world, t, x, y, m) => isSupport(m) && (!t || meets(world, t, x, y, m) === PLAIN);
+  // (soft ground - its lips pressed down under the tracks: see surface)
+  const SOFT = new Uint8Array(64);
+  for (const id of [M.GRASS, M.TOPSOIL, M.SOIL, M.CLAY, M.SAND, M.GRAVEL, M.LOOSE_SOIL, M.LOOSE_STONE]) if (id !== undefined) SOFT[id] = 1;
+  const LIP_GAP = 2, LIP_THICK = 3;   // cells of pocket under a lip, and of lip, at most
   // (the top of what can bear a tank in column x, from `from`: the top of the ground `from` is in -
   // looked for up as far as it climbs and a little more, a wall higher than that given as that
   // height - or, `from` in the open, the ground under it, down as far as it might go; -1 if nothing)
@@ -282,7 +291,29 @@
     if (x < 1 || x >= W - 1) return -1;
     const f = Math.max(1, Math.min(H - 1, Math.round(from))), y0 = Math.max(1, f - STEP - 4), y1 = Math.min(H - 1, f + 120);
     const bears = (y) => solidFor(world, t, x, y, mat[y * W + x]);
-    const top = (y) => { while (y > y0 && bears(y - 1)) y -= 1; return y; };
+    // (and a thin lip of soft ground jutting a cell or two over it - the edge of a bank's grass
+    // over a pocket, a crust - is pressed down under its tracks: the top of the lip bears it, not
+    // the ground under the pocket, the lip standing in its way)
+    const lip = (y) => {
+      for (let gap = 1; gap <= LIP_GAP; gap += 1) {
+        const ly = y - gap - 1;
+        if (ly <= y0) return -1;
+        if (!bears(ly)) continue;
+        if (!SOFT[mat[ly * W + x] & ID_MASK] || PW.getOwner(world, x, ly)) return -1;
+        let thick = 1;
+        while (thick <= LIP_THICK && ly - thick > y0 && bears(ly - thick)) thick += 1;
+        return thick <= LIP_THICK ? ly : -1;
+      }
+      return -1;
+    };
+    const top = (y) => {
+      for (;;) {
+        while (y > y0 && bears(y - 1)) y -= 1;
+        const l = lip(y);
+        if (l < 0) return y;
+        y = l;
+      }
+    };
     if (bears(f)) return top(f);
     // (`from` just under what bears it - a wheel hanging on its spring under the lip of a floor it
     // rolls onto, the hull pitched down off a step onto it: that floor, a spring's travel over it at
@@ -398,15 +429,14 @@
   // cell off its line at most: its rise is allowed that.)
   const SLACK = 1;
   const HS = new Float64Array(LOOK + 1);
-  // (the far lip of a crack starting at column x, `prev` the near one's height: no further on than
-  // a wheel's arc spans - its columns but the two it rests on - and no drop from the near one)
-  const CRACK = ARC.length - 2;
-  function bridges(world, x, dir, prev, t) {
-    for (let m = 1; m <= CRACK; m += 1) {
+  // (the far lip of a trench or crack starting at column x, `prev` the near lip's height: m columns
+  // on, TRENCH at most, its ground no drop from the near lip; 0 if none)
+  function lip(world, x, dir, prev, t) {
+    for (let m = 1; m <= TRENCH; m += 1) {
       const y = surface(world, x + dir * m, prev, t);
-      if (y >= 0 && y - prev <= DROP) return true;
+      if (y >= 0 && y - prev <= DROP) return m;
     }
-    return false;
+    return 0;
   }
   // (carried: borne along by a current, deep water ahead does not stop it - it is in it)
   function ahead(world, t, dir, carried = false) {
@@ -416,16 +446,31 @@
     let x = Math.round(lx), prev = surface(world, x, ly, t);
     t.stopCell = null; t.stopAt = null; t.looked = 0;
     if (prev < 0) return '';
+    // (its lead wheel hanging over a trench, the hull bridging it: the ground ahead is looked at from
+    // the lips, not from the trench's bottom - a trench being a gap whose far lip, TRENCH on at most,
+    // is back up at the wheel. Hanging over the far side of a crest, or a ledge it drives off, the
+    // ground goes on down: looked at from there, as before)
+    if (prev - ly > SPRING_DOWN + 2) {
+      for (let m = 1; m <= TRENCH; m += 1) {
+        const y = surface(world, x + dir * m, ly, t);
+        if (y >= 0 && Math.abs(y - ly) <= SPRING_DOWN + 2) { prev = Math.round(ly); break; }
+      }
+    }
     const tanMax = Math.tan(MAX_SLOPE * deg), tanDown = Math.tan(MAX_DESCENT * deg);
     HS[0] = prev;
-    let kNow = 0;
+    let kNow = 0, lipK = -1;
     const stop = (k, why) => { t.room = k - t.art.nose; t.stopAt = [x, HS[kNow], why]; t.looked = kNow; return why; };
     for (let k = 1; k <= LOOK; k += 1) {
       x += dir;
       let h = surface(world, x, prev, t);
-      // (a crack narrower than a road wheel's arc it rolls over on its lips, as its wheels do - see
-      // wheelGround - not a drop: a seam between two lots, a slot over a buried line)
-      if ((h < 0 || h - prev > DROP) && bridges(world, x, dir, prev, t)) h = prev;
+      // (a trench or a crack no wider than TRENCH it rolls over on its lips - its hull bridging it,
+      // the road wheels over it finding nothing under them a moment (see settle) - not a drop: a seam
+      // between two lots, a slot over a buried line, a fire trench; its columns up to the far lip
+      // lie at the near lip's height, the far lip found once)
+      if (h < 0 || h - prev > DROP) {
+        if (k > lipK) { const m = lip(world, x, dir, prev, t); lipK = m ? k + m - 1 : -1; }
+        if (k <= lipK) h = prev;
+      }
       HS[k] = h; kNow = k;
       if (h < 0 || h - prev > DROP) return stop(k - 1, 'drop');
       // (back from here: `least` the shallowest of the lines to here from the columns between - a
@@ -438,7 +483,10 @@
         if (-rise > DROP && -rise > s * tanDown + SLACK) return stop(j, 'drop');
         if (rise <= least * s + 1e-9 && rise > STEP && rise > s * tanMax + SLACK) {
           // (it stops at the foot of that rise - a slope drawn in cells rises with a level cell
-          // here and there)
+          // here and there. The plank found may rest far back of the face - a wall's first column
+          // short of a STEP, the next past it - so first on over the level ground or down to the
+          // face's own foot, up none of it: a road under a portal's bank stopped 11 short of it)
+          while (j + 1 < k && HS[j + 1] >= HS[j]) j += 1;
           while (j > 0 && (HS[j - 1] > HS[j] || (j > 1 && HS[j - 1] === HS[j] && HS[j - 2] > HS[j - 1]))) j -= 1;
           return stop(j, 'too steep');
         }
@@ -687,8 +735,10 @@
     if (t.drive) t.rear = -t.drive;
     wade(world, t);
     const grip = 1 - BUOY * t.wet;
-    // (its tracks off the ground, or all but one wheel: it does not drive)
-    if (t.falling || t.tipping) { t.v = 0; t.blocked = ''; } else {
+    // (its tracks off the ground: it does not drive. Tipping over a crest or a ledge's edge on one
+    // wheel, its track still drives on that wheel - it keeps its way and goes on over as it tips,
+    // never stopping dead on every bump: the user's, 2026-11-30)
+    if (t.falling) { t.v = 0; t.blocked = ''; } else {
       // Driving: on to its top speed either way (less, uphill, and less as it is hurt - its engine
       // smoking, burning - and as it wades), braking to a stop before it goes the other way; and
       // braking in time for what stops it ahead, its nose short of it.
@@ -1579,7 +1629,7 @@
   PW.tanks = { create, step, draw, drive, aimAt, muzzle, settle, ahead, explain, tool, key, click, release, hold, held: () => held, reach, gatesOf, STYLES: Object.keys(STYLES),
     fire, hurt, blast, target, stats, poseOf, pixel, part: () => PART, PARTS: { GUN, TURRET, HULL, RUNNING }, touches, struck,
     turretFrame: (style, f) => turnFrame(artOf(style), f), TURN_FRAMES,
-    VMAX, ACCEL, GUN_UP, GUN_DOWN, MAX_SLOPE, STEP, SPRING_UP, SPRING_DOWN, TURN, RELOAD, ARMOUR,
+    VMAX, ACCEL, GUN_UP, GUN_DOWN, MAX_SLOPE, STEP, DROP, MAX_DESCENT, TRENCH, SPRING_UP, SPRING_DOWN, TURN, RELOAD, ARMOUR,
     roadTunnels: true,   // (N104: it drives into a road tunnel - no other - and its barricades are its side's to pass or another's to run over)
     treeInWay };         // (N105: whether a plant's record stands in a tank's way - knocked over - or by it)
 })();

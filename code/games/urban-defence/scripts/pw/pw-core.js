@@ -40,6 +40,12 @@
     // building's ruin is, its own shape and burnt colours kept - but welded armour and steel, so it
     // holds together as it lies; only a blast breaks it, into scrap.
     WRECK: 45,
+    // A lattice of thin members - a windmill's tower, a hopper bin's legs, a porch's posts: frame
+    // that carries what stands on it (structural), but mostly air, so units walk, drive and leap
+    // through it as they do past cover (passable) and rounds go between its members.
+    LATTICE: 46,
+    // ...and the same of timber - a porch's posts, a coop's legs: it burns as wood does.
+    LATTICE_WOOD: 47,
   });
   // Gases sit between air and liquids: anything heavier moves through them as through air.
   const PHASE = Object.freeze({ AIR: 0, GAS: 1, LIQUID: 2, POWDER: 3, SOLID: 4 });
@@ -124,6 +130,11 @@
     [[146, 86, 64], [138, 80, 60], [154, 92, 68], [130, 76, 57]]);
   define(M.STEEL, 'steel', { structural: true, hardness: 0.6, breaksTo: debris(DEBRIS_KIND.METAL) },
     [[112, 120, 128], [104, 112, 120], [120, 128, 136], [98, 106, 114]]);
+  // (its paint - a building's own - shows wood or steel as drawn; these show only on bare cells)
+  define(M.LATTICE, 'lattice', { structural: true, hardness: 0.45, breaksTo: debris(DEBRIS_KIND.METAL) },
+    [[104, 108, 114], [96, 100, 106], [112, 116, 122], [90, 94, 100]]);
+  define(M.LATTICE_WOOD, 'timber lattice', { structural: true, hardness: 0.25, breaksTo: debris(DEBRIS_KIND.WOOD) },
+    [[120, 82, 52], [112, 76, 48], [128, 88, 56], [104, 71, 45]]);
   define(M.GLASS, 'glass', { structural: true, hardness: 0.08, breaksTo: debris(DEBRIS_KIND.METAL) },
     [[96, 138, 160], [88, 128, 150], [104, 148, 170], [82, 120, 142]]);
   define(M.WOOD, 'wood', { structural: true, hardness: 0.25, breaksTo: debris(DEBRIS_KIND.WOOD) },
@@ -171,7 +182,7 @@
     [[124, 84, 66], [116, 78, 62], [130, 90, 70], [110, 74, 58]]);
   for (const id of [M.GRASS, M.TOPSOIL, M.SOIL, M.CLAY, M.GRAVEL, M.STONE, M.BEDROCK, M.SAND, M.ORE, M.WATER,
     M.LOOSE_SOIL, M.LOOSE_STONE, M.RUBBLE, M.ASPHALT, M.ROADBED, M.LINING, M.PIPE, M.REINFORCED, M.FILL, M.SLAB, M.COURSE]) skyline[id] = 1;
-  for (const id of [M.AIR, M.WATER, M.COVER_ROCK, M.COVER_WOOD, M.COVER_METAL, M.COVER_SAND]) passable[id] = 1;
+  for (const id of [M.AIR, M.WATER, M.COVER_ROCK, M.COVER_WOOD, M.COVER_METAL, M.COVER_SAND, M.LATTICE, M.LATTICE_WOOD]) passable[id] = 1;
   // Gases: smoke from fires and blasts, steam from boiling water (it condenses back into water,
   // so water is never lost), dust thrown up by blasts and collapses. Ash is what fire leaves.
   // (smoke is a warm grey lighter than the night sky, so plumes read against it: thin wisps
@@ -195,7 +206,7 @@
   // (daylight passes through what is open, and through water)
   const passesLight = new Uint8Array(64);
   for (let id = 0; id < 64; id += 1) passesLight[id] = open[id] || id === M.WATER ? 1 : 0;
-  for (let id = 1; id < 64; id += 1) if (names[id] && phase[id] >= PHASE.POWDER && id !== M.GLASS) stopsShots[id] = 1;
+  for (let id = 1; id < 64; id += 1) if (names[id] && phase[id] >= PHASE.POWDER && id !== M.GLASS && id !== M.LATTICE && id !== M.LATTICE_WOOD) stopsShots[id] = 1;
   // Thermal table (temperatures in °C, ambient 20).
   const thermal = (ids, props) => { for (const id of ids) {
     if (props.conduct !== undefined) conduct[id] = props.conduct;
@@ -203,10 +214,10 @@
   } };
   thermal([M.AIR, M.SMOKE, M.STEAM, M.DUST], { conduct: 0.22 });
   thermal([M.WATER], { conduct: 0.14 });
-  thermal([M.STEEL, M.BRIDGE, M.PIPE, M.COVER_METAL, M.CORE, M.WRECK], { conduct: 0.24 });
+  thermal([M.STEEL, M.BRIDGE, M.PIPE, M.COVER_METAL, M.CORE, M.WRECK, M.LATTICE], { conduct: 0.24 });
   thermal([M.CONCRETE, M.MASONRY, M.FOUNDATION, M.PILLAR, M.REINFORCED, M.LINING, M.BRICK, M.TILE, M.PLATFORM, M.GLASS], { conduct: 0.08 });
   thermal([M.GRASS], { conduct: 0.05, ignite: 260, burn: 3, to: M.TOPSOIL });
-  thermal([M.WOOD], { conduct: 0.04, ignite: 380, burn: 40, to: M.ASH });
+  thermal([M.WOOD, M.LATTICE_WOOD], { conduct: 0.04, ignite: 380, burn: 40, to: M.ASH });
   thermal([M.COVER_WOOD], { conduct: 0.04, ignite: 320, burn: 25, to: M.ASH });
   thermal([M.COVER_SAND], { conduct: 0.04 });
   for (const id of [M.GRASS, M.TOPSOIL, M.SOIL, M.CLAY, M.GRAVEL, M.STONE, M.BEDROCK, M.SAND, M.ORE,
@@ -287,11 +298,12 @@
   physics([M.FOUNDATION], { resist: 0.06 });
   physics([M.STEEL, M.BRIDGE], { resist: 0.06 });
   physics([M.GLASS], { resist: 0.004 });
-  physics([M.WOOD, M.COVER_WOOD], { resist: 0.015 });
+  physics([M.WOOD, M.COVER_WOOD, M.LATTICE_WOOD], { resist: 0.015 });
   physics([M.TILE], { resist: 0.02 });
   physics([M.PIPE, M.PLATFORM], { resist: 0.03 });
   physics([M.CORE], { resist: 0.1 });
   physics([M.COVER_ROCK], { resist: 0.065 }); physics([M.COVER_METAL], { resist: 0.04 }); physics([M.COVER_SAND], { resist: 0.03 });
+  physics([M.LATTICE], { resist: 0.04 });
   // Wind and vibration.
   physics([M.AIR], { advection: 1 });
   physics([M.STEAM], { advection: 0.95 }); physics([M.SMOKE], { advection: 0.9 }); physics([M.DUST], { advection: 0.8, shake: 1 });
