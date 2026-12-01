@@ -141,7 +141,10 @@ check(slid > 500 && hanging === 0, `a mountain blown open comes down in a rocksl
 // onto the slope - and loosens what the element table says is loose enough.
 check((stability.stats.shocks || 0) > 5 && stability.stats.loosened > 0, `blasts, the slide and falling rock all shake the ground (${stability.stats.shocks || 0} shocks, ${stability.stats.loosened} cells shaken loose)`);
 await view('ph-mountain-after', fx, fy - 60, 4);
-check((stability.stats.maxMs || 0) < 8, `looking for ground that lost its footing stays in budget (worst ${(stability.stats.maxMs || 0).toFixed(1)} ms, in its ${stability.stats.maxStage || "-"} stage; a hollow looked for at most ${(stability.stats.hollowMs || 0).toFixed(1)} ms, ${stability.stats.hollowN} cells, ${stability.stats.hollowOpen ? 'open' : 'shut'})`);
+// (its second-worst tick judged, the limit kept - the user's, 2026-12-01: the worst of some 1,700
+// is now and then one stray pause of the page's, a garbage collection landing in it - 8.2 ms on one
+// run, the same tick not in the ten worst on the next; a look grown dearer raises many ticks)
+check((stability.stats.maxMs2 || 0) < 8, `looking for ground that lost its footing stays in budget (second-worst tick ${(stability.stats.maxMs2 || 0).toFixed(1)} ms, in its ${stability.stats.maxStage2 || "-"} stage; the worst ${(stability.stats.maxMs || 0).toFixed(1)} ms, in its ${stability.stats.maxStage || "-"} stage; a hollow looked for at most ${(stability.stats.hollowMs || 0).toFixed(1)} ms, ${stability.stats.hollowN} cells, ${stability.stats.hollowOpen ? 'open' : 'shut'})`);
 check(movingAfter && restFar, `what waits on a wreck to come to rest can ask (stability.atRest): the flank blown open is on the move (${movingAfter}), ground far off untouched is at rest (${restFar})`);
 
 // 2b. The blast wave: a blast beside a glazed building shatters glass it does not touch, and the
@@ -157,11 +160,13 @@ check(movingAfter && restFar, `what waits on a wreck to come to rest can ask (st
   const before = b ? glassOf(b) : 0, bx = b ? (side > 0 ? b.body.right + 40 : b.body.left - 40) : 0;
   if (b) pwApp.explode(bx, lowGlass(b, side), 30, 1.1);
   touched.push([bx, 600]);
-  let worst = 0;
-  for (let t = 0; t < 60; t += 1) { pwApp.stepWorld(1); worst = Math.max(worst, pwApp.air.stats.ms); }
+  // (its worst step and its second worst - what is judged, the limit kept, as the look's and the
+  // clearing's: the user's, 2026-12-01)
+  let worst = 0, worst2 = 0;
+  for (let t = 0; t < 60; t += 1) { pwApp.stepWorld(1); const am = pwApp.air.stats.ms; if (am > worst) { worst2 = worst; worst = am; } else if (am > worst2) worst2 = am; }
   const broken = b ? before - glassOf(b) : 0;
   pwApp.stepWorld(60 * 4);
-  check(broken > 5 && !pwApp.air.busy() && worst < 3, `a blast wave shatters a nearby building's glass (${b ? `${broken} of its ${before} panes' cells, 40 cells from the blast on its ${side > 0 ? 'right' : 'left'}` : 'no glazed building with open air beside it'}), and the air settles (${pwApp.air.stats.tiles} tiles still moving, worst step ${worst.toFixed(2)} ms)`);
+  check(broken > 5 && !pwApp.air.busy() && worst2 < 3, `a blast wave shatters a nearby building's glass (${b ? `${broken} of its ${before} panes' cells, 40 cells from the blast on its ${side > 0 ? 'right' : 'left'}` : 'no glazed building with open air beside it'}), and the air settles (${pwApp.air.stats.tiles} tiles still moving, second-worst step ${worst2.toFixed(2)} ms, worst ${worst.toFixed(2)})`);
 }
 
 // 2c. Everything moves by the element table. Sand let go high over dry flat ground flies down
@@ -828,10 +833,13 @@ putOut();
     // them - so seen lying on a tread on its way down, and never under a flight it has not gone round)
     const ROLE = PW.buildingKit.ROLE, roleAt = (x, y) => { const c = T.canvas, cx = x - T.ox, cy = y - T.oy; return cx >= 0 && cy >= 0 && cx < c.width && cy <= c.ground ? c.role[cy * c.width + cx] : -1; };
     let onTreads = 0;
-    let clearMax = 0, gone = -1;
+    // (the clearing's worst tick and its second worst - what is judged, the limit kept: the user's,
+    // 2026-12-01 - one stray pause of the page's, landing in a tick, does not make it)
+    let clearMax = 0, clearMax2 = 0, gone = -1;
     for (let t = 0; t < 60 * 120 && gone < 0; t += 1) {
       pwApp.stepWorld(1);
-      clearMax = Math.max(clearMax, (S && S.clearMs) || 0);
+      const cm = (S && S.clearMs) || 0;
+      if (cm > clearMax) { clearMax2 = clearMax; clearMax = cm; } else if (cm > clearMax2) clearMax2 = cm;
       if (t % 30 === 0 && inside() - in0 <= 0) gone = t;
       if (t % 15 === 0) {
         let n = 0;
@@ -847,8 +855,8 @@ putOut();
     await view('cleared-out', (T.body.left + T.body.right) / 2, T.ground - 60, 4);
     // (how the tower's clearing stands, should it not have gone)
     const C = T.clear, why = left > 0 ? ` - its clearing ${C ? `${C.phase}, ${C.found.length} found, ${C.dist.filter((d) => d === 0).length} cells by its openings` : 'never begun'}; ${PW.isGrowing && PW.isGrowing(world, T) ? 'growing' : 'not growing'}, health ${T.health ?? 1}${T.site ? ', a site' : ''}${T.clearStuck !== undefined ? `, let be stuck with ${T.clearStuck} in it` : ''}` : '';
-    check(poured >= 120 && gone >= 0 && left <= 0 && kept >= poured * 0.97 && clearMax < 1 && onTreads > 0,
-      `loose stone and sand poured on a storey's floor up a tower (${poured} cells, ${T.ground - fy} cells up) are carried out of it (${gone >= 0 ? `all out in ${(gone / 60).toFixed(1)} s` : 'not all out in 120 s'}${back ? `, ${back} slid back in at its door 3 s on${left > 0 ? ` and ${left} still in it 12 s later` : ' and carried out again'}` : ''}${why}; ${(sim.carriedOut || 0) - out0} cells set out of buildings meanwhile; carried down its stairs over their treads, up to ${onTreads} cells seen lying on them at once) and lie outside it, none lost (${kept} of them round it), the clearing ${clearMax.toFixed(2)} ms a tick at most, its round of the buildings ${S && S.clearRound ? (S.clearRound / 60).toFixed(1) + ' s' : '-'}`);
+    check(poured >= 120 && gone >= 0 && left <= 0 && kept >= poured * 0.97 && clearMax2 < 1 && onTreads > 0,
+      `loose stone and sand poured on a storey's floor up a tower (${poured} cells, ${T.ground - fy} cells up) are carried out of it (${gone >= 0 ? `all out in ${(gone / 60).toFixed(1)} s` : 'not all out in 120 s'}${back ? `, ${back} slid back in at its door 3 s on${left > 0 ? ` and ${left} still in it 12 s later` : ' and carried out again'}` : ''}${why}; ${(sim.carriedOut || 0) - out0} cells set out of buildings meanwhile; carried down its stairs over their treads, up to ${onTreads} cells seen lying on them at once) and lie outside it, none lost (${kept} of them round it), the clearing ${clearMax2.toFixed(2)} ms a tick at most but one (${clearMax.toFixed(2)} its worst), its round of the buildings ${S && S.clearRound ? (S.clearRound / 60).toFixed(1) + ' s' : '-'}`);
   }
 }
 

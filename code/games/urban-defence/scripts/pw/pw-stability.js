@@ -94,6 +94,7 @@
     // (and those kept only once something happens, on it from the start - see pw-core's createWorld)
     const stats = { regions: 0, looked: 0, broken: 0, loosened: 0,
       choked: undefined, hollowMs: undefined, hollowN: undefined, hollowOpen: undefined, maxMs: undefined, maxStage: undefined,
+      maxMs2: undefined, maxStage2: undefined,
       ms: undefined, panelsDropped: undefined, recent: undefined, ruinsLoosened: undefined, sagMs: undefined, sagOverMax: undefined,
       sags: undefined, shivered: undefined, shocks: undefined, stage: undefined, toppled: undefined, topples: undefined };
     const pending = [];
@@ -161,23 +162,41 @@
         // never above the surface)
         const y0 = Math.max(2, top - 2, region.atSurface ? Math.min(region.y0, region.y1 - MAX_TALL) : region.y0), y1 = Math.min(H - 3, region.y1);
         const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
-        region.scan = { x0, x1, y0, y1, bw, bh, top, y: y1, reach: new Uint16Array(bw * bh).fill(FAR), out: [] };
+        // (rr: for the row being worked, whether each cell reaches - asked once a cell, for the
+        // first pass and the last: it looks up the cell's owner, and a box is tens of thousands)
+        // (and what its later stages keep on it, on it from the start: one shape - see pw-core's
+        // createWorld)
+        // (hr, hb: whether each cell of the row being worked, and of the row under it, holds -
+        // asked once a cell, not five times over the row's passes)
+        region.scan = { x0, x1, y0, y1, bw, bh, top, y: y1, reach: new Uint16Array(bw * bh).fill(FAR), out: [], rr: new Uint8Array(bw),
+          hr: new Uint8Array(bw), hb: new Uint8Array(bw),
+          faceY: undefined, faces: undefined, linked: undefined, queue: undefined, head: undefined, seedK: undefined, finK: undefined,
+          sagging: undefined, done: undefined, slender: undefined, slenderDone: undefined };
       }
       stats.stage = `scan ${region.scan.bw}x${region.scan.bh}`;
-      const { x0, x1, y0, y1, bw, bh, reach, out } = region.scan;
+      const { x0, x1, y0, y1, bw, bh, reach, out, rr } = region.scan;
+      let { hr, hb } = region.scan;
+      // (the row under the first one worked this tick, as it is now: the world has moved since)
+      if (region.scan.y >= y0 && region.scan.y < y1) {
+        const yb = region.scan.y + 1;
+        for (let x = x0; x <= x1; x += 1) hb[x - x0] = holds(yb * W + x, x, yb) ? 1 : 0;
+      }
       let budget = CELLS_PER_TICK;
       for (; region.scan.y >= y0 && budget > 0; region.scan.y -= 1, budget -= bw) {
         const y = region.scan.y;
         const row = (y - y0) * bw;
+        for (let x = x0; x <= x1; x += 1) hr[x - x0] = holds(y * W + x, x, y) ? 1 : 0;
         for (let x = x0; x <= x1; x += 1) {
           const i = y * W + x;
-          if (!bears(i, x, y)) continue;
+          if (!bears(i, x, y)) { rr[x - x0] = 0; continue; }
+          const r = reaches(i, x, y) ? 1 : 0;
+          rr[x - x0] = r;
           // (the box's bottom row, its sides where ground carries on beyond them, and anything not
           // ground, stand on their own)
           const edge = (x === x0 && bears(i - 1, x - 1, y)) || (x === x1 && bears(i + 1, x + 1, y));
-          if (y === y1 || edge || !reaches(i, x, y)) { reach[row + x - x0] = 0; continue; }
+          if (y === y1 || edge || !r) { reach[row + x - x0] = 0; continue; }
           const below = y + 1 <= y1 ? reach[row + bw + x - x0] : 0;
-          if (below !== FAR && holds(i + W, x, y + 1)) reach[row + x - x0] = below;
+          if (below !== FAR && hb[x - x0]) reach[row + x - x0] = below;
         }
         // Along the row both ways: a cell held from the side by solid ground reaches one further
         // than its holder.
@@ -187,17 +206,20 @@
             const x = pass ? x1 - k : x0 + k, prev = x - step;
             if (prev < x0 || prev > x1) continue;
             const here = row + x - x0, there = row + prev - x0;
-            if (reach[there] === FAR || !holds(y * W + x, x, y) || !holds(y * W + prev, prev, y)) continue;
+            if (reach[there] === FAR || !hr[x - x0] || !hr[prev - x0]) continue;
             if (reach[there] + 1 < reach[here]) reach[here] = reach[there] + 1;
           }
         }
         // What reaches out too far breaks (and holds nothing up any more).
         for (let x = x0; x <= x1; x += 1) {
           const here = row + x - x0, i = y * W + x;
-          if (!holds(i, x, y) || !reaches(i, x, y)) continue;
+          if (!rr[x - x0] || !hr[x - x0]) continue;
           if (reach[here] > cohesion[mat[i] & ID_MASK]) { out.push(i); reach[here] = FAR; }
         }
+        // (this row is the next one's row under it)
+        const t = hb; hb = hr; hr = t;
       }
+      region.scan.hr = hr; region.scan.hb = hb;
       if (region.scan.y >= y0) return -1;
       stats.stage = `faces ${bw}x${bh}`;
       // Faces cut too tall fail (see FACE): a wedge comes away from each, thickest at the top.
@@ -210,7 +232,7 @@
             const k = (y - y0) * bw + x - x0, i = y * W + x;
             if (reach[k] === FAR || !holds(i, x, y) || !breakable(i, x, y)) continue;
             const hc = FACE * cohesion[mat[i] & ID_MASK];
-            for (const d of [-1, 1]) {
+            for (let d = -1; d <= 1; d += 2) {
               if (!free(x + d, y)) continue;
               // (how far the face drops below it, steeper than about 72° - it may lean a little:
               // the open air is followed down a line one cell out for every three down)
@@ -259,7 +281,9 @@
           const k = queue[sc.head++];
           left -= 4;
           const kx = k % bw;
-          for (const j of [k - bw, k + bw, kx > 0 ? k - 1 : -1, kx < bw - 1 ? k + 1 : -1]) {
+          // (over, under, left, right - in that order, no list made for them)
+          for (let q = 0; q < 4; q += 1) {
+            const j = q === 0 ? k - bw : q === 1 ? k + bw : q === 2 ? (kx > 0 ? k - 1 : -1) : (kx < bw - 1 ? k + 1 : -1);
             if (j < 0 || j >= n || linked[j] || reach[j] === FAR) continue;
             const x = x0 + (j % bw), y = y0 + ((j / bw) | 0);
             if (!holds(y * W + x, x, y)) continue;
@@ -1006,7 +1030,10 @@
       const started = performance.now();
       const broke = look(region);
       stats.ms = performance.now() - started;
-      if (stats.ms > (stats.maxMs || 0)) { stats.maxMs = stats.ms; stats.maxStage = stats.stage; }
+      // (the worst tick a look took, and the second worst - what is judged: one stray pause of the
+      // page's, a garbage collection landing in a tick, cannot make it - the user's, 2026-12-01)
+      if (stats.ms > (stats.maxMs || 0)) { stats.maxMs2 = stats.maxMs; stats.maxStage2 = stats.maxStage; stats.maxMs = stats.ms; stats.maxStage = stats.stage; }
+      else if (stats.ms > (stats.maxMs2 || 0)) { stats.maxMs2 = stats.ms; stats.maxStage2 = stats.stage; }
       if (broke < 0) return;
       region.rounds += 1;
       region.quiet = broke ? 0 : (region.quiet || 0) + 1;
