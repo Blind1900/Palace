@@ -39,12 +39,23 @@
     return [
       { name: 'allocate', label: 'Laying out the map', run() {
         // 2.2 times the first map's width (16384), in whole chunks: room for the towns to spread into.
-        world = PW.createWorld(opts.width || 36096, 4096);
+        // (the rescale, PW.SCALE: the map's extent over its world factor, in whole chunks - 36096 x
+        // 4096 becomes 7168 x 768 at ?scale=4; at the default nothing changes)
+        const SC = PW.SCALE || { k: 1, world: 1 };
+        const chunks = (n) => Math.max(PW.CHUNK, Math.round(n / PW.CHUNK) * PW.CHUNK);
+        world = SC.world > 1 ? PW.createWorld(chunks((opts.width || 36096) / SC.world), chunks(4096 / SC.world))
+          : PW.createWorld(opts.width || 36096, 4096);
         world.random = PW.createRandom(seed + 99);
         world.effects = [];
       } },
       { name: 'terrain', label: 'Shaping the land', run() {
-        layout = gallery ? PW.generateGallery(world, seed, gallerySet) : PW.generateTerrain(world, seed);
+        // (the rescale: the land made at today's detail on a grid k times the map, then reduced -
+        // see PW.reduceTerrain)
+        const k = (PW.SCALE && PW.SCALE.k) || 1;
+        if (k > 1 && !gallery && PW.reduceTerrain) {
+          const big = PW.createWorld(world.width * k, world.height * k);
+          layout = PW.reduceTerrain(big, world, k, PW.generateTerrain(big, seed));
+        } else layout = gallery ? PW.generateGallery(world, seed, gallerySet) : PW.generateTerrain(world, seed);
       } },
       // Settlements first (pads, buildings, mines), then wild growth on the final ground, then cave
       // formations.

@@ -1397,7 +1397,102 @@
     return layout;
   }
 
+  // ---- The rescale (the user's, 2026-12-02): a cell k times bigger in metres --------------------------
+  // The land is generated at today's detail on a working grid k times the final map each way, then
+  // reduced: each k-by-k block becomes one cell. Solid where at least half the block is (the surface
+  // keeps its line), ore where a vein crosses it (a vein never drops out under a cell), water where
+  // the open part is mostly water, else air (a cave keeps its passage); the cell kept is a real one
+  // from the block, so its tint variant comes with it; a grassed surface stays grassed. The layout
+  // the later stages read is scaled with it: its coordinates and sizes over k, its per-column lines
+  // sampled. At k = 1 none of this runs - today's generator, cell for cell.
+  const LEN_KEYS = new Set(['x', 'y', 'x0', 'x1', 'y0', 'y1', 'cx', 'cy', 'half', 'height', 'depth', 'radius', 'r', 'left', 'right',
+    'width', 'w', 'h', 'top', 'bottom', 'level', 'baseY', 'shoulder', 'length', 'thick', 'halfW', 'halfH', 'flatEnd']);
+  const AREA_KEYS = new Set(['amount']);
+  const ROW_LINES = new Set(['surface', 'massifBottom']);
+  function scaleLayout(value, k, bigW, key, unknown) {
+    if (typeof value === 'number') {
+      if (LEN_KEYS.has(key)) return value / k;
+      if (AREA_KEYS.has(key)) return value / (k * k);
+      if (unknown && key && !/^(seed|shape|mesa|angle|n|tier|kind|max|count|lift|crest|share|amp|i|id)$/.test(key)) unknown.add(key);
+      return value;
+    }
+    if (ArrayBuffer.isView(value) || Array.isArray(value)) {
+      if (value.length === bigW) {
+        // (a per-column line: sampled at each final column's middle; a row line over k too)
+        const W = Math.round(bigW / k), out = new value.constructor(W);
+        for (let x = 0; x < W; x += 1) {
+          const v = value[Math.min(bigW - 1, x * k + (k >> 1))];
+          out[x] = ROW_LINES.has(key) ? (ArrayBuffer.isView(out) && !(out instanceof Float32Array || out instanceof Float64Array) ? Math.round(v / k) : v / k) : v;
+        }
+        return out;
+      }
+      if (ArrayBuffer.isView(value)) return value;
+      return value.map((v) => scaleLayout(v, k, bigW, key, unknown));
+    }
+    if (value && typeof value === 'object') {
+      const out = {};
+      for (const [kk, v] of Object.entries(value)) out[kk] = typeof v === 'function' ? v : scaleLayout(v, k, bigW, kk, unknown);
+      return out;
+    }
+    return value;
+  }
+  function reduceTerrain(big, world, k, layout) {
+    const W = world.width, H = world.height, BW = big.width, bm = big.mat, m = world.mat;
+    const phase = PW.mat.phase, P = PW.PHASE, half = (k * k) / 2, oreMin = (k * k) / 8;
+    const tally = new Uint16Array(64), first = new Int32Array(64);
+    for (let y = 0; y < H; y += 1) for (let x = 0; x < W; x += 1) {
+      tally.fill(0);
+      let solid = 0, liquid = 0, open = 0;
+      for (let dy = 0; dy < k; dy += 1) for (let dx = 0; dx < k; dx += 1) {
+        const i = (y * k + dy) * BW + x * k + dx, id = bm[i] & 63;
+        if (tally[id] === 0) first[id] = i;
+        tally[id] += 1;
+        const ph = phase[id];
+        if (ph >= P.POWDER) solid += 1; else if (ph === P.LIQUID) liquid += 1; else open += 1;
+      }
+      let pick = M.AIR;
+      if (solid >= half) {
+        if (tally[M.ORE] >= oreMin) pick = M.ORE;
+        else { let best = -1; for (let id = 1; id < 64; id += 1) if (tally[id] > best && phase[id] >= P.POWDER) { best = tally[id]; pick = id; } }
+      } else if (liquid >= open) {
+        let best = -1; for (let id = 1; id < 64; id += 1) if (tally[id] > best && phase[id] === P.LIQUID) { best = tally[id]; pick = id; }
+      }
+      m[y * W + x] = pick === M.AIR ? 0 : bm[first[pick]];
+    }
+    // (a grassed surface stays grassed: the block's turf is a band thinner than the block)
+    PW.rebuildGroundTop(world);
+    for (let x = 0; x < W; x += 1) {
+      const g = world.groundTop[x], id = m[g * W + x] & 63;
+      if (g >= H - 1 || (id !== M.TOPSOIL && id !== M.SOIL)) continue;
+      for (let dx = 0; dx < k; dx += 1) {
+        const bx = x * k + dx, bg = big.groundTop[bx];
+        if (bg < big.height && (bm[bg * BW + bx] & 63) === M.GRASS) { m[g * W + x] = M.GRASS; break; }
+      }
+    }
+    const unknown = new Set();
+    const scaled = scaleLayout(layout, k, BW, '', unknown);
+    if (unknown.size && typeof console !== 'undefined') console.warn(`reduceTerrain: layout numbers left unscaled: ${[...unknown].join(', ')}`);
+    world.layout = scaled;
+    world.massifBottom = scaled.massifBottom;
+    const line = (a) => { const out = new Int32Array(W); for (let x = 0; x < W; x += 1) out[x] = Math.round(a[Math.min(BW - 1, x * k + (k >> 1))] / k); return out; };
+    world.surface0 = line(big.surface0);
+    world.terrainTop = line(big.terrainTop);
+    if (big.soil) {
+      const s = big.soil, tint = new Uint16Array(W * 3), loess = new Float32Array(W), laterite = new Float32Array(W);
+      for (let x = 0; x < W; x += 1) {
+        const bx = Math.min(BW - 1, x * k + (k >> 1));
+        loess[x] = s.loess[bx]; laterite[x] = s.laterite[bx];
+        for (let c = 0; c < 3; c += 1) tint[x * 3 + c] = s.tint[bx * 3 + c];
+      }
+      world.soil = { tint, loess, laterite };
+    }
+    world.genTimings = big.genTimings;
+    PW.rebuildGroundTop(world);
+    return scaled;
+  }
+
   PW.generateTerrain = generateTerrain;
+  PW.reduceTerrain = reduceTerrain;
   PW.terrainBlob = blob;
   // A stringer vein of ore at (x, y), for workings that found none within reach.
   PW.oreStringer = (world, x, y, random) => oreVein(world, x, y, ORE_TIERS[0], random);
