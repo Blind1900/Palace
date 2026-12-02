@@ -40,7 +40,8 @@ function sample(callback) {
 
 function taintedWindows(logFile, startMs, endMs) {
   if (!fs.existsSync(logFile)) return { tainted: true, why: 'no load log for this window' };
-  const rows = fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  // (sample rows only - the runner's first line records the cores it pinned to)
+  const rows = fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => Number.isFinite(r.cpu));
   let inside = rows.filter((r) => r.t >= startMs && r.t <= endMs);
   // (a run shorter than one sample interval has no sample of its own: it is judged by the nearest
   // sample on each side, not tainted for want of one)

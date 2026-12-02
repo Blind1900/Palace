@@ -5,7 +5,7 @@
 // Usage (from code/games/urban-defence, with Node or ELECTRON_RUN_AS_NODE=1 Code.exe):
 //   node tools/run-pw-suites.cjs [--jobs=2] [--seed=7] [--only=pw-fire,pw-pipes] [--limit=240]
 'use strict';
-const { spawn } = require('node:child_process');
+const { spawn, execFileSync } = require('node:child_process');
 const path = require('node:path');
 const os = require('node:os');
 const fs = require('node:fs');
@@ -136,13 +136,33 @@ const loadLog = require('./load-log.cjs');
 const timingRed = (r) => /TIMEOUT/.test(r.result || '') || /timeout/i.test(r.error || '')
   || (r.fails.length > 0 && r.fails.every((f) => /\bms\b|budget|\d+(\.\d+)? ?s\b/.test(f)));
 
+// The user's (2026-12-01): every suite runs on the performance cores. On a hybrid CPU (this
+// i7-13700K: 8 P-cores with their hyperthreads are logical 0-15, 8 E-cores are 16-23) Windows may
+// park a background headless Edge on the E-cores and clock it down while total CPU reads low - the
+// '2x slow state'. The runner pins ITSELF before it spawns anything, so every child - check-beta-
+// game, its Edge, the sampler - inherits the mask (PS's A/B: all nine Edge processes read 0xFFFF).
+// Pass/fail and limits are unchanged. Intel hybrids number their P-cores first: the P threads are
+// 2 x (logical - cores); a CPU that is not hybrid gives all its logical CPUs, so nothing changes.
+// (--no-pin runs unpinned.)
+function pinToPerformanceCores() {
+  if (process.platform !== 'win32' || process.argv.includes('--no-pin')) return 'unpinned';
+  const ps = '$c=Get-CimInstance Win32_Processor | Select-Object -First 1; $l=[int]$c.NumberOfLogicalProcessors; $k=[int]$c.NumberOfCores; $p=2*($l-$k);'
+    + ` if ($p -le 0 -or $p -ge $l) { 'all '+$l } else { (Get-Process -Id ${process.pid}).ProcessorAffinity=[IntPtr][int64]([math]::Pow(2,$p)-1);`
+    + ` '0x{0:X} of {1}' -f [int64](Get-Process -Id ${process.pid}).ProcessorAffinity, $l }`;
+  try { return `pinned ${execFileSync('powershell.exe', ['-NoProfile', '-Command', ps], { windowsHide: true, encoding: 'utf8' }).trim()}`; } catch (e) { return 'unpinned (the pin failed)'; }
+}
+
 (async () => {
   const t0 = Date.now();
+  const pin = pinToPerformanceCores();
+  console.log(`cores: ${pin}`);
   const useLoad = !process.argv.includes('--no-load-log');
   const loadFile = path.join(os.tmpdir(), 'claude-scratch', `load-s${seed}-${t0}.jsonl`);
   // (the folder made first: missing, the sampler's first append throws, it dies silently, and every
   // window would read tainted for want of samples)
   if (useLoad) fs.mkdirSync(path.dirname(loadFile), { recursive: true });
+  // (the affinity goes in the load log too, as its first line - the sampler's rows follow)
+  if (useLoad) fs.writeFileSync(loadFile, JSON.stringify({ t: t0, pin }) + '\n');
   const sampler = useLoad ? spawn(process.execPath, [path.join(__dirname, 'load-log.cjs'), `--out=${loadFile}`, '--every=5'],
     { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'ignore' }) : null;
   const queue = SUITES.filter((s) => !s.alone);
