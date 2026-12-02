@@ -893,12 +893,13 @@
     const VENT_THROUGH = 10, DRAFT = 0.7;
     let ventsOn = false, ventN = -1;
     const ventCols = new Set();   // (the columns with a vent in them - world.vents' keys - kept as they change)
+    const ventCol = new Uint8Array(W);   // (and the same as a flag a column, asked of every cell of gas)
     // (the open cell over the roof just over i, a vent in it, that a gas leaving by it comes out
     // into, or -1: the vent - WGM's flag on the roof's top cell - and the roof's cells under it are
     // its duct, however thick the roof)
     function ventOut(i) {
       const VENT = PW.FLAG.VENT;
-      if (!VENT || i < 2 * W || !ventCols.has(i % W) || isEmpty(mat[i - W])) return -1;
+      if (!VENT || i < 2 * W || ventCol[i % W] === 0 || isEmpty(mat[i - W])) return -1;
       const x = i % W, y = (i / W) | 0;
       let through = false;
       for (let k = 1; k <= VENT_THROUGH && y - k > 0; k += 1) {
@@ -1039,11 +1040,18 @@
       return false;
     }
 
+    // (the stuff the cell sim moves - liquid, powder, gas - as one table by material: a cell asked
+    // once, not its phase three ways; most of a dirty rect is solid ground or air)
+    const MOVES = new Uint8Array(ID_MASK + 1);
+    for (let id = 0; id <= ID_MASK; id += 1) { const p = phase[id]; MOVES[id] = p === PHASE.LIQUID || p === PHASE.POWDER || p === PHASE.GAS ? 1 : 0; }
+    // (what a chunk's pass moved is its return; the powder it met is left in chunkPowder - no object
+    // made a chunk a tick)
+    let chunkPowder = 0;
     function processChunk(c) {
       const r = world.simRect, o = c * 4;
       const x0 = r[o], y0 = r[o + 1], x1 = r[o + 2], y1 = r[o + 3];
       PW.clearSimRect(world, c);
-      if (x1 < x0 || y1 < y0) return { moved: 0, powder: 0 };
+      if (x1 < x0 || y1 < y0) { chunkPowder = 0; return 0; }
       const baseX = (c % chunksX) << CHUNK_SHIFT, baseY = ((c / chunksX) | 0) << CHUNK_SHIFT;
       const own = stamps[c];
       let moved = 0, powder = 0;
@@ -1054,15 +1062,16 @@
           const lx = forward ? x0 + k : x1 - k;
           const x = baseX + lx, i = row + x;
           const id = mat[i] & ID_MASK;
+          if (MOVES[id] === 0) continue;
           const p = phase[id];
-          if (p !== PHASE.LIQUID && p !== PHASE.POWDER && p !== PHASE.GAS) continue;
           if (own && own[ly << CHUNK_SHIFT | lx] === stamp) continue;
           if (p === PHASE.LIQUID) { if (stepWater(i, x, y)) moved += 1; }
           else if (p === PHASE.GAS) { if (stepGas(i, x, y, id)) moved += 1; }
           else { powder += 1; if (stepPowder(i, x, y, id)) moved += 1; }
         }
       }
-      return { moved, powder };
+      chunkPowder = powder;
+      return moved;
     }
 
     // Compact settled powder in a chunk: a powder run that rests on natural ground turns into it.
@@ -1106,7 +1115,7 @@
       airBusy = !!(world.air && world.air.busy());
       ventsOn = !!(PW.FLAG.VENT && world.vents && world.vents.size);
       carryOn = !!(world.clearing && world.clearing.size);
-      if (ventsOn && world.vents.size !== ventN) { ventN = world.vents.size; ventCols.clear(); for (const k of world.vents.keys()) ventCols.add(k % W); }
+      if (ventsOn && world.vents.size !== ventN) { ventN = world.vents.size; ventCols.clear(); ventCol.fill(0); for (const k of world.vents.keys()) { ventCols.add(k % W); ventCol[k % W] = 1; } }
       eddyKey = -1; paceKey = -1;
       const list = world.activeList;
       // Bottom chunk rows first so falling cells are not processed twice.
@@ -1117,7 +1126,7 @@
       for (let n = 0; n < count; n += 1) {
         const c = list[(n + cursor) % count];
         if (!PW.DETERMINISTIC && performance.now() - started > budgetMs && processed > 0) { keep.push(c); continue; }
-        const { moved, powder } = processChunk(c);
+        const moved = processChunk(c), powder = chunkPowder;
         processed += 1;
         if (powder) hadPowder[c] = 1;
         if (moved) { world.simIdle[c] = 0; keep.push(c); continue; }
