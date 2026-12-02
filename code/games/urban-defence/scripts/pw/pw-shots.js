@@ -279,6 +279,8 @@
       if (open[id]) {
         // (N117: a rifle round or a cannon round through a tree, or an enemy's ornament - see brush)
         if (s.k.brush && brush(world, s, cx, cy, lx, ly)) return false;
+        // (and a missile or a rocket into a standing tree - see treeCatch)
+        if (s.k.missile && !s.k.prox && treeCatch(world, s, cx, cy, lx, ly)) return false;
         lx = cx; ly = cy; continue;
       }
       if (id === M.WATER) {
@@ -424,6 +426,25 @@
     if (particles && colour) particles.spawn(x + 0.5, y + 0.5, -s.vx * 0.02 + (rnd() - 0.5) * 50, -20 - rnd() * 40, 0, colour, (f & fl.WOOD) ? 0 : F().LEAF, (f & fl.WOOD) ? 0.6 : 1.5);
     if (!(f & fl.WOOD) && chance(s, x, y, 3) < 0.5) PW.setLayer(world, 'deco', x, y, 0);
     s.done = true; s.x = lx + 0.5; s.y = ly + 0.5;
+    return true;
+  }
+  // A standing tree may catch a missile or a rocket flying into it (the user's, 2026-12-02): it
+  // bursts there, among the boughs, instead of reaching the ground - TREE_CATCH a tree, rolled once
+  // for each tree it flies into (its own roll, the same every run); a jungle tree, taller and
+  // denser (r.jungle: the biomes' - see PW.flora), JUNGLE_CATCH. Interceptors, laid for a threat in
+  // the air, fly on (prox); rifle and cannon rounds go by brush, as before.
+  const TREE_CATCH = 0.3, JUNGLE_CATCH = 0.6;
+  function treeCatch(world, s, x, y, lx, ly) {
+    const f = PW.getFlags(world, x, y), owner = PW.getOwner(world, x, y);
+    if (!(f & PW.FLAG.FLORA) || (owner > 0 && owner < 50000) || !PW.getLayer(world, 'deco', x, y)) return false;
+    const r = PW.flora && PW.flora.recordAt ? PW.flora.recordAt(world, x, y) : null;
+    if (!r || r.kind !== 'tree' || s.treeTried === r) return false;
+    s.treeTried = r;
+    if (chance(s, r.x, r.y, 4) >= (r.jungle ? JUNGLE_CATCH : TREE_CATCH)) return false;
+    stats.byTrees = (stats.byTrees || 0) + 1;
+    stats.treeCaught = (stats.treeCaught || 0) + 1;
+    stats.struck += 1;
+    burst(world, s, lx + 0.5, ly + 0.5);
     return true;
   }
   function shatter(world, s, x, y) {

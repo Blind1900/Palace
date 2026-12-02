@@ -384,6 +384,41 @@ let duel = null;
     const pct = (v) => `${Math.round(v * 100)}%`;
     check(trunk >= 0.9 && crown >= 0.05 && crown <= 0.75 && enemyDeco >= 0.6 && ownDeco === 0 && cannonStopped === 1 && cannonBursts >= 1 && apThrough === 1 && heThrough === 1,
       `through a tree rifle rounds are stopped by its trunk (${pct(trunk)} of 100, ${best} cells of wood on the line) and some by its crown (${pct(crown)}, ${crownLine ? `${crownLine.leaf} leaves and ${crownLine.wood} of wood on the line` : 'no crown row'}); by an enemy building's ornaments most (${pct(enemyDeco)}), by its own side's none (${pct(ownDeco)}${ownStop}); a cannon round bursts on the trunk (${cannonStopped === 1 ? "it did" : "it went through"}), a tank's dart and an HE shell fly on through (${pct(apThrough)}, ${pct(heThrough)})${crown > 0.75 || trunk < 0.9 ? ` [stops: ${JSON.stringify(stopsAt)}]` : ''}`);
+    // 11b. A standing tree may catch a missile or a rocket (the user's, 2026-12-02): rockets fired
+    // level through its crown - some burst in it, not all, not none; a jungle tree (r.jungle, the
+    // biomes') catches more. (Their bursts are let off harmless here, so the one tree stands for
+    // every rocket: each its own roll.)
+    {
+      // (a tree of its own, fresh - the cannon round above may have felled the first: its cells and
+      // the records of every plant that stood here cleared, the records' too - each would be a tree
+      // a rocket rolls for - and the same broadleaf planted again)
+      for (let y = g - 200; y < g; y += 1) for (let x = x0; x <= x0 + 650; x += 1) { PW.setFlag(world, x, y, PW.FLAG.FLORA | PW.FLAG.WOOD | PW.FLAG.CHARRED, false); PW.setLayer(world, 'deco', x, y, 0); }
+      for (let q = world.flora.length - 1; q >= 0; q -= 1) { const o = world.flora[q]; if (o.x < x0 + 700 && o.x + o.width > x0) world.flora.splice(q, 1); }
+      world.floraIndex = null;
+      const t2 = PW.flora.plant(world, 'broadleaf', x0 + 300, { row: g, size: 110, seed: 4117 });
+      const leavesAt = (y) => { let leaf = 0, wood = 0; for (let x = t2.x; x < t2.x + t2.width; x += 1) { const f = PW.getFlags(world, x, y); if (!PW.getLayer(world, 'deco', x, y) || !(f & PW.FLAG.FLORA)) continue; if (f & PW.FLAG.WOOD) wood += 1; else leaf += 1; } return { leaf, wood }; };
+      let row = -1, most = 0;
+      for (let y = t2.y + 2; y < t2.y + t2.height * 0.6; y += 1) { const a = leavesAt(y); if (a.wood <= 2 && a.leaf > most) { most = a.leaf; row = y; } }
+      if (row > 0) {
+        const explodeWas = PW.explode;
+        PW.explode = () => null;
+        // (those that burst in this tree's box - flown a moment, as far as just past it: trees further
+        // on, beyond the course, are not this one)
+        const caught = (n = 100) => {
+          const list = [];
+          for (let k = 0; k < n; k += 1) list.push(S.fire(world, { kind: 'rocket', side: 'left', x: x0 + 60, y: row + 0.5, dx: 1, dy: 0 }));
+          fly(0.35); world.shots = [];
+          return list.filter((s) => s && s.done && s.x >= t2.x - 2 && s.x <= t2.x + t2.width + 2).length / n;
+        };
+        const plain = caught();
+        t2.jungle = true;
+        const jungle = caught();
+        t2.jungle = false;
+        PW.explode = explodeWas;
+        check(plain >= 0.1 && plain <= 0.5 && jungle >= plain + 0.15,
+          `a standing tree catches some of the rockets fired through its crown (${pct(plain)} of 100 burst in it, not all, not none); a jungle tree catches more (${pct(jungle)})`);
+      } else check(false, 'a crown row for the rockets');
+    }
     fill(x0 + 660, g - 200, x0 + 670, g - 1, M.AIR);
   }
 }
