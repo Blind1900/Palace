@@ -968,6 +968,25 @@
   // little differently. DETERMINISTIC (?det=1, or set by a test) drops those time limits: every
   // tick does all its work, and a world comes out the same on any machine.
   PW.DETERMINISTIC = typeof location !== 'undefined' && /[?&]det=1(&|$)/.test(location.search);
+  // The game's scale (the user's, 2026-12-02: linear, 4x smaller in each direction - a cell 4x bigger
+  // in metres; mechs 3.3x, keeping their exact silhouette and animations). Agreed with WGM:
+  //   k     - every physical length and rate in cells is today's over k: a unit's size, a speed,
+  //           gravity, a range, a blast's reach, a step, the land's features (its angles stay);
+  //   mech  - a mech's own sizes over this instead (a little larger than the rest);
+  //   world - the map's extent only (its width and height in cells - WGM's createWorld and layout):
+  //           nothing physical reads it.
+  // { 1, 1, 1 } is the game as it was; ?scale=4 works at { 4, 3.3, 5 } until the game flips to it,
+  // all at once. PW.sc(n): today's n at this scale; PW.sci(n): the same in whole cells, never under 1;
+  // PW.mci(n): a mech's, in whole cells.
+  {
+    const asked = typeof location !== 'undefined' ? Number(new URLSearchParams(location.search).get('scale')) : 0;
+    const k = asked > 1 ? asked : 1;
+    const mech = k === 1 ? 1 : k * 3.3 / 4, world = k === 1 ? 1 : k * 5 / 4;
+    PW.SCALE = Object.freeze({ k, mech, world });
+    PW.sc = (n) => n / k;
+    PW.sci = (n) => Math.max(1, Math.round(n / k));
+    PW.mci = (n) => Math.max(1, Math.round(n / mech));
+  }
   PW.CHUNK_MASK = CHUNK_MASK;
   PW.CHUNK_CELLS = CHUNK_CELLS;
   PW.WATER_REACH = WATER_REACH;
