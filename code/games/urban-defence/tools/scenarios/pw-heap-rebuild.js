@@ -28,7 +28,16 @@ const count = (ids) => {
   for (let x = fx0; x <= fx1; x += 1) for (let y = home - 500; y < home - 2; y += 1) if (ids.has(id(x, y)) && !PW.getOwner(world, x, y)) n += 1;
   return n;
 };
-const fill0 = count(new Set([M.FILL]));
+// (check 4 counts the LOT's made ground only - under the body and the canvas margin round it. The
+// user's ruling, 2026-12-01 (heap check 4, option A): a rebuilt tower's re-banked street approach
+// may stand as street works; it is still reported, in the INFO below, but not counted.)
+const countLot = () => {
+  let n = 0;
+  const lx0 = Math.max(fx0, A.ox), lx1 = Math.min(fx1, A.ox + A.canvas.width - 1);
+  for (let x = lx0; x <= lx1; x += 1) for (let y = home - 500; y < home - 2; y += 1) if (id(x, y) === M.FILL && !PW.getOwner(world, x, y)) n += 1;
+  return n;
+};
+const fill0 = countLot();
 await view('n100-0-before', mid, home - 120, 4);
 const stats0 = { eaten: repair.stats.eaten || 0, fromHeap: repair.stats.fromHeap || 0 };
 for (let x = A.body.left + 6; x <= A.body.right - 6; x += 14) pwApp.explode(x, A.ground - 16, 14, 1.3);
@@ -116,7 +125,7 @@ for (let x = A.body.left; x <= A.body.right; x += 3) {
 }
 check(cols > 5 && seams === 0, `3 - the footing bears on the ground under it, no air seam (${seams} of ${cols} columns)`);
 // 4. no hill of made ground
-const fill1 = count(new Set([M.FILL]));
+const fill1 = countLot();
 {
   const zones = {};
   for (let x = fx0; x <= fx1; x += 1) for (let y = home - 500; y < home - 2; y += 1) {
@@ -127,7 +136,7 @@ const fill1 = count(new Set([M.FILL]));
   }
   info(`fill left: ${Object.entries(zones).map(([k, n]) => `${k}: ${n}`).join(', ')}`);
 }
-check(fill1 - fill0 <= 300, `4 - no mound of made ground left on the lot (${fill0} -> ${fill1} cells of fill over the old ground line)`);
+check(fill1 - fill0 <= 300, `4 - no mound of made ground left on the lot (${fill0} -> ${fill1} cells of fill over the old ground line under the body and its canvas margin; the street approach beyond is street works)`);
 // (the heap pays for half of what it was; the rest of the tower is the side's HM - the work goes on)
 check(A.health > healthRef + 0.04, `the crews raise the tower again from its old ground (health ${healthRef.toFixed(2)} at the re-found -> ${A.health.toFixed(2)})`);
 await view('n100-3-rebuilt-home', mid, home - 120, 4);
