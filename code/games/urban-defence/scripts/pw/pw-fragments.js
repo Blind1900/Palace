@@ -1203,9 +1203,13 @@
     }
 
     // ---- Motion ---------------------------------------------------------------------------------
-    const cosSin = (p) => [Math.cos(p.angle), Math.sin(p.angle)];
+    // (cosSin, toWorld and velocityAt hand back their pair in an array of their own, kept, not made
+    // anew each call - thousands a tick in a storm, all of it garbage: every caller reads it at once,
+    // [c, s] = ..., and holds on to none)
+    const CS2 = [0, 0], TW2 = [0, 0], VA2 = [0, 0];
+    const cosSin = (p) => { CS2[0] = Math.cos(p.angle); CS2[1] = Math.sin(p.angle); return CS2; };
     // World position of local point (u, v) (relative to the anchor cell's corner).
-    const toWorld = (p, c, s, u, v) => [p.px + u * c - v * s, p.py + u * s + v * c];
+    const toWorld = (p, c, s, u, v) => { TW2[0] = p.px + u * c - v * s; TW2[1] = p.py + u * s + v * c; return TW2; };
     // The piece's centre of mass in the world.
     const centre = (p) => { const [c, s] = cosSin(p); return toWorld(p, c, s, p.gx, p.gy); };
     // A tank in a falling piece's way (N82) - drawn over the grid, not in it - is struck by it
@@ -1269,9 +1273,10 @@
       return false;
     }
     function velocityAt(p, wx, wy) {
-      if (pinned(p)) return [-p.omega * (wy - p.hy), p.omega * (wx - p.hx)];
+      if (pinned(p)) { VA2[0] = -p.omega * (wy - p.hy); VA2[1] = p.omega * (wx - p.hx); return VA2; }
       const [cx, cy] = centre(p);
-      return [p.vx - p.omega * (wy - cy), p.vy + p.omega * (wx - cx)];
+      VA2[0] = p.vx - p.omega * (wy - cy); VA2[1] = p.vy + p.omega * (wx - cx);
+      return VA2;
     }
     const motion = (p) => {
       // (a plant's leaves reach far out round its wood: its turning is reckoned at its wood)
