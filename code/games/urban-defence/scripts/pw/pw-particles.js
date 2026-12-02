@@ -592,10 +592,12 @@
     // (what is left of its own speed after a tick: thrown, at first, and then - the same for every
     // one, worked out once a step)
     let brakeThrown = 1, brakeAfter = 1, brakeDt = 0;
+    // (the air's wind, looked up once a step: see step)
+    let airWind = null;
     function stepGas(i, fl, dt) {
       const fire = (fl & F.FIRE) !== 0;
       const x = px[i], y = py[i];
-      const wind = world.air && world.air.wind ? world.air.wind(x | 0, y | 0) : NO_WIND;
+      const wind = airWind !== null ? airWind(x | 0, y | 0) : NO_WIND;
       if (dt !== brakeDt) { brakeDt = dt; brakeThrown = Math.exp(-GAS_BRAKE * dt); brakeAfter = Math.exp(-GAS_LOSS * dt); }
       const brake = age[i] < 0.4 ? brakeThrown : brakeAfter;
       // (a flame bursting out spreads first and rises as it slows: the heat lifts it once it has
@@ -665,6 +667,10 @@
       // tens of thousands of cells a tick: the bores' bits - laid by the pipes, never in this step -
       // and the deco layer's chunks, read as PW.getLayer reads them)
       const bores = world.boreBits || null, deco = world.deco;
+      // (and the air: whether a blast has stirred it, and its wind - the same all the step long: it
+      // moves in its own step, not in this one - asked once, not of every particle)
+      const air = world.air || null, airBusy = air !== null && air.busy();
+      airWind = air !== null && air.wind ? air.wind : null;
       for (let i = count - 1; i >= 0; i -= 1) {
         const fl = flags[i];
         age[i] += dt;
@@ -764,10 +770,10 @@
         }
         // A blast wave's wind pushes what flies through it: leaves are carried off, splinters and
         // grit pushed along, heavy rubble barely (as the element table's `wind` says).
-        if (world.air && world.air.busy()) {
-          const a = world.air.at(px[i], py[i]);
+        if (airBusy) {
+          const a = air.at(px[i], py[i]);
           if (a[0] || a[1]) {
-            const k = (fl & F.LEAF ? 0.7 : Math.max(0.03, PW.mat.advection[cell[i] & ID_MASK])) * Math.min(1, 6 * dt);
+            const k = (fl & F.LEAF ? 0.7 : Math.max(0.03, advection[cell[i] & ID_MASK])) * Math.min(1, 6 * dt);
             vx[i] += (a[0] - vx[i]) * k; vy[i] += (a[1] - vy[i]) * k;
           }
         }

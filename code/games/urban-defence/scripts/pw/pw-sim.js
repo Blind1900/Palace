@@ -910,13 +910,29 @@
     }
     // (inside a building being repaired that has vents: the way to its nearest vent - [side, up] - or
     // null)
+    // (asked of every cell of gas, each tick, while vents are on: the owner read straight from its
+    // chunk - x, y always inside the map here - and each owner's vents, and whether it is being
+    // worked on, looked up once a tick - neither changes within the sim's step. The way is
+    // handed back in one array, read at once by the caller)
+    const draftOf = new Map(), DRAFT_WAY = [0, 0];
+    let draftTick = -1;
     function draft(x, y) {
-      const o = PW.getOwner(world, x, y), b = o > 0 && o < 50000 && world.buildings ? world.buildings[o - 1] : null;
-      const list = b && b.vents && b.vents.list;
-      if (!list || !list.length || !PW.isGrowing || !PW.isGrowing(world, b)) return null;
+      const oc = world.owner[(y >> CHUNK_SHIFT) * chunksX + (x >> CHUNK_SHIFT)];
+      const o = oc ? oc[(y & CHUNK_MASK) << CHUNK_SHIFT | x & CHUNK_MASK] : 0;
+      if (!(o > 0 && o < 50000)) return null;
+      if (draftTick !== world.tick) { draftTick = world.tick; draftOf.clear(); }
+      let list = draftOf.get(o);
+      if (list === undefined) {
+        const b = world.buildings ? world.buildings[o - 1] : null;
+        list = b && b.vents && b.vents.list;
+        if (!list || !list.length || !PW.isGrowing || !PW.isGrowing(world, b)) list = null;
+        draftOf.set(o, list);
+      }
+      if (list === null) return null;
       let best = list[0];
       for (const v of list) if (Math.abs(v.x - x) < Math.abs(best.x - x)) best = v;
-      return [Math.sign(best.x - x), best.y < y ? 1 : 0];
+      DRAFT_WAY[0] = Math.sign(best.x - x); DRAFT_WAY[1] = best.y < y ? 1 : 0;
+      return DRAFT_WAY;
     }
     // (the eddies' and the parcels' pace are the same over a patch of cells for a while: kept for
     // the run of cells along a row that share them)

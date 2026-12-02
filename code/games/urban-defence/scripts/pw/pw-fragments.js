@@ -1697,7 +1697,9 @@
           // Whatever stands in the open where it passes is swept away: trees and bushes are
           // knocked down, lamps, railings and furniture smashed. (A falling plant breaks twigs
           // and thin branches only with its trunk and stoutest limbs.)
-          if (PW.getLayer(world, 'deco', x, y) && PW.getOwner(world, x, y) !== p.owner && (!p.flora || p.ptGirth[k >> 1] >= p.rigidGirth)) sweep(x, y, p.flora ? 2 : 8);
+          // (the deco layer read from its chunk, as PW.getLayer reads it: x, y are inside the map here)
+          const dc = world.deco[(y >> PW.CHUNK_SHIFT) * world.chunksX + (x >> PW.CHUNK_SHIFT)];
+          if (dc && dc[(y & PW.CHUNK_MASK) << PW.CHUNK_SHIFT | x & PW.CHUNK_MASK] && PW.getOwner(world, x, y) !== p.owner && (!p.flora || p.ptGirth[k >> 1] >= p.rigidGirth)) sweep(x, y, p.flora ? 2 : 8);
           continue;
         }
         // (something it was in already before this sub-step - rubble come to lie where the piece
