@@ -524,9 +524,13 @@
         // The side walls follow once the floors reach the ends (N23F): a wall cell climbs its
         // own wall, stands on a floor, a pillar or the bed, or starts beside the floor that
         // has just arrived at the building's end - never off the back walls alone.
-        const under = roleAt(b, x, y + 1);
-        if (builtAt(b, x, y + 1) && (under === ROLES.WALL || under === ROLES.FRAME || under === -1 || FLOORY(under))) return true;
-        const side = (nx) => { const r = roleAt(b, nx, y); return builtAt(b, nx, y) && (FLOORY(r) || r === ROLES.WALL); };
+        // (the owner first, the role only where the owner holds: the same answer, the blueprint
+        // read for a fraction of the cells - roleAt was a seventh of repair's storm cost)
+        if (builtAt(b, x, y + 1)) {
+          const under = roleAt(b, x, y + 1);
+          if (under === ROLES.WALL || under === ROLES.FRAME || under === -1 || FLOORY(under)) return true;
+        }
+        const side = (nx) => { if (!builtAt(b, nx, y)) return false; const r = roleAt(b, nx, y); return FLOORY(r) || r === ROLES.WALL; };
         return side(x - 1) || side(x + 1);
       }
       return builtAt(b, x - 1, y) || builtAt(b, x + 1, y) || builtAt(b, x, y + 1) || builtAt(b, x, y - 1);
@@ -638,8 +642,11 @@
       const SCAN_CAP = 400;
       let scanned = 0, fallbackIdx = -1, fallbackCell = null;
       const start = q.length - 1 - (job.rot || 0);
-      for (let n = 0; n < q.length && scanned < SCAN_CAP; n += 1) {
-        const idx = ((start - n) % q.length + q.length) % q.length;
+      // (the window walks down the queue and wraps at its foot: the same slots in the same order
+      // as ((start - n) mod length), one subtraction a slot instead of two modulos - the hottest
+      // line of repair's storm cost, PS's profile)
+      let idx = q.length ? ((start % q.length) + q.length) % q.length : 0;
+      for (let n = 0; n < q.length && scanned < SCAN_CAP; n += 1, idx = idx > 0 ? idx - 1 : q.length - 1) {
         const cell = q[idx];
         if (!cell) continue;
         scanned += 1;
