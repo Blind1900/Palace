@@ -488,8 +488,11 @@
 
     // ---- Flames overlay -------------------------------------------------------------------------------
     const FLAME_COLORS = ['rgba(255,244,190,0.95)', 'rgba(255,200,80,0.92)', 'rgba(244,128,36,0.88)', 'rgba(196,64,24,0.8)'];
+    // (the detail ladder's knob - the user's order, 2026-12-01; turned by the governor, built after
+    // the game is done: hot cells' glow drawn or not. Drawing only - the heat is the same)
+    const detail = { glow: true };
     function draw(renderer, time) {
-      glow(renderer);
+      if (detail.glow) glow(renderer);
       if (!burning.size) return;
       const { ctx, camera, view } = renderer;
       const z = camera.zoom, size = Math.max(1, Math.round(z));
@@ -596,7 +599,7 @@
       }
     }
 
-    return { step, draw, stats, heatDisc, igniteCell, extinguish, burning, EVERY };
+    return { step, draw, stats, heatDisc, igniteCell, extinguish, burning, EVERY, detail };
   }
 
   PW.createHeat = createHeat;

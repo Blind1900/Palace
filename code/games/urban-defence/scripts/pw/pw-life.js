@@ -358,13 +358,21 @@
         if (x >= x0 && x <= x1 && y >= y0 && y <= y1) live.delete(i);
       }
     }
+    // (what the player sees: big regrowth waits until it is out of it - see inSight. Taken from the
+    // camera each frame the world is drawn - by draw, and by a frame that leaves Life undrawn, the
+    // detail ladder's (built after the game is done), so the regrowth's sight is the camera's
+    // either way)
+    function look(renderer) {
+      const { camera, view } = renderer;
+      const z = camera.zoom, x0 = camera.x, y0 = camera.y, x1 = x0 + view.width / z, y1 = y0 + view.height / z;
+      sight = { x0: x0 - OUT_OF_SIGHT, y0: y0 - OUT_OF_SIGHT, x1: x1 + OUT_OF_SIGHT, y1: y1 + OUT_OF_SIGHT };
+    }
     // Live cells drawn as the world's pixels: green by its age (bright when new), white.
     function draw(renderer) {
       const { ctx, camera, view } = renderer;
       const z = camera.zoom, size = Math.max(1, Math.round(z));
       const x0 = camera.x, y0 = camera.y, x1 = x0 + view.width / z, y1 = y0 + view.height / z;
-      // (what the player sees: big regrowth waits until it is out of it - see inSight)
-      sight = { x0: x0 - OUT_OF_SIGHT, y0: y0 - OUT_OF_SIGHT, x1: x1 + OUT_OF_SIGHT, y1: y1 + OUT_OF_SIGHT };
+      look(renderer);
       if (!live.size) return;
       const groups = new Map(), K = live.cells, V = live.vals;
       for (let s = 0, n = live.n; s < n; s += 1) {
@@ -708,7 +716,7 @@
     function advance(ticks) { for (let t = 0; t < ticks; t += 1) step(); return stats; }
     // (one live cell put exactly, where it has room: patterns for the tests)
     const put = (x, y, kind = WHITE) => { if (room(x, y, kind)) live.set(y * W + x, kind); };
-    const api = { step, advance, stats, seed, put, clear, draw, sprout, generation, parentNear, living, inSight, get cells() { return live.size; }, at: (x, y) => live.get(y * W + x) || 0, GREEN, WHITE,
+    const api = { step, advance, stats, seed, put, clear, draw, look, sprout, generation, parentNear, living, inSight, get cells() { return live.size; }, at: (x, y) => live.get(y * W + x) || 0, GREEN, WHITE,
       coreTick, coreShock, coreCells, coreSparks, stepCores, drawCore, coreEntry: (core) => coreOf.get(core) || null, get cores() { return coreOf.size; } };
     world.lifeGame = api;
     return api;

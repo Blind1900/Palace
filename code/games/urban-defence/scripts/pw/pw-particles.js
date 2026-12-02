@@ -995,11 +995,18 @@
       if (far) ctx.drawImage(sheet, bx0, by0, w, h, bx0, by0, w, h);
       else ctx.drawImage(sheet, bx0, by0, w, h, Math.round((ox + bx0 - cx0) * z), Math.round((oy + by0 - cy0) * z), Math.round(w * z), Math.round(h * z));
     }
+    // (the detail ladder's knob - the user's order, 2026-12-01; the governor that turns it comes
+    // after the game is done: the effects - smoke, flame, sparks, leaves, bubbles, the particles
+    // carrying no cell - all drawn (1), every other one (0.5), none (0). Drawing only: they fly,
+    // and do all they do, the same)
+    const detail = { effects: 1 };
     // Every particle in view (x0, y0)-(x1, y1), as the cells it covers in its colour now: put(c, x, y).
     function plot(put, x0, y0, x1, y1) {
+      const effects = detail.effects;
       for (let i = 0; i < count; i += 1) {
         const x = px[i], y = py[i];
         if (x < x0 - 64 || x > x1 + 64 || y < y0 - 64 || y > y1 + 64) continue;
+        if (effects < 1 && cell[i] === 0 && chunkOf[i] < 0 && (effects <= 0 || (i & 1) === 1)) continue;
         if (chunkOf[i] >= 0) {
           // (a chunk: each of its cells, on the grid)
           const c = chunkOf[i], base = c * CHUNK_CELLS, ax = Math.floor(x), ay = Math.floor(y);
@@ -1037,7 +1044,7 @@
       for (let i = 0; i < count; i += 1) if ((flags[i] & F.WATER) && px[i] >= x0 && px[i] <= x1 + 1 && py[i] >= y0 && py[i] <= y1 + 1) n += 1;
       return n;
     };
-    const api = { spawn, hold, step, draw, drainImpacts, flush: flushDebris, F, stats, listeners, get count() { return count + pend.n + held.n; }, airWater, capacity, px, py, vx, vy, flags };
+    const api = { spawn, hold, step, draw, drainImpacts, flush: flushDebris, F, stats, listeners, get count() { return count + pend.n + held.n; }, airWater, capacity, px, py, vx, vy, flags, detail };
     return api;
   }
 
