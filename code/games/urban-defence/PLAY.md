@@ -18,8 +18,8 @@ The game runs straight from its files. There's no server or install, and it does
   - **Side**: LEFT or RIGHT.
   - **Aesthetic**: your side's look. **R**, **B** or **P** (the game calls its styles by these letters).
   - **START** begins; **BACK** or Esc returns to the start screen. Use the mouse, or Tab and Enter.
-- **Goal**: destroy every core of the enemy's capitals, then plant your own capital over their ruins. You win when its first tower rises.
-- **Camera**: drag to pan, or use WASD and the arrow keys (while no unit is in your hands). The mouse wheel zooms. Click the minimap (bottom right) to jump there. While a unit is in your hands, the view keeps it in the middle.
+- **Goal**: units must reach toward the opposing faction side and destroy their main core. Opposing factions must fight for resources, neutral factions, and expand their territory to make way for victory conditions.
+- **Camera**: drag to pan, or use WASD and the arrow keys (while no unit is in your hands). The mouse wheel zooms. Click the minimap (bottom right) to jump there. While a unit is in your hands, the view keeps it in the middle so the selected unit is always in the center.
 - **What you can see**: your buildings see round their tops and your units round their heads: troopers least, then tanks, mechs, military antennas, and drones furthest. The taller the building, the further it sees. Only mountains block sight. Ground you have never seen is black. Ground you saw once but can't see now is grey and shows what was there when you last looked; the enemy's units show only where you see them.
 - **The land**: each end of the map is open country, with a lake near the very end and no mountain in the outer fifth. The middle of the map is the great barrier, a mountain taller than any other or a wide lake. One or two high mountains stand on the whole map; the other high ground is rolling hills, and every slope can be climbed by a tank.
 - **Units**:
@@ -28,7 +28,7 @@ The game runs straight from its files. There's no server or install, and it does
   - **One unit is in your hands** as soon as you select it. It drops what it was doing and stands still until you press a key. Its panel shows its keys, and the view follows it as it moves.
     - **Move**: hold A/D or the left/right arrows. It moves only while the key is held.
     - **Jump**: Space, W or the up arrow. A drone climbs instead, and S or the down arrow dives it.
-    - **Aim and fire**: left-click aims its weapon at the spot and fires there. Moving the mouse doesn't turn it; F fires where your last click aimed.
+    - **Aim and fire**: Selected units are always aiming toward the mouse cursor. While holding down left click, units will continuously fire.
     - **Alt fire**: right-click fires its second weapon at the spot: a grenade, the other shell, or a missile.
     - **Trooper**: S or the down arrow crouches, 1 2 3 pick its item, F uses it, R reloads.
     - **Clicking other units**: clicking an enemy shoots at it; clicking another of your own units takes that one instead.
