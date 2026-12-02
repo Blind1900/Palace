@@ -539,7 +539,8 @@
             for (let roll = 0; roll < 160; roll += 1) {
               if (free(cx, cy + 1)) { cy += 1; continue; }
               let moved = false;
-              for (const d of [first, -first]) {
+              // (its first way, then the other - not a fresh pair of them made at every roll)
+              for (let t = 0, d = first; t < 2; t += 1, d = -first) {
                 if (free(cx + d, cy) && free(cx + d, cy + 1)) { cx += d; cy += 1; moved = true; break; }
                 if (far(d)) { cx += d; moved = true; break; }
               }
@@ -610,10 +611,19 @@
       const dx = vx[i] * dt, dy = vy[i] * dt;
       const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy))));
       let cx = x, cy = y, sx = dx / steps, sy = dy / steps;
-      // (a step that stays in the cell it is in needs no looking at)
+      // (a step that stays in the cell it is in needs no looking at; one that moves to another asks
+      // gasOpen, written out here - a storm's ten thousand pixels of smoke each a tick)
       for (let s = 0; s < steps; s += 1) {
-        if (sx) { const nx = cx + sx; if ((nx | 0) === (cx | 0) || gasOpen(nx, cy)) cx = nx; else { vx[i] *= -0.15; sx = 0; } }
-        if (sy) { const ny = cy + sy; if ((ny | 0) === (cy | 0) || gasOpen(cx, ny)) cy = ny; else { vy[i] *= -0.15; sy = 0; } }
+        if (sx) {
+          const nx = cx + sx;
+          if ((nx | 0) === (cx | 0) || (!(nx < 1 || nx >= W - 1 || cy >= H - 1) && (cy < 0 || (OPEN[mat[(cy | 0) * W + (nx | 0)] & ID_MASK] === 1 && (mat[(cy | 0) * W + (nx | 0)] & ID_MASK) !== M.WATER)))) cx = nx;
+          else { vx[i] *= -0.15; sx = 0; }
+        }
+        if (sy) {
+          const ny = cy + sy;
+          if ((ny | 0) === (cy | 0) || (!(cx < 1 || cx >= W - 1 || ny >= H - 1) && (ny < 0 || (OPEN[mat[(ny | 0) * W + (cx | 0)] & ID_MASK] === 1 && (mat[(ny | 0) * W + (cx | 0)] & ID_MASK) !== M.WATER)))) cy = ny;
+          else { vy[i] *= -0.15; sy = 0; }
+        }
       }
       px[i] = cx; py[i] = cy;
       if (cy < -H * 0.3) life[i] = 0;
