@@ -517,6 +517,8 @@
     // Put a landed particle into the first open cell at or above (x, y): air, or water it is heavy
     // enough to sink in (a light one rests on the surface). (A grain that came to rest and was
     // buried by the rest of the heap landing on it goes to the top of the heap.)
+    // (a cell a grain may roll into: in the map, open, not a bore's - made once, not at each landing)
+    const free = (x, y) => x >= 1 && x < W - 1 && y < H - 1 && OPEN[mat[y * W + x] & ID_MASK] && !shut(y * W + x);
     function deposit(x, y, byte, fl, paint = 0, heat = AMBIENT) {
       let cx = Math.max(1, Math.min(W - 2, Math.floor(x))), cy = Math.min(H - 1, Math.floor(y));
       for (let k = 0; k < 400 && cy >= 0; k += 1, cy -= 1) {
@@ -529,7 +531,6 @@
           // falling away more than `rise` within `run` cells out.
           if (!(fl & F.WATER) && OPEN[id] && phase[byte & ID_MASK] !== PW.PHASE.GAS) {
             const first = (cx + cy) & 1 ? 1 : -1, rise = REPOSE_RISE[byte & ID_MASK], run = REPOSE_RUN[byte & ID_MASK];
-            const free = (x, y) => x >= 1 && x < W - 1 && y < H - 1 && OPEN[mat[y * W + x] & ID_MASK] && !shut(y * W + x);
             const far = (d) => {
               if (run < 2) return false;
               for (let s = 1; s <= run; s += 1) if (!free(cx + s * d, cy)) return false;

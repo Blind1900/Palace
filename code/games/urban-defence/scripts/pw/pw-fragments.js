@@ -1685,11 +1685,14 @@
       const [mid] = toWorld(p, c, s, p.gx, p.gy);   // (what it crushes is squeezed out away from this)
       weakest = -1; nTouched = 0;
       contacts += 1; nBent = 0; nLimbPts = 0;
+      // (its stage and mode, asked once: nothing the points do changes them - it is set flying, or
+      // its stage moved on, only after them, in strike and in the step)
+      const selfHinge = p.stage === 'self' && p.mode === 'hinge';
       for (let k = 0; k < pts.length; k += 2) {
         // (the storeys of it already crushed under its hinge are gone; a plant's branches snapped
         // off it; a cell of it crushed, ground off or shaken loose - no longer there to strike with
         // until its outline is made over: see reshape)
-        if (p.stage === 'self' && p.mode === 'hinge' && pts[k + 1] >= -p.ry) continue;
+        if (selfHinge && pts[k + 1] >= -p.ry) continue;
         if (!p.grid[p.ptCell[k >> 1]]) { ghosts += 1; continue; }
         // (toWorld, written out: thousands of points a sub-step)
         const pu = pts[k], pv = pts[k + 1], wx = p.px + pu * c - pv * s, wy = p.py + pu * s + pv * c;
