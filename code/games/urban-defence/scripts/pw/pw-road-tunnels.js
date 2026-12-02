@@ -569,10 +569,13 @@
         // the road one column out, seed 11 - gets a road's own answer, a CUTTING graded
         // through its unowned ground; works, bundle and roads still stop the blade)
         if (target - g > 48) continue;
+        // (the LIVE bundle stops the blade - pipe or the pipes' own cells; a bare lane flag on
+        // unowned earth is a stale one an erase's refill buried, and it held seed 11's b mouth
+        // under a 38-row plug of refilled hillside)
         let cutBad = false;
-        for (let y = g; y < target && !cutBad; y += 1) if (bundle(world, x, y) || works(world, x, y)) cutBad = true;
+        for (let y = g; y < target && !cutBad; y += 1) if (idAt(world, x, y) === M.PIPE || PW.getOwner(world, x, y) >= 60000 || works(world, x, y)) cutBad = true;
         if (cutBad) continue;
-        for (let y = g; y < target; y += 1) PW.set(world, x, y, M.AIR, { quiet: true });
+        for (let y = g; y < target; y += 1) { PW.set(world, x, y, M.AIR, { quiet: true }); PW.setFlag(world, x, y, PW.FLAG.HOLLOW, false); }
         PW.refreshGroundTop(world, x);
         if (world.surface0) world.surface0[x] = world.groundTop[x];
         continue;
@@ -638,6 +641,17 @@
         dug = true;
       }
       if (dug) { PW.refreshGroundTop(world, x); again = true; }
+      }
+    }
+    // (the mouths too, out past the ring's shadow: a stale lane flag on unowned air at the
+    // portal's own columns read as pipe over the road, seed 11's b. Only unowned air - the
+    // riser outside a face is the pipes' own, and keeps its lanes.)
+    for (const [m0, m1] of [[t.a - 14, t.a + 1], [t.b - 1, t.b + 14]]) {
+      for (let x = Math.max(2, m0); x <= Math.min(world.width - 3, m1); x += 1) {
+        const f = t.floorAt(Math.max(t.a, Math.min(t.b, x)));
+        for (let y = f - CLEAR + 1; y <= f - 1; y += 1) {
+          if (idAt(world, x, y) === M.AIR && !PW.getOwner(world, x, y) && (PW.getFlags(world, x, y) & PW.FLAG.HOLLOW)) PW.setFlag(world, x, y, PW.FLAG.HOLLOW, false);
+        }
       }
     }
   }
