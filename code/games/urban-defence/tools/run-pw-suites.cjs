@@ -133,8 +133,11 @@ function run(suite, attempt = 1) {
 // never counted as a pass. A logic red stands whatever the load: rerunning a non-deterministic suite
 // could hide a real flicker. No limit changes either way. (--no-load-log runs without the sampler.)
 const loadLog = require('./load-log.cjs');
+// (milliseconds or a budget mark a timing check; a bare 's' does not - pw-vehicle's logic check
+// reports its drive's seconds, '15s', and a det logic red was rerun as if it were timing. A seconds-
+// only timing red, if one ever appears, stands: the strict side.)
 const timingRed = (r) => /TIMEOUT/.test(r.result || '') || /timeout/i.test(r.error || '')
-  || (r.fails.length > 0 && r.fails.every((f) => /\bms\b|budget|\d+(\.\d+)? ?s\b/.test(f)));
+  || (r.fails.length > 0 && r.fails.every((f) => /\bms\b|budget/.test(f)));
 
 // The user's (2026-12-01): every suite runs on the performance cores. On a hybrid CPU (this
 // i7-13700K: 8 P-cores with their hyperthreads are logical 0-15, 8 E-cores are 16-23) Windows may
