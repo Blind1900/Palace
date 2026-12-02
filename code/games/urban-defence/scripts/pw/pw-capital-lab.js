@@ -129,6 +129,8 @@
   if (pipes) pipes.build();
 
   const growth = PW.createCapitalGrowth(world, { seed });
+  // (the DMG roots of the capitals - PS's pw-roots: on with ?roots=1 until the miners go)
+  if (PW.createRoots) PW.createRoots(world);
 
   // ---- Tools --------------------------------------------------------------------------------
   let tool = 'capital', style = 'modern', speed = 4, paused = PW.DETERMINISTIC;
@@ -235,6 +237,7 @@
       if (life) life.step();
       if (PW.flora && PW.flora.step) PW.flora.step(world, particles);
       growth.step(DT * speed);
+      if (world.roots) world.roots.step(DT);
     }
   }
   let frames = 0, fpsClock = performance.now(), fps = 0, last = performance.now(), accumulator = 0;
@@ -258,6 +261,7 @@
     particles.draw(renderer);
     if (cores && cores.draw) cores.draw(renderer, now);
     if (life && life.draw) life.draw(renderer);   // (D15: the discs' white is the world Life)
+    if (world.roots) world.roots.draw(renderer);
     if (pipes) pipes.draw(renderer, now / 1000);   // (N75: the cargo moves in the lab too)
     growth.draw(renderer, now / 1000);
     if (PW.debugHitboxes && fragments && fragments.drawHitboxes) fragments.drawHitboxes(renderer);

@@ -137,6 +137,8 @@
     // world changes until the player plants one.
     capital = PW.createCapitalGrowth && !gallery ? PW.createCapitalGrowth(world, { seed }) : null;
     if (capital) world.capitalGrowth = capital;
+    // (the DMG roots of the capitals - PS's pw-roots: on with ?roots=1 until the miners go)
+    if (PW.createRoots && !gallery) PW.createRoots(world);
     // N3: the standing worldgen towns join the growth engine (level-ups, infill, joints and
     // appends like any seed city). Default OFF (flags=ADOPT_TOWNS turns it on): the adopted
     // towns' aging re-seats out-churn the bundle mend on their long worldgen lines - until a
@@ -692,6 +694,7 @@
       if (PW.stepSmoulders) PW.stepSmoulders(world, DT);
       charge('particles');
       if (PW.mining) PW.mining.step(world, DT);
+      if (world.roots) world.roots.step(DT);
       if (pipes) pipes.step();
       // (N115: the test's build speed - the crews, the growth and the workings' clock, not the physics)
       const build = world.buildSpeed || 1;
@@ -781,6 +784,7 @@
     drawPreview(now / 1000);
     particles.draw(renderer);
     if (life.draw) life.draw(renderer);
+    if (world.roots) world.roots.draw(renderer);
     if (cores && cores.draw) cores.draw(renderer, now);
     // (the growth engine's labels and blocked-edge marks are the dev page's, not the game's)
     if (capital && capital.draw && (!gameMode || params.get('dev') === '1')) capital.draw(renderer, now / 1000);

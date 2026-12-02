@@ -46,6 +46,10 @@
     LATTICE: 46,
     // ...and the same of timber - a porch's posts, a coop's legs: it burns as wood does.
     LATTICE_WOOD: 47,
+    // A DMG root (the user's, 2026-11-30, PLAY.md 2026-12-02): the dead god machine's metal, grown from
+    // a city's main core through the ground to the ore it harvests (pw-roots) - it lies in the ground
+    // as a pipe does, black metal, Life crawling white along its casing (drawn: see pw-roots).
+    ROOT: 48,
   });
   // Gases sit between air and liquids: anything heavier moves through them as through air.
   const PHASE = Object.freeze({ AIR: 0, GAS: 1, LIQUID: 2, POWDER: 3, SOLID: 4 });
@@ -157,6 +161,8 @@
     [[132, 130, 124], [126, 124, 118], [138, 136, 129], [120, 118, 113]]);
   define(M.PIPE, 'pipe', { ground: true, hardness: 0.5, breaksTo: debris(DEBRIS_KIND.METAL) },
     [[120, 124, 92], [112, 116, 86], [128, 132, 98], [106, 110, 82]]);
+  define(M.ROOT, 'root', { ground: true, hardness: 0.5, breaksTo: debris(DEBRIS_KIND.METAL) },
+    [[26, 26, 30], [20, 20, 24], [34, 34, 38], [16, 16, 20]]);
   define(M.CORE, 'core', { structural: true, hardness: 0.85, breaksTo: debris(DEBRIS_KIND.METAL) },
     [[255, 164, 20], [236, 148, 16], [255, 186, 60], [222, 136, 14]]);
   define(M.PLATFORM, 'platform', { structural: true, hardness: 0.4, breaksTo: debris(DEBRIS_KIND.CONCRETE) },
@@ -181,7 +187,7 @@
   define(M.COURSE, 'brick course', { ground: true, hardness: 0.55, breaksTo: debris(DEBRIS_KIND.BRICK) },
     [[124, 84, 66], [116, 78, 62], [130, 90, 70], [110, 74, 58]]);
   for (const id of [M.GRASS, M.TOPSOIL, M.SOIL, M.CLAY, M.GRAVEL, M.STONE, M.BEDROCK, M.SAND, M.ORE, M.WATER,
-    M.LOOSE_SOIL, M.LOOSE_STONE, M.RUBBLE, M.ASPHALT, M.ROADBED, M.LINING, M.PIPE, M.REINFORCED, M.FILL, M.SLAB, M.COURSE]) skyline[id] = 1;
+    M.LOOSE_SOIL, M.LOOSE_STONE, M.RUBBLE, M.ASPHALT, M.ROADBED, M.LINING, M.PIPE, M.ROOT, M.REINFORCED, M.FILL, M.SLAB, M.COURSE]) skyline[id] = 1;
   for (const id of [M.AIR, M.WATER, M.COVER_ROCK, M.COVER_WOOD, M.COVER_METAL, M.COVER_SAND, M.LATTICE, M.LATTICE_WOOD]) passable[id] = 1;
   // Gases: smoke from fires and blasts, steam from boiling water (it condenses back into water,
   // so water is never lost), dust thrown up by blasts and collapses. Ash is what fire leaves.
@@ -214,7 +220,7 @@
   } };
   thermal([M.AIR, M.SMOKE, M.STEAM, M.DUST], { conduct: 0.22 });
   thermal([M.WATER], { conduct: 0.14 });
-  thermal([M.STEEL, M.BRIDGE, M.PIPE, M.COVER_METAL, M.CORE, M.WRECK, M.LATTICE], { conduct: 0.24 });
+  thermal([M.STEEL, M.BRIDGE, M.PIPE, M.ROOT, M.COVER_METAL, M.CORE, M.WRECK, M.LATTICE], { conduct: 0.24 });
   thermal([M.CONCRETE, M.MASONRY, M.FOUNDATION, M.PILLAR, M.REINFORCED, M.LINING, M.BRICK, M.TILE, M.PLATFORM, M.GLASS], { conduct: 0.08 });
   thermal([M.GRASS], { conduct: 0.05, ignite: 260, burn: 3, to: M.TOPSOIL });
   thermal([M.WOOD, M.LATTICE_WOOD], { conduct: 0.04, ignite: 380, burn: 40, to: M.ASH });
@@ -300,7 +306,7 @@
   physics([M.GLASS], { resist: 0.004 });
   physics([M.WOOD, M.COVER_WOOD, M.LATTICE_WOOD], { resist: 0.015 });
   physics([M.TILE], { resist: 0.02 });
-  physics([M.PIPE, M.PLATFORM], { resist: 0.03 });
+  physics([M.PIPE, M.ROOT, M.PLATFORM], { resist: 0.03 });
   physics([M.CORE], { resist: 0.1 });
   physics([M.COVER_ROCK], { resist: 0.065 }); physics([M.COVER_METAL], { resist: 0.04 }); physics([M.COVER_SAND], { resist: 0.03 });
   physics([M.LATTICE], { resist: 0.04 });
@@ -468,7 +474,7 @@
     world.lifeGame = world.madeGround = world.massifBottom = world.mechs = world.minePlans = world.miningClaims = undefined;
     world.miningOps = world.miningTrips = world.mountState = world.mountUnits = world.mounts = world.mountsAt = undefined;
     world.mountsSeeded = world.onDamage = world.outposts = world.pads = world.particles = world.pickups = world.pipes = undefined;
-    world.props = world.random = world.repair = world.roadClock = world.roadKeptAt = world.roadTunnels = world.ruins = undefined;
+    world.props = world.random = world.repair = world.roadClock = world.roadKeptAt = world.roadTunnels = world.roots = world.ruins = undefined;
     world.running = world.scorches = world.seedCores = world.settlements = world.shotHits = world.shots = undefined;
     world.smokeBursts = world.smoulders = world.soil = world.stability = world.stirred = world.stock = world.streetProps = undefined;
     world.structure = world.styles = world.surface0 = world.tanks = world.terrainTop = world.troops = world.tunnels = undefined;
