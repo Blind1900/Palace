@@ -8,6 +8,7 @@
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const os = require('node:os');
+const fs = require('node:fs');
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
 const jobs = Number(args.jobs || 2), seed = String(args.seed || 7), limit = Number(args.limit || 240);
@@ -120,20 +121,61 @@ function run(suite, attempt = 1) {
       console.log(line);
       for (const f of fails) console.log(`    ${f}`);
       if (error) console.log(`    error: ${error}`);
-      resolve({ suite: suite.name, ok: /^RESULT: PASS/.test(result), line });
+      resolve({ suite: suite.name, spec: suite, ok: /^RESULT: PASS/.test(result), line, result, fails, error, started, ended: Date.now() });
     });
   });
 }
 
+// The user's load-taint rule (2026-12-01): a TIMING red - a timeout, or failed checks that are all
+// about time - whose window was loaded (load-log.cjs: a heavy program running, or CPU over its limit
+// in enough samples) is rerun once after the matrix. It passes, and the red is cleared; it fails again
+// in a quiet window, and it stands; it fails again in a loaded window, and it is UNPROVEN - reported,
+// never counted as a pass. A logic red stands whatever the load: rerunning a non-deterministic suite
+// could hide a real flicker. No limit changes either way. (--no-load-log runs without the sampler.)
+const loadLog = require('./load-log.cjs');
+const timingRed = (r) => /TIMEOUT/.test(r.result || '') || /timeout/i.test(r.error || '')
+  || (r.fails.length > 0 && r.fails.every((f) => /\bms\b|budget|\d+(\.\d+)? ?s\b/.test(f)));
+
 (async () => {
   const t0 = Date.now();
+  const useLoad = !process.argv.includes('--no-load-log');
+  const loadFile = path.join(os.tmpdir(), 'claude-scratch', `load-s${seed}-${t0}.jsonl`);
+  // (the folder made first: missing, the sampler's first append throws, it dies silently, and every
+  // window would read tainted for want of samples)
+  if (useLoad) fs.mkdirSync(path.dirname(loadFile), { recursive: true });
+  const sampler = useLoad ? spawn(process.execPath, [path.join(__dirname, 'load-log.cjs'), `--out=${loadFile}`, '--every=5'],
+    { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'ignore' }) : null;
   const queue = SUITES.filter((s) => !s.alone);
   const results = [];
   await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async () => {
     while (queue.length) results.push(await run(queue.shift()));
   }));
   for (const s of SUITES.filter((x) => x.alone)) results.push(await run(s));
+  const tainted = [];
+  if (useLoad) {
+    for (const r of results.filter((q) => !q.ok && timingRed(q))) {
+      const t = loadLog.taintedWindows(loadFile, r.started, r.ended);
+      if (!t.tainted) continue;
+      console.log(`\n${r.suite}: load-tainted (${t.why}) - rerun once`);
+      const again = await run(r.spec);
+      const t2 = loadLog.taintedWindows(loadFile, again.started, again.ended);
+      r.ok = again.ok;
+      r.taint = again.ok ? `cleared on rerun (first run: ${t.why})` : t2.tainted ? `UNPROVEN - the rerun was loaded too (${t2.why})` : 'failed again in a quiet window';
+      r.unproven = !again.ok && t2.tainted;
+      tainted.push(r);
+    }
+  }
+  if (sampler) sampler.kill();
   const failed = results.filter((r) => !r.ok);
+  const unproven = failed.filter((r) => r.unproven);
   console.log(`\n${results.length - failed.length}/${results.length} suites pass in ${Math.round((Date.now() - t0) / 1000)} s` +
-    (failed.length ? ` - failing: ${failed.map((r) => r.suite).join(', ')}` : ''));
+    (failed.length ? ` - failing: ${failed.map((r) => r.suite + (r.unproven ? ' (unproven)' : '')).join(', ')}` : ''));
+  if (tainted.length) {
+    console.log('load-tainted reds:');
+    for (const r of tainted) console.log(`    ${r.suite}: ${r.taint}`);
+  }
+  if (unproven.length) console.log(`${unproven.length} unproven: rerun them on a quiet machine before calling this green`);
+  // (a failing run exits non-zero - it exited 0 whatever failed, and every wrapper had to grep
+  // the summary line to know)
+  process.exitCode = failed.length ? 1 : 0;
 })();

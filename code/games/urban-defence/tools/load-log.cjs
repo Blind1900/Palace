@@ -5,9 +5,10 @@
 // It appends one JSON line per sample: time, total CPU %, and the heaviest other processes by CPU.
 // Stop it with Ctrl+C or by killing the process.
 //
-// To judge a red: taintedWindows(logFile, startMs, endMs) returns the samples inside the run's window
-// where CPU was above LOAD_LIMIT or a heavy program (HEAVY) was running. A failing check whose window
-// overlaps any such sample is marked load-tainted and rerun; a red outside any such window stands.
+// To judge a red: taintedWindows(logFile, startMs, endMs) says whether the run's window was loaded - a
+// heavy program (HEAVY) running in any sample, or CPU above LOAD_LIMIT in at least LOADED_SHARE of them.
+// The runner reruns a TIMING red from a loaded window once (run-pw-suites); a red from a quiet window,
+// and any logic red, stands.
 'use strict';
 const fs = require('fs');
 const { execFile } = require('child_process');
@@ -18,11 +19,18 @@ const LOAD_LIMIT = 40;                       // % total CPU above which a window
 // listed: the runs need them. Total CPU above LOAD_LIMIT taints a window on its own.
 const HEAVY = /^(Deadlock|cs2|PathOfExileSteamClient|PathOfExile|PathOfExile2|ClipStudioPaint|CLIPStudioPaint)$/i;
 
+// A share of a window's samples over LOAD_LIMIT that taints it: the desktop's own baseline spikes past
+// 40% now and then (42% in a quiet rerun), and one spike tainting every long window would rerun them all.
+const LOADED_SHARE = 0.2;
+
+// (heavy programs are looked for BY NAME, not among the top processes by CPU: Get-Process's CPU is
+// seconds since a process started, so a game launched ten minutes ago ranks far below Discord's days of
+// uptime and was never seen)
 function sample(callback) {
   const ps = [
     "$cpu=(Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter \"Name='_Total'\").PercentProcessorTime;",
-    "$top=Get-Process | Sort-Object CPU -Descending | Select-Object -First 8 Name,Id,@{n='cpu';e={[math]::Round($_.CPU,1)}};",
-    "[pscustomobject]@{cpu=[int]$cpu; top=@($top|ForEach-Object{[pscustomobject]@{name=$_.Name;id=$_.Id;cpu=$_.cpu}})} | ConvertTo-Json -Compress -Depth 3",
+    "$heavy=@(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '" + HEAVY.source + "' } | ForEach-Object { $_.Name } | Sort-Object -Unique);",
+    "[pscustomobject]@{cpu=[int]$cpu; heavy=$heavy} | ConvertTo-Json -Compress -Depth 3",
   ].join(' ');
   execFile('powershell.exe', ['-NoProfile', '-Command', ps], { windowsHide: true }, (err, stdout) => {
     if (err) return callback(null);
@@ -30,19 +38,22 @@ function sample(callback) {
   });
 }
 
-function heavyOf(top) {
-  return (top || []).filter((p) => HEAVY.test(p.name) && p.name !== 'node' && p.name !== 'powershell').map((p) => p.name);
-}
-
 function taintedWindows(logFile, startMs, endMs) {
   if (!fs.existsSync(logFile)) return { tainted: true, why: 'no load log for this window' };
   const rows = fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-  const inside = rows.filter((r) => r.t >= startMs && r.t <= endMs);
-  if (!inside.length) return { tainted: true, why: 'no load samples inside the window' };
-  const loaded = inside.filter((r) => r.cpu > LOAD_LIMIT || r.heavy.length);
-  return loaded.length
-    ? { tainted: true, why: `load ${Math.max(...loaded.map((r) => r.cpu))}% with ${[...new Set(loaded.flatMap((r) => r.heavy))].join(', ') || 'CPU load'}` }
-    : { tainted: false, why: 'quiet throughout' };
+  let inside = rows.filter((r) => r.t >= startMs && r.t <= endMs);
+  // (a run shorter than one sample interval has no sample of its own: it is judged by the nearest
+  // sample on each side, not tainted for want of one)
+  if (!inside.length) {
+    const before = rows.filter((r) => r.t < startMs).pop(), after = rows.find((r) => r.t > endMs);
+    inside = [before, after].filter(Boolean);
+  }
+  if (!inside.length) return { tainted: true, why: 'no load samples near the window' };
+  const heavy = [...new Set(inside.flatMap((r) => r.heavy || []))];
+  const busy = inside.filter((r) => r.cpu > LOAD_LIMIT).length / inside.length;
+  if (heavy.length) return { tainted: true, why: `${heavy.join(', ')} running` };
+  if (busy >= LOADED_SHARE) return { tainted: true, why: `CPU over ${LOAD_LIMIT}% in ${Math.round(busy * 100)}% of the window's samples` };
+  return { tainted: false, why: `quiet (CPU over ${LOAD_LIMIT}% in ${Math.round(busy * 100)}% of samples)` };
 }
 
 function main() {
@@ -51,7 +62,7 @@ function main() {
   if (!out) { console.error('usage: node tools/load-log.cjs --out=<file.jsonl> [--every=5]'); process.exit(2); }
   const tick = () => sample((s) => {
     if (!s) return;
-    const row = { t: Date.now(), cpu: s.cpu, heavy: heavyOf(s.top), top: (s.top || []).slice(0, 4).map((p) => p.name) };
+    const row = { t: Date.now(), cpu: s.cpu, heavy: [].concat(s.heavy || []) };
     fs.appendFileSync(out, JSON.stringify(row) + '\n');
   });
   tick();
@@ -59,4 +70,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { taintedWindows, LOAD_LIMIT, HEAVY };
+module.exports = { taintedWindows, LOAD_LIMIT, LOADED_SHARE, HEAVY };
