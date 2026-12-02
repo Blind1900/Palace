@@ -340,7 +340,7 @@
   const FREE_CAP = 40;
   const SWIM_COST = 4;          // a cell's going in water deeper than its thighs, against a walked one's 1
   const CREST = 0.55;           // of a mountain's height over the land's level: its open ground higher is no way (N124)
-  const PLAN = { n: 0, free: null, foot: null, cost: null, prev: null, how: null };
+  const PLAN = { n: 0, free: null, foot: null, cost: null, prev: null, how: null, cols: 0, run: null, own: null, spans: null };
   const HOW = { WALK: 1, CROUCH: 2, UP: 3, DOWN: 4 };
   function plan(world, from, to) {
     const { mat, width: W, height: H } = world;
@@ -357,18 +357,31 @@
     // (what bars the side finding its way - not its own barricades, its own buildings' piers and fences,
     // as walking it goes through them: see blocks)
     const barricades = !!(world.barricades && world.barricades.length);
-    for (let x = x0; x <= x1; x += 1) {
-      let run = 0;
-      const spans = spansAt(world, x), own = passing && (spans || barricades);
-      const solidAt = (y) => { const m = mat[y * W + x], id = m & ID_MASK; return phase[id] >= POWDER && !passable[id] && id !== M.PLATFORM && !(own && ownWay(world, x, y, m, spans)); };
-      for (let y = y0 - FREE_CAP; y < y0; y += 1) run = solidAt(y) ? 0 : Math.min(FREE_CAP, run + 1);
-      for (let y = y0, i = x - x0; y <= y1; y += 1, i += bw) {
-        const id = mat[y * W + x] & ID_MASK, solid = solidAt(y);
-        run = solid ? 0 : Math.min(FREE_CAP, run + 1);
-        free[i] = run;
-        foot[i] = (solid || id === M.PLATFORM ? 1 : 0) | (PW.getFlags(world, x, y) & LADDER ? 2 : 0) | (id === M.WATER ? 4 : 0);
+    // (read row by row, as the world lies in memory: down a column, each cell was a world's width
+    // from the last, a fetch from memory a cell - the box was most of a plan's work, a third of a
+    // match suite's time (pw-mil-exits' profile). Each column's open run, its spans and whether its
+    // side goes through anything there kept a column each; the ladder flags read a chunk at a time.
+    // The same box, cell for cell)
+    if (PLAN.cols < bw) { PLAN.cols = bw; PLAN.run = new Uint8Array(bw); PLAN.own = new Uint8Array(bw); PLAN.spans = new Array(bw); }
+    const { run, own, spans } = PLAN;
+    for (let c = 0; c < bw; c += 1) { const s = spansAt(world, x0 + c); spans[c] = s; own[c] = passing && (s || barricades) ? 1 : 0; }
+    run.fill(0, 0, bw);
+    const flagChunks = world.flags, chunksX = world.chunksX, SH = PW.CHUNK_SHIFT, MASK = PW.CHUNK_MASK;
+    for (let y = y0 - FREE_CAP; y <= y1; y += 1) {
+      const row = y * W, kept = y >= y0, chunkRow = (y >> SH) * chunksX, ly = (y & MASK) << SH;
+      let ck = -1, chunk = null;
+      for (let x = x0, c = 0, i = (y - y0) * bw; x <= x1; x += 1, c += 1, i += 1) {
+        const m = mat[row + x], id = m & ID_MASK;
+        const solid = phase[id] >= POWDER && !passable[id] && id !== M.PLATFORM && !(own[c] && ownWay(world, x, y, m, spans[c]));
+        run[c] = solid ? 0 : Math.min(FREE_CAP, run[c] + 1);
+        if (!kept) continue;
+        free[i] = run[c];
+        const k = chunkRow + (x >> SH);
+        if (k !== ck) { ck = k; chunk = flagChunks[k]; }
+        foot[i] = (solid || id === M.PLATFORM ? 1 : 0) | (chunk && (chunk[ly | x & MASK] & LADDER) ? 2 : 0) | (id === M.WATER ? 4 : 0);
       }
     }
+    spans.fill(null, 0, bw);
     const at = (x, y) => (y - y0) * bw + (x - x0);
     const inBox = (x, y) => x - HALF >= x0 && x + HALF - 1 <= x1 && y - HEIGHT >= y0 && y + 1 <= y1;
     const room = (x, y) => { let m = FREE_CAP; for (let xx = x - HALF, i = at(x - HALF, y); xx < x + HALF; xx += 1, i += 1) if (free[i] < m) m = free[i]; return m; };
