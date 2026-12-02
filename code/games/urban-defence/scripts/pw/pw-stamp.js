@@ -222,6 +222,86 @@
     return { placed, groundY, sites: [], lakes: [], mountains: [], nodes: [], caves: [], baseY: groundY };
   }
 
+  // ---- The rescale (the user's, 2026-12-02): a building drawn at today's detail, reduced k times ----
+  // Each k-by-k block of the canvas becomes one cell. The block takes the strongest class it holds -
+  // a core's parts, then structure (wall, frame, slab, roof, stair, bridge, grate), then glass, then
+  // the finery - where that class crosses it at least as a line (k cells: a one-cell wall or slab
+  // through the block keeps it, so no wall or floor ever opens a gap); the cell kept is a real one of
+  // that class, its paint and role with it. The back wall and the deco follow by majority. Every
+  // place, span and size the canvas records goes over k with it. At k = 1 the canvas is returned as
+  // drawn. (No design changes: the same drawing, a coarser grain.)
+  const R = () => (PW.buildingKit && PW.buildingKit.ROLE) || {};
+  const ROLE_CLASS = new Uint8Array(32);
+  {
+    const r = R();
+    for (const k of ['CORE', 'CRADLE', 'CROWN', 'VAULT']) if (r[k] !== undefined) ROLE_CLASS[r[k]] = 4;
+    for (const k of ['WALL', 'FRAME', 'SLAB', 'ROOF', 'STAIR', 'BRIDGE', 'GRATE']) if (r[k] !== undefined) ROLE_CLASS[r[k]] = 3;
+    if (r.GLASS !== undefined) ROLE_CLASS[r.GLASS] = 2;
+    for (const k of ['ORNAMENT', 'DEVICE', 'PROP', 'NONE']) if (r[k] !== undefined) ROLE_CLASS[r[k]] = 1;
+  }
+  const SPAN_KEYS = new Set(['x', 'y', 'x0', 'x1', 'y0', 'y1', 'left', 'right', 'top', 'bottom', 'from', 'to', 'floorRow', 'upperRow',
+    'radius', 'length', 'ladderX', 'cabFloor', 'cabTop', 'lid', 'ground', 'shaft', 'hall', 'wing', 'annex', 'cx', 'cy', 'w', 'h', 'width', 'height', 'bed', 'deck', 'depth']);
+  const KEEP_KEYS = /^(storey|dir|side|facing|direction|strength|color|tier|seed|level|n|count|kind|variant|hallRaise|amount|share|i|id|mat|role|r|g|b|alpha|angle|lit|capacity|fieldSide|normal)$/;
+  const unscaledSeen = new Set();
+  function scaleFields(v, k, key) {
+    if (typeof v === 'number') {
+      if (SPAN_KEYS.has(key)) return Math.round(v / k);
+      if (key && !KEEP_KEYS.test(key) && !unscaledSeen.has(key)) { unscaledSeen.add(key); if (typeof console !== 'undefined') console.warn(`scaleCanvas: '${key}' left unscaled`); }
+      return v;
+    }
+    if (Array.isArray(v)) return SPAN_KEYS.has(key) ? v.map((q) => (typeof q === 'number' ? Math.round(q / k) : scaleFields(q, k, key))) : v.map((q) => scaleFields(q, k, key));
+    if (v && typeof v === 'object' && !ArrayBuffer.isView(v)) { const o = {}; for (const [kk, q] of Object.entries(v)) o[kk] = typeof q === 'function' ? q : scaleFields(q, k, kk); return o; }
+    return v;
+  }
+  function scaleCanvas(c) {
+    const k = (PW.SCALE && PW.SCALE.k) || 1;
+    if (k <= 1 || !c || c.scaled) return c;
+    const W = Math.ceil(c.width / k), H = Math.ceil(c.height / k), n = W * H;
+    const out = {};
+    for (const [key, v] of Object.entries(c)) if (!ArrayBuffer.isView(v) && key !== 'meta') out[key] = scaleFields(v, k, key);
+    Object.assign(out, { width: W, height: H, ground: Math.round(c.ground / k), meta: c.meta, scaled: k,
+      mat: new Uint8Array(n), paint: new Uint32Array(n), role: new Uint8Array(n), back: new Uint32Array(n), deco: new Uint32Array(n),
+      light: c.light && c.light.length === c.width * c.height ? new Float32Array(n) : new Float32Array(0) });
+    for (let y = 0; y < H; y += 1) for (let x = 0; x < W; x += 1) {
+      let bestClass = 0, pick = -1, backN = 0, backI = -1, decoN = 0, decoI = -1;
+      const classN = [0, 0, 0, 0, 0], classFirst = [-1, -1, -1, -1, -1];
+      for (let dy = 0; dy < k; dy += 1) {
+        const sy = y * k + dy;
+        if (sy >= c.height) break;
+        for (let dx = 0; dx < k; dx += 1) {
+          const sx = x * k + dx;
+          if (sx >= c.width) break;
+          const i = sy * c.width + sx;
+          if (c.mat[i]) { const cl = ROLE_CLASS[c.role[i]] || 1; classN[cl] += 1; if (classFirst[cl] < 0) classFirst[cl] = i; }
+          if (c.back[i]) { backN += 1; if (backI < 0) backI = i; }
+          if (c.deco[i]) { decoN += 1; if (decoI < 0) decoI = i; }
+        }
+      }
+      // (a core's part or structure keeps the cell from a line through it; glass and finery need a line too)
+      for (let cl = 4; cl >= 1; cl -= 1) if (classN[cl] >= k) { bestClass = cl; pick = classFirst[cl]; break; }
+      const o = y * W + x;
+      if (pick >= 0) { out.mat[o] = c.mat[pick]; out.paint[o] = c.paint[pick]; out.role[o] = c.role[pick]; }
+      if (backN * 2 >= k * k || (pick < 0 && backN >= k)) out.back[o] = c.back[backI];
+      if (decoN >= k) out.deco[o] = c.deco[decoI];
+      if (out.light.length) out.light[o] = c.light[Math.min(c.height - 1, y * k + (k >> 1)) * c.width + Math.min(c.width - 1, x * k + (k >> 1))];
+      void bestClass;
+    }
+    // (a gate is a column: one cell each after the reduction)
+    if (Array.isArray(out.gates)) { const seen = new Set(); out.gates = out.gates.filter((g) => { const key = `${g.x}`; if (seen.has(key)) return false; seen.add(key); return true; }); }
+    return out;
+  }
+  PW.scaleCanvas = scaleCanvas;
+  // (every building type hands back its canvas reduced; .raw is the drawing at today's detail, for a
+  // caller that works on it further before the reduction - capital-growth's garages)
+  if (PW.buildingTypes && (PW.SCALE && PW.SCALE.k > 1)) {
+    for (const [name, fn] of Object.entries(PW.buildingTypes)) {
+      if (typeof fn !== 'function' || fn.raw) continue;
+      const wrapped = (opts) => scaleCanvas(fn(opts));
+      wrapped.raw = fn;
+      PW.buildingTypes[name] = wrapped;
+    }
+  }
+
   PW.stampBuilding = stampBuilding;
   PW.buildingRecord = buildingRecord;
   PW.flattenStrip = flattenStrip;

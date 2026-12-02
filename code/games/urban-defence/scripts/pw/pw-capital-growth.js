@@ -246,7 +246,8 @@
         if (city.setting && city.setting !== 'urban') opts.setting = city.setting;   // N59: dressed for its ground
       }
 
-      let cv = T[lot.type](opts);
+      // (the rescale: drawn at today's detail, the garage added, then reduced - PW.scaleCanvas)
+      let cv = (T[lot.type].raw || T[lot.type])(opts);
       // N55/N63: a militarised tower is rebuilt bulkier - armour skin, steel floors, gunmetal,
       // and the grey annex merged on its outward flank (the user's sketch).
       // N155 (the user's): now a garage beside it, the building itself left as it was.
@@ -254,7 +255,7 @@
         const make = !PW.OLD_BASES && PW.militaryGarage ? PW.militaryGarage : PW.militarise;
         cv = make(cv, city.style, lot.milBoth ? 0 : (lot.side === 'left' ? -1 : 1));
       }
-      return cv;
+      return PW.scaleCanvas ? PW.scaleCanvas(cv) : cv;
     }
     const bodyWidth = (canvas) => canvas.body.right - canvas.body.left + 1;
 

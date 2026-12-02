@@ -1406,14 +1406,14 @@
   // the later stages read is scaled with it: its coordinates and sizes over k, its per-column lines
   // sampled. At k = 1 none of this runs - today's generator, cell for cell.
   const LEN_KEYS = new Set(['x', 'y', 'x0', 'x1', 'y0', 'y1', 'cx', 'cy', 'half', 'height', 'depth', 'radius', 'r', 'left', 'right',
-    'width', 'w', 'h', 'top', 'bottom', 'level', 'baseY', 'shoulder', 'length', 'thick', 'halfW', 'halfH', 'flatEnd']);
-  const AREA_KEYS = new Set(['amount']);
+    'width', 'w', 'h', 'top', 'bottom', 'level', 'baseY', 'shoulder', 'length', 'thick', 'halfW', 'halfH', 'flatEnd', 'foot', 'roof']);
+  const AREA_KEYS = new Set(['amount', 'cells']);
   const ROW_LINES = new Set(['surface', 'massifBottom']);
   function scaleLayout(value, k, bigW, key, unknown) {
     if (typeof value === 'number') {
       if (LEN_KEYS.has(key)) return value / k;
       if (AREA_KEYS.has(key)) return value / (k * k);
-      if (unknown && key && !/^(seed|shape|mesa|angle|n|tier|kind|max|count|lift|crest|share|amp|i|id)$/.test(key)) unknown.add(key);
+      if (unknown && key && !/^(seed|shape|mesa|angle|n|tier|kind|max|count|lift|crest|share|amp|i|id|dir|geodes)$/.test(key)) unknown.add(key);
       return value;
     }
     if (ArrayBuffer.isView(value) || Array.isArray(value)) {
