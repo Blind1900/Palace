@@ -97,10 +97,16 @@
       return 0;
     };
     const gatesPass = (b) => doorways(b).every(([a, c]) => { for (let x = a; x <= c; x += 1) if (doorBlocked(b, x)) return false; return true; });
+    // (only the columns it cleared are refreshed, and a doorway walled by what the crews may not
+    // take - another's cells, the bundle - is looked at again once a second, not every tick: the
+    // whole-column refreshes of every doorway, tick after tick on a site that could not close,
+    // were 70 s of pw-mil-exits' 650, PS's profile)
     const clearGates = (b) => {
+      let cleared = 0;
       for (const [a, c] of doorways(b)) {
         for (let x = a; x <= c; x += 1) {
           const f = PW.foundations && PW.foundations.floorLineAt ? PW.foundations.floorLineAt(b, x) : b.ground;
+          let top = -1;
           for (let y = f - 1; y > f - TROOPER_H; y -= 1) {
             const cid = PW.get(world, x, y) & 63;
             if (PW.mat.phase[cid] <= PW.PHASE.GAS) continue;
@@ -108,11 +114,12 @@
             if ((o && o !== b.owner) || o >= 60000 || cid === PW.M.PIPE || cid === PW.M.WATER || (PW.getFlags(world, x, y) & PW.FLAG.HOLLOW)) continue;
             PW.set(world, x, y, PW.M.AIR, { quiet: true });
             if (o) PW.setOwner(world, x, y, 0);
+            top = y;
           }
+          if (top >= 0) { PW.refreshGroundTop(world, x); cleared += 1; }
         }
-        PW.refreshGroundTop(world, Math.max(4, a - 1));
-        for (let x = a; x <= c; x += 1) PW.refreshGroundTop(world, x);
       }
+      return cleared;
     };
     const bundleAt = (x, y) => (PW.get(world, x, y) & ID_MASK) === M.PIPE || (PW.getFlags(world, x, y) & PW.FLAG.HOLLOW) !== 0;
     const tunnelAt = (x, y) => (PW.getFlags(world, x, y) & PW.FLAG.TUNNEL) !== 0;
@@ -728,13 +735,15 @@
               // (home: the rest of the mound goes)
             } else if (b.paceSecs && b.buildFree && paceElapsed(b) < b.paceSecs) {
               // (N122: built, it is not whole till its kind's time is up - the last touches)
+            } else if ((world.tick || 0) < (job.gateLookAt || 0)) {
+              // (a doorway the crews could not clear: looked at again once a second)
             } else if (!gatesPass(b)) {
               // (the user's, 2026-11-30: a rebuilt building COUNTS rebuilt only once its own
               // units pass its gates - a doorway the heap, a bank or the works left walled is
               // the crews' to clear before the site closes. clearGates takes the unowned
               // blockage out of each doorway; what it cannot take - another's cells, the
               // bundle - keeps the job open and the building a site.)
-              clearGates(b);
+              if (!clearGates(b)) job.gateLookAt = (world.tick || 0) + 60;
             } else {
               if (b.mound && homeOf(b) <= b.ground + 3) b.mound = null;
               const stock = world.stock && world.stock[b.side];
