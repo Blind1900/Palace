@@ -72,7 +72,7 @@
     // throws away the step compiled against it - see pw-core's createWorld)
     const stats = { count: 0, landed: 0, chipped: 0, chunks: 0,
       grains: undefined, chunkCells: undefined, maxChunk: undefined, bigChunks: undefined, shattered: undefined, cracked: undefined,
-      lumps: undefined, lumpCells: undefined, gasLost: undefined, evicted: undefined };
+      lumps: undefined, lumpCells: undefined, gasLost: undefined, evicted: undefined, effectsHalf: undefined };
 
     // A chunk: a particle that is a clump of cells flying together (see breakage). Its cells are
     // kept as offsets from its anchor (its bottom row, in the middle), the particle's position.
@@ -671,9 +671,20 @@
       if (ns >= 0 && Math.abs(ns - s) <= 1) { px[i] = nx; py[i] = ns + 0.2; }
       else { vx[i] = 0; py[i] = s + 0.2; }
     }
-    function step(dt) {
+    // (live play, a heavy battle: once the particles' step has run past HALF_ON ms a tick, the
+    // effects - smoke, flame, sparks, leaves, bubbles: the particles carrying no cell - go at half
+    // rate, half of them each tick with twice the time, till it is back under HALF_OFF. They keep
+    // moving; debris, water and every particle carrying a cell step every tick, so nothing the world
+    // does waits: the user's, 2026-12-02 - a heavy battle holds the game's clock. Never in a
+    // deterministic run)
+    const HALF_ON = 1.5, HALF_OFF = 0.7;
+    let effectsHalf = false, parity = 0;
+    function step(dtStep) {
+      const t0 = performance.now();
       flushDebris();
-      const keepSpark = Math.exp(-dt / COOL_SPARK), keepDebris = Math.exp(-dt / COOL_DEBRIS);
+      const keepSpark = Math.exp(-dtStep / COOL_SPARK), keepDebris = Math.exp(-dtStep / COOL_DEBRIS);
+      const half = effectsHalf && !PW.DETERMINISTIC;
+      parity ^= 1;
       // (looked up once a tick for the cell-by-cell walk below, where a blast's fast debris crosses
       // tens of thousands of cells a tick: the bores' bits - laid by the pipes, never in this step -
       // and the deco layer's chunks, read as PW.getLayer reads them)
@@ -684,12 +695,16 @@
       airWind = air !== null && air.wind ? air.wind : null;
       for (let i = count - 1; i >= 0; i -= 1) {
         const fl = flags[i];
+        // (at half rate, an effect steps every other tick, with the two ticks' time - see HALF_ON)
+        const slow = half && cell[i] === 0 && chunkOf[i] < 0;
+        if (slow && ((i + parity) & 1) === 1) continue;
+        const dt = slow ? dtStep * 2 : dtStep;
         age[i] += dt;
         life[i] -= dt;
         // Its heat: a flame's falls as its life burns; anything else hot cools - smoke at once to
         // its own colour, a spark or a lump over a second or two.
         if (fl & F.FIRE) temp[i] = FIRE_HOT - (FIRE_HOT - FIRE_END) * Math.min(1, age[i] / (age[i] + Math.max(0, life[i])));
-        else if (temp[i] > AMBIENT + 0.5) temp[i] = fl & F.SMOKE ? Math.max(AMBIENT, temp[i] - SMOKE_COOL * dt) : AMBIENT + (temp[i] - AMBIENT) * (fl & F.GLOW ? keepSpark : keepDebris);
+        else if (temp[i] > AMBIENT + 0.5) temp[i] = fl & F.SMOKE ? Math.max(AMBIENT, temp[i] - SMOKE_COOL * dt) : AMBIENT + (temp[i] - AMBIENT) * (slow ? (fl & F.GLOW ? keepSpark * keepSpark : keepDebris * keepDebris) : (fl & F.GLOW ? keepSpark : keepDebris));
         // (a drop of water as hot as boiling flashes to steam)
         if ((fl & F.WATER) && temp[i] >= 100) {
           const cx = px[i] | 0, cy = py[i] | 0;
@@ -925,6 +940,8 @@
         }
       }
       stats.count = count;
+      // (whether the next step takes the effects at half rate: see HALF_ON)
+      if (!PW.DETERMINISTIC) { const ms = performance.now() - t0; effectsHalf = effectsHalf ? ms > HALF_OFF : ms > HALF_ON; stats.effectsHalf = effectsHalf; }
     }
     // A fast heavy fragment breaks the structure cell it hits (harder cells resist).
     function chip(cx, cy, id, speed, i) {

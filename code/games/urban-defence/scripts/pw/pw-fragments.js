@@ -68,7 +68,7 @@
     // (and the counts kept only once something happens, on it from the start: a key added mid-fall
     // throws away the steps compiled against it - see pw-core's createWorld)
     const stats = { spawned: 0, shattered: 0, chunks: 0, debris: 0, dust: 0, crushed: 0, chipped: 0, ms: 0,
-      brokeOff: undefined, coreSpared: undefined, crumbled: undefined, crumples: undefined, crushSteps: undefined, dented: undefined,
+      brokeOff: undefined, coreSpared: undefined, crumbled: undefined, crumples: undefined, crushSteps: undefined, dented: undefined, late: undefined,
       fellOut: undefined, folded: undefined, footCrushed: undefined, frameless: undefined, glanced: undefined, ground: undefined,
       landedPlants: undefined, limbBends: undefined, limbs: undefined, pancakeGround: undefined, pancaked: undefined, parted: undefined,
       ploughed: undefined, pushed: undefined, rained: undefined, reoutlined: undefined, restCracked: undefined, ruins: undefined,
@@ -1297,14 +1297,31 @@
       return false;
     }
     const was = { px: 0, py: 0, angle: 0 };
+    // (live play: once the tick's pieces have taken FRAG_BUDGET ms, the rest wait for the next tick -
+    // first in line there, p.late - as the cell sim and the heat run behind on a loaded tick rather
+    // than the frame: a heavy battle holds the game's clock (the user's, 2026-12-02). A piece that
+    // waits stands still that tick and goes on as it was. Never in a deterministic run: there every
+    // piece steps every tick, in the order it always has)
+    const FRAG_BUDGET = 1.0;
+    let fragStamp = 0;
     function step(dt) {
       const t0 = performance.now();
       time += dt;
       // (a great piece is made over at most one a tick: the rest wait their turn - see reshape)
       let bigRemakes = 0;
       limbDraws = 0;
+      const budgeted = !PW.DETERMINISTIC;
+      fragStamp += 1;
+      let worked = 0;
+      stats.late = 0;
+      for (let pass = budgeted ? 0 : 1; pass < 2; pass += 1)
       for (let k = list.length - 1; k >= 0; k -= 1) {
         const p = list[k];
+        if (budgeted) {
+          if (pass === 0 ? !p.late : p.steppedAt === fragStamp) continue;
+          if (worked > 0 && performance.now() - t0 > FRAG_BUDGET) { p.late = true; stats.late += 1; continue; }
+          p.late = false; p.steppedAt = fragStamp; worked += 1;
+        }
         if (p.waits) { p.waits = false; continue; }
         if (p.outlineDue) {
           p.outlineDue = false;
