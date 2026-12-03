@@ -13,6 +13,15 @@ const id = (x, y) => PW.get(world, x, y) & 63;
 const MADE = [M.FILL, M.SLAB, M.COURSE];
 const NATURAL = [M.GRASS, M.TOPSOIL, M.SOIL, M.CLAY, M.GRAVEL, M.STONE, M.SAND];
 const BORE = pipes.BORE, BED = pipes.BED;
+// (the rescale, PW.SCALE: lengths over k, whole cells - n itself at the default)
+const K = (PW.SCALE && PW.SCALE.k) || 1;
+const sci = (n) => (K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / K)));
+// (HOP: a core bed's half width, the bundle carried inside it - the game's Li(11); HALF: a riser's
+// or a shaft's axis to its casing)
+const HOP = sci(11), HALF = BORE >> 1;
+// (the row over the trench the bed is judged by: the sand bed's top row at the default (BED 2); at
+// the rescale BED is 1 - the trench is the jacket ring alone, no sand - and it is the row over that)
+const OVER = Math.max(BED, 2);
 
 // 1. One bundle per town, threading its buildings' cores; the runs' ends capped.
 check(pipes.lines.length === world.settlements.length, `one bundle per town (${pipes.lines.length} bundles, ${world.settlements.length} towns)`);
@@ -42,14 +51,14 @@ check(pipes.stats.broken === 0 && pipes.lines.every((l) => ![...l.broken].some(B
 // The god machine grips the line: black tendril wisps along the casing.
 let wisps = 0;
 for (const line of pipes.lines.slice(0, 2)) {
-  for (let x = line.x0 + 10; x < Math.min(line.x1, line.x0 + 2000); x += 1) {
+  for (let x = line.x0 + sci(10); x < Math.min(line.x1, line.x0 + sci(2000)); x += 1) {
     const y = line.ys[x - line.x0];
     if (id(x, y) !== M.PIPE) continue;
     const p = PW.unpack(PW.getLayer(world, 'paint', x, y));
     if (p[0] < 20 && p[1] < 20 && p[2] < 20) wisps += 1;
   }
 }
-check(wisps > 20, `black tendril wisps wrap the casing (${wisps} ink cells sampled)`);
+check(wisps > sci(20), `black tendril wisps wrap the casing (${wisps} ink cells sampled)`);
 
 // 2. The bundle is bedded inside the town's made ground, in its upper metre: made ground above
 // the casing and carrying on below its bed (the town's ground keeps its full depth).
@@ -58,15 +67,15 @@ for (const s of world.settlements) {
   if (!line) continue;
   let columns = 0, soilLeft = 0, bedded = 0;
   const ends = (s.madeGround && s.madeGround.ends) || [];
-  for (let x = s.streetLeft + 9; x <= s.streetRight - 9; x += 9) {
+  for (let x = s.streetLeft + sci(9); x <= s.streetRight - sci(9); x += sci(9)) {
     const g = world.groundTop[x];
     if (!(PW.getFlags(world, x, g) & PW.FLAG.ROAD)) continue;
     if (x < line.x0 || x > line.x1) continue;
-    if (line.cores.some((c) => Math.abs(x - c.x) < 24)) continue;   // a core's own bed and sockets
+    if (line.cores.some((c) => Math.abs(x - c.x) < sci(24))) continue;   // a core's own bed and sockets
     const top = line.ys[x - line.x0], bottom = top + BORE - 1 + BED;
-    if (ends.some((e) => Math.abs(e - x) < PW.urban.faceAt(bottom - g) + 2)) continue;
+    if (ends.some((e) => Math.abs(e - x) < PW.urban.faceAt(bottom - g) + sci(2))) continue;
     let crossing = false;
-    for (let y = g; y <= bottom + 3 && !crossing; y += 1) if (PW.getFlags(world, x, y) & PW.FLAG.TUNNEL) crossing = true;
+    for (let y = g; y <= bottom + sci(3) && !crossing; y += 1) if (PW.getFlags(world, x, y) & PW.FLAG.TUNNEL) crossing = true;
     if (crossing) continue;
     // (a column a building's buried work crosses carries that work in place of the made
     // ground - as the made-ground suite has always ruled. The under-floor earth beneath a
@@ -74,34 +83,34 @@ for (const s of world.settlements) {
     // held the eternal cells, nineteen then twelve, while five engine fixes hunted
     // writers who had never written them.)
     let ownedCol = false;
-    for (let y = g + 4; y < top - BED && !ownedCol; y += 1) { const o = PW.getOwner(world, x, y); ownedCol = o > 0 && o < 50000; }
+    for (let y = g + sci(4); y < top - BED && !ownedCol; y += 1) { const o = PW.getOwner(world, x, y); ownedCol = o > 0 && o < 50000; }
     if (ownedCol) continue;
     columns += 1;
-    for (let y = g + 4; y < top - BED; y += 1) if (NATURAL.includes(id(x, y)) && !PW.getOwner(world, x, y)) soilLeft += 1;
+    for (let y = g + sci(4); y < top - BED; y += 1) if (NATURAL.includes(id(x, y)) && !PW.getOwner(world, x, y)) soilLeft += 1;
     // Properly bedded: inside the made ground with made ground running on below - or sleeved
     // through the building's own foundation gallery between its cores (the god's concrete, F2).
     const gift = (yy) => [M.FOUNDATION, M.STEEL, M.REINFORCED].includes(id(x, yy)) && PW.getOwner(world, x, yy) > 0;
-    if (gift(top - BED) || gift(bottom + 1)) bedded += 1;
-    else if (MADE.includes(id(x, top - BED)) && [1, 2, 3].some((k) => MADE.includes(id(x, bottom + k)))) bedded += 1;
+    if (gift(top - OVER) || gift(bottom + 1)) bedded += 1;
+    else if (MADE.includes(id(x, top - OVER)) && [1, 2, 3].some((k) => MADE.includes(id(x, bottom + sci(k))))) bedded += 1;
   }
-  check(columns >= 3 && soilLeft <= 8, `${s.side}@${s.site.x0} (${s.style}): made ground fills the street's ground over the bundle (${columns} columns, ${soilLeft} natural cells left)`);
+  check(columns >= 3 && soilLeft <= sci(8), `${s.side}@${s.site.x0} (${s.style}): made ground fills the street's ground over the bundle (${columns} columns, ${soilLeft} natural cells left)`);
   check(columns > 0 && bedded >= columns * 0.9, `${s.side}@${s.site.x0}: the bundle is bedded inside the made ground, which runs on below it (${bedded}/${columns} columns)`);
 }
 // The bundle runs in smooth curves (judged clear of the core approaches, which step on purpose).
 let notches = 0, runs = 0;
 for (const line of pipes.lines) {
   const ys = line.ys;
-  for (let k = 0; k + 16 < ys.length; k += 4) {
+  for (let k = 0; k + sci(16) < ys.length; k += sci(4)) {
     const x = line.x0 + k;
-    if (line.cores.some((c) => Math.abs(x - c.x) < 80)) continue;
+    if (line.cores.some((c) => Math.abs(x - c.x) < sci(80))) continue;
     runs += 1;
     let lo = Infinity, hi = -Infinity;
-    for (let j = k; j <= k + 16; j += 1) { lo = Math.min(lo, ys[j]); hi = Math.max(hi, ys[j]); }
-    const ends2 = Math.max(ys[k], ys[k + 16]), ends1 = Math.min(ys[k], ys[k + 16]);
-    if (hi - ends2 >= 2 || ends1 - lo >= 2) notches += 1;
+    for (let j = k; j <= k + sci(16); j += 1) { lo = Math.min(lo, ys[j]); hi = Math.max(hi, ys[j]); }
+    const ends2 = Math.max(ys[k], ys[k + sci(16)]), ends1 = Math.min(ys[k], ys[k + sci(16)]);
+    if (hi - ends2 >= sci(2) || ends1 - lo >= sci(2)) notches += 1;
   }
 }
-check(notches <= runs * 0.01, `the bundle runs in smooth curves (${notches} notches in ${runs} 16-column runs)`);
+check(notches <= runs * 0.01, `the bundle runs in smooth curves (${notches} notches in ${runs} ${sci(16)}-column runs)`);
 
 // 3. Cargo flows from the sources through the cores (ore is slow: give it time).
 const stocked = () => ['left', 'right'].every((side) => { const st = (world.stock || {})[side] || {}; return st.water > 0 && st.sm > 0 && st.hm > 0; });
@@ -121,8 +130,8 @@ const water = pipes.lineFor('left');
 const core = water.cores[2] || water.cores[0];
 await view('pp-core-through', core.x, core.y, 7);
 const busy = water.packets.filter((p) => p.stage === 1).sort((a, b) => a.x - b.x)[water.packets.length >> 2];
-if (busy) await view('pp-cargo', busy.x, busy.y - 4, 8);
-await view('pp-left-section', (left.streetLeft + left.streetRight) / 2, world.groundTop[(left.streetLeft + left.streetRight) >> 1] + 20, 5);
+if (busy) await view('pp-cargo', busy.x, busy.y - sci(4), 8);
+await view('pp-left-section', (left.streetLeft + left.streetRight) / 2, world.groundTop[(left.streetLeft + left.streetRight) >> 1] + sci(20), 5);
 
 // 4. A blast cuts the bundle between the pump and the town: the water in the cut spills, the
 // stream queues at the break, and the crew re-lays the span around the crater for HM.
@@ -130,17 +139,17 @@ const pump = water.risers.find((r) => r.kind === 'pump');
 const towns = water.cores.map((c) => c.x);
 const town = pump.x < Math.min(...towns) ? Math.min(...towns) : Math.max(...towns);
 const cutX = Math.round(pump.x + (town - pump.x) * 0.5);
-const cutY = water.ys[cutX - water.x0] + 3;
+const cutY = water.ys[cutX - water.x0] + HALF;
 const waterBefore = pwApp.countWater();
-pwApp.explode(cutX, cutY, 12, 1);
+pwApp.explode(cutX, cutY, sci(12), 1);
 pwApp.stepWorld(60);
 const broken = [...water.broken].filter(Boolean).length;
 check(broken > 0 && pipes.stats.spilled > 0, `a blast cuts the bundle and the water in it spills (${broken} columns, ${pipes.stats.spilled} spilled)`);
 pwApp.stepWorld(60 * 3);
 const dir = Math.sign(town - pump.x);
-const queued = water.packets.filter((p) => p.stage === 1 && p.resource === 'water' && (cutX - p.x) * dir > 0 && (cutX - p.x) * dir < 60).length;
-check(queued > 8, `the stream queues at the break (${queued} water particles within 60 cells upstream)`);
-await view('pp-break', cutX - dir * 20, cutY - 6, 7);
+const queued = water.packets.filter((p) => p.stage === 1 && p.resource === 'water' && (cutX - p.x) * dir > 0 && (cutX - p.x) * dir < sci(60)).length;
+check(queued > 8, `the stream queues at the break (${queued} water particles within ${sci(60)} cells upstream)`);
+await view('pp-break', cutX - dir * sci(20), cutY - sci(6), 7);
 for (let s = 0; s < 40 && [...water.broken].some(Boolean); s += 1) pwApp.stepWorld(60);
 check(![...water.broken].some(Boolean), `the broken ends regrow toward each other and reconnect (${pipes.stats.repaired} cells, ${Math.round(pipes.stats.repairHM)} HM)`);
 // The regrown run is smooth except where it genuinely changes level - and every level change
@@ -151,40 +160,40 @@ let steep = 0, stray = 0;
 // off its axis - are read off its cell map where it keeps one)
 const inWell = (x, y) => [...(water.wells || []), ...(water.joints || [])].some((w) => (y !== undefined && w.cells)
   ? w.cells.has(y * world.width + x)
-  : Math.abs(x - w.x) <= 3 && (y === undefined || (y >= w.y0 && y <= w.y1)));
-for (let x = cutX - 90; x < cutX + 90; x += 1) {
+  : Math.abs(x - w.x) <= HALF && (y === undefined || (y >= w.y0 && y <= w.y1)));
+for (let x = cutX - sci(90); x < cutX + sci(90); x += 1) {
   const k = x - water.x0;
   if (k < 1 || k >= water.ys.length) continue;
-  if (water.cores.some((c) => Math.abs(x - c.x) < 40)) continue;
-  if (water.risers.some((r) => Math.abs(x - r.x) <= 4)) continue;   // (a riser is the line's own vertical bore)
+  if (water.cores.some((c) => Math.abs(x - c.x) < sci(40))) continue;
+  if (water.risers.some((r) => Math.abs(x - r.x) <= HALF + 1)) continue;   // (a riser is the line's own vertical bore)
   // (up to 6 is a mitred bend by design; a merged shaft may stand up to 12 columns off the step)
-  if (Math.abs(water.ys[k] - water.ys[k - 1]) > 6 && !(water.wells || []).some((w) => Math.abs(w.x - x) <= 12)) steep += 1;
-  for (let y = water.ys[k] - 60; y < water.ys[k] + 70; y += 1) {
+  if (Math.abs(water.ys[k] - water.ys[k - 1]) > sci(6) && !(water.wells || []).some((w) => Math.abs(w.x - x) <= sci(12))) steep += 1;
+  for (let y = water.ys[k] - sci(60); y < water.ys[k] + sci(70); y += 1) {
     if (y >= water.ys[k] - 1 && y <= water.ys[k] + BORE) continue;
     if (inWell(x, y)) continue;
     // (a riser's T-piece and valve hardware reach out to 8 columns within their band - N30)
-    if (water.risers.some((r) => Math.abs(x - r.x) <= 8 && y >= (r.tTop ?? 1e9) && y <= (r.tBot ?? -1))) continue;
+    if (water.risers.some((r) => Math.abs(x - r.x) <= sci(8) && y >= (r.tTop ?? 1e9) && y <= (r.tBot ?? -1))) continue;
     if ((PW.get(world, x, y) & 63) === M.PIPE && PW.getOwner(world, x, y) === water.owner) stray += 1;
   }
 }
 check(steep === 0 && stray === 0, `the regrown bundle is smooth, steps welled, the old pipe taken up (${steep} unwelled steps, ${stray} stray cells)`);
 check(pwApp.countWater() >= waterBefore - 1, `the spilled water is real water, none lost (${waterBefore} -> ${pwApp.countWater()} cells)`);
-await view('pp-repaired', cutX, cutY - 6, 6);
+await view('pp-repaired', cutX, cutY - sci(6), 6);
 
 // 5. A seed dropped in the wild plants a core, and the bundle grows out to thread it.
 const coresBefore = water.cores.length, endBefore = water.x1;
-const planted = PW.seeds && PW.seeds.drop(world, water.x1 + 260, 'left');
+const planted = PW.seeds && PW.seeds.drop(world, water.x1 + sci(260), 'left');
 pwApp.stepWorld(60 * 2);
 // (whole-ness is judged on the grown stretch: with the towns alive, the line is for ever
 // being cut and healed by re-seats somewhere else along it)
 const grownCut = () => {
-  for (let k = Math.max(0, endBefore - 12 - water.x0); k < water.broken.length; k += 1) if (water.broken[k]) return true;
+  for (let k = Math.max(0, endBefore - sci(12) - water.x0); k < water.broken.length; k += 1) if (water.broken[k]) return true;
   return false;
 };
 for (let s = 0; s < 40 && grownCut(); s += 1) pwApp.stepWorld(60);
 check(!!planted && water.cores.length === coresBefore + 1 && water.x1 > endBefore && !grownCut(),
   `a planted seed core joins the bundle (${coresBefore} -> ${water.cores.length} cores, end ${endBefore} -> ${water.x1}, the grown stretch whole)`);
-if (planted) await view('pp-seed', planted.x, planted.y - 4, 6);
+if (planted) await view('pp-seed', planted.x, planted.y - sci(4), 6);
 
 // 6. N17, the pipes half: a lump sitting in a lane is pushed along by the stream, one cell
 // a step, and at the core's connector it reaches it disintegrates and ignites. Three lumps
@@ -196,12 +205,12 @@ const main = water.cores.reduce((a, c) => (!a || Math.abs(c.x - water.coreX) < M
 let px = null;
 const clear = (x) => {
   const k = x - water.x0;
-  if (k < 2 || k >= water.ys.length - 2) return false;
-  if ((water.wells || []).some((w) => Math.abs(w.x - x) <= 4)) return false;
-  if (water.risers.some((r) => Math.abs(r.x - x) <= 5)) return false;
+  if (k < sci(2) || k >= water.ys.length - sci(2)) return false;
+  if ((water.wells || []).some((w) => Math.abs(w.x - x) <= HALF + 1)) return false;
+  if (water.risers.some((r) => Math.abs(r.x - x) <= sci(5))) return false;
   return true;
 };
-for (const d of [13, 14, 15, 16, 17]) {
+for (const d of [2, 3, 4, 5, 6].map((n) => HOP + sci(n))) {
   if (clear(main.x - d) && clear(main.x + d)) { px = main.x - d; break; }
 }
 check(px !== null, `stretches beside the main core's ports take the test lumps (${px})`);
@@ -212,7 +221,7 @@ if (px !== null) {
   const seats = [];
   for (const side of [-1, 1]) {
     for (const ln of [0, 1, 2]) {
-      const x = main.x + side * (d0 + 3 + ln);
+      const x = main.x + side * (d0 + sci(3) + ln);
       const k = x - water.x0;
       seats.push([x, water.ys[k] + pipes.LANES[ln].row]);
     }
@@ -229,10 +238,10 @@ if (px !== null) {
   check(sitting < seats.length, `the travelled lanes' lumps are gone from their seats (${sitting} of ${seats.length} still sitting)`);
   // (scoped to the test stretch: with the towns alive, the line is being re-seated elsewhere)
   let cutHere = 0;
-  for (let k2 = Math.max(0, px - 4 - water.x0); k2 <= Math.min(water.broken.length - 1, main.x + 4 - water.x0); k2 += 1) {
+  for (let k2 = Math.max(0, px - sci(4) - water.x0); k2 <= Math.min(water.broken.length - 1, main.x + sci(4) - water.x0); k2 += 1) {
     if (water.broken[k2]) cutHere += 1;
   }
   check(cutHere === 0, `a pushed lump never reads as a cut on its stretch (${cutHere} marks)`);
-  await view('pp-pushed', main.x - 8, water.ys[kk] - 4, 6);
+  await view('pp-pushed', main.x - sci(8), water.ys[kk] - sci(4), 6);
 }
 return { checks, stats: pipes.stats, stock: world.stock, shots: shots.length };

@@ -6,7 +6,11 @@ const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
 const info = (t) => checks.push(`INFO ${t}`);
 const shots = [];
 const { world } = pwApp;
-const M = PW.M, CLEAR = 60;
+// (the rescale, PW.SCALE: lengths over k, whole cells - n itself at the default; the game's TEE_CLEAR
+// is Li(60). HALF + 1: a riser's axis to its jacket - four columns at the default)
+const K = (PW.SCALE && PW.SCALE.k) || 1;
+const sci = (n) => (K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / K)));
+const M = PW.M, CLEAR = sci(60), HALF = world.pipes.BORE >> 1;
 const view = async (name, x, y, z) => { pwApp.focus(x, y, z); for (let t = 0; t < 6; t += 1) await sleep(100); shots.push(await shot(name)); };
 const audit = (when) => {
   const bad = [], fed = [];
@@ -19,7 +23,7 @@ const audit = (when) => {
       const near = line.cores.reduce((d, c) => Math.min(d, Math.abs(c.x - r.x)), Infinity);
       // (and no core's cell inside the riser's own casing)
       let over = 0;
-      for (let y = r.y0; y <= r.y1; y += 1) for (let dx = -4; dx <= 4; dx += 1) if ((PW.get(world, r.x + dx, y) & 63) === M.CORE) over += 1;
+      for (let y = r.y0; y <= r.y1; y += 1) for (let dx = -(HALF + 1); dx <= HALF + 1; dx += 1) if ((PW.get(world, r.x + dx, y) & 63) === M.CORE) over += 1;
       if (near < CLEAR || over) bad.push({ x: r.x, kind: r.kind, near, over });
     }
   }
@@ -42,5 +46,5 @@ if (fed0[0]) await view('n161-tee-run-along', (fed0[0].x + fed0[0].fedFrom) / 2,
 for (let k = 0; k < 300; k += 1) pwApp.stepWorld(60);
 info(`after ${Math.round((world.tick || 0) / 60)} s: ${world.pipes.lines.map((l) => `${l.side} ${l.x0}..${l.x1}: ${l.cores.length} cores, ${l.risers.filter((r) => r.kind !== 'core').length} tees`).join(' | ')}`);
 const fed1 = audit('after five minutes of growth');
-if (fed1[0]) await view('n161-tee-run-along-grown', (fed1[0].x + fed1[0].fedFrom) / 2, Math.min(fed1[0].anchorY, fed1[0].y0) + 20, 5);
+if (fed1[0]) await view('n161-tee-run-along-grown', (fed1[0].x + fed1[0].fedFrom) / 2, Math.min(fed1[0].anchorY, fed1[0].y0) + sci(20), 5);
 return { checks, shots };

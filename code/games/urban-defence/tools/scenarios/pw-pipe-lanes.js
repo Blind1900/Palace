@@ -15,7 +15,12 @@ const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
 const shots = [];
 const id = (x, y) => PW.get(world, x, y) & 63;
-const BORE = pipes.BORE, HOP = 11;
+// (the rescale, PW.SCALE: lengths over k, whole cells - n itself at the default)
+const K = (PW.SCALE && PW.SCALE.k) || 1;
+const sci = (n) => (K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / K)));
+const BORE = pipes.BORE, HOP = sci(11);
+// (the bore's lane rows, top to bottom - 1, 3, 5 at the default; 1, 2, 3 in the rescaled bore, no dividers)
+const ROWS = pipes.LANES.map((l) => l.row);
 const NAME = Object.fromEntries(Object.entries(M).map(([k, v]) => [v, k]));
 const W = world.width;
 const fittings = (line) => [...(line.wells || []), ...(line.joints || [])];
@@ -30,7 +35,7 @@ const laneOf = (c) => {
   if (b >= g && g > r) return 'water';
   return 'body';
 };
-const RES = { 1: 'hm', 3: 'sm', 5: 'water' };
+const RES = Object.fromEntries(pipes.LANES.map((l) => [l.row, l.resource]));
 const carvedOwn = (line, x, y) => {
   const i = id(x, y);
   return (PW.mat.open[i] || i === M.WATER) && (PW.getFlags(world, x, y) & FLAG.HOLLOW) && PW.getOwner(world, x, y) === line.owner;
@@ -57,14 +62,14 @@ function scan(tag) {
   const cuts = [];
   let cols = 0;
   for (const line of pipes.lines) {
-    for (let k = 4; k < line.ys.length - 4; k += 1) {
+    for (let k = sci(4); k < line.ys.length - sci(4); k += 1) {
       const x = line.x0 + k;
       if (line.broken[k]) continue;
       if (line.cores.some((c) => Math.abs(x - c.x) <= HOP - 1)) continue;   // (carried inside the bed)
       if ((line.wells || []).some((w) => x >= w.xa && x <= w.xb)) continue;   // (a shaft: part 2 judges it)
       cols += 1;
       const top = line.ys[k];
-      for (const r of [1, 3, 5]) {
+      for (const r of ROWS) {
         if (laneForm(line, x, top + r)) continue;
         cuts.push({ line: line.id, x, y: top + r, r, what: NAME[id(x, top + r)] || id(x, top + r), own: PW.getOwner(world, x, top + r) });
       }
@@ -105,7 +110,7 @@ function joints(tag) {
       if (k < 0 || k >= line.ys.length || line.broken[k]) return false;
       const x = line.x0 + k, top = line.ys[k];
       if (line.cores.some((c) => Math.abs(x - c.x) <= HOP - 1)) return false;
-      return [1, 3, 5].every((r) => laneForm(line, x, top + r) && !inFitting(line, x, top + r));
+      return ROWS.every((r) => laneForm(line, x, top + r) && !inFitting(line, x, top + r));
     };
     for (let k = 1; k < line.ys.length; k += 1) {
       if (Math.abs(line.ys[k] - line.ys[k - 1]) < 2) continue;
@@ -115,14 +120,14 @@ function joints(tag) {
       if (!fit) { bare += 1; notes.push(`bare step: line#${line.id} x${x} ${line.ys[k - 1]}->${line.ys[k]}`); continue; }
       if (seen.has(fit)) continue;
       seen.add(fit);
-      let kL = fit.k - 5, kR = fit.kl + 4;
-      while (kL > fit.k - 40 && !cased(kL)) kL -= 1;
-      while (kR < fit.kl + 40 && !cased(kR)) kR += 1;
+      let kL = fit.k - sci(5), kR = fit.kl + sci(4);
+      while (kL > fit.k - sci(40) && !cased(kL)) kL -= 1;
+      while (kR < fit.kl + sci(40) && !cased(kR)) kR += 1;
       if (!cased(kL) || !cased(kR)) { beds += 1; continue; }   // (between core beds: part 1 judges its runs)
       tested += 1;
       const xL = line.x0 + kL, xR = line.x0 + kR;
-      for (const r of [1, 3, 5]) {
-        if (flood(line, xL, line.ys[kL] + r, [xR, line.ys[kR] + r], RES[r], xL, xR, fit.y0 - 3, fit.y1 + 3)) continue;
+      for (const r of ROWS) {
+        if (flood(line, xL, line.ys[kL] + r, [xR, line.ys[kR] + r], RES[r], xL, xR, fit.y0 - sci(3), fit.y1 + sci(3))) continue;
         fails += 1;
         notes.push(`dead lane: line#${line.id} fitting x${fit.x} (${line.ys[k - 1]}->${line.ys[k]}) ${RES[r]} from x${xL} never reaches x${xR}`);
         if (!firstCut) firstCut = { x: fit.x, y: (fit.y0 + fit.y1) >> 1 };
@@ -140,9 +145,9 @@ function joints(tag) {
 function jacket() {
   let cased = 0, worn = 0, barred = 0;
   for (const line of pipes.lines) {
-    for (let k = 4; k < line.ys.length - 4; k += 1) {
+    for (let k = sci(4); k < line.ys.length - sci(4); k += 1) {
       const x = line.x0 + k, top = line.ys[k];
-      if (line.broken[k] || line.cores.some((c) => Math.abs(x - c.x) <= HOP + 4)) continue;
+      if (line.broken[k] || line.cores.some((c) => Math.abs(x - c.x) <= HOP + sci(4))) continue;
       if (fittings(line).some((w) => x >= w.xa - 1 && x <= w.xb + 1)) continue;
       const own = (y) => id(x, y) === M.PIPE && PW.getOwner(world, x, y) === line.owner;
       if (!own(top) || !own(top + BORE - 1)) continue;
@@ -159,9 +164,9 @@ function jacket() {
 
 const s0 = scan('frame0'), j0 = joints('frame0'), jk = jacket();
 // (N124/N133: four towns on gentler land - fewer runs and level changes than the old five on rough)
-check(s0.cols > 4000 && s0.cuts === 0, `every run lane is an open channel at generation (${s0.cuts} cut cells in ${s0.cols} columns)`);
+check(s0.cols > sci(4000) && s0.cuts === 0, `every run lane is an open channel at generation (${s0.cuts} cut cells in ${s0.cols} columns)`);
 check(j0.bad === 0, `every lane passes every bend and level change at generation (${j0.bad} failures in ${j0.tested} fittings)`);
-check(jk.cased > 4000 && jk.bare === 0, `the cased runs wear their armoured jacket (${jk.worn} of ${jk.cased} rows, ${jk.barred} barred by others' works, ${jk.bare} missing)`);
+check(jk.cased > sci(4000) && jk.bare === 0, `the cased runs wear their armoured jacket (${jk.worn} of ${jk.cased} rows, ${jk.barred} barred by others' works, ${jk.bare} missing)`);
 pwApp.stepWorld(60 * 60);
 const s1 = scan('after60s'), j1 = joints('after60s');
 check(s1.cuts === 0, `every run lane is still open after a minute of the living world (${s1.cuts} cut cells)`);

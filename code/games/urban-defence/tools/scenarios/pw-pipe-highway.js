@@ -9,6 +9,12 @@ const info = (t) => checks.push(`INFO ${t}`);
 const shots = [];
 const { world } = pwApp;
 const P = world.pipes, LANES = PW.PIPE_LANES;
+// (the rescale, PW.SCALE: lengths over k, whole cells - n itself at the default. HOP: a core bed's
+// half width, the game's Li(11); HALF: a riser's axis to its casing; ROWS: the bore's lane rows -
+// 1, 3, 5 at the default, 1, 2, 3 in the rescaled bore, no dividers)
+const K = (PW.SCALE && PW.SCALE.k) || 1;
+const sci = (n) => (K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / K)));
+const HOP = sci(11), HALF = P.BORE >> 1, ROWS = LANES.map((l) => l.row);
 const view = async (name, x, y, z) => { pwApp.focus(x, y, z); for (let t = 0; t < 6; t += 1) await sleep(100); shots.push(await shot(name)); };
 // (what the eye sees there: a cased cell's own paint; an open lane's back wall; a pipe fixed to a
 // tunnel's wall its pipe layer)
@@ -24,10 +30,12 @@ for (let k = 0; k < 120; k += 1) pwApp.stepWorld(60);
 let shown = { 1: 0, 2: 0, 3: 0 }, wrong = [];
 for (const line of P.lines) {
   const spans = line.lanes || {};
-  for (let x = line.x0 + 30; x <= line.x1 - 30; x += 23) {
+  for (let x = line.x0 + sci(30); x <= line.x1 - sci(30); x += sci(23)) {
     const k = x - line.x0, y = line.ys[k];
-    // (a fitting at a level change and a core's pass-through keep their own lane hardware)
-    if (line.ys[k - 1] !== y || line.ys[k + 1] !== y || line.cores.some((c) => Math.abs(c.x - x) <= 12)) continue;
+    // (a fitting at a level change and a core's pass-through keep their own lane hardware - a
+    // shaft's own columns read level either side of its step, so its span is skipped by name)
+    if (line.ys[k - 1] !== y || line.ys[k + 1] !== y || line.cores.some((c) => Math.abs(c.x - x) <= HOP + 1)) continue;
+    if ([...(line.wells || []), ...(line.joints || [])].some((w) => x >= w.xa && x <= w.xb)) continue;
     let open = 0;
     for (const lane of LANES) {
       const sp = spans[lane.resource], on = !!sp && x >= sp[0] && x <= sp[1];
@@ -48,9 +56,9 @@ const share = (r) => {
   const lane = LANES.find((l) => l.resource === r.resource);
   let hit = 0, n = 0;
   // (clear of the tee's band at the main, where the valve and the socket are hardware, not lane)
-  for (let y = r.y0 + 2; y <= r.y1 - 2; y += 3) {
+  for (let y = r.y0 + sci(2); y <= r.y1 - sci(2); y += sci(3)) {
     if (y >= r.tTop && y <= r.tBot) continue;
-    for (const row of [1, 3, 5]) { const c = paintAt(r.x - 3 + row, y); if (!c) continue; n += 1; if (reads(c, lane)) hit += 1; }
+    for (const row of ROWS) { const c = paintAt(r.x - HALF + row, y); if (!c) continue; n += 1; if (reads(c, lane)) hit += 1; }
   }
   return n ? hit / n : 1;
 };

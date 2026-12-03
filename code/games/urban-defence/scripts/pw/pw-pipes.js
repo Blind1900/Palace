@@ -23,30 +23,44 @@
   // nothing passes through it: the physics no longer reads FLAG.HOLLOW.)
   if (PW.PIPE_CAVITY === undefined) PW.PIPE_CAVITY = true;
 
+  // (the rescale, PW.SCALE: lengths over k, whole cells - n itself at the default)
+  const SCALE_K = (PW.SCALE && PW.SCALE.k) || 1;
+  const Li = (n) => (SCALE_K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / SCALE_K)));
+  // The bore's rows, top to bottom: c casing, l a lane, d a divider. The user's pick (b) at the rescale
+  // (2026-12-03): three lanes and no dividers - casing, HM, SM, water, casing; today's seven at k = 1.
+  const ROWS = SCALE_K === 1 ? 'cldldlc' : 'clllc';
+  const LANE_ROWS = [...ROWS].map((r, i) => (r === 'l' ? i : -1)).filter((i) => i >= 0);
+  const LANE_AT = [...ROWS].map((r, i) => LANE_ROWS.indexOf(i));   // a row's lane, -1 if none
+  const isLane = (row) => ROWS[row] === 'l';
+  const isDivider = (row) => ROWS[row] === 'd';
   const ORE_BITS = [[240, 210, 255], [192, 107, 252], [155, 86, 203], [127, 71, 167]];
   // The three lanes, top to bottom inside the casing. `row` is the lane's row within the bore.
   const LANES = [
     // N34/N38 redesign: the lanes read as neon conduits in a dark shell - the cyberpunk
     // sci-fi the user asked for - violet ore, acid-green soft materials, electric water.
-    { resource: 'hm', row: 1, channel: [84, 52, 148], cargo: ORE_BITS, speed: 15, every: 0 },
-    { resource: 'sm', row: 3, channel: [38, 136, 70], cargo: [[127, 214, 91], [190, 206, 96], [96, 170, 70]], speed: 26, every: 0.3 },
-    { resource: 'water', row: 5, channel: [30, 128, 168], cargo: [[140, 210, 226], [96, 170, 214], [200, 236, 246]], speed: 42, every: 0.1 },
+    { resource: 'hm', row: LANE_ROWS[0], channel: [84, 52, 148], cargo: ORE_BITS, speed: 15 / SCALE_K, every: 0 },
+    { resource: 'sm', row: LANE_ROWS[1], channel: [38, 136, 70], cargo: [[127, 214, 91], [190, 206, 96], [96, 170, 70]], speed: 26 / SCALE_K, every: 0.3 },
+    { resource: 'water', row: LANE_ROWS[2], channel: [30, 128, 168], cargo: [[140, 210, 226], [96, 170, 214], [200, 236, 246]], speed: 42 / SCALE_K, every: 0.1 },
   ];
   const LANE_OF = { hm: 0, sm: 1, water: 2 };
-  const DEPTH = 16;                  // cover: about a metre of ground over the casing (urban)
-  const DEEP = 46;                   // in open country the bundle runs three metres down (user)
-  const DEEP_EASE = 140;             // columns over which it eases between the two depths
-  const BORE = 7;                    // casing, hm, divider, sm, divider, water, casing
-  const BED = 2;                     // sand bed rows above and below the bundle
-  const SMOOTH = 28;                 // a line's bends are eased over this many columns each way
-  const HOIST = 40;                  // cells per second up and down the few risers left
+  const DEPTH = Li(16);                  // cover: about a metre of ground over the casing (urban)
+  const DEEP = Li(46);                   // in open country the bundle runs three metres down (user)
+  const DEEP_EASE = Li(140);             // columns over which it eases between the two depths
+  const BORE = ROWS.length;          // casing, hm, divider, sm, divider, water, casing (at the rescale: casing, hm, sm, water, casing)
+  const HALF = BORE >> 1;            // (a riser's columns either side of its axis)
+  const BED = Li(2);                     // sand bed rows above and below the bundle
+  const SMOOTH = Li(28);                 // a line's bends are eased over this many columns each way
+  const HOIST = 40 / SCALE_K;                  // cells per second up and down the few risers left
   const MAX_PACKETS = 1500;          // cargo in transit per line, at most (PS's soak backstop)
-  const SPAN = 20;                   // half-width of a core's pass-through span
-  const RAMP = 14;                   // columns over which the line eases to a connector row
-  const HOP = 11;                    // the bed itself: the bundle vanishes into one port, out the other
+  const SPAN = Li(20);                   // half-width of a core's pass-through span
+  const RAMP = Li(14);                   // columns over which the line eases to a connector row
+  const HOP = Li(11);                    // the bed itself: the bundle vanishes into one port, out the other
   const OWNER_BASE = 60000;
-  const REPAIR_DELAY = 6 * 60, REPAIR_HM_PER_CELL = 0.25;
-  const TENDRIL_EVERY = 44, TENDRIL_W = 5;
+  const REPAIR_DELAY = 6 * 60, REPAIR_HM_PER_CELL = 0.25 * SCALE_K * SCALE_K;
+  const TENDRIL_EVERY = Li(44), TENDRIL_W = Li(5);
+  // (the casing's other periods along the line, over k as the tendril's: the neon collar every 36
+  // cells and 2 wide, the plate joints and seam bands every 14)
+  const COLLAR_EVERY = Li(36), COLLAR_W = Li(2), JOINT_EVERY = Li(14);
 
   // N34/N38 redesign: near-black gunmetal shell with a teal sheen on the spine - vertical
   // and horizontal are one design, one palette (the riser is the same pipe turned).
@@ -117,7 +131,7 @@
         if (line.side !== side) continue;
         const before = line.cores.length;
         for (const c of line.cores) {
-          if (c.building === building) pendingHeals.push({ line, x0: c.x - HOP - 4, x1: c.x + HOP + 4 });
+          if (c.building === building) pendingHeals.push({ line, x0: c.x - HOP - Li(4), x1: c.x + HOP + Li(4) });
         }
         line.cores = line.cores.filter((c) => c.building !== building);
         stats.cores -= before - line.cores.length;
@@ -144,9 +158,9 @@
         if (line.side !== side) continue;
         const before = line.cores.length;
         for (const c of line.cores) {
-          if (c.building === 0 && Math.abs(c.x - x) <= 2) pendingHeals.push({ line, x0: c.x - HOP - 4, x1: c.x + HOP + 4 });
+          if (c.building === 0 && Math.abs(c.x - x) <= Li(2)) pendingHeals.push({ line, x0: c.x - HOP - Li(4), x1: c.x + HOP + Li(4) });
         }
-        line.cores = line.cores.filter((c) => !(c.building === 0 && Math.abs(c.x - x) <= 2));
+        line.cores = line.cores.filter((c) => !(c.building === 0 && Math.abs(c.x - x) <= Li(2)));
         stats.cores -= before - line.cores.length;
         if (line.cores.length !== before) refreshLanes(line);   // N162
       }
@@ -189,7 +203,7 @@
       const a = Math.max(0, k0 - FIT), b = Math.min(line.ys.length - 1, k1 + FIT);
       if (b > a) layWells(line, a, b);
     }
-    const FIT = 5;
+    const FIT = Li(5);
     // A lot taken down where its works had sleeved the bundle (a plinth laid across the bore) hands
     // those columns back: they are laid again at the next step, the lanes carved through the fill.
     function heal(x0, x1) {
@@ -232,7 +246,7 @@
     // The row a road tunnel's bundle runs at in column x (its rows under the road), or -1.
     function roadRow(x) {
       const RT = PW.roadTunnels;
-      for (const t of world.roadTunnels || []) if (t.floorAt && x >= t.a && x <= t.b) return t.floorAt(x) + ((RT && RT.PIPE_UNDER) || 18);
+      for (const t of world.roadTunnels || []) if (t.floorAt && x >= t.a && x <= t.b) return t.floorAt(x) + ((RT && RT.PIPE_UNDER) || Li(18));
       return -1;
     }
     // Pipe top row per column: cover depth under the ground, then below anything in the way.
@@ -244,10 +258,10 @@
       if (x1 < x0) x1 = x0;
       const depthAt = typeof depth === 'function' ? depth : () => depth;
       const ys = new Int32Array(x1 - x0 + 1);
-      const BRIDGE = 20;
+      const BRIDGE = Li(20);
       const probe = (x) => {
         let g = world.groundTop[x];
-        for (let n = 0; n < 600 && g < H - 1; n += 1) {
+        for (let n = 0; n < Li(600) && g < H - 1; n += 1) {
           const id = mat[g * W + x] & ID_MASK;
           if (PW.mat.ground[id] && (terrain[id] || !buildingOwned(x, g))) break;
           g += 1;
@@ -262,13 +276,14 @@
       const groundAt = (x) => cache[Math.max(0, Math.min(C1 - C0, x - C0))];
       const grounds = new Int32Array(ys.length);
       const clear = (x, ground, y) => {
-        for (let scan = ground; scan < y + BORE + 3 && scan < H - 40; scan += 1) if (blocked(x, scan)) y = Math.max(y, scan + 4);
+        // (the bore, its jacket ring and its bed clear of what blocks)
+        for (let scan = ground; scan < y + BORE + 1 + BED && scan < H - Li(40); scan += 1) if (blocked(x, scan)) y = Math.max(y, scan + 2 + BED);
         return y;
       };
       for (let x = x0; x <= x1; x += 1) {
         const own = groundAt(x);
         const bank = (dir) => {
-          for (let d = 1; d <= BRIDGE; d += 1) { const g = groundAt(Math.max(0, Math.min(W - 1, x + dir * d))); if (g < own - 4) return g; }
+          for (let d = 1; d <= BRIDGE; d += 1) { const g = groundAt(Math.max(0, Math.min(W - 1, x + dir * d))); if (g < own - Li(4)) return g; }
           return own;
         };
         const left = bank(-1), right = bank(1);
@@ -332,7 +347,7 @@
     // the approach never differs from it by more than a cell a column.
     function snapToCores(ys, x0, cores) {
       for (const core of cores) {
-        const T = core.y - 3;
+        const T = core.y - HALF;
         for (let dx = -SPAN; dx <= SPAN; dx += 1) {
           const k = core.x + dx - x0;
           if (k >= 0 && k < ys.length) ys[k] = T;
@@ -353,8 +368,8 @@
       const sorted = [...cores].sort((a, b) => a.x - b.x);
       for (let i = 0; i + 1 < sorted.length; i += 1) {
         const a = sorted[i], b = sorted[i + 1];
-        if (b.x - a.x > 140) continue;
-        const Ta = a.y - 3, Tb = b.y - 3;
+        if (b.x - a.x > Li(140)) continue;
+        const Ta = a.y - HALF, Tb = b.y - HALF;
         const s0 = a.x + SPAN, s1 = b.x - SPAN;
         const shelfY = (x) => Math.round(Ta + (Tb - Ta) * ((x - s0) / Math.max(1, s1 - s0)));
         // N83: only where the straight shelf is clear - run bed to bed through a neighbour's
@@ -387,7 +402,7 @@
         for (let r = 0; r < BORE; r += 1) {
           const yy = ys[k] + r, id = mat[yy * W + x] & ID_MASK;
           if (PW.mat.open[id] && yy < world.groundTop[x] && !isTunnel(x, yy) && !buildingOwned(x, yy) && !PW.getLayer(world, 'back', x, yy)) {
-            ys[k] = Math.min(H - 44, world.groundTop[x] + 3);
+            ys[k] = Math.min(H - Li(44), world.groundTop[x] + Li(3));
             break;
           }
         }
@@ -404,24 +419,24 @@
         if (wisp) return INK;   // (the tendril grips the whole tube, jacket and all)
         if (collarAt(along)) return row < 0 ? NEON_RING : NEON_RING_DIM;
         const plate = row < 0 ? JACKET_LIT : JACKET_DARK;
-        return along % 14 === 0 ? tone(plate, 0.7) : plate;
+        return along % JOINT_EVERY === 0 ? tone(plate, 0.7) : plate;
       }
       if (row === 0 || row === BORE - 1) {
         if (wisp) return ((along + row) % 7 === 3) ? WHITE_DIM : INK;
         // N34/N38 redesign: the collar is a NEON RING every 36 cells - a glowing coupler
         // band in the dark shell (the cyberpunk read), the same ring on the risers.
         if (collarAt(along)) return row === 0 ? NEON_RING : NEON_RING_DIM;
-        if (along % 14 === 0) return tone(row === 0 ? CASING_LIT : CASING_DARK, 1.25);   // a seam band
+        if (along % JOINT_EVERY === 0) return tone(row === 0 ? CASING_LIT : CASING_DARK, 1.25);   // a seam band
         return row === 0 ? CASING_LIT : CASING_DARK;
       }
-      if (row === 2 || row === 4) return wisp ? INK : DIVIDER;
-      if (collarAt(along)) return tone(LANES[(row - 1) >> 1].channel, 0.7);   // the lanes pass behind the ring
+      if (isDivider(row)) return wisp ? INK : DIVIDER;
+      if (collarAt(along)) return tone(LANES[LANE_AT[row]].channel, 0.7);   // the lanes pass behind the ring
       // Each lane reads as a run of fine neon tubes, ribbed every other cell - the conduit
       // glow against the near-black shell.
-      const ch = LANES[(row - 1) >> 1].channel;
+      const ch = LANES[LANE_AT[row]].channel;
       return (along & 1) ? tone(ch, 1.5) : tone(ch, 0.66);
     }
-    const collarAt = (along) => !tendrilAt(along) && ((along % 36) + 36) % 36 < 2;
+    const collarAt = (along) => !tendrilAt(along) && ((along % COLLAR_EVERY) + COLLAR_EVERY) % COLLAR_EVERY < COLLAR_W;
     // ---- N162 (the user's, 2026-11-27): one pipe design, each resource by its coloured lane ----------
     // A branch carries one resource and is drawn as one lane in that resource's colour. The main is
     // the highway: a resource's lane shows open only over the stretch its sources and the places that
@@ -445,7 +460,7 @@
     const laneOpen = (spans, res, x) => !spans || (!!spans[res] && x >= spans[res][0] && x <= spans[res][1]);
     // (a shut lane reads as a dark empty channel - near-black, the slim intake's ink: the lanes'
     // checks read ink as passable bore, which it still is)
-    const closedLane = (along) => (along % 14 === 0 ? [28, 30, 33] : [20, 22, 27]);
+    const closedLane = (along) => (along % JOINT_EVERY === 0 ? [28, 30, 33] : [20, 22, 27]);
     // (laid afresh where a lane opened or closed: after a build, and whenever a source or a taker
     // comes or goes)
     function refreshLanes(line, all = false) {
@@ -473,7 +488,7 @@
     function branchColor(res, row, along) {
       if (row < 0 || row >= BORE || row === 0 || row === BORE - 1) return pipeColor(row, along);
       const ch = LANES[LANE_OF[res]].channel;
-      if (row === 2 || row === 4) return tone(ch, 0.5);
+      if (isDivider(row)) return tone(ch, 0.5);
       return (along & 1) ? tone(ch, 1.5) : tone(ch, 0.66);
     }
     // Lay one bundle cell: in the ground a PIPE cell; across open space underground it is fixed to
@@ -494,14 +509,14 @@
       // row closes it into body (re-read as open space, a casing row stayed open air).
       if (id !== M.PIPE && (PW.mat.open[id] || id === M.WATER) && (PW.getFlags(world, x, y) & FLAG.HOLLOW)
         && PW.getOwner(world, x, y) === line.owner) {
-        if (PW.PIPE_CAVITY && !solid && inside && (row & 1)) {
+        if (PW.PIPE_CAVITY && !solid && inside && isLane(row)) {
           PW.setLayer(world, 'back', x, y, rgb(color));
           PW.setLayer(world, 'pipe', x, y, 0);
           return true;
         }
         // (hardware - a flange, a valve, a tee's socket - never plugs a live channel)
         if (row === undefined && !solid) return false;
-        if (id === M.WATER && world.particles) world.particles.spawn(x + 0.5, y + 0.5, 0, -30, M.WATER, 0, PW.PARTICLE.WATER, 6);
+        if (id === M.WATER && world.particles) world.particles.spawn(x + 0.5, y + 0.5, 0, -30 / SCALE_K, M.WATER, 0, PW.PARTICLE.WATER, 6);
         PW.set(world, x, y, M.PIPE, { quiet: true, lay: true });
         if (!inside) PW.setFlag(world, x, y, FLAG.HOLLOW, false);
         PW.setLayer(world, 'back', x, y, 0);
@@ -528,8 +543,9 @@
         }
         // bare + through: real tube cells across the cleft (the terrain gate below would
         // refuse the open cell and leave the shaft a stub again).
+        if (id === M.WATER && world.particles) world.particles.spawn(x + 0.5, y + 0.5, 0, -30 / SCALE_K, M.WATER, 0, PW.PARTICLE.WATER, 6);
         if (inside) PW.setFlag(world, x, y, FLAG.HOLLOW);
-        if (PW.PIPE_CAVITY && !solid && inside && (row & 1)) {
+        if (PW.PIPE_CAVITY && !solid && inside && isLane(row)) {
           PW.set(world, x, y, M.AIR, { quiet: true, lay: true });
           PW.setLayer(world, 'back', x, y, rgb(color));
           PW.setLayer(world, 'paint', x, y, 0);
@@ -571,7 +587,7 @@
       if (id === M.ORE) return false;
       // N38 part 4: with the cavity on, a lane row in the ground is REAL space - the tube is
       // terrain, not deco. The lane's ribbed colour becomes the back wall behind the channel.
-      if (PW.PIPE_CAVITY && !solid && inside && (row & 1)) {
+      if (PW.PIPE_CAVITY && !solid && inside && isLane(row)) {
         PW.set(world, x, y, M.AIR, { quiet: true, lay: true });   // (N17: laying never unseals the bore)
         PW.setLayer(world, 'back', x, y, rgb(color));
         PW.setLayer(world, 'paint', x, y, 0);
@@ -648,7 +664,7 @@
       if (!boreCell(line, x, y)) return false;
       if (PW.PIPE_CAVITY) {
         if ((mat[y * W + x] & ID_MASK) === M.WATER && world.particles) {
-          world.particles.spawn(x + 0.5, y + 0.5, 0, -30, M.WATER, 0, PW.PARTICLE.WATER, 6);
+          world.particles.spawn(x + 0.5, y + 0.5, 0, -30 / SCALE_K, M.WATER, 0, PW.PARTICLE.WATER, 6);
         }
         PW.setLayer(world, 'back', x, y, 0);
       }
@@ -674,7 +690,7 @@
         if (collarAt(along)) return row === 0 ? NEON_RING_DIM : tone(NEON_RING_DIM, 0.7);
         return row === 0 ? tone(CASING_DARK, 1.15) : CASING_DARK;
       }
-      if (row === 5) { const ch = LANES[2].channel; return (along & 1) ? tone(ch, 1.4) : tone(ch, 0.62); }
+      if (row === LANES[2].row) { const ch = LANES[2].channel; return (along & 1) ? tone(ch, 1.4) : tone(ch, 0.62); }
       return INK;
     }
     function layColumn(line, x) {
@@ -697,7 +713,7 @@
       // sitting between a deep line and a thin made body - were exactly this gap.)
       if ((world.settlements || []).some((st) => st.madeGround && st.madeGround.ends && x >= st.madeGround.ends[0] && x <= st.madeGround.ends[1])) {
         const gt = world.groundTop[x];
-        for (let yy = y - BED - 1; yy > gt + 3; yy -= 1) {
+        for (let yy = y - BED - 1; yy > gt + Li(3); yy -= 1) {
           const cid = mat[yy * W + x] & ID_MASK;
           if (!terrain[cid] || cid === M.ORE || cid === M.BEDROCK || PW.getOwner(world, x, yy) || isTunnel(x, yy)) break;
           PW.set(world, x, yy, M.FILL, { quiet: true, lay: true });
@@ -705,7 +721,7 @@
         }
       }
       for (let r = 0; r < BORE; r += 1) {
-        const lane = r & 1 ? LANES[(r - 1) >> 1] : null;
+        const lane = isLane(r) ? LANES[LANE_AT[r]] : null;
         const shut = lane && !laneOpen(line.lanes, lane.resource, x);
         layCell(line, x, y + r, slim ? intakeColor(r, x) : shut ? closedLane(x) : pipeColor(r, x), r);
       }
@@ -718,28 +734,32 @@
     // N161 (the user's, 2026-11-27): a pipe joining the main never joins it near a core, nor over one.
     // A branch whose tee would fall within TEE_CLEAR of a core on the line runs along at its own
     // depth to the nearest clear column first, and tees in there.
-    const TEE_CLEAR = 60;   // (30 still set the valve's handwheel by the vault: the eye read it as joining the core)
-    function teeClear(line, x) {
-      const near = (cx) => line.cores.some((c) => Math.abs(c.x - cx) < TEE_CLEAR);
+    const TEE_CLEAR = Li(60);   // (30 still set the valve's handwheel by the vault: the eye read it as joining the core)
+    function teeClear(line, x, self = null) {
+      // (at the rescale two branches teed in at one column - its riser's - and read as one: a column
+      // another riser stands in is not clear)
+      const near = (cx) => line.cores.some((c) => Math.abs(c.x - cx) < TEE_CLEAR)
+        || (SCALE_K > 1 && line.risers.some((q) => q && !(self && q.building === self.building && q.resource === self.resource && q.kind === self.kind)
+          && Math.abs(q.x - cx) < BORE + 2));
       if (!near(x)) return x;
-      for (let d = 1; d < 400; d += 1) for (const cx of [x - d, x + d]) {
-        if (cx < line.x0 + 8 || cx > line.x1 - 8) continue;
+      for (let d = 1; d < Li(400); d += 1) for (const cx of [x - d, x + d]) {
+        if (cx < line.x0 + Li(8) || cx > line.x1 - Li(8)) continue;
         if (!near(cx)) return cx;
       }
       return x;
     }
     // (the run along: the same casing as the riser, laid on its side at the branch's own depth)
     function layFeeder(line, x0, x1, y, res) {
-      const a = Math.min(x0, x1) - 3, b = Math.max(x0, x1) + 3;
+      const a = Math.min(x0, x1) - HALF, b = Math.max(x0, x1) + HALF;
       for (let x = a; x <= b; x += 1) {
-        for (let r = 0; r < BORE; r += 1) layCell(line, x, y - 3 + r, res ? branchColor(res, r, x) : pipeColor(r, x), r, true);
-        jacketCell(line, x, y - 4, pipeColor(-1, x));
-        jacketCell(line, x, y - 3 + BORE, pipeColor(BORE, x));
+        for (let r = 0; r < BORE; r += 1) layCell(line, x, y - HALF + r, res ? branchColor(res, r, x) : pipeColor(r, x), r, true);
+        jacketCell(line, x, y - HALF - 1, pipeColor(-1, x));
+        jacketCell(line, x, y - HALF + BORE, pipeColor(BORE, x));
       }
     }
     function layRiser(line, anchor) {
       if (anchor.kind !== 'core') {
-        let xt = teeClear(line, anchor.x);
+        let xt = teeClear(line, anchor.x, anchor);
         // (no riser down a road tunnel's bore: on seed 11 the one column a tower's riser
         // wanted was the b mouth itself - the through-line lays under the bed, but a riser
         // crossing the road's clearance walls the army's way. It comes down just outside
@@ -762,19 +782,19 @@
       // (N162: a branch of one resource is drawn as that resource's one lane)
       const one = anchor.flow === 'out' && anchor.resource && LANE_OF[anchor.resource] !== undefined ? anchor.resource : null;
       for (let r = 0; r < BORE; r += 1) {
-        const x = anchor.x - 3 + r;
+        const x = anchor.x - HALF + r;
         for (let y = yA; y <= yB; y += 1) if (!inBand(x, y)) layCell(line, x, y, one ? branchColor(one, r, y) : pipeColor(r, y), r, true);
       }
       // (N84: the jacket stands up the riser too - one design, turned)
       for (let y = yA; y <= yB; y += 1) {
-        if (!inBand(anchor.x - 4, y)) jacketCell(line, anchor.x - 4, y, pipeColor(-1, y));
-        if (!inBand(anchor.x + 4, y)) jacketCell(line, anchor.x + 4, y, pipeColor(BORE, y));
+        if (!inBand(anchor.x - HALF - 1, y)) jacketCell(line, anchor.x - HALF - 1, y, pipeColor(-1, y));
+        if (!inBand(anchor.x + HALF + 1, y)) jacketCell(line, anchor.x + HALF + 1, y, pipeColor(BORE, y));
       }
       {
         const above = anchor.y < lineY;
         for (const lane of LANES) {
           if (anchor.resource && lane.resource !== anchor.resource) continue;
-          const x = anchor.x - 3 + lane.row;
+          const x = anchor.x - HALF + lane.row;
           const yr = line.ys[Math.max(0, Math.min(line.ys.length - 1, x - line.x0))];
           for (const y of above ? [yr - 1, yr] : [yr + BORE - 1, yr + BORE]) {
             if (boreCell(line, x, y) && (mat[y * W + x] & ID_MASK) === M.PIPE) PW.setLayer(world, 'paint', x, y, rgb(tone(lane.channel, 1.5)));
@@ -857,7 +877,7 @@
       // is ejected first, never buried (the N42O rule, as in takeUp).
       if (id0 !== M.PIPE && (PW.getFlags(world, x, y) & FLAG.HOLLOW) && PW.getOwner(world, x, y) === line.owner) {
         if (id0 === M.WATER && world.particles) {
-          world.particles.spawn(x + 0.5, y + 0.5, 0, -30, M.WATER, 0, PW.PARTICLE.WATER, 6);
+          world.particles.spawn(x + 0.5, y + 0.5, 0, -30 / SCALE_K, M.WATER, 0, PW.PARTICLE.WATER, 6);
         }
         PW.set(world, x, y, M.PIPE, { quiet: true, lay: true });
         PW.setFlag(world, x, y, FLAG.HOLLOW, false);
@@ -898,27 +918,27 @@
       const tops = new Map();
       cells.tops = tops;
       cells.kc = -1;
-      if (Math.abs(D) <= span + 1 || span < 7) {
+      if (Math.abs(D) <= span + 1 || span < BORE) {
         for (let kk = p; kk <= q; kk += 1) tops.set(kk, Math.round(A0 + D * (kk - p + 1) / (span + 1)));
       } else {
-        const kc = Math.max(p + 3, Math.min(q - 3, kc0));
-        for (let kk = p; kk <= kc - 4; kk += 1) tops.set(kk, A0 + s * (kk - p + 1));
-        for (let kk = q; kk >= kc + 4; kk -= 1) tops.set(kk, B0 - s * (q + 1 - kk));
-        const A = kc - 4 >= p ? tops.get(kc - 4) : A0, B = kc + 4 <= q ? tops.get(kc + 4) : B0;
+        const kc = Math.max(p + HALF, Math.min(q - HALF, kc0));
+        for (let kk = p; kk <= kc - HALF - 1; kk += 1) tops.set(kk, A0 + s * (kk - p + 1));
+        for (let kk = q; kk >= kc + HALF + 1; kk -= 1) tops.set(kk, B0 - s * (q + 1 - kk));
+        const A = kc - HALF - 1 >= p ? tops.get(kc - HALF - 1) : A0, B = kc + HALF + 1 <= q ? tops.get(kc + HALF + 1) : B0;
         cells.kc = kc;
         shaftCells(put, line.x0 + kc, A, B);
         // (the shaft's own columns read their faces' levels: a single clean step at kc)
-        for (let kk = kc - 3; kk <= kc + 3; kk += 1) tops.set(kk, kk < kc ? A : B);
+        for (let kk = kc - HALF; kk <= kc + HALF; kk += 1) tops.set(kk, kk < kc ? A : B);
       }
       for (const [kk, top] of tops) {
-        if (cells.kc >= 0 && Math.abs(kk - cells.kc) <= 3) continue;
+        if (cells.kc >= 0 && Math.abs(kk - cells.kc) <= HALF) continue;
         for (let r = -1; r <= BORE; r += 1) put(line.x0 + kk, top + r, r, 0);
       }
       return cells;
     }
     function shaftCells(put, xc, A, B) {
       const down = B > A, hi = Math.min(A, B), lo = Math.max(A, B);
-      const x0 = xc - 3, x1 = xc + 3;
+      const x0 = xc - HALF, x1 = xc + HALF;
       const colIdx = (c) => (down ? BORE - 1 - c : c);
       for (let y = hi + BORE; y < lo; y += 1) for (let c = -1; c <= BORE; c += 1) put(x0 + c, y, colIdx(c), 1);
       const turn = (y0, y1, cx, cy, idxOf, farX) => {
@@ -941,8 +961,8 @@
       if (idx >= BORE) return JACKET_DARK;
       if (idx === 0) return CASING_LIT;
       if (idx === BORE - 1) return CASING_DARK;
-      if (idx === 2 || idx === 4) return DIVIDER;
-      const ch = LANES[(idx - 1) >> 1].channel;
+      if (isDivider(idx)) return DIVIDER;
+      const ch = LANES[LANE_AT[idx]].channel;
       return (along & 1) ? tone(ch, 1.5) : tone(ch, 0.66);
     }
     // Would a fitting's turns or shaft (kinds 1 and 2) stand in a tunnel's open air or in a
@@ -991,7 +1011,7 @@
         const color = idx < 0 || idx >= BORE ? (kind === 2 ? plainColor(idx, along) : pipeColor(idx, along))
           : slim ? intakeColor(idx, along) : kind === 2 ? plainColor(idx, along) : pipeColor(idx, along);
         if (idx < 0 || idx >= BORE) jacketCell(line, x, y, color, true);
-        else if (idx & 1) layCell(line, x, y, color, idx, false, true);
+        else if (isLane(idx)) layCell(line, x, y, color, idx, false, true);
         else fillCell(line, x, y, color);
       }
       // The fitting IS the run through its columns: their levels are now what was laid (the
@@ -1075,7 +1095,7 @@
           const zoneHit = (a, b) => line.cores.some((c) => { const zs = c.x - (HOP - 1) - line.x0, ze = c.x + (HOP - 1) - line.x0; return !(ze < a - 1 || zs > b + 1); });
           const brokenIn = (a, b) => { for (let kk = Math.max(0, a - 1); kk <= Math.min(len - 1, b + 1); kk += 1) if (line.broken[kk]) return true; return false; };
           let found = null;
-          for (let shift = 4; shift <= 32 && !found; shift += 4) {
+          for (let shift = Li(4); shift <= Li(32) && !found; shift += Li(4)) {
             for (const [dl, dr] of [[0, shift], [shift, 0], [shift >> 1, shift >> 1]]) {
               const p2 = p - dl, q2 = q + dr;
               if (p2 < 1 || q2 > len - 2 || zoneHit(p2, q2) || brokenIn(p2, q2)) continue;
@@ -1137,10 +1157,10 @@
     function registerSpan(core, building) {
       // (wide enough for the whole eased approach, so a pier or footing on the way in is sleeved
       // through rather than dived under)
-      const reach = SPAN * 2 + RAMP + 2;
+      const reach = SPAN * 2 + RAMP + Li(2);
       // (the eased approach may ride up to `reach` rows below the connector row before it levels
       // out, so the licence covers that whole wedge; a sleeve only paints, it cuts nothing)
-      addSpan({ x0: core.x - reach, x1: core.x + reach, y0: core.y - 24, y1: core.y + reach + BORE, building });
+      addSpan({ x0: core.x - reach, x1: core.x + reach, y0: core.y - Li(24), y1: core.y + reach + BORE, building });
     }
     function coreEntry(core, b) {
       const taps = {};
@@ -1157,9 +1177,9 @@
       const spans = [];
       // (the shallow band runs well past the streets, so the dive begins beyond the made
       // ground's fraying edge, out in the open country proper)
-      for (const s of world.settlements || []) spans.push([s.streetLeft - 200, s.streetRight + 200]);
+      for (const s of world.settlements || []) spans.push([s.streetLeft - Li(200), s.streetRight + Li(200)]);
       for (const p of [...(world.outposts || []), ...(world.bunkers || [])]) {
-        for (const f of p.footprints || []) spans.push([f[0] - 40, f[1] + 40]);
+        for (const f of p.footprints || []) spans.push([f[0] - Li(40), f[1] + Li(40)]);
       }
       depthAt = (x) => {
         let dist = Infinity;
@@ -1190,23 +1210,23 @@
           const orb = (b.cores || []).find((c) => c.orb);
           if (orb && b.pit) {
             // The main core: the bundle rises into the pit floor beside the pedestal.
-            const rx = orb.x - 26, ry = b.ground + b.pit.depth - 1;
-            addSpan({ x0: rx - 3, x1: rx + 3, y0: ry - 2, y1: ry + 12, building: b.id });
+            const rx = orb.x - Li(26), ry = b.ground + b.pit.depth - 1;
+            addSpan({ x0: rx - HALF, x1: rx + HALF, y0: ry - Li(2), y1: ry + Li(12), building: b.id });
             // (the pit riser is the town's STORES intake: every lane delivers here - ore,
             // soft materials and water alike - so no resource tag)
             anchors.push({ x: rx, y: ry, kind: 'core', flow: 'in', building: b.id, main: true });
             mainCore = b;
           }
-          if (b.pump) anchors.push({ x: b.pump.x, y: b.pump.y + 2, kind: 'pump', resource: 'water', flow: 'out', building: b.id });
+          if (b.pump) anchors.push({ x: b.pump.x, y: b.pump.y + Li(2), kind: 'pump', resource: 'water', flow: 'out', building: b.id });
         }
         // This town's own mining operations feed the bundle's HM lane.
-        const near = (x) => x > settlement.streetLeft - 600 && x < settlement.streetRight + 600;
+        const near = (x) => x > settlement.streetLeft - Li(600) && x < settlement.streetRight + Li(600);
         for (const op of world.miningOps || []) {
           if (op.side === settlement.side && op.riser && near(op.riser.x)) anchors.push({ x: op.riser.x, y: op.riser.y, kind: 'mining', resource: 'hm', flow: 'out', op: op.id });
         }
         if (cores.length + anchors.length < 2) continue;
         const xs = [...cores.map((c) => c.x), ...anchors.map((a) => a.x)];
-        const x0 = Math.min(...xs) - SPAN - 4, x1 = Math.max(...xs) + SPAN + 4;
+        const x0 = Math.min(...xs) - SPAN - Li(4), x1 = Math.max(...xs) + SPAN + Li(4);
         // N38 refine (the user's pump rule): the TRUNK is the town's - the pump connects
         // the way a building does, and the stretch out to its lake intake is the pump's
         // own slim conduit (same shell, one glowing water lane), tee'd off the trunk at
@@ -1216,8 +1236,8 @@
         const townOnly = xs.filter((v) => !lakeXs.includes(v));
         let intake = null;
         if (lakeXs.length && townOnly.length) {
-          const tx0 = Math.min(...townOnly) - SPAN - 4, tx1 = Math.max(...townOnly) + SPAN + 4;
-          intake = { left: x0 < tx0 - 8 ? [x0, tx0] : null, right: x1 > tx1 + 8 ? [tx1, x1] : null };
+          const tx0 = Math.min(...townOnly) - SPAN - Li(4), tx1 = Math.max(...townOnly) + SPAN + Li(4);
+          intake = { left: x0 < tx0 - Li(8) ? [x0, tx0] : null, right: x1 > tx1 + Li(8) ? [tx1, x1] : null };
           if (!intake.left && !intake.right) intake = null;
         }
         const coreX = mainCore ? Math.round((mainCore.body.left + mainCore.body.right) / 2) : Math.round((x0 + x1) / 2);
@@ -1251,7 +1271,7 @@
         for (const b of posts) for (const core of coresOf(b)) { registerSpan(core, b.id); grown.push(coreEntry(core, b)); }
         if (!grown.length) continue;
         const xs = grown.map((c) => c.x);
-        const x0 = Math.min(line.x0, Math.min(...xs) - SPAN - 4), x1 = Math.max(line.x1, Math.max(...xs) + SPAN + 4);
+        const x0 = Math.min(line.x0, Math.min(...xs) - SPAN - Li(4)), x1 = Math.max(line.x1, Math.max(...xs) + SPAN + Li(4));
         line.cores = [...line.cores, ...grown].sort((p, q) => p.x - q.x);
         // On its way out to the mountains the bundle dives under any other town it crosses: the
         // shallow band there belongs to that town's own bundle.
@@ -1260,7 +1280,7 @@
         // its outskirts and its own line's approaches - so two lines never braid into what
         // reads as a fork (N13F: every pipe is one continuous run, no splits); outside it the
         // passing line keeps the deep-country level.
-        const depthThere = (x) => foreign.some((s) => x > s.streetLeft - 260 && x < s.streetRight + 260) ? DEEP + 40 : depthAt(x);
+        const depthThere = (x) => foreign.some((s) => x > s.streetLeft - Li(260) && x < s.streetRight + Li(260)) ? DEEP + Li(40) : depthAt(x);
         const fresh = contour(x0, x1, depthThere);
         snapToCores(fresh, x0, line.cores);
         extendTo(line, x0, x1, (c) => fresh[c - x0]);
@@ -1276,10 +1296,36 @@
     }
 
     // ---- Breaks and repair -----------------------------------------------------------------------------
+    // (at the rescale - pick b - the bore has no dividers: it is whole while its shell stands, the
+    // line's own or sleeved, and no lane holds anything solid that is not the line's own)
+    const standsAt = (line, x, y) => {
+      const id = mat[y * W + x] & ID_MASK;
+      if (id === M.PIPE && PW.getOwner(world, x, y) === line.owner) return true;
+      if (PW.getLayer(world, 'pipe', x, y)) return true;
+      if ((structural[id] || id === M.REINFORCED || id === M.LINING || id === M.FOUNDATION) && (PW.getFlags(world, x, y) & FLAG.FIXTURE)) return true;
+      return !!spanAt(x, y);
+    };
+    const wholeOpen = (line, x) => {
+      const y = line.ys[x - line.x0];
+      // (something of its shell stands - a turn's column has its casing elsewhere than the run's rows)
+      let shell = false;
+      for (let r = -1; r <= BORE && !shell; r += 1) if (standsAt(line, x, y + r)) shell = true;
+      if (!shell) return false;
+      for (const r of LANE_ROWS) {
+        const id = mat[(y + r) * W + x] & ID_MASK;
+        if (PW.mat.open[id] || id === M.WATER || id === M.PIPE || spanAt(x, y + r) || PW.getLayer(world, 'pipe', x, y + r)) continue;
+        if (PW.getFlags(world, x, y + r) & FLAG.FIXTURE) continue;
+        return false;
+      }
+      return true;
+    };
     const intactAt = (line, x) => {
       if (throughAt(line, x)) return true;   // carried through a core's bed
+      if (SCALE_K > 1) return wholeOpen(line, x);
       const y = line.ys[x - line.x0];
-      for (let r = 1; r < BORE - 1; r += 1) {
+      // (today the dividers are the bundle's inside steel; at the rescale there are none - pick (b) -
+      // and the casing rows are what stands of it)
+      for (let r = SCALE_K === 1 ? 1 : 0; r < (SCALE_K === 1 ? BORE - 1 : BORE); r += 1) {
         const id = mat[(y + r) * W + x] & ID_MASK;
         if (id === M.PIPE) return true;
         if (PW.getLayer(world, 'pipe', x, y + r)) return true;
@@ -1319,7 +1365,7 @@
     // The watch walks each line in windows (a stretch per check, the cursor going round), so a
     // quiet line costs almost nothing per tick; damage reported by a blast is looked at at
     // once (notifyDamage), and anything a window misses is found within a few seconds.
-    const CHECK_WINDOW = 1600;
+    const CHECK_WINDOW = Li(1600);
     let dirtyPending = false;
     function checkSpan(line, kA, kB) {
       for (let k = Math.max(0, kA); k <= Math.min(line.ys.length - 1, kB); k += 1) {
@@ -1334,7 +1380,7 @@
           checkSpan(line, k0, k0 + CHECK_WINDOW - 1);
           line.checkK = k0 + CHECK_WINDOW >= line.ys.length ? 0 : k0 + CHECK_WINDOW;
           // (a hurt line is watched whole: the regrowth's work must be seen promptly)
-          if (line.hurt) checkSpan(line, line.hurt.k0 - 2, line.hurt.k1 + 2);
+          if (line.hurt) checkSpan(line, line.hurt.k0 - Li(2), line.hurt.k1 + Li(2));
         }
       }
       dirtyPending = false;
@@ -1376,7 +1422,7 @@
     // re-read from the land as it settles, branching little ink feelers as they go (the
     // Game-of-Life habit of the god's work) - until they meet and the flow closes again.
     const REGROW_DELAY = 4 * 60;     // a break settles a moment before the ends start seeking
-    const GROW_EVERY = 18;           // ticks between one growth step at each end
+    const GROW_EVERY = 18 * SCALE_K;           // ticks between one growth step at each end
     const STARVED = 10 * 60;         // no clogged HM for this long: the cores send a trickle instead
     const PATH_REFRESH = 150;        // ticks a local path is trusted before the ends re-read the land
     function freshPath(line, a, b) {
@@ -1384,14 +1430,14 @@
       if (g && g.a <= a && g.b >= b && tick - g.at < PATH_REFRESH) return g;
       // (the adoption era re-threads lines while they mend: a stale hurt index past the
       // line's end must never ask for a negative span)
-      const b0 = Math.min(line.ys.length - 1, b + 10);
-      const a0 = Math.max(0, Math.min(a - 10, b0));
+      const b0 = Math.min(line.ys.length - 1, b + Li(10));
+      const a0 = Math.max(0, Math.min(a - Li(10), b0));
       const ys = contour(line.x0 + a0, line.x0 + b0, depthAt);
       snapToCores(ys, line.x0 + a0, line.cores.filter((c) => c.x >= line.x0 + a0 - SPAN && c.x <= line.x0 + b0 + SPAN));
       return (line.growPath = { at: tick, a: a0, b: b0, ys });
     }
     function growEnd(line, k, dir) {
-      const path = freshPath(line, Math.max(0, k - 2), Math.min(line.ys.length - 1, k + 2));
+      const path = freshPath(line, Math.max(0, k - Li(2)), Math.min(line.ys.length - 1, k + Li(2)));
       const ny = path.ys[k - path.a];
       const old = line.ys[k];
       // A riser standing here (a pump's, a hopper's) never pins the run (N25F): the level
@@ -1404,7 +1450,7 @@
         // Take up what is left of the old run in this column - the WHOLE span between the old
         // level and the new one (a freshly read path can move the line by storeys; nothing of
         // the abandoned level may stay behind), plus a margin for casing the blast let lie.
-        const lo = Math.min(ny, old) - 8, hi = Math.max(ny, old) + BORE + 8;
+        const lo = Math.min(ny, old) - Li(8), hi = Math.max(ny, old) + BORE + Li(8);
         for (let y = Math.max(1, lo), x = line.x0 + k; y <= Math.min(H - 2, hi); y += 1) {
           if (y >= ny - 1 && y <= ny + BORE) continue;   // the new bore and its lip stay
           if (rr && Math.abs(x - rr.x) <= 3 && y >= rY0 - 1 && y <= rY1 + 1) continue;
@@ -1424,20 +1470,20 @@
       // the tip, each step's stamp left standing behind the last, so the reaching end trails
       // a brief curtain of verticals - and when the ends meet, the closure sweeps leave one
       // clean pipe and nothing else. Same design as every pipe; no overlay.
-      const tipX = line.x0 + k + dir * 4;
+      const tipX = line.x0 + k + dir * (HALF + 1);
       for (let r = 0; r < BORE; r += 1) {
         // (only into the gap: stamped over the standing run beyond a narrow cut, the vertical
         // turned its lanes on end, the watch read those columns as broken, and the break rolled
         // on ahead of the front for ever - seed 11's cut never closed)
-        const kk = tipX - 3 + r - line.x0;
+        const kk = tipX - HALF + r - line.x0;
         if (kk < 0 || kk >= line.broken.length || !line.broken[kk]) continue;
-        for (let y = ny - 8; y < ny + BORE + 8; y += 1) layCell(line, tipX - 3 + r, y, pipeColor(r, y), r);
+        for (let y = ny - Li(8); y < ny + BORE + Li(8); y += 1) layCell(line, tipX - HALF + r, y, pipeColor(r, y), r);
       }
       // A searching feeler now and then: a few cells of ink reaching off the fresh work into
       // the ground, grown over as the end moves on (painted; it cuts nothing).
       if ((PW.hash2(line.x0 + k, tick) & 7) === 3) {
         const fy = ny + ((PW.hash2(k, tick) & 1) ? -2 : BORE + 1);
-        for (let d = 0; d < 2 + (PW.hash2(tick, k) & 1); d += 1) {
+        for (let d = 0; d < Li(2) + (PW.hash2(tick, k) & 1); d += 1) {
           const x = line.x0 + k + dir * d, y = fy + ((PW.hash2(x, d) & 1) ? d : -d);
           if (y > 1 && y < H - 1 && terrain[mat[y * W + x] & ID_MASK]) PW.setLayer(world, 'paint', x, y, rgb([10, 10, 12]));
         }
@@ -1450,7 +1496,7 @@
         // The wreck of the old run in this column is taken up as the end closes over it - a
         // wide sweep for casing the blast let come to rest anywhere nearby (wells and the
         // risers' own verticals excepted).
-        for (let r = -26, x = line.x0 + k; r <= BORE + 34; r += 1) {
+        for (let r = -Li(26), x = line.x0 + k; r <= BORE + Li(34); r += 1) {
           if (r >= -1 && r <= BORE) continue;
           const y = ny + r;
           if (y < 1 || y >= H - 1) continue;
@@ -1467,11 +1513,11 @@
     // When a gap's last column closes, the ground round the old crater is combed once more: the
     // blast threw casing well past where the ends regrow, and it is taken up with the rest.
     function sweepAround(line, kA, kB = kA) {
-      for (let k = Math.max(0, kA - 44); k <= Math.min(line.ys.length - 1, kB + 44); k += 1) {
+      for (let k = Math.max(0, kA - Li(44)); k <= Math.min(line.ys.length - 1, kB + Li(44)); k += 1) {
         const x = line.x0 + k, y0 = line.ys[k];
         // (the band reaches well above and below: a path re-read mid-growth can wander by
         // storeys, and everything of the line's own left off the final route is garbage)
-        for (let r = -70; r <= BORE + 44; r += 1) {
+        for (let r = -Li(70); r <= BORE + Li(44); r += 1) {
           if (r >= -1 && r <= BORE) continue;
           const y = y0 + r;
           if (y < 1 || y >= H - 1) continue;
@@ -1541,12 +1587,12 @@
     // ABSORBS it - every core threads the one bundle, the old run is taken up back to bed
     // fill, its risers are laid again on the survivor (the user's rule: a single resource
     // pipeline across all seeds, joining friendly lines wherever their cores sit on it).
-    const MERGE_TOUCH = 30;
+    const MERGE_TOUCH = Li(30);
     function absorb(line, M) {
       // the old run goes first, while its ys still describe it - bore, caps and wreckage
       for (let k = 0; k < M.ys.length; k += 1) {
         const x = M.x0 + k, y0 = M.ys[k];
-        for (let y = Math.max(1, y0 - 9); y <= Math.min(H - 2, y0 + BORE + 9); y += 1) {
+        for (let y = Math.max(1, y0 - Li(9)); y <= Math.min(H - 2, y0 + BORE + Li(9)); y += 1) {
           if (takeUp(M, x, y)) PW.setLayer(world, 'pipe', x, y, 0);
         }
       }
@@ -1568,8 +1614,8 @@
       capEnd(line, -1); capEnd(line, 1);
       // N81: the fused JOIN obeys the law (windowed - a whole-line sweep per merge blew
       // the collapse suite's frame budget under the adoption era's churn)
-      enforceGrade(line, Math.max(0, M.x0 - line.x0 - 60), Math.min(line.ys.length - 1, M.x1 - line.x0 + 60));
-      checkSpan(line, Math.max(0, M.x0 - line.x0 - 2), Math.min(line.ys.length - 1, M.x1 - line.x0 + 2));
+      enforceGrade(line, Math.max(0, M.x0 - line.x0 - Li(60)), Math.min(line.ys.length - 1, M.x1 - line.x0 + Li(60)));
+      checkSpan(line, Math.max(0, M.x0 - line.x0 - Li(2)), Math.min(line.ys.length - 1, M.x1 - line.x0 + Li(2)));
       stats.cores += 0;   // (the cores only changed hands)
       stats.merged = (stats.merged || 0) + 1;
       refreshLanes(line, true);   // (N162: the fused line's lanes laid afresh over its whole length)
@@ -1579,7 +1625,7 @@
     // lines trail the cities' edges by the approach spans, so span-touch alone would
     // leave twin bundles under a welded seam for ever.)
     function unite(side, xa, xb) {
-      const near = lines.filter((l) => l.side === side && l.x1 >= xa - 420 && l.x0 <= xb + 420);
+      const near = lines.filter((l) => l.side === side && l.x1 >= xa - Li(420) && l.x0 <= xb + Li(420));
       if (near.length < 2) return false;
       let keep = near[0];
       for (const l of near) if ((l.x1 - l.x0) > (keep.x1 - keep.x0)) keep = l;
@@ -1612,12 +1658,12 @@
       let line = lineNear(side, x);
       // A core the map cannot hold cannot thread (a walked-off append once offered one at
       // negative x, and the line extended right off the world after it).
-      if (x < 80 || x > world.width - 80) return null;
+      if (x < Li(80) || x > world.width - Li(80)) return null;
       const core = { x, y, building: building || 0, type: taps ? 'building' : 'seed', taps: taps || { hm: 'in', sm: 'in', water: 'in' }, timer: 0 };
       // N75: no line of this side anywhere - the FIRST seed founds the pipeline: a short
       // run through its own connectors, capped both ends. Every later seed joins THIS line.
       if (!line) {
-        const f0 = Math.max(4, x - SPAN - 6), f1 = Math.min(world.width - 5, x + SPAN + 6);
+        const f0 = Math.max(4, x - SPAN - Li(6)), f1 = Math.min(world.width - 5, x + SPAN + Li(6));
         line = newLine(side, null, f0, f1, [], x);
         line.ys = contour(f0, f1, depthAt);
         lines.push(line);
@@ -1636,9 +1682,9 @@
       line.cores.push(core);
       line.cores.sort((p, q) => p.x - q.x);
       stats.cores += 1;
-      if (x - SPAN - 4 < line.x0 || x + SPAN + 4 > line.x1) {
+      if (x - SPAN - Li(4) < line.x0 || x + SPAN + Li(4) > line.x1) {
         // Beyond an end: the line runs on to it.
-        const x0 = Math.min(line.x0, x - SPAN - 4), x1 = Math.max(line.x1, x + SPAN + 4);
+        const x0 = Math.min(line.x0, x - SPAN - Li(4)), x1 = Math.max(line.x1, x + SPAN + Li(4));
         const oldX0 = line.x0, oldX1 = line.x1;
         const fresh = contour(x0, x1, depthAt);
         snapToCores(fresh, x0, line.cores);
@@ -1647,8 +1693,8 @@
         if (x0 < line.x0 + 1) capEnd(line, -1);
         if (x1 > line.x1 - 1) capEnd(line, 1);
         // N81: only the grown stretch needs the law (windowed for the frame budget)
-        if (x0 < oldX0) enforceGrade(line, 0, Math.min(line.ys.length - 1, oldX0 - x0 + 80));
-        if (x1 > oldX1) enforceGrade(line, Math.max(0, oldX1 - x0 - 80), line.ys.length - 1);
+        if (x0 < oldX0) enforceGrade(line, 0, Math.min(line.ys.length - 1, oldX0 - x0 + Li(80)));
+        if (x1 > oldX1) enforceGrade(line, Math.max(0, oldX1 - x0 - Li(80)), line.ys.length - 1);
         // N75: the grown line may now touch another of its side - they become one.
         mergeTouching(line);
         return core;
@@ -1657,10 +1703,10 @@
       // window reaches the NEIGHBOURING cores when they stand close, so the N37 shelf
       // between beds is actually rewritten - a window narrower than the shelf left the old
       // V-dive standing beside every new cabinet (the user's reopened bend screenshots).
-      let aX = x - (SPAN * 2 + RAMP + 6), bX = x + SPAN * 2 + RAMP + 6;
+      let aX = x - (SPAN * 2 + RAMP + Li(6)), bX = x + SPAN * 2 + RAMP + Li(6);
       for (const c of line.cores) {
-        if (c.x < x && x - c.x <= 150) aX = Math.min(aX, c.x - SPAN - 2);
-        if (c.x > x && c.x - x <= 150) bX = Math.max(bX, c.x + SPAN + 2);
+        if (c.x < x && x - c.x <= Li(150)) aX = Math.min(aX, c.x - SPAN - Li(2));
+        if (c.x > x && c.x - x <= Li(150)) bX = Math.max(bX, c.x + SPAN + Li(2));
       }
       const a = Math.max(0, aX - line.x0), bk = Math.min(line.ys.length - 1, bX - line.x0);
       const fresh = contour(line.x0 + a, line.x0 + bk, depthAt);
@@ -1681,9 +1727,9 @@
         // N34 reopen: where the path moves whole storeys, the abandoned corridor's pale
         // trench bed FADES back to turned earth - the old re-lays' bright loops read as a
         // second overlapping tube at the user's close look.
-        if (Math.abs(ny - old) > 6) {
+        if (Math.abs(ny - old) > Li(6)) {
           const xx = line.x0 + k;
-          for (let yy = old - BED - 2; yy <= old + BORE + BED + 2; yy += 1) {
+          for (let yy = old - BED - Li(2); yy <= old + BORE + BED + Li(2); yy += 1) {
             if (yy >= ny - 1 && yy <= ny + BORE) continue;
             if ((mat[yy * W + xx] & ID_MASK) === M.FILL && !PW.getOwner(world, xx, yy)) {
               PW.setLayer(world, 'paint', xx, yy, rgb(tone([108, 88, 60], (PW.hash2(xx, yy) & 3) === 0 ? 0.88 : 1)));
@@ -1727,7 +1773,7 @@
           // (the cores' keep-out is short - the long ease is for climbing in and out of the span; used
           // round a town's beds by the portal it left the line where it was for hundreds of columns
           // into the tunnel, across the road)
-          const t = ease(Math.max(0, Math.min(1, into / ramp))) * ease(Math.max(0, Math.min(1, (near - SPAN - 2) / (RAMP * 2))));
+          const t = ease(Math.max(0, Math.min(1, into / ramp))) * ease(Math.max(0, Math.min(1, (near - SPAN - Li(2)) / (RAMP * 2))));
           const target = rowAt(Math.max(X0, Math.min(X1, x)));
           const ny = Math.round(old + (target - old) * t);
           if (ny === old) continue;
@@ -1747,7 +1793,7 @@
       }
       return moved;
     }
-    const FIT_RELAY = 5;
+    const FIT_RELAY = Li(5);
     // Is the line carrying from (x) to the core? (no break between them)
     function flowing(line, x) {
       const a = Math.min(x, line.coreX), b = Math.max(x, line.coreX);
@@ -1936,7 +1982,7 @@
           // free while the regrowth reaches for the far side.
           const my = rowOf(line, p.x, p.lane);
           let cleared = 0;
-          for (let d = 1; d <= 4 && cleared < 3; d += 1) {
+          for (let d = 1; d <= Li(4) && cleared < 3; d += 1) {
             const tx = p.x + dir * d;
             if (tx < 1 || tx >= W - 1) break;
             for (let r = -1; r <= 1 && cleared < 3; r += 1) {
@@ -1981,7 +2027,7 @@
           // (<= HOP + 2, not === HOP: the bed's socket juts a cell or two proud of the port
           // column, and a lump rolled up against it must burn there, not grind - PS's
           // end-to-end catch: every lump at line 0's core ground away, none ever burned)
-          const atPort = line.cores.some((c) => Math.abs(nx - c.x) <= HOP + 2);
+          const atPort = line.cores.some((c) => Math.abs(nx - c.x) <= HOP + Li(2));
           if (atPort && PW.boreBurn && PW.boreBurn(world, nx, ty)) {
             stats.burned = (stats.burned || 0) + 1;
           } else {
@@ -1997,7 +2043,7 @@
             // the grind quietly ate them short of the mouth (12 shoves, nothing burned).
             const rowAt = (qx) => line.ys[Math.max(0, Math.min(line.ys.length - 1, qx - line.x0))] + LANES[p.lane].row;
             let shifted = false;
-            for (let m = 1; m <= 10 && !shifted; m += 1) {
+            for (let m = 1; m <= Li(10) && !shifted; m += 1) {
               const qx = nx + dirL * m;
               if (qx < line.x0 + 1 || qx > line.x1 - 1) break;
               const qy = rowAt(qx);
@@ -2131,7 +2177,7 @@
           // moves - the wave itself does not ripple along. One pixel per unit of cargo, so
           // every pixel of water, SM and HM stays visible as its own; climbing a riser or a
           // well it runs straight.
-          const wob = p.stage === 1 ? Math.round(Math.sin(p.x * 0.42 + p.lane * 2.1) * 1.1) : 0;
+          const wob = p.stage === 1 ? Math.round(Math.sin(p.x * (0.42 * SCALE_K) + p.lane * 2.1) * (1.1 / SCALE_K)) : 0;
           cell(p.x, p.y + wob, cargo[p.shade % 3]);
         }
       }
@@ -2155,7 +2201,7 @@
           const span = line.ys.length;
           // The line's pulse: one white signal glides the run every few seconds, a dim then
           // inky trail behind it - and it dies at any wound it meets.
-          const lap = Math.max(5, span / 240);
+          const lap = Math.max(5, span / (240 / SCALE_K));
           const ph = ((line.x0 * 131) % 977) / 977;
           const k = Math.min(span - 1, Math.floor((((tsec / lap) + ph) % 1) * span));
           const px = line.x0 + k;
