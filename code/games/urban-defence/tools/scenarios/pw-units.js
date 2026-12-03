@@ -39,7 +39,8 @@ const id = (x, y) => PW.get(world, x, y) & PW.ID_MASK;
 
 // 2. A drill lying in a tunnel: a trooper walking over it picks it up.
 {
-  const DR = PW.pickups.DRILL, x = M.cover.x - sci(60), floor = M.cover.y, top = floor - DR.length + 1, cells = [];
+  // (as the game draws it at its scale - PW.pickups.ART: the drawing k times coarser)
+  const DR = PW.pickups.ART || PW.pickups.DRILL, x = M.cover.x - sci(60), floor = M.cover.y, top = floor - DR.length + 1, cells = [];
   for (let r = 0; r < DR.length; r += 1) for (let c = 0; c < DR[0].length; c += 1) if (DR[r][c] !== '.') { PW.setLayer(world, 'deco', x + c, top + r, PW.abgr(222, 168, 38)); cells.push((top + r) * world.width + x + c); }
   const p = { kind: 'drill', x, y: top, w: DR[0].length, h: DR.length, facing: 1, cells };
   (world.pickups || (world.pickups = [])).push(p);
