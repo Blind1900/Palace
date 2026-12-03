@@ -11,6 +11,8 @@
 // PW.gameUI's, the computer players PW.ai's.
 (function () {
   const PW = window.PW;
+  const SCALE_K = (PW.SCALE && PW.SCALE.k) || 1;
+  const Li = (n) => (SCALE_K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / SCALE_K)));
   const SIDES = ['left', 'right'];
   const other = (side) => (side === 'left' ? 'right' : 'left');
   const KINDS = { capital: 'capital', farm: 'farm', military: 'military' };
@@ -38,7 +40,7 @@
         // (where its capital stands, and which way the enemy lies - in the test, its empty home pad
         // till its capital is placed)
         home: home ? Math.round((home.streetLeft + home.streetRight) / 2) : site ? Math.round((site.x0 + site.x1) / 2)
-          : (side === 'left' ? 2000 : world.width - 2000),
+          : (side === 'left' ? Li(2000) : world.width - Li(2000)),
         dir: side === 'left' ? 1 : -1,
         controller: side === human ? 'human' : 'ai',
         ai: null,
@@ -76,7 +78,7 @@
   // ---- N115: the starting capitals ------------------------------------------------------------------
   // In the gameplay test each side chooses where its capital starts, in its own third of the map:
   // a capital seed whose main is the core bunker. The match's clock starts when both stand.
-  const thirdOf = (world, side) => (side === 'left' ? [200, Math.round(world.width / 3)] : [Math.round(world.width * 2 / 3), world.width - 200]);
+  const thirdOf = (world, side) => (side === 'left' ? [Li(200), Math.round(world.width / 3)] : [Math.round(world.width * 2 / 3), world.width - Li(200)]);
   function placeStart(match, side, x) {
     const st = match.sides[side];
     if (match.phase !== 'placing' || !st || st.placed) return { ok: false, note: 'no starting capital to place' };
@@ -92,7 +94,7 @@
   function placeAi(match, side) {
     const st = match.sides[side];
     for (let k = 0; k < 24; k += 1) {
-      const x = st.home + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 110;
+      const x = st.home + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Li(110);
       if (placeStart(match, side, x).ok) return true;
     }
     return false;
@@ -119,7 +121,7 @@
 
   // ---- The rules, looked at once a second ----------------------------------------------------------
   const HACK_TIME = 15;        // s at a panel (the user's design doc)
-  const HACK_REACH = 14;       // cells either side of the panel a hacker may stand
+  const HACK_REACH = Li(14);       // cells either side of the panel a hacker may stand
   const SILENCE = 45;          // s a hacked base's defences stay silent
   const SILENCED = 0.6;        // ...this share of them (at least one)
   const COOLDOWN = 120;        // s before the same base can be hacked again
@@ -139,7 +141,7 @@
     return (b.cores || []).some((c) => {
       if (c.dead || c.lost) return false;
       if (!world) return true;
-      for (let dy = -4; dy <= 4; dy += 1) for (let dx = -4; dx <= 4; dx += 1) {
+      for (let dy = -Li(4); dy <= Li(4); dy += 1) for (let dx = -Li(4); dx <= Li(4); dx += 1) {
         if ((PW.get(world, c.x + dx, Math.round(c.y) + dy) & PW.ID_MASK) === PW.M.CORE) return true;
       }
       return false;
@@ -180,7 +182,7 @@
   // too. Under fire or not: the reach is the building's walls and a short way round them.
   const HEAL_MAN = 5;          // hp a second for a trooper (of his 100)
   const HEAL_HULL = 2;         // a second for a tank's or mech's armour (of 100), at a base only
-  const HEAL_REACH = 40;       // cells beyond a building's walls
+  const HEAL_REACH = Li(40);       // cells beyond a building's walls
   const HP_FULL = 100;         // (troopers, tanks and mechs all start at 100)
   function heal(match) {
     const world = match.world, at = { left: [], right: [] };
@@ -251,13 +253,13 @@
       return PW.mat.phase[id] >= PW.PHASE.POWDER && !PW.mat.passable[id] && id !== PW.M.PLATFORM;
     };
     const fits = (x) => {
-      for (let xx = x - 3; xx <= x + 3; xx += 1) {
+      for (let xx = x - Li(3); xx <= x + Li(3); xx += 1) {
         if (!solid(xx, p.y) && (mat[p.y * W + xx] & PW.ID_MASK) !== PW.M.PLATFORM) return false;   // (the floor under it)
-        for (let y = p.y - 26; y < p.y; y += 1) if (solid(xx, y)) return false;                      // (room for it)
+        for (let y = p.y - Li(26); y < p.y; y += 1) if (solid(xx, y)) return false;                      // (room for it)
       }
       return true;
     };
-    for (let d = 0; d <= HACK_REACH - 2; d += 1) for (const s of [1, -1]) if (fits(p.x + s * d)) return { x: p.x + s * d, y: p.y - 1 };
+    for (let d = 0; d <= HACK_REACH - Li(2); d += 1) for (const s of [1, -1]) if (fits(p.x + s * d)) return { x: p.x + s * d, y: p.y - 1 };
     return { x: p.x, y: p.y - 1 };
   }
   // The enemy panel this trooper stands at, if any (a base off its cooldown, a tower standing).
@@ -266,9 +268,9 @@
       if (!b || !standing(b) || !(b.panels || []).length) continue;
       const owner = ownerOf(b);
       if (owner === t.side || (b.type !== 'military' && b.type !== 'population')) continue;
-      if (t.x < b.body.left - 20 || t.x > b.body.right + 20) continue;
+      if (t.x < b.body.left - Li(20) || t.x > b.body.right + Li(20)) continue;
       if (b.type === 'military' && (b.hackedUntil || 0) > match.clock) continue;
-      for (const p of b.panels) if (Math.abs(t.x - p.x) <= HACK_REACH && t.y >= p.y - 6 && t.y <= p.y + 34) return { b, panel: p };
+      for (const p of b.panels) if (Math.abs(t.x - p.x) <= HACK_REACH && t.y >= p.y - Li(6) && t.y <= p.y + Li(34)) return { b, panel: p };
     }
     return null;
   }
@@ -277,7 +279,7 @@
     if (b.type === 'military') {
       // (its batteries and turrets, and any battery standing in its compound)
       const near = (world.defence || []).filter((u) => !u.dead && u.side === owner
-        && (u.building === b.id || (u.x > b.body.left - 300 && u.x < b.body.right + 300)));
+        && (u.building === b.id || (u.x > b.body.left - Li(300) && u.x < b.body.right + Li(300))));
       const n = Math.max(1, Math.ceil(near.length * SILENCED));
       for (const u of near.slice(0, n)) silence(match, u, SILENCE);
       b.hackedUntil = match.clock + SILENCE + COOLDOWN;
@@ -309,7 +311,7 @@
       for (let i = 0; i < GUARDS; i += 1) {
         // (PS's guards: the lavender men, holding their post by the base - each up at the core's
         // exit, where spawnPoint finds a man room, or not at all)
-        const p = PW.units && PW.units.spawnPoint ? PW.units.spawnPoint(world, 'trooper', at.x + i * 8, at.y) : { x: at.x + i * 8, y: at.y - 1 };
+        const p = PW.units && PW.units.spawnPoint ? PW.units.spawnPoint(world, 'trooper', at.x + i * Li(8), at.y) : { x: at.x + i * Li(8), y: at.y - 1 };
         if (!p) continue;
         const g = PW.troops.create(world, { x: p.x + 0.5, y: p.y, side, style: match.sides[side].style, facing: match.sides[side].dir,
           unit: 'guard', post: { x: p.x, y: p.y } });
@@ -358,7 +360,7 @@
     const eng = match.world.capitalGrowth;
     if (!eng) return null;
     return eng.cities.find((c) => c.fallen && c.kind === 'capital' && c.faction === other(side)
-      && x >= c.edge.left - 60 && x <= c.edge.right + 60) || null;
+      && x >= c.edge.left - Li(60) && x <= c.edge.right + Li(60)) || null;
   }
 
   // A line for the HUD's alert list (side null: everyone's).
@@ -471,9 +473,9 @@
   };
   const UNIT_LISTS = ['troops', 'tanks', 'mechs', 'jets', 'defence'];
   const AUTO_EVERY = 3;        // s between looks for where the units on their own should head
-  const LEG = 320;             // cells a unit on its own goes at a time when it sees nothing to go for
+  const LEG = Li(320);             // cells a unit on its own goes at a time when it sees nothing to go for
   const IMPASSABLE = { 'too steep': 1, drop: 1, 'deep water': 1 };   // (PS's tank stop reasons no leg gets past)
-  const SPREAD = 14;           // cells between the men of a group sent to one spot
+  const SPREAD = Li(14);           // cells between the men of a group sent to one spot
 
   const standing = (b) => b && b.body && !b.coresOpen && !b.dismantled && (b.health ?? 1) > 0.25;
   // A side's military buildings that stand, and what each may deploy.
@@ -552,8 +554,8 @@
     const town = (world.settlements || []).find((s) => (s.buildings || []).includes(b));
     let gate = null;
     if (town && kind !== 'guard') {
-      const x = Math.round(dir > 0 ? town.streetRight + 60 : town.streetLeft - 60);
-      if (x > 40 && x < world.width - 40) gate = x;
+      const x = Math.round(dir > 0 ? town.streetRight + Li(60) : town.streetLeft - Li(60));
+      if (x > Li(40) && x < world.width - Li(40)) gate = x;
     }
     if (b.pad && onPad(kind)) return { x: Math.round((b.pad.x0 + b.pad.x1) / 2), y: b.pad.y, pad: b.pad, gate };
     // N130 (the user's, 2026-11-24): every unit comes up from a military building's core - on the
@@ -579,9 +581,9 @@
   // Open ground on the front: past the mountain the base stands on (or in), a little way out.
   function frontGround(world, b, dir) {
     let x = Math.round((b.body.left + b.body.right) / 2);
-    while (x > 60 && x < world.width - 60 && relief(world, x) > OFF_MOUNTAIN) x += dir * 8;
-    x += dir * 40;
-    if (x < 60 || x > world.width - 60) return null;
+    while (x > Li(60) && x < world.width - Li(60) && relief(world, x) > OFF_MOUNTAIN) x += dir * Li(8);
+    x += dir * Li(40);
+    if (x < Li(60) || x > world.width - Li(60)) return null;
     return { x, y: world.groundTop[x] - 1 };
   }
   const solidAt = (world, x, y) => {
@@ -592,24 +594,24 @@
   // A hull's drive along the floor from (x, floor y) towards dir until it stands on the open ground
   // at goal.x: each column's floor within its climb of the last, its height clear over it.
   function driveable(world, kind, x, y, dir, goal) {
-    const S = { ...((PW.units && PW.units.SPAWN && PW.units.SPAWN[kind]) || { height: 36, step: 15 }) };
+    const S = { ...((PW.units && PW.units.SPAWN && PW.units.SPAWN[kind]) || { height: Li(36), step: Li(15) }) };
     if (kind === 'mech' && PW.mechs) { S.height = PW.mechs.HEIGHT; S.step = PW.mechs.STEP_UP; }   // (as PS's spawnPoint reads it)
     // (a tank no steeper than it climbs; a man or a mech up a step a stride)
-    const climb = kind === 'tank' ? Math.tan(((PW.tanks && PW.tanks.MAX_SLOPE) || 43) * Math.PI / 180) * 4 + 2 : S.step;
+    const climb = kind === 'tank' ? Math.tan(((PW.tanks && PW.tanks.MAX_SLOPE) || 43) * Math.PI / 180) * Li(4) + Li(2) : S.step;
     let fy = Math.round(y);
     while (fy < world.height - 2 && !solidAt(world, x, fy)) fy += 1;   // (the floor under the exit)
     for (let cx = x, n = 0; n < 3000; n += 1) {
-      if ((cx - goal.x) * dir >= 0) return Math.abs(fy - (goal.y + 1)) < 30;
-      const nx = cx + dir * 4;
+      if ((cx - goal.x) * dir >= 0) return Math.abs(fy - (goal.y + 1)) < Li(30);
+      const nx = cx + dir * Li(4);
       let best = null;   // (the floor nearest this one's level, within a climb up or a short drop)
-      for (let k = 0; k <= Math.ceil(climb) + 6 && best === null; k += 1) {
+      for (let k = 0; k <= Math.ceil(climb) + Li(6) && best === null; k += 1) {
         for (const f of [fy - k, fy + k]) {
-          if (best !== null || f - fy > climb + 6 || fy - f > climb) continue;
+          if (best !== null || f - fy > climb + Li(6) || fy - f > climb) continue;
           if (solidAt(world, nx, f) && !solidAt(world, nx, f - 1)) best = f;
         }
       }
       if (best === null) { driveable.stop = { x: nx, y: fy, why: 'no floor' }; return false; }
-      for (let h = 1; h <= S.height; h += 3) if (solidAt(world, nx, best - h)) { driveable.stop = { x: nx, y: best, why: 'no headroom' }; return false; }
+      for (let h = 1; h <= S.height; h += Li(3)) if (solidAt(world, nx, best - h)) { driveable.stop = { x: nx, y: best, why: 'no headroom' }; return false; }
       cx = nx; fy = best;
     }
     return false;
@@ -619,12 +621,12 @@
     // (along a floor - the flank, an adit - first: cheap, and good for a long way; else the full
     // way-finding with its ladders and shafts, near enough for it to look over)
     if (driveable(world, 'trooper', p.x, p.y + 1, Math.sign(goal.x - p.x) || 1, goal)) return true;
-    if (!PW.troops || !PW.troops.plan || Math.abs(goal.x - p.x) > 1600) return false;
+    if (!PW.troops || !PW.troops.plan || Math.abs(goal.x - p.x) > Li(1600)) return false;
     const r = PW.troops.plan(world, { x: p.x, y: p.y }, goal);
     if (!r) return false;
     if (r.reached) return true;
     const end = r.legs[r.legs.length - 1];
-    return !!end && relief(world, end.x) <= OFF_MOUNTAIN && Math.abs(end.y - world.groundTop[Math.round(end.x)]) < 20;
+    return !!end && relief(world, end.x) <= OFF_MOUNTAIN && Math.abs(end.y - world.groundTop[Math.round(end.x)]) < Li(20);
   }
   function waysSig(match) {
     const world = match.world, T = PW.tunnels ? PW.tunnels.state(world) : null;
@@ -721,9 +723,9 @@
     const t = Math.round(match.clock * 60);
     for (let k = 0; k < 28; k += 1) {
       const h = PW.hash2(k * 31 + x, t);
-      P.spawn(x + ((h & 31) - 16) + 0.5, pad.y - 1, ((h >>> 5 & 63) - 32) * 0.8, -50 - (h >>> 11 & 63), 0, PW.abgr(238, 242, 246), F.GLOW, 0.3 + (h >>> 17 & 7) * 0.05);
+      P.spawn(x + ((h & 31) - 16) / SCALE_K + 0.5, pad.y - 1, (((h >>> 5 & 63) - 32) * 0.8) / SCALE_K, (-50 - (h >>> 11 & 63)) / SCALE_K, 0, PW.abgr(238, 242, 246), F.GLOW, 0.3 + (h >>> 17 & 7) * 0.05);
     }
-    for (let lx = pad.x0 + 6; lx <= pad.x1 - 6; lx += 12) P.spawn(lx + 0.5, pad.y - 1, 0, -10, 0, PW.abgr(118, 214, 232), F.GLOW, 0.5);
+    for (let lx = pad.x0 + Li(6); lx <= pad.x1 - Li(6); lx += Li(12)) P.spawn(lx + 0.5, pad.y - 1, 0, -10 / SCALE_K, 0, PW.abgr(118, 214, 232), F.GLOW, 0.5);
   }
 
   // ---- N142 (the user's): group deploys -------------------------------------------------------------
@@ -830,13 +832,13 @@
     const world = match.world, M = PW.mounts;
     if (!M) return { ok: false, note: 'no turret bases' };
     x = Math.round(x);
-    if (x < 60 || x > world.width - 60) return { ok: false, note: 'off the map' };
+    if (x < Li(60) || x > world.width - Li(60)) return { ok: false, note: 'off the map' };
     if (PW.vision && !PW.vision.sees(world, side, x)) return { ok: false, note: 'beyond your vision' };
     const st = match.sides[side], info = { near: x, side, style: st.style, facing: st.dir, road: true };
     // (clicked under the ground - in a tunnel's room: its floor; else the land there)
-    const under = Number.isFinite(y) && y > world.groundTop[x] + 8;
-    const m = under ? M.place(world, x - 80, x + 80, { ...info, room: true, top: Math.round(y) - 12, bottom: Math.round(y) + 70, at: 'room' })
-      : M.place(world, x - 80, x + 80, { ...info, at: 'land' });
+    const under = Number.isFinite(y) && y > world.groundTop[x] + Li(8);
+    const m = under ? M.place(world, x - Li(80), x + Li(80), { ...info, room: true, top: Math.round(y) - Li(12), bottom: Math.round(y) + Li(70), at: 'room' })
+      : M.place(world, x - Li(80), x + Li(80), { ...info, at: 'land' });
     if (!m) return { ok: false, note: 'no flat ground there' };
     m.placedBy = side;
     world.stock[side].hm -= TURRET.hm;
@@ -859,7 +861,7 @@
     let best = null;
     for (const c of eng.cities) {
       if (c.fallen || (side && c.faction !== side)) continue;
-      const l = Math.min(c.edge.left, c.capEdge.left) - 30, r = Math.max(c.edge.right, c.capEdge.right) + 30;
+      const l = Math.min(c.edge.left, c.capEdge.left) - Li(30), r = Math.max(c.edge.right, c.capEdge.right) + Li(30);
       if (x < l || x > r) continue;
       const d = Math.abs(x - c.x);
       if (!best || d < best.d) best = { c, d };
@@ -892,7 +894,7 @@
   function tunnelAt(match, side, x, y) {
     const T = PW.tunnels;
     if (!T) return null;
-    for (const [dx, dy] of [[0, 0], [0, -6], [0, 6], [-6, 0], [6, 0]]) {
+    for (const [dx, dy] of [[0, 0], [0, -Li(6)], [0, Li(6)], [-Li(6), 0], [Li(6), 0]]) {
       const net = T.networkAt(match.world, Math.round(x + dx), Math.round(y + dy));
       if (net && net.side === side) return net;
     }
@@ -941,10 +943,10 @@
     const world = match.world, M = PW.mounts, A = ARTILLERY[type];
     if (!M) return { ok: false, note: 'no artillery bases' };
     x = Math.round(x);
-    if (x < 60 || x > world.width - 60) return { ok: false, note: 'off the map' };
+    if (x < Li(60) || x > world.width - Li(60)) return { ok: false, note: 'off the map' };
     if (PW.vision && !PW.vision.sees(world, side, x)) return { ok: false, note: 'beyond your vision' };
     const st = match.sides[side];
-    const m = M.place(world, x - 90, x + 90, { kind: A.kind, type, near: x, side, style: st.style, facing: st.dir, road: true, at: 'land' });
+    const m = M.place(world, x - Li(90), x + Li(90), { kind: A.kind, type, near: x, side, style: st.style, facing: st.dir, road: true, at: 'land' });
     if (!m) return { ok: false, note: 'no flat ground open to the sky there' };
     m.placedBy = side;
     world.stock[side].hm -= A.hm;
@@ -989,7 +991,7 @@
       return;
     }
     const kind = u.game.kind;
-    const gx = o.x === undefined ? null : Math.max(8, Math.min(world.width - 8, o.x));
+    const gx = o.x === undefined ? null : Math.max(Li(8), Math.min(world.width - Li(8), o.x));
     if (o.type === 'hold') {
       if (kind === 'trooper') { u.route = null; u.walk = 0; }
       u.game.goal = null;
@@ -1006,15 +1008,15 @@
     if (u.dead) return;
     const d = u.game.goal - u.x, mech = u.game.kind === 'mech';
     const go = (dir) => (mech ? PW.mechs.walk(u, dir) : PW.tanks.drive(u, dir));
-    if (Math.abs(d) < 30) { go(0); u.game.goal = null; return; }
+    if (Math.abs(d) < Li(30)) { go(0); u.game.goal = null; return; }
     if ((mech ? u.walk : u.drive) !== Math.sign(d)) go(Math.sign(d));
   }
   // The first dry ground at or past x going dir (a lake's far shore), within reach.
   function dryAhead(world, x, dir) {
     const wet = (gx) => (PW.get(world, gx, world.groundTop[gx]) & PW.ID_MASK) === PW.M.WATER;
-    let gx = Math.max(8, Math.min(world.width - 8, x));
-    for (let k = 0; k < 300 && wet(gx); k += 1) gx = Math.max(8, Math.min(world.width - 8, gx + dir * 10));
-    return wet(gx) ? x : gx + dir * 30;
+    let gx = Math.max(Li(8), Math.min(world.width - Li(8), x));
+    for (let k = 0; k < 300 && wet(gx); k += 1) gx = Math.max(Li(8), Math.min(world.width - Li(8), gx + dir * Li(10)));
+    return wet(gx) ? x : gx + dir * Li(30);
   }
   // The units on their own ('auto'): every few seconds each heads for the nearest thing of the
   // enemy's its side can see ahead of it - a unit, then a building - or else the enemy's front.
@@ -1038,8 +1040,8 @@
         let best = null;
         for (const t of targets) {
           const ahead = (t.x - u.x) * dir;
-          if (ahead < -200) continue;
-          const d = Math.abs(t.x - u.x) + (t.building ? 400 : 0);
+          if (ahead < -Li(200)) continue;
+          const d = Math.abs(t.x - u.x) + (t.building ? Li(400) : 0);
           if (!best || d < best.d) best = { d, t };
         }
         // (nothing seen: on towards the enemy's front a stretch at a time - a route across the whole
@@ -1052,29 +1054,29 @@
         // (N111: one up on a town base's pad makes for the town's gate first - there, or given
         // time, it goes its own way)
         if (g.via !== undefined) {
-          if (Math.abs(u.x - g.via) < 40 || match.clock - g.born > (g.viaFor || 45)) delete g.via;
+          if (Math.abs(u.x - g.via) < Li(40) || match.clock - g.born > (g.viaFor || 45)) delete g.via;
           else continue;
         }
         // (a tank stopped by ground no tank takes - too steep, a drop, deep water - holds there and
         // fights from where it stands; it has no way round)
-        if (u.kind === 'tank' && u.stopAt && IMPASSABLE[u.stopAt[2]] && (u.stopAt[0] - u.x) * dir >= -40) {
+        if (u.kind === 'tank' && u.stopAt && IMPASSABLE[u.stopAt[2]] && (u.stopAt[0] - u.x) * dir >= -Li(40)) {
           if (!g.stuck) { g.stuck = u.stopAt[2]; carry(world, u, { type: 'hold' }); }
           continue;
         }
-        const stalled = g.lastX !== undefined && Math.abs(u.x - g.lastX) < 8 && !u.route;
+        const stalled = g.lastX !== undefined && Math.abs(u.x - g.lastX) < Li(8) && !u.route;
         g.stalls = stalled ? (g.stalls || 0) + 1 : 0;
         g.lastX = u.x;
         const leg = LEG / (1 + Math.min(3, g.stalls));
-        let x = best ? best.t.x - dir * (best.t.building ? 160 : 90)
-          : (front - u.x) * dir > leg + 300 ? u.x + dir * leg : front - dir * 300;
+        let x = best ? best.t.x - dir * (best.t.building ? Li(160) : Li(90))
+          : (front - u.x) * dir > leg + Li(300) ? u.x + dir * leg : front - dir * Li(300);
         if (stalled && best) x = u.x + dir * leg;   // (no way to the target from here: closer first)
         // (a leg ending in a lake goes on to its far shore: men swim across, nobody stands on water)
         x = dryAhead(world, Math.round(x), dir);
-        if (!stalled && g.heading !== undefined && Math.abs(g.heading - x) < 60 && Math.abs(u.x - g.heading) > 80) continue;   // (on its way)
+        if (!stalled && g.heading !== undefined && Math.abs(g.heading - x) < Li(60) && Math.abs(u.x - g.heading) > Li(80)) continue;   // (on its way)
         g.heading = x;
         // (a unit it goes for as its target; a building as a place to take under fire)
         carry(world, u, best && best.t.unit ? { type: 'attack', x: Math.round(x), target: best.t.unit }
-          : best ? { type: 'attack', x: Math.round(x), y: best.t.y - 30 } : { type: 'move', x: Math.round(x) });
+          : best ? { type: 'attack', x: Math.round(x), y: best.t.y - Li(30) } : { type: 'move', x: Math.round(x) });
         g.order = { type: 'auto' };
       }
     }
@@ -1117,10 +1119,10 @@
     // (the standing towns not yet in the engine, and the mountain outposts and bunkers, hold their
     // ground - the engine knows its own cities' claims)
     for (const s of world.settlements || []) {
-      if (!s.adopted && x > s.streetLeft - 220 && x < s.streetRight + 220) return { ok: false, note: 'claimed by a standing town' };
+      if (!s.adopted && x > s.streetLeft - Li(220) && x < s.streetRight + Li(220)) return { ok: false, note: 'claimed by a standing town' };
     }
     for (const o of [...(world.outposts || []), ...(world.bunkers || [])]) {
-      for (const f of o.footprints || []) if (x > f[0] - 90 && x < f[1] + 90) return { ok: false, note: 'claimed by the military' };
+      for (const f of o.footprints || []) if (x > f[0] - Li(90) && x < f[1] + Li(90)) return { ok: false, note: 'claimed by the military' };
     }
     return { ok: true };
   }

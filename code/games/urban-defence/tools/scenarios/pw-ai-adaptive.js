@@ -10,6 +10,9 @@ const { world } = pwApp;
 const m = pwApp.match(), G = PW.game, ai = m.sides.right.ai, b = ai.brain;
 const secs = (s) => { for (let k = 0; k < s; k += 1) pwApp.stepWorld(60); };
 const ground = (x) => world.groundTop[Math.round(x)];
+// (the rescale: today's cells over k, whole cells)
+const K = (PW.SCALE && PW.SCALE.k) || 1;
+const sci = (n) => (K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / K)));
 const dirR = m.sides.right.dir;   // (-1: the right side faces left)
 const front = () => G.frontOf(m, 'right', true);
 const clear = (side) => { for (const list of ['troops', 'tanks', 'mechs']) for (const u of world[list] || []) if (u.side === side && !u.building) u.dead = true; };
@@ -20,10 +23,10 @@ secs(4);
 check(b.posture === 'build', `a quiet field: it builds (posture ${b.posture})`);
 
 // 2. The enemy at its door: it fortifies - and sends what it has at them, sets defences.
-const fx = Math.round(front() - dirR * 160);   // (in its own ground, past its front)
+const fx = Math.round(front() - dirR * sci(160));   // (in its own ground, past its front)
 const raiders = [];
-for (let k = 0; k < 3; k += 1) raiders.push(PW.tanks.create(world, { style: 'modern', side: 'left', x: fx + k * 40 * dirR, facing: dirR }));
-for (let k = 0; k < 6; k += 1) raiders.push(PW.troops.create(world, { x: fx + 0.5 + k * 14 * dirR, y: ground(fx + k * 14 * dirR), side: 'left', style: 'modern', facing: dirR }));
+for (let k = 0; k < 3; k += 1) raiders.push(PW.tanks.create(world, { style: 'modern', side: 'left', x: fx + k * sci(40) * dirR, facing: dirR }));
+for (let k = 0; k < 6; k += 1) raiders.push(PW.troops.create(world, { x: fx + 0.5 + k * sci(14) * dirR, y: ground(fx + k * sci(14) * dirR), side: 'left', style: 'modern', facing: dirR }));
 const def0 = (b.defends || 0), tur0 = (b.turrets || 0) + (b.artillery || 0);
 for (let s = 0; s < 20 && b.posture !== 'fortify'; s += 1) secs(1);
 check(b.posture === 'fortify', `the enemy at its door (${b.sized ? `power ${b.sized.near} near, its own ${b.sized.mine}` : '-'}): it fortifies (posture ${b.posture})`);
@@ -35,10 +38,10 @@ await (async () => { pwApp.focus(fx, ground(fx) - 60, 3); for (let t = 0; t < 6;
 // 3. Its hands in the fight: a grenade into a knot of men, a missile at armour, focus on the weakest,
 // the badly hurt falling back.
 clear('left'); clear('right'); secs(1);
-const hx = Math.round(front() + dirR * 260);   // (out in front of its town)
+const hx = Math.round(front() + dirR * sci(260));   // (out in front of its town)
 const mine = PW.troops.create(world, { x: hx + 0.5, y: ground(hx), side: 'right', style: 'modern', facing: -dirR });
 mine.game = { side: 'right', kind: 'trooper', order: { type: 'auto' }, goal: null, born: m.clock };
-const knot = [0, 1, 2].map((k) => PW.troops.create(world, { x: hx - dirR * (110 + k * 12) + 0.5, y: ground(hx - dirR * (110 + k * 12)), side: 'left', style: 'modern', facing: dirR }));
+const knot = [0, 1, 2].map((k) => PW.troops.create(world, { x: hx - dirR * sci(110 + k * 12) + 0.5, y: ground(hx - dirR * sci(110 + k * 12)), side: 'left', style: 'modern', facing: dirR }));
 knot[1].hp = (PW.troops.HP || 100) * 0.2;   // (the weakest)
 // (the other two stand the few seconds: on some worlds its town's turrets reach them first)
 knot[0].hp = knot[2].hp = 1e6;
@@ -50,7 +53,7 @@ clear('left'); clear('right'); secs(1);
 if (PW.mechs) {
   const mech = PW.mechs.create(world, { x: hx, side: 'right', style: 'modern', facing: -dirR });
   mech.game = { side: 'right', kind: 'mech', order: { type: 'auto' }, goal: null, born: m.clock };
-  const tank = PW.tanks.create(world, { style: 'modern', side: 'left', x: hx - dirR * 260, facing: dirR });
+  const tank = PW.tanks.create(world, { style: 'modern', side: 'left', x: hx - dirR * sci(260), facing: dirR });
   tank.hp = 1e6;   // (it must stand till the mech has looked: its town's turrets reach it on some worlds)
   const m0 = mech.missiles, mi0 = b.missiles || 0;
   for (let s = 0; s < 8 && (b.missiles || 0) === mi0; s += 1) secs(1);
@@ -59,13 +62,13 @@ if (PW.mechs) {
 }
 // (its town's own guns held, as a hack holds them: N155's watch-tower base stands its hall turret at
 // the town's front, and its rounds at the man finished the hurt tank behind him first - seed 3)
-for (const u of world.defence || []) if (!u.dead && u.side === 'right' && Math.abs(u.x - hx) < 900 && PW.units && PW.units.disable) PW.units.disable(u, 10);
+for (const u of world.defence || []) if (!u.dead && u.side === 'right' && Math.abs(u.x - hx) < sci(900) && PW.units && PW.units.disable) PW.units.disable(u, 10);
 const hurt = PW.tanks.create(world, { style: 'modern', side: 'right', x: hx, facing: -dirR });
 hurt.game = { side: 'right', kind: 'tank', order: { type: 'auto' }, goal: null, born: m.clock };
 hurt.hp = (PW.tanks.ARMOUR || 100) * 0.26;   // (under the commander's 0.3 - and a hit or two from gone)
 // (a tank to face it: a man in reach went down to its gun before the fight was looked at)
 // (a man to face it, who stands the 4 s - and whose rifle does not finish the hurt tank first)
-const foeT = PW.troops.create(world, { x: hx - dirR * 200 + 0.5, y: ground(hx - dirR * 200), side: 'left', style: 'modern', facing: dirR });
+const foeT = PW.troops.create(world, { x: hx - dirR * sci(200) + 0.5, y: ground(hx - dirR * sci(200)), side: 'left', style: 'modern', facing: dirR });
 foeT.hp = 1e6;
 // (looked at as the commander looks - every look or two - until it has fallen back, 4 s at most:
 // hurt that badly, a hit or two more ends it)
@@ -82,7 +85,7 @@ clear('left'); clear('right'); secs(1);
 // room on its core's pad - N130 with PS's spawnPoint - and the hurt tank above died on one)
 for (const side of ['left', 'right']) for (const q of G.bases(m, side)) {
   if (!q.pad) continue;
-  for (let y = q.pad.y - 70; y < q.pad.y; y += 1) for (let x = q.pad.x0 - 10; x <= q.pad.x1 + 10; x += 1) {
+  for (let y = q.pad.y - sci(70); y < q.pad.y; y += 1) for (let x = q.pad.x0 - sci(10); x <= q.pad.x1 + sci(10); x += 1) {
     const id = PW.get(world, x, y) & 63;
     if (id === PW.M.WRECK || id === PW.M.DEBRIS || id === PW.M.SMOKE) PW.set(world, x, y, PW.M.AIR);
   }

@@ -22,7 +22,7 @@
   const DEPLOY_EVERY = [3, 6];  // s between deployments
   const ARM_KEEP = 120;         // HM it keeps back from the army once it has a few units
   const BOMBARD_EVERY = [18, 30]; // s between its launchers' and jets' strikes
-  const SALVO_REACH = 2400;     // cells a launcher is sent to lay a salvo at most
+  const SALVO_REACH = PW.sc(2400);     // cells a launcher is sent to lay a salvo at most
   const WAVE = 6;               // gathered units that make a wave
   const HACK_EVERY = [70, 110]; // s between hack attempts
   const UPGRADE_EVERY = [30, 55]; // s between looks at which city to raise (N116)
@@ -30,9 +30,9 @@
   // The adaptive mind: how it weighs a field, and how it fights
   const POSTURE_EVERY = 8;      // s between its looks at how the field stands
   const POWER = { trooper: 1, tank: 4, mech: 8, jet: 3 };   // a unit's weight in a fight, a trooper's the unit
-  const DOOR = 700;             // cells past its front the enemy is at its door
+  const DOOR = PW.sc(700);             // cells past its front the enemy is at its door
   const WAVE_RUSH = 4;          // a rushing wave
-  const REACH = 420;            // cells round a unit of its own an enemy is in the fight
+  const REACH = PW.sc(420);            // cells round a unit of its own an enemy is in the fight
   const RETREAT = 0.3;          // the share of its armour under which a unit falls back
   // (its first launcher early: N114's artillery is placed on its bases, a work of the defence)
   const MIX = ['trooper', 'trooper', 'launcher', 'trooper', 'tank', 'trooper', 'trooper', 'trooper', 'tank', 'dome', 'trooper', 'mech', 'jet', 'patriot'];
@@ -57,7 +57,7 @@
       const front = G.frontOf(match, side, kind !== 'military');
       // (a few spots out from the front - the first the rules take; a person tries a few too)
       for (let k = 0; k < 6; k += 1) {
-        const x = front + dir() * (160 + k * 110 + random() * 80);
+        const x = front + dir() * PW.sc(160 + k * 110 + random() * 80);
         brain.tried += 1;
         const r = G.seed(match, side, kind, x);
         if (r.ok) {
@@ -83,7 +83,7 @@
       for (const f of fallen) {
         if (eng.cities.some((c) => c.overRuins === f.id && c.faction === side && !c.fallen)) continue;
         for (let k = 0; k < 8; k += 1) {
-          const x = Math.round((f.edge.left + f.edge.right) / 2 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 90);
+          const x = Math.round((f.edge.left + f.edge.right) / 2 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * PW.sc(90));
           const r = G.seed(match, side, 'capital', x);
           if (r.ok) { brain.rebuilt += 1; brain.last = `capital over the ruins at ${x}`; return true; }
           brain.last = `ruins: ${r.note}`;
@@ -145,7 +145,7 @@
         brain.turretAt = match.clock + (50 + random() * 40) / (fortify ? 2 : 1);
         const front = G.frontOf(match, side, true);
         for (let k = 0; k < 5; k += 1) {
-          const r = G.placeTurret(match, side, front + dir() * (40 + k * 70 + random() * 30));
+          const r = G.placeTurret(match, side, front + dir() * PW.sc(40 + k * 70 + random() * 30));
           if (r.ok) { brain.turrets = (brain.turrets || 0) + 1; brain.last = `turret at ${r.mount.x}`; return true; }
           brain.last = `turret: ${r.note}`;
         }
@@ -184,8 +184,8 @@
     // front, in its sight)
     function placeArtillery(type) {
       const front = G.frontOf(match, side, true), back = type === 'launcher' ? 120 : 360;
-      const spots = Array.from({ length: 10 }, (_, k) => front - dir() * (back + k * 120 + random() * 40))
-        .concat(Array.from({ length: 5 }, (_, k) => front + dir() * (60 + k * 90)));
+      const spots = Array.from({ length: 10 }, (_, k) => front - dir() * PW.sc(back + k * 120 + random() * 40))
+        .concat(Array.from({ length: 5 }, (_, k) => front + dir() * PW.sc(60 + k * 90)));
       for (const x of spots) {
         const r = G.placeArtillery(match, side, type, x);
         if (r.ok) { brain.artillery = (brain.artillery || 0) + 1; brain.last = `${type} at ${r.mount.x}`; return true; }
@@ -197,7 +197,7 @@
     const rally = () => {
       const home = (world.settlements || []).find((s) => s.side === side);
       const gate = home ? (dir() > 0 ? home.streetRight : home.streetLeft) : match.sides[side].home;
-      return Math.round(gate + dir() * 260);
+      return Math.round(gate + dir() * PW.sc(260));
     };
 
     // Attack: a gathered wave big enough goes its own way.
@@ -322,7 +322,7 @@
         if (!field(u) || u.kind === 'jet' || !u.game) continue;
         const o = u.game.order.type;
         if (o === 'hack' || o === 'manual') continue;
-        const near = enemies.filter((e) => Math.abs(e.x - u.x) < REACH && Math.abs(e.y - u.y) < 220);
+        const near = enemies.filter((e) => Math.abs(e.x - u.x) < REACH && Math.abs(e.y - u.y) < PW.sc(220));
         if (!near.length) continue;
         const g = u.game;
         // (badly hurt: back to the rally, with the next wave after)
@@ -333,16 +333,16 @@
         // (its abilities, a while apart)
         if (match.clock >= (g.abilityAt || 0)) {
           if (u.kind === 'trooper' && (u.grenades || 0) > 0 && PW.troops && PW.troops.throwGrenade) {
-            const knot = near.filter((e) => e.kind === 'trooper' && Math.abs(e.x - u.x) > 40 && Math.abs(e.x - u.x) < 180);
+            const knot = near.filter((e) => e.kind === 'trooper' && Math.abs(e.x - u.x) > PW.sc(40) && Math.abs(e.x - u.x) < PW.sc(180));
             if (knot.length >= 2) {
-              u.aim = { x: knot.reduce((s, e) => s + e.x, 0) / knot.length, y: knot[0].y - 12 };
+              u.aim = { x: knot.reduce((s, e) => s + e.x, 0) / knot.length, y: knot[0].y - PW.sc(12) };
               PW.troops.throwGrenade(world, u);
               g.abilityAt = match.clock + 6; acted += 1; brain.grenades = (brain.grenades || 0) + 1;
             }
           } else if (u.kind === 'mech' && (u.missiles || 0) > 0 && PW.mechs && PW.mechs.launch) {
             const armour = near.find((e) => e.kind === 'tank' || e.kind === 'mech' || (!e.kind && e.art));
             if (armour) {
-              u.aim = { x: armour.x, y: armour.y - 20 };
+              u.aim = { x: armour.x, y: armour.y - PW.sc(20) };
               PW.mechs.launch(world, u);
               g.abilityAt = match.clock + 5; acted += 1; brain.missiles = (brain.missiles || 0) + 1;
             }
