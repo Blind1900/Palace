@@ -11,15 +11,18 @@ const info = (t) => checks.push(`INFO ${t}`);
 const shots = [];
 const view = async (name, x, y, z) => { pwLab.focus(x, y, z); for (let t = 0; t < 6; t += 1) await sleep(100); shots.push(await shot(name)); };
 const R = world.roots, M = PW.M, W = world.width;
+// (the game's scale - pw-core's PW.SCALE: lengths in cells over k, sc a float, sci whole cells; an
+// ore cell k^2 of today's ore, harvested in k^2 the time. k = 1 as before)
+const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
 check(!!(R && PW.ROOTS), `the roots are on (?roots=1): ${R ? 'pw-roots made' : 'no pw-roots'}`);
 if (!R || !PW.ROOTS) return { checks, shots };
 
 // 1. A capital on the flattest stretch, grown till its main stands.
-let at = 1200, spread = 1e9;
-for (let x = 500; x < W - 2100; x += 60) {
+let at = sci(1200), spread = 1e9;
+for (let x = sci(500); x < W - sci(2100); x += sci(60)) {
   let lo = 1e9, hi = -1e9;
-  for (let d = 0; d < 1600; d += 20) { const g = world.groundTop[x + d]; lo = Math.min(lo, g); hi = Math.max(hi, g); }
-  if (hi - lo < spread) { spread = hi - lo; at = x + 800; }
+  for (let d = 0; d < sci(1600); d += sci(20)) { const g = world.groundTop[x + d]; lo = Math.min(lo, g); hi = Math.max(hi, g); }
+  if (hi - lo < spread) { spread = hi - lo; at = x + sci(800); }
 }
 pwLab.setSpeed(20);
 pwLab.drop(at, 'capital', 'modern');
@@ -32,7 +35,7 @@ for (let s = 0; s < 60 && !R.systems.length; s += 1) pwLab.stepWorld(30);
 const sys = R.systems[0];
 check(!!sys, `its roots start under its main core (${sys ? `at ${sys.ox},${sys.oy}, ${world.groundTop[sys.ox] ? sys.oy - world.groundTop[sys.ox] : '?'} rows down` : 'none'})`);
 if (!sys) return { checks, shots };
-await view('roots-0-start', sys.ox, sys.oy - 40, 5);
+await view('roots-0-start', sys.ox, sys.oy - sc(40), 5);
 
 // 2. Growth: 24 cells a second, shared by its tips - the length the tips grew over 20 s.
 const steps0 = sys.tips.reduce((n, t) => n + t.steps, 0);
@@ -47,8 +50,8 @@ for (let s = 0; s < 20 * 60; s += 1) {
 }
 const grew = sys.tips.reduce((n, t) => n + t.steps, 0) - steps0;
 const rate = grew / 20;
-check(rate >= 10 && rate <= 26, `its roots grow about 24 cells a second, shared by their tips (${rate.toFixed(1)} cells/s of root over 20 s, ${sys.tips.length} tips, ${sys.cells.size} cells of root)`);
-await view('roots-1-after-20s', sys.ox, sys.oy + 60, 3);
+check(rate >= sc(10) && rate <= sc(26), `its roots grow about ${R.GROW} cells a second (24 today's - ${(R.GROW * K * 0.07).toFixed(2)} m), shared by their tips (${rate.toFixed(1)} cells/s of root over 20 s, ${sys.tips.length} tips, ${sys.cells.size} cells of root)`);
+await view('roots-1-after-20s', sys.ox, sys.oy + sc(60), 3);
 
 // 3. Ore gripped and harvested at the miners' rate; HM handed home.
 const hm0 = R.stats.hm, cut0 = R.stats.harvested;
@@ -66,8 +69,8 @@ const sH0 = R.stats.harvested;
 for (let s = 0; s < 30 * 60; s += 1) pwLab.stepWorld(1);
 const perTip = sys.tips.filter((t) => t.grip).length || 1;
 const hRate = (R.stats.harvested - sH0) / 30;
-check(R.stats.harvested > 0 && R.stats.hm > hm0 && hRate <= perTip * (1 / 0.55) + 0.2,
-  `it harvests the ore and hands its HM home (${R.stats.harvested} cells, ${R.stats.hm} HM; ${hRate.toFixed(2)} cells/s over 30 s by ${perTip} gripping tip(s) - no faster than the miners' ${(1 / 0.55).toFixed(2)} a tip)`);
+check(R.stats.harvested > 0 && R.stats.hm > hm0 && hRate <= perTip * (1 / R.DRILL_TIME) + 0.2 / (K * K),
+  `it harvests the ore and hands its HM home (${R.stats.harvested} cells, ${R.stats.hm} HM; ${hRate.toFixed(2)} cells/s over 30 s by ${perTip} gripping tip(s) - no faster than the miners' ${(1 / R.DRILL_TIME).toFixed(2)} a tip)`);
 info(`after ${(tH + 30).toFixed(0)} s: ${sys.cells.size} cells of root, ${sys.tips.length} tips, ${R.stats.gripping} gripping`);
 
 // 4. A blast cuts a root: what is beyond the cut dies back; the root grows again from the cut -
@@ -76,13 +79,13 @@ let cutAt = null;
 {
   // (a root cell some way out from the core, on the way to its ore)
   let best = -1;
-  for (const i of sys.cells) { const x = i % W, y = (i / W) | 0, d = Math.hypot(x - sys.ox, y - sys.oy); if (d > 60 && d < 140 && d > best) { best = d; cutAt = [x, y]; } }
+  for (const i of sys.cells) { const x = i % W, y = (i / W) | 0, d = Math.hypot(x - sys.ox, y - sys.oy); if (d > sc(60) && d < sc(140) && d > best) { best = d; cutAt = [x, y]; } }
 }
 if (cutAt) {
   const cells0 = sys.cells.size, died0 = R.stats.died;
   // (an enemy trooper stands over the cut first)
   const foe = PW.troops ? PW.troops.create(world, { x: cutAt[0], y: world.groundTop[cutAt[0]] - 1, side: 'enemy', facing: 1 }) : null;
-  pwLab.explode(cutAt[0], cutAt[1], 14, 1.2);
+  pwLab.explode(cutAt[0], cutAt[1], sc(14), 1.2);
   for (let s = 0; s < 6 * 60; s += 1) pwLab.stepWorld(1);
   const died = R.stats.died - died0, regrownWith = R.stats.regrown, waited = R.stats.waiting;
   await view('roots-3-cut-dying-back', cutAt[0], cutAt[1], 4);
@@ -94,6 +97,6 @@ if (cutAt) {
   check(waited > 0 && R.stats.regrown > r0, `the cut grows again only once no enemy is near it (waited ${waited} times while the trooper stood there; grew again ${R.stats.regrown - r0} time(s) after)`);
   await view('roots-4-regrown', cutAt[0], cutAt[1], 4);
 } else check(false, 'a root cell some way out to cut');
-await view('roots-5-overview', sys.ox, sys.oy + 80, 2);
+await view('roots-5-overview', sys.ox, sys.oy + sc(80), 2);
 info(`stats ${JSON.stringify(R.stats)}`);
 return { checks, shots };

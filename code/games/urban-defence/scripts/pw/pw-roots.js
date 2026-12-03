@@ -16,30 +16,37 @@
   const PW = window.PW;
   const { M, ID_MASK } = PW;
   if (PW.ROOTS === undefined && typeof location !== 'undefined') PW.ROOTS = new URLSearchParams(location.search).get('roots') === '1';
-  const GROW = 24;              // cells/s a core's roots grow, shared by its growing tips (the user's)
-  const DRILL_TIME = 0.55;      // s a gripping tip takes over an ore cell - the miners' rate (the user's)
+  // (the game's scale - pw-core's PW.SCALE: lengths in cells are today's over k, sc a float, sci whole
+  // cells never under 1; k = 1 as before. The roots grow as many metres a second; an ore cell at k
+  // holds k^2 of today's ore, so it is worth k^2 the HM and takes k^2 the time to harvest - a body
+  // gives the HM it gave, as fast. A root is a cell across at k = 4, three today)
+  const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
+  const GROW = sc(24);          // cells/s a core's roots grow, shared by its growing tips (the user's)
+  const DRILL_TIME = 0.55 * K * K;   // s a gripping tip takes over an ore cell - the miners' rate (the user's)
   const GRIP_MAX = 2;           // tips harvesting one ore body at once - as the miners' two
-  const SENSE = 1600;           // cells: how far a tip feels for ore
-  const REACH = 3;              // cells: a tip this near a body's ore grips it
-  const NECK = 8;               // rows the first tip goes straight down from under the core's vault
-  const COVER = 6;              // rows of ground a root keeps over it (it never breaks the surface)
+  const SENSE = sc(1600);       // cells: how far a tip feels for ore
+  const REACH = sci(3);         // cells: a tip this near a body's ore grips it
+  const NECK = sci(8);          // rows the first tip goes straight down from under the core's vault
+  const COVER = sci(6);         // rows of ground a root keeps over it (it never breaks the surface)
+  const HALF = (sci(3) - 1) >> 1;   // (cells either side of a root's middle: 1 today, none at k = 4)
+  const NEAR = sci(2), BOX_PAD = sci(2), DROP = sci(4), DOWN = sci(60), FAR = sc(200);   // (lengths, over k)
   const HARD = 0.5;             // ground this hard or harder (stone)...
   const HARD_COST = 2.5;        // ...costs this many cells' growth a cell: soil one, stone 2.5 (the proposal's 0.4)
-  const STUCK = 30;             // steps without coming nearer, then a tip feels its way round
-  const GIVE_UP = 700;          // steps a tip may wander without nearing its ore, then it stops
+  const STUCK = sci(30);        // steps without coming nearer, then a tip feels its way round (a step is a cell: a length)
+  const GIVE_UP = sci(700);     // steps a tip may wander without nearing its ore, then it stops
   const CHECK = 60;             // ticks between looks at what of a core's roots still joins it
-  const DIE = 6;                // cells of a cut-off part dying back a tick
-  const ENEMY_NEAR = 200;       // a cut grows again only while no enemy unit is this near it
-  const HM_PER = [1, 2, 3, 3];  // HM an ore cell is worth, by its variant (pw-mining's)
+  const DIE = sci(6);           // cells of a cut-off part dying back a tick (as many metres a second)
+  const ENEMY_NEAR = sc(200);   // a cut grows again only while no enemy unit is this near it
+  const HM_PER = [1, 2, 3, 3].map((h) => h * K * K);   // HM an ore cell is worth, by its variant (pw-mining's; k^2 the ore at k)
   const LIFE_EVERY = 8;         // ticks a generation of the casing's Life
-  const ANCHOR = 80;            // cells: root cells this near the core's place join it (the core moves as its city grows)
+  const ANCHOR = sc(80);        // cells: root cells this near the core's place join it (the core moves as its city grows)
   const RELINK = 1800;          // ticks a core moved away from its roots may take to grow back to them before they are cut off
   const DIRS = [[0, 1], [1, 1], [-1, 1], [1, 0], [-1, 0], [0, -1], [1, -1], [-1, -1]];
 
   function createRoots(world) {
     const { mat, width: W, height: H } = world;
     const { hardness, terrain } = PW.mat;
-    const CLEAR_RT = (PW.roadTunnels && PW.roadTunnels.CLEAR) || 96;
+    const CLEAR_RT = (PW.roadTunnels && PW.roadTunnels.CLEAR) || sci(96);
     const systems = [];              // one a capital: its core, its cells, its tips
     const grips = new Map();         // ore body -> tips gripping it
     const stats = { systems: 0, cells: 0, tips: 0, gripping: 0, harvested: 0, hm: 0, died: 0, cuts: 0, regrown: 0, waiting: 0, relinks: 0 };
@@ -57,14 +64,14 @@
       for (const rt of world.roadTunnels || []) {
         if (x < rt.a || x > rt.b || !rt.floorAt) continue;
         const fl = rt.floorAt(x);
-        if (y >= fl - CLEAR_RT && y <= fl + 2) return false;
+        if (y >= fl - CLEAR_RT && y <= fl + NEAR) return false;
       }
       return y >= world.groundTop[x] + COVER;
     };
     const costOf = (x, y) => (hardness[mat[y * W + x] & ID_MASK] >= HARD ? HARD_COST : 1);
-    // (lay the root's cells: three across, about the centre cell - only into ground it may take)
+    // (lay the root's cells: three across, about the centre cell - HALF either side - only into ground it may take)
     function lay(sys, cx, cy) {
-      for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
+      for (let dy = -HALF; dy <= HALF; dy += 1) for (let dx = -HALF; dx <= HALF; dx += 1) {
         const x = cx + dx, y = cy + dy;
         if (!growable(x, y)) continue;
         PW.set(world, x, y, M.ROOT | (PW.hash2(x, y) & 3) << 6, { quiet: true });
@@ -82,7 +89,7 @@
         if (leftOf(n) <= 0 || (grips.get(n) || 0) >= GRIP_MAX) continue;
         const d = Math.hypot(n.x - x, n.y - y);
         if (d > SENSE) continue;
-        const s = leftOf(n) / (d + 200);
+        const s = leftOf(n) / (d + FAR);
         if (s > score) { score = s; best = n; }
       }
       return best;
@@ -94,7 +101,7 @@
         const ox = x + dx, oy = y + dy;
         if (ox < 1 || oy < 1 || ox >= W - 1 || oy >= H - 1) continue;
         if ((mat[oy * W + ox] & ID_MASK) !== M.ORE) continue;
-        if (n && (ox < n.box.x0 - 2 || ox > n.box.x1 + 2 || oy < n.box.y0 - 2 || oy > n.box.y1 + 2)) continue;
+        if (n && (ox < n.box.x0 - BOX_PAD || ox > n.box.x1 + BOX_PAD || oy < n.box.y0 - BOX_PAD || oy > n.box.y1 + BOX_PAD)) continue;
         const d = dx * dx + dy * dy;
         if (d < bd) { bd = d; best = [ox, oy]; }
       }
@@ -121,8 +128,8 @@
       if (!rec || rec.underConstruction || !rec.cores || !rec.cores.length) return null;
       const core = rec.cores.find((k) => k.vault) || rec.cores[0];
       const ox = Math.round(core.vault ? (core.vault.x0 + core.vault.x1) / 2 : core.x);
-      let oy = Math.round(core.vault ? core.vault.bottom + 1 : core.y + 4);
-      for (let k = 0; k < 60 && !growable(ox, oy); k += 1) oy += 1;
+      let oy = Math.round(core.vault ? core.vault.bottom + 1 : core.y + DROP);
+      for (let k = 0; k < DOWN && !growable(ox, oy); k += 1) oy += 1;
       return growable(ox, oy) ? [ox, oy] : null;
     }
     // (the capitals with a side, standing - a match's left and right, the lab's own - one system of
@@ -158,7 +165,7 @@
       }
       // (a link: back to its roots from the core's new place - joined once it lies beside them)
       if (tip.link) {
-        for (let dy = -2; dy <= 2; dy += 1) for (let dx = -2; dx <= 2; dx += 1) {
+        for (let dy = -NEAR; dy <= NEAR; dy += 1) for (let dx = -NEAR; dx <= NEAR; dx += 1) {
           const i = (tip.y + dy) * W + tip.x + dx;
           if (sys.cells.has(i) && Math.hypot(i % W - tip.target.x, ((i / W) | 0) - tip.target.y) > 0 && !tip.own.has(i)) { tip.done = true; return 0; }
         }
@@ -181,7 +188,7 @@
       if (bd === Infinity) { tip.done = true; return 0; }
       const c = costOf(bx, by);
       lay(sys, bx, by);
-      if (tip.link) for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) tip.own.add((by + dy) * W + bx + dx);
+      if (tip.link) for (let dy = -HALF; dy <= HALF; dy += 1) for (let dx = -HALF; dx <= HALF; dx += 1) tip.own.add((by + dy) * W + bx + dx);
       tip.visited.add(by * W + bx);
       tip.x = bx; tip.y = by; tip.steps += 1;
       const d = Math.hypot(tx - bx, ty - by);
@@ -285,7 +292,7 @@
       if (!sys.cells.size) { from = [sys.ox, sys.oy]; target = targetFor(sys.ox, sys.oy); }
       else {
         // (the best body for the whole of it: from the core's place, then its nearest root cell)
-        target = targetFor(sys.ox, sys.oy + 200);
+        target = targetFor(sys.ox, sys.oy + FAR);
         if (!target) return;
         for (const i of sys.cells) {
           const x = i % W, y = (i / W) | 0, d = Math.hypot(target.x - x, target.y - y);
