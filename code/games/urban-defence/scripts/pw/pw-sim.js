@@ -11,16 +11,28 @@
   const PW = window.PW;
   const { M, PHASE, ID_MASK, CHUNK, CHUNK_SHIFT, CHUNK_MASK, CHUNK_CELLS } = PW;
   const { phase, skyline, structural, weight } = PW.mat;
+  // (the game's scale - pw-core's PW.SCALE; the user's ruling, 2026-12-03, option B: at k each chunk
+  // is stepped every k-th tick (the chunks taking turns, a k-th of them a tick), so a cell k times
+  // the size, moving as many cells a step as today, goes as many metres a second. The counts of
+  // cells a step stay as they are; lengths - reaches, searches, depths - are today's over k (sc a
+  // float, sci whole cells never under 1); speeds handed to the particles, in cells/s, over k; a
+  // chance a step that is a cell's motion stays, one that is a rate in time is k times more. A
+  // step's own time, its parity and the like, goes by its pass (simTick), not the world's tick.
+  // k = 1: every chunk every tick, as before)
+  const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
+  const PASS_HZ = 60 / K;        // (steps a second a chunk takes)
 
   const WATER_FALL = 6;          // cells per tick a free-falling water cell can drop
   const POWDER_FALL = 4;
-  const FLY_DROP = 24;           // a grain with at least this much open air under it flies
-  const DROP_SEARCH = 32;        // how far water looks sideways for somewhere lower
+  const FLY_DROP = sci(24);      // a grain with at least this much open air under it flies
+  const DROP_SEARCH = sci(32);   // how far water looks sideways for somewhere lower
   const DROP_STEP = 12;          // how far it moves towards it in one tick
   const SPREAD = 4;              // cells a pushed water front advances along a floor per tick
   const MOMENTUM = 6;            // cells sliding water travels per tick
   const DISPERSE = 8;            // cells pressurised water squirts sideways per tick
-  const PUSH_REACH = 48;         // how far a surge carries through standing water
+  const PUSH_REACH = sci(48);    // how far a surge carries through standing water
+  const HOLE_WAKE = sci(16);     // (cells either side a hole left by water wakes: half its search)
+  const COLUMN_MAX = sci(1024), AIR_RUN = sci(8);   // (a column followed up this far; an air gap down to a lower surface)
   const COMPACT_TICKS = 600;     // 10 s at 60 Hz
   const WOOD_CHIPS = PW.M.DEBRIS | PW.DEBRIS_KIND.WOOD << 6;   // (wood debris, whole byte)
   const { slide: SLIDE, reposeRise: REPOSE_RISE, reposeRun: REPOSE_RUN, settlesTo: COMPACTS_TO, buoyancy: RISE, fade: FADE } = PW.mat;
@@ -32,7 +44,12 @@
     const compactQueue = [];          // { c, due, since }
     const hadPowder = new Uint8Array(world.chunkCount);
     const sleptAt = new Int32Array(world.chunkCount);   // tick a chunk with loose stuff last settled
-    let stamp = 1, cursor = 0;
+    let stamp = 1;
+    // (the step's own time: the world's tick at k = 1, its pass at k - see step - and where each
+    // turn's pass over the chunks started, for those its budget left over)
+    let simTick = 0;
+    const cursors = new Int32Array(K);
+    const turnOf = (c) => ((c % chunksX) + 2 * ((c / chunksX) | 0)) % K;
     // (and those kept only once something happens, on it from the start - see pw-core's createWorld)
     const stats = { ms: 0, chunks: 0, moves: 0, active: 0, compacted: 0, pending: 0, flown: 0, kinds: {},
       carriedOut: undefined, ran: undefined, vented: undefined, waterBroke: undefined, waterFlown: undefined, waterSwept: undefined };
@@ -56,7 +73,7 @@
       stampsOf(c)[(ny & CHUNK_MASK) << CHUNK_SHIFT | nx & CHUNK_MASK] = stamp;
       // A hole left by water matters to everything within the sideways search reach (and across
       // chunk edges), so a dropping surface levels out quickly instead of in chunk-wide steps.
-      if (water) PW.wakeArea(world, x - 16, y - 2, x + 16, y + 2);
+      if (water) PW.wakeArea(world, x - HOLE_WAKE, y - 2, x + HOLE_WAKE, y + 2);
       else PW.wake(world, x, y);
       PW.wake(world, nx, ny);
       stats.moves += 1;
@@ -86,7 +103,7 @@
     }
     // (the open cell under the grate starting at cell j, (x, y), that water runs through it to - a
     // slab's opening can lie on a step of the flight under it; -1 if what is under it is not open)
-    const GRATE_DEPTH = 16;
+    const GRATE_DEPTH = sci(16);
     function underGrate(j, x, y) {
       for (let n = 0; n < GRATE_DEPTH && y + n < H - 1; n += 1, j += W) {
         if (grate(j, x, y + n)) continue;
@@ -107,7 +124,7 @@
     // drain empties a basin at the fall rate instead of one row per tick.
     function shiftColumn(x, y, d) {
       let top = y;
-      while (top - 1 >= 0 && y - top < 1024 && isWater(mat[(top - 1) * W + x])) top -= 1;
+      while (top - 1 >= 0 && y - top < COLUMN_MAX && isWater(mat[(top - 1) * W + x])) top -= 1;
       const n = Math.min(y - top, d);
       for (let k = 0; k < n; k += 1) {
         const from = top + k, to = y + d - n + k;
@@ -125,7 +142,9 @@
     // The head is followed through flooded passages: where the water column ends at a ceiling,
     // the scan runs along the water layer under the ceiling to the nearest opening upward (a
     // shaft, a breach) and carries on up it, so a whole flooded section feels the lake above it.
-    const OUTFLOW_MAX = 6, HEAD_SCAN = 400, SURFACE_REACH = 64, CEILING_REACH = 320, CEILING_HOPS = 3;
+    // (OUTFLOW_MAX cells a step; the head looked for HEAD_SCAN cells up, the surface SURFACE_REACH
+    // along, a way up CEILING_REACH along the ceiling - lengths, over k)
+    const OUTFLOW_MAX = 6, HEAD_SCAN = sci(400), SURFACE_REACH = sci(64), CEILING_REACH = sci(320), CEILING_HOPS = 3;
     let lastHead = 0, lastTopX = 0, lastTopY = 0;
     function opening(cx, row) {
       // Walk both ways along `row` (all water) for a column whose cell above is water too.
@@ -144,7 +163,7 @@
     }
     function outflow(x, y) {
       headAt(x, y);
-      return Math.max(1, Math.min(OUTFLOW_MAX, Math.round(Math.sqrt(280 * lastHead) / 60)));
+      return Math.max(1, Math.min(OUTFLOW_MAX, Math.round(Math.sqrt(2 * WATER_G * lastHead) / PASS_HZ)));
     }
     // (the head of water over (x, y): followed up through the water over it, and on along the
     // ceiling of a flooded passage to its way up - see opening; where its top is, in lastTopX/Y)
@@ -176,7 +195,7 @@
             while (cy > 0 && isWater(mat[j - W])) { cy -= 1; j -= W; }
           } else if (airAt(j)) {
             let n = 0;
-            while (n < 8 && cy < H - 1 && airAt(j)) { cy += 1; j += W; n += 1; }
+            while (n < AIR_RUN && cy < H - 1 && airAt(j)) { cy += 1; j += W; n += 1; }
             if (!isWater(mat[j])) break;
           } else break;   // the shore or a wall
           if (cy < bestY) { bestY = cy; best = j; }
@@ -226,16 +245,24 @@
     // floors bending under the pressure): a brick wall 20 cm thick about a metre and a quarter of
     // water, glass hardly any - so a deep flood breaks in, a puddle does not. (And the building as a whole
     // takes the push of all the water against it: see pw-structure's swept.)
-    const RUN_SPEED = 60;            // cells/s: a sliding front, a surge
-    const WATER_G = 140;             // cells/s^2: the water's gravity (see outflow)
+    // (at the scale: speeds and the water's gravity over k - so the surge's head, a length, is too; a
+    // wall holds a head over its thickness squared, a 1/length - k times as much a cell; the
+    // thickness that counts and the depth noticed, lengths; a chance a step to break a cell is a
+    // cell's motion, as it is)
+    const RUN_SPEED = sc(60);        // cells/s: a sliding front, a surge
+    const WATER_G = sc(140);         // cells/s^2: the water's gravity (see outflow)
     const SURGE_HEAD = RUN_SPEED * RUN_SPEED / (2 * WATER_G);
     const GIVES = 0.15;              // chance a tick that a push enough for it breaks a structure cell (more, the more it is over)
-    const WALL_HOLD = 5;             // head (cells) a wall a cell thick holds, per unit of its stuff's hardness
-    const WALL_MAX = 6;              // cells of a wall's thickness that count
+    const WALL_HOLD = 5 * K;         // head (cells) a wall a cell thick holds, per unit of its stuff's hardness
+    const WALL_MAX = sci(6);         // cells of a wall's thickness that count
     const WATER_LOOK = 30;           // ticks between telling a building water presses on it...
-    const WATER_NOTICE = 12;         // ...this deep at least (no building is swept by less)
+    const WATER_NOTICE = sc(12);     // ...this deep at least (no building is swept by less)
     const WATER_FRESH = 600;         // ticks without water against a building before water is new to it again
-    const WOOD_PUSH = 120;           // cells/s: a flow slower than this does not strike a plant's wood
+    const WOOD_PUSH = sc(120);       // cells/s: a flow slower than this does not strike a plant's wood
+    // (what it breaks off is thrown BROKE_UP + some up; what it knocks loose LEAF_UP, FITTING_UP up:
+    // speeds, over k. A plant's wood is struck by a flow of v cells/s as by a girth of v / 200 cells:
+    // both over k, as it is)
+    const BROKE_UP = sc(10), BROKE_UP_MORE = sc(1), LEAF_UP = sc(4), FITTING_UP = sc(6);
     const { hardness: HARDNESS, breaksTo: BREAKS_TO, terrain: TERRAIN } = PW.mat;
     const FLORA = PW.FLAG.FLORA, WOOD_FLAG = PW.FLAG.WOOD, CHARRED = PW.FLAG.CHARRED;
     const breakable = (id) => structural[id] && !TERRAIN[id] && id !== M.PIPE && id !== M.CORE && phase[id] === PHASE.SOLID;
@@ -274,7 +301,7 @@
       const v = Math.sqrt(2 * WATER_G * Math.max(1, head)), paint = PW.getLayer(world, 'paint', x, y);
       PW.set(world, x, y, M.AIR);
       const particles = world.particles;
-      if (particles) particles.spawn(x + 0.5, y + 0.5, d * v * 0.5, -10 - (PW.hash3(x, y, world.tick) & 15), BREAKS_TO[id] || M.DEBRIS, paint, PW.PARTICLE.LAND, 6, owner);
+      if (particles) particles.spawn(x + 0.5, y + 0.5, d * v * 0.5, -BROKE_UP - (PW.hash3(x, y, world.tick) & 15) * BROKE_UP_MORE, BREAKS_TO[id] || M.DEBRIS, paint, PW.PARTICLE.LAND, 6, owner);
       if (owner > 0 && owner < 50000) {
         if (particles && particles.listeners.chip) particles.listeners.chip(owner, x, y);
         else if (world.onDamage) world.onDamage(owner, 1, x, y);
@@ -301,14 +328,14 @@
         if (f & (WOOD_FLAG | CHARRED)) { if (v >= WOOD_PUSH && PW.flora && PW.flora.strike) PW.flora.strike(world, particles, x, y, v / 200, d, 0); return; }
         PW.setLayer(world, 'deco', x, y, 0);
         PW.setFlag(world, x, y, FLORA, false);
-        if (particles && (PW.hash2(x, y) & 1)) particles.spawn(x + 0.5, y + 0.5, d * v * 0.3, -4, 0, color, F.LEAF, 2);
+        if (particles && (PW.hash2(x, y) & 1)) particles.spawn(x + 0.5, y + 0.5, d * v * 0.3, -LEAF_UP, 0, color, F.LEAF, 2);
         return;
       }
       // (a fitting or a prop: knocked loose, carried off - timber floats; what is left of a prop is
       // looked at, and topples whole if it no longer stands)
       const owner = PW.getOwner(world, x, y);
       PW.setLayer(world, 'deco', x, y, 0);
-      if (particles && (PW.hash2(x, y) % 3) === 0) particles.spawn(x + 0.5, y + 0.5, d * v * 0.4, -6, M.DEBRIS | (owner ? PW.DEBRIS_KIND.WOOD : PW.DEBRIS_KIND.METAL) << 6, color, F.LAND, 6);
+      if (particles && (PW.hash2(x, y) % 3) === 0) particles.spawn(x + 0.5, y + 0.5, d * v * 0.4, -FITTING_UP, M.DEBRIS | (owner ? PW.DEBRIS_KIND.WOOD : PW.DEBRIS_KIND.METAL) << 6, color, F.LAND, 6);
       if (PW.streetProps) PW.streetProps.struck(world, x, y);
       if (owner > 0 && owner < 50000 && world.onDamage) world.onDamage(owner, 0, x, y);
       stats.waterSwept = (stats.waterSwept || 0) + 1;
@@ -364,7 +391,7 @@
         let j = i + W, ny = y + 1;
         while (ny + 1 < H && ny - y < WATER_FALL && airAt(j + W)) { j += W; ny += 1; }
         const m = mat[i];
-        if (!(m & MOVING)) mat[i] = M.WATER | MOVING | (((x + y + world.tick) & 1) ? RIGHT : 0);
+        if (!(m & MOVING)) mat[i] = M.WATER | MOVING | (((x + y + simTick) & 1) ? RIGHT : 0);
         move(i, x, y, j, x, ny, 'fall');
         shiftColumn(x, y, ny - y);
         // A falling jet plunging into a pool drags air down with it.
@@ -386,11 +413,11 @@
           // standing on the grate drives it, as out of a hole: see flyWater)
           if (world.particles && openBelow(j, jy) >= FLY_WATER) {
             const keep = [lastHead, lastTopX, lastTopY];
-            const v = Math.sqrt(2 * WATER_G * (headAt(x, y) + 1)), n = Math.max(1, Math.min(OUTFLOW_MAX, Math.round(v / 60)));
+            const v = Math.sqrt(2 * WATER_G * (headAt(x, y) + 1)), n = Math.max(1, Math.min(OUTFLOW_MAX, Math.round(v / PASS_HZ)));
             [lastHead, lastTopX, lastTopY] = keep;
             for (let b = 0; b < n && isWater(mat[i]); b += 1) {
               PW.set(world, x, y, M.AIR, { quiet: true });
-              world.particles.spawn(x + 0.5, jy + 0.5 + b * v / 60 / n, 0, v, M.WATER, 0, PW.PARTICLE.WATER, 8);
+              world.particles.spawn(x + 0.5, jy + 0.5 + b * v / PASS_HZ / n, 0, v, M.WATER, 0, PW.PARTICLE.WATER, 8);
               shiftColumn(x, y, 1);
               stats.waterFlown = (stats.waterFlown || 0) + 1;
             }
@@ -403,7 +430,7 @@
           return true;
         }
       }
-      const dir = ((x + y + world.tick) & 1) ? 1 : -1;
+      const dir = ((x + y + simTick) & 1) ? 1 : -1;
       // Pressurised water (more water above it) squirts sideways into open space and keeps
       // sliding: this is what empties a column or a breach quickly. Surface water has nothing
       // above it, so calm surfaces never move.
@@ -492,11 +519,12 @@
     // lip at a little - and gravity takes it from there, so a fall comes off its lip as an arc,
     // whole at the top and thinning as it speeds up, and goes back into the water where it lands.
     // (Drops in flight are counted as the world's water: see particles.airWater.)
-    const FLY_WATER = 12;          // open cells under it, at least, for a fall to fly
-    const LIP_SPEED = 20;          // cells/s water trickling over a lip leaves it at
-    const JET_MAX = 260;           // cells/s
+    // (lengths and speeds at the scale: over k)
+    const FLY_WATER = sci(12);     // open cells under it, at least, for a fall to fly
+    const LIP_SPEED = sc(20);      // cells/s water trickling over a lip leaves it at
+    const JET_MAX = sc(260);       // cells/s
     const openBelow = (i, y) => { let n = 0; for (let j = i + W; n < FLY_WATER && y + n + 1 < H - 1 && airAt(j); j += W) n += 1; return n; };
-    const FLY_COLUMN = 24;         // a column of water this tall at most, with nothing under it, falls whole
+    const FLY_COLUMN = sci(24);    // a column of water this tall at most, with nothing under it, falls whole
     function flyWater(i, x, y, vx) {
       const F = PW.PARTICLE;
       // (the water standing on it: a short column open above - a sheet gone over a lip, a lump
@@ -516,11 +544,11 @@
       // out of a breach in its side - see outflow), the lake following it down: the drops leave
       // from the open air under the hole, at that speed.
       const keep = [lastHead, lastTopX, lastTopY];
-      const v = Math.sqrt(2 * WATER_G * (headAt(x, y) + 1)), n = Math.max(1, Math.min(OUTFLOW_MAX, Math.round(v / 60)));
+      const v = Math.sqrt(2 * WATER_G * (headAt(x, y) + 1)), n = Math.max(1, Math.min(OUTFLOW_MAX, Math.round(v / PASS_HZ)));
       [lastHead, lastTopX, lastTopY] = keep;
       for (let b = 0; b < n && isWater(mat[i]); b += 1) {
         PW.set(world, x, y, M.AIR, { quiet: true });
-        world.particles.spawn(x + 0.5, y + 1.5 + b * v / 60 / n, vx, v, M.WATER, 0, F.WATER, 8);
+        world.particles.spawn(x + 0.5, y + 1.5 + b * v / PASS_HZ / n, vx, v, M.WATER, 0, F.WATER, 8);
         shiftColumn(x, y, 1);
         stats.waterFlown = (stats.waterFlown || 0) + 1;
       }
@@ -533,7 +561,7 @@
     // basin fills level from wherever the water comes into it, and water left on a ledge runs off.
     // (In the body of the water, the pressure that levels it moves it all a little; here the top
     // cell goes the whole way - the same water, the same level.)
-    const LEVEL_REACH = 128, LEVEL_DROP = 8, LEVEL_BUDGET = 120000;   // columns looked along a tick, at most
+    const LEVEL_REACH = sci(128), LEVEL_DROP = sci(8), LEVEL_BUDGET = 120000;   // columns looked along a tick, at most (reaches: over k)
     let levelBudget = 0;
     function level(i, x, y, dir) {
       if (y < 1 || !airAt(i - W)) return false;
@@ -579,7 +607,7 @@
 
     // (a blast's wind at (x, y) strong enough to push a grain of `id` off where it lies: the
     // heavier, the stronger it has to be - a gust of 60 cells/s moves building rubble)
-    const GUST_PUSH = 60 / 80;
+    const GUST_PUSH = sc(60) / 80;   // (a speed: over k)
     function gusted(x, y, id) {
       if (!world.air || !world.air.busy()) return false;
       const a = world.air.at(x, y);
@@ -591,7 +619,7 @@
     // over the water carries it along - at about a quarter of the wind's speed, as flotsam goes -
     // until it fetches up against the shore or the flotsam ahead of it. (Becalmed, it lies still.)
     const WATER_WEIGHT = weight[M.WATER];
-    const DRIFT = 0.25 / 60;          // chance a tick, per cell/s of wind, that it drifts a cell
+    const DRIFT = 0.25 / PASS_HZ;     // chance a tick, per cell/s of wind, that it drifts a cell (a quarter of the wind's cells a second)
     function drift(i, x, y) {
       const wind = windAt(x, y);
       if (!wind) return false;
@@ -609,9 +637,10 @@
     // floor's opening or a hatch as water goes - and at the way out, out beside it, where it falls. Its way shut by others ahead of it, it waits; the clearing wakes
     // what is left now and then, and lets be a building none of whose stuff goes out.
     const CARRY_RATE = 0.5;
-    const CARRY_GRATE = 16, CARRY_CLIMB = 5, CARRY_FALL = 64;   // (pw-structure's CLEAR_GRATE, CLEAR_CLIMB, CLEAR_FALL)
-    const CARRY_AWAY = 6, CARRY_OUT = 48;   // cells out from a way out it is set down, at least and at most
-    const CARRY_STEP = 8;         // cells up a step it is carried out over, at most (a man climbs a step so high)
+    // (whole cells at the scale, as pw-structure's are)
+    const CARRY_GRATE = sci(16), CARRY_CLIMB = sci(5), CARRY_FALL = sci(64);   // (pw-structure's CLEAR_GRATE, CLEAR_CLIMB, CLEAR_FALL)
+    const CARRY_AWAY = sci(6), CARRY_OUT = sci(48);   // cells out from a way out it is set down, at least and at most
+    const CARRY_STEP = sci(8);    // cells up a step it is carried out over, at most (a man climbs a step so high)
     const CARRY_SLOPE = 4;        // the heap set out rises a cell over the sill for every 4 cells further off, at most
     const SPOTS = new Int32Array(CARRY_OUT + 1);   // (the places on the way out it might be set down, by cells off)
     let carryOn = false;
@@ -691,7 +720,7 @@
       // (lying on something: along - over a floor's opening too, past a flight's foot or a pier from
       // the floor, or off a tread's edge, onto the next - or up a face onto it: a step, a tread)
       if (!roomAt(i + W)) {
-        const s0 = ((x + y + world.tick) & 1) ? 1 : -1, onTread = grateOf(i + W) === 3;
+        const s0 = ((x + y + simTick) & 1) ? 1 : -1, onTread = grateOf(i + W) === 3;
         for (let s = s0, q = 0; q < 2; q += 1, s = -s) {
           j = i + s;
           let past = false;
@@ -741,7 +770,7 @@
       // (a floating raft does not stand in a heap: what lies on the floating grains spreads out over
       // the water beside them)
       if (w < WATER_WEIGHT && slides) {
-        const d = ((x * 7 + y + world.tick) & 1) ? 1 : -1;
+        const d = ((x * 7 + y + simTick) & 1) ? 1 : -1;
         for (const s of [d, -d]) {
           if (x + s < 0 || x + s >= W) continue;
           if (airAt(i + s) && isLiquid(mat[i + W + s]) && weight[mat[i + W + s] & ID_MASK] > w) { move(i, x, y, i + s, x + s, y); return true; }
@@ -752,7 +781,7 @@
       // (inside a building being cleared, carried out: see carried)
       if (carryOn && carried(i, x, y)) return true;
       if (!PW.stirred(world, x, y) && !isLiquid(mat[i - W]) && !gusted(x, y, id)) return false;
-      const dir = ((x * 7 + y + world.tick) & 1) ? 1 : -1;
+      const dir = ((x * 7 + y + simTick) & 1) ? 1 : -1;
       for (let k = 0; k < 2; k += 1) {
         const d = k ? -dir : dir, nx = x + d;
         if (nx < 0 || nx >= W) continue;
@@ -795,7 +824,8 @@
     // rest there, back in the grid. So a landslide gathers speed as it goes, pours over drops and
     // runs out across the flat below - moving as all falling rubble does. Rock and building rubble
     // coming down fast break what they strike (the particles' DAMAGE).
-    const RUN_START = 36;            // cells/s a grain goes over the edge at
+    const RUN_START = sc(36);        // cells/s a grain goes over the edge at
+    const FLY_SPREAD = sc(16);       // (cells/s a grain let fly spreads, either way, at most)
     function run(i, x, y, d, id) {
       const particles = world.particles;
       if (!particles || particles.count > particles.capacity - 512) return false;
@@ -824,7 +854,7 @@
       PW.wake(world, x, y - 1);
       // (no two grains leave quite alike, so a falling mass loosens and spreads as it goes)
       const h = PW.hash3(x, y, world.tick);
-      particles.spawn(x + 0.5, y + 0.5, ((h & 255) / 255 - 0.5) * 16, POWDER_FALL * 60 * (0.85 + (h >>> 8 & 255) / 255 * 0.3), byte, paint, PW.PARTICLE.LAND | PW.PARTICLE.LOOSE, 12);
+      particles.spawn(x + 0.5, y + 0.5, ((h & 255) / 255 - 0.5) * FLY_SPREAD, POWDER_FALL * PASS_HZ * (0.85 + (h >>> 8 & 255) / 255 * 0.3), byte, paint, PW.PARTICLE.LAND | PW.PARTICLE.LOOSE, 12);
       stats.flown += 1;
       return true;
     }
@@ -836,6 +866,12 @@
     // lives in the variant bits. Smoke and dust thin out over time (their `fade`); steam condenses
     // back into water once it has cooled.
     const CONDENSE_BELOW = 70;       // °C
+    // (at the scale: a gas thins and steam condenses as fast in time - k times the chance a step, a
+    // chunk stepped k times less often; it drifts, lifts and spreads a cell a step, as many metres a
+    // second for winds over k: their speeds' denominators over k too. Its eddies and parcels are
+    // patches of cells, 2^EDDY_X x 2^EDDY_Y and 2^PARCEL cells - lengths, the shifts less by k's)
+    const FADE_STEP = K, CONDENSE = K / 90, LIFT_FROM = sc(20), LIFT_FULL = sc(120), SMOKE_WIND = sc(34), GAS_WIND = sc(40);
+    const SHIFT_K = Math.round(Math.log2(K)), EDDY_X = Math.max(0, 4 - SHIFT_K), EDDY_Y = Math.max(0, 3 - SHIFT_K), PARCEL = Math.max(0, 3 - SHIFT_K);
     // (can the gas `id`, rising or sinking, move into the cell m?)
     const passes = (m, id, up) => isEmpty(m) || (phase[m & ID_MASK] <= PHASE.LIQUID && phase[m & ID_MASK] >= PHASE.GAS
       && (up ? weight[m & ID_MASK] > weight[id] : weight[m & ID_MASK] < weight[id]));
@@ -858,11 +894,14 @@
     world.wind = world.wind || 0;
     const windNoise = PW.createNoise1D((world.windSeed || 1) * 31 + 7, 1);
     const gustNoise = PW.createNoise1D((world.windSeed || 1) * 17 + 3, 1);
+    // (the weather's wind, cells/s: its swing and its gusts, over k; its gain with height, over a
+    // length over k)
+    const WIND_SWING = sc(14), WIND_GUST = sc(6), WIND_RISE = sc(300);
     // Wind (cells/s, + to the right) at a cell: none underground, stronger with height above ground.
     function windAt(x, y) {
       const top = world.groundTop[x];
       if (y >= top) return 0;
-      return world.wind * Math.min(2.2, 1 + (top - y) / 300);
+      return world.wind * Math.min(2.2, 1 + (top - y) / WIND_RISE);
     }
     // A gas moving into air or another gas: nothing about the ground line, the light or the water
     // changes, so the swap is done here, directly (as swapCells would: the cells, their heat, the
@@ -890,7 +929,7 @@
     // duct, VENT_THROUGH rows at most - into the open over it; and while the building is being worked
     // on (PW.isGrowing) its fans draw the gas inside it - dust too, which would settle - up and over to
     // the nearest vent (DRAFT: the share of its steps it is drawn).
-    const VENT_THROUGH = 10, DRAFT = 0.7;
+    const VENT_THROUGH = sci(10), DRAFT = 0.7;   // (a roof's duct: whole cells, over k)
     let ventsOn = false, ventN = -1;
     const ventCols = new Set();   // (the columns with a vent in them - world.vents' keys - kept as they change)
     const ventCol = new Uint8Array(W);   // (and the same as a flag a column, asked of every cell of gas)
@@ -946,12 +985,12 @@
       const h = PW.hash3(x, y, world.tick);
       const r = (h & 1023) / 1023;
       if (id === M.STEAM) {
-        if (PW.heatAt(world, x, y) < CONDENSE_BELOW && r < 1 / 90) {
+        if (PW.heatAt(world, x, y) < CONDENSE_BELOW && r < CONDENSE) {
           PW.set(world, x, y, M.WATER, { quiet: true });    // condenses: the water is back
           PW.wake(world, x, y);
           return true;
         }
-      } else if (r < FADE[id]) {
+      } else if (r < FADE[id] * FADE_STEP) {
         if (density === 0) { PW.set(world, x, y, M.AIR, { quiet: true }); return true; }
         density -= 1;
         mat[i] = id | density << 6;
@@ -981,7 +1020,7 @@
         wind += a[0] * k; lift = -a[1] * k;
       }
       // (a strong updraught or downdraught carries it straight up or down)
-      if (Math.abs(lift) > 20 && (PW.hash3(x, y, world.tick + 7) & 1023) / 1023 < Math.min(0.9, Math.abs(lift) / 120)) {
+      if (Math.abs(lift) > LIFT_FROM && (PW.hash3(x, y, world.tick + 7) & 1023) / 1023 < Math.min(0.9, Math.abs(lift) / LIFT_FULL)) {
         const j = lift > 0 ? i - W : i + W;
         if (y > 1 && y < H - 2 && passesAt(j, id, lift > 0)) { moveGas(i, x, y, j, x, lift > 0 ? y - 1 : y + 1); return true; }
       }
@@ -992,17 +1031,17 @@
       // rises instead of standing in a straight column; thin smoke, cooler, rises slower.
       let eddy = 0;
       if (id === M.SMOKE) {
-        const key = ((y >> 3) * 4096 + (x >> 4)) * 64 + ((world.tick >> 6) & 63);
-        if (key !== eddyKey) { eddyKey = key; eddyVal = (PW.hash3(x >> 4, y >> 3, world.tick >> 6) & 1) ? 1 : -1; }
+        const key = ((y >> EDDY_Y) * 4096 + (x >> EDDY_X)) * 64 + ((world.tick >> 6) & 63);
+        if (key !== eddyKey) { eddyKey = key; eddyVal = (PW.hash3(x >> EDDY_X, y >> EDDY_Y, world.tick >> 6) & 1) ? 1 : -1; }
         eddy = eddyVal;
       }
       // (smoke, light and warm, goes with the wind more readily than the other gases)
-      const side = r3 < Math.min(0.9, Math.abs(wind) / (id === M.SMOKE ? 34 : 40)) ? Math.sign(wind)
-        : eddy && r3 < 0.75 ? eddy : (r3 & 1 ? 1 : -1) * ((x + world.tick) & 1 ? 1 : -1);
+      const side = r3 < Math.min(0.9, Math.abs(wind) / (id === M.SMOKE ? SMOKE_WIND : GAS_WIND)) ? Math.sign(wind)
+        : eddy && r3 < 0.75 ? eddy : (r3 & 1 ? 1 : -1) * ((x + simTick) & 1 ? 1 : -1);
       // (and parcels of it rise at their own pace, so a cloud's underside is ragged, not a level
       // floor)
-      const pk = ((y >> 3) * 8192 + (x >> 3)) * 64 + ((world.tick >> 5) & 63);
-      if (pk !== paceKey) { paceKey = pk; paceVal = 0.65 + 0.7 * ((PW.hash3(x >> 3, y >> 3, world.tick >> 5) & 255) / 255); }
+      const pk = ((y >> PARCEL) * 8192 + (x >> PARCEL)) * 64 + ((world.tick >> 5) & 63);
+      if (pk !== paceKey) { paceKey = pk; paceVal = 0.65 + 0.7 * ((PW.hash3(x >> PARCEL, y >> PARCEL, world.tick >> 5) & 255) / 255); }
       const pace = paceVal;
       let rise = (id === M.SMOKE ? RISE[id] * (0.4 + 0.2 * density) : RISE[id]) * pace;
       // (red-hot - straight out of a fire or a blast, glowing - it is lighter still: it climbs as
@@ -1057,7 +1096,7 @@
       let moved = 0, powder = 0;
       for (let ly = y1; ly >= y0; ly -= 1) {
         const y = baseY + ly, row = y * W;
-        const forward = ((ly + world.tick) & 1) === 0;
+        const forward = ((ly + simTick) & 1) === 0;
         for (let k = 0; k <= x1 - x0; k += 1) {
           const lx = forward ? x0 + k : x1 - k;
           const x = baseX + lx, i = row + x;
@@ -1111,16 +1150,23 @@
       bore = world.boreBits || null;
       // Wind: a slow swing of up to 14 cells/s (1 m/s) either way, with gusts on top.
       const t = world.tick / 60;
-      world.wind = 14 * windNoise(t / 45) + 6 * gustNoise(t / 4);
+      world.wind = WIND_SWING * windNoise(t / 45) + WIND_GUST * gustNoise(t / 4);
       airBusy = !!(world.air && world.air.busy());
       ventsOn = !!(PW.FLAG.VENT && world.vents && world.vents.size);
       carryOn = !!(world.clearing && world.clearing.size);
       if (ventsOn && world.vents.size !== ventN) { ventN = world.vents.size; ventCols.clear(); ventCol.fill(0); for (const k of world.vents.keys()) { ventCols.add(k % W); ventCol[k % W] = 1; } }
       eddyKey = -1; paceKey = -1;
-      const list = world.activeList;
+      // (at k, the chunks whose turn it is - a k-th of them, a tick - each stepped every k-th tick;
+      // simTick goes on by one from each of a chunk's passes to its next)
+      const turn = K === 1 ? 0 : world.tick % K;
+      simTick = K === 1 ? world.tick : Math.floor(world.tick / K);
+      const all = world.activeList;
       // Bottom chunk rows first so falling cells are not processed twice.
-      list.sort((a, b) => b - a);
-      const count = list.length;
+      all.sort((a, b) => b - a);
+      const total = all.length;
+      let list = all, later = null;
+      if (K > 1) { list = []; later = []; for (let n = 0; n < total; n += 1) (turnOf(all[n]) === turn ? list : later).push(all[n]); }
+      const count = list.length, cursor = cursors[turn];
       let processed = 0;
       const keep = [];
       for (let n = 0; n < count; n += 1) {
@@ -1139,8 +1185,10 @@
         if (hadPowder[c]) { sleptAt[c] = world.tick; compactQueue.push({ c, due: world.tick + COMPACT_TICKS, since: world.tick }); hadPowder[c] = 0; }
       }
       // Chunks woken during this pass were appended to the live list; carry them over.
-      for (let n = count; n < list.length; n += 1) keep.push(list[n]);
-      cursor = processed < count ? (cursor + processed) % Math.max(1, keep.length) : 0;
+      for (let n = total; n < all.length; n += 1) keep.push(all[n]);
+      cursors[turn] = processed < count ? (cursor + processed) % Math.max(1, keep.length) : 0;
+      // (and those whose turn it was not, to theirs)
+      if (later) for (const c of later) keep.push(c);
       world.activeList = keep;
       // Settled debris turns into ground after its rest time (skip chunks that moved again).
       if (world.tick % 30 === 0 && compactQueue.length) {
