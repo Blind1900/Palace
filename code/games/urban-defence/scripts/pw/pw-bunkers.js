@@ -18,6 +18,10 @@
   const SHELL = 6;              // reinforced rock ring round the carved box
   const EMBRASURE_MAX = 70;     // front-rock thickness cap: still the box's siting test (N32 removed the cut)
   const REINF_C = [96, 104, 100], REINF_DARK = [74, 80, 78], REINF_LIT = [122, 130, 124];
+  // (the rescale, the user's 2026-12-02: the canvas is drawn at today's detail and reduced; the
+  // lengths above stay today's for the drawing, and the works in the world go over k, whole cells)
+  const SCALE_K = (PW.SCALE && PW.SCALE.k) || 1;
+  const Li = (n) => (SCALE_K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / SCALE_K)));
 
   // ---- The gallery canvas ---------------------------------------------------------------------------
   function bunkerCanvas(options) {
@@ -97,12 +101,13 @@
   // The reinforced ring: every rock cell within SHELL of the box (and not inside it) becomes
   // reinforced lining, so the chamber shrugs off the blasts that reach it.
   function reinforce(world, x0, y0, x1, y1, owner) {
-    for (let y = y0 - SHELL; y <= y1 + SHELL; y += 1) {
-      for (let x = x0 - SHELL; x <= x1 + SHELL; x += 1) {
+    const SH = Li(SHELL);
+    for (let y = y0 - SH; y <= y1 + SH; y += 1) {
+      for (let x = x0 - SH; x <= x1 + SH; x += 1) {
         if (x >= x0 && x <= x1 && y >= y0 && y <= y1) continue;
         if (!solidRock(world, x, y)) continue;
-        const edge = x < x0 - SHELL + 1 || x > x1 + SHELL - 1 || y < y0 - SHELL + 1 || y > y1 + SHELL - 1;
-        const stud = (x & 7) === 0 && (y & 7) === 0;
+        const edge = x < x0 - SH + 1 || x > x1 + SH - 1 || y < y0 - SH + 1 || y > y1 + SH - 1;
+        const stud = ((x * SCALE_K) & 7) === 0 && ((y * SCALE_K) & 7) === 0;
         put(world, x, y, M.REINFORCED, edge ? REINF_DARK : stud ? REINF_LIT : REINF_C, owner);
       }
     }
@@ -122,7 +127,7 @@
     // that read as a slab jutting from the mountainside. Short and practical, as asked.
     const coverAbove = (cx, topY) => {
       let n = 0;
-      for (let u = 1; u <= 4; u += 1) { if (solidRock(world, cx, topY - u)) n += 1; else break; }
+      for (let u = 1; u <= Li(4); u += 1) { if (solidRock(world, cx, topY - u)) n += 1; else break; }
       return n;
     };
     let d = 0;
@@ -130,7 +135,7 @@
       const nx = x + dx * (d + 1), topY = y + dy * (d + 1) - halfH;
       if (!solidRock(world, nx, topY)) break;
       d += 1;
-      if (coverAbove(nx, topY) <= 2) break;   // the skin: the mouth opens here
+      if (coverAbove(nx, topY) <= Li(2)) break;   // the skin: the mouth opens here
     }
     if (d >= max) return null;
     // N32 refine: the mouth flares continuously - walls easing open a cell every couple
@@ -138,8 +143,8 @@
     // traverses wide of the axis (a real embrasure's splay) while the throat stays
     // trooper-sized the whole way in: never wider than the flare needs, the pipe's own
     // rule. The old +1 at one fixed step was the sharp cut-off the user called out.
-    const flareFrom = Math.max(2, d - 11);
-    const splay = (t) => halfH + Math.min(4, Math.max(0, Math.round((t - flareFrom) * 0.45)));
+    const flareFrom = Math.max(Li(2), d - Li(11));
+    const splay = (t) => halfH + Math.min(Li(4), Math.max(0, Math.round((t - flareFrom) * 0.45)));
     for (let t = 0; t <= d; t += 1) {
       const cx = x + dx * t, cy = y + dy * t;
       const hh = splay(t);
@@ -153,24 +158,24 @@
         const id = PW.get(world, cx, cy + k) & ID_MASK;
         if (id !== M.AIR) PW.set(world, cx, cy + k, M.AIR, { quiet: true });
         PW.setLayer(world, 'deco', cx, cy + k, 0);
-        const rib = (t % 6) === 1;
-        const glow = Math.max(0, 1 - t / 7) * 0.5;
+        const rib = (t % Li(6)) === (SCALE_K === 1 ? 1 : 0);
+        const glow = Math.max(0, 1 - t * SCALE_K / 7) * 0.5;
         const base = rib ? 34 : 21;
         PW.setLayer(world, 'back', cx, cy + k, rgb([base + 46 * glow, base + 2 + 38 * glow, base + 5 + 18 * glow]));
         PW.setFlag(world, cx, cy + k, FLAG.TUNNEL | FLAG.CARVED);
       }
-      const collar = t >= d - 2;
+      const collar = t >= d - Li(2);
       for (const k of [-hh - 1, hh + 1]) {
         if (cy + k <= world.groundTop[cx]) continue;   // the lining never rises past the face
         const beside = PW.get(world, cx, cy + k) & ID_MASK;
         if (beside === M.AIR || !PW.mat.terrain[beside]) continue;
-        const tread = k > 0 && (t & 3) === 0 && !collar;
+        const tread = k > 0 && ((t * SCALE_K) & 3) === 0 && !collar;
         put(world, cx, cy + k, M.REINFORCED, collar ? REINF_DARK : tread ? REINF_LIT : REINF_C, owner);
       }
     }
     // The mouth notch: the thin skin left over the outer end is opened flush with the face,
     // unlined, so the port ENDS at the terrain with a clean slot - never a lip past it.
-    for (let u = 1; u <= 3; u += 1) {
+    for (let u = 1; u <= Li(3); u += 1) {
       const sxx = x + dx * d, sy = y + dy * d - splay(d) - u;
       if (!solidRock(world, sxx, sy)) break;
       PW.set(world, sxx, sy, M.AIR, { quiet: true });
@@ -190,18 +195,18 @@
       PW.setLayer(world, 'deco', cx, cy, 0);
       PW.setFlag(world, cx, cy, FLAG.TUNNEL | FLAG.CARVED);
     };
-    for (const [t, grow] of [[d, 2], [d - 1, 1]]) {
-      if (t < 2) continue;
+    for (const [t, grow] of [[d, Li(2)], [d - 1, 1]]) {
+      if (t < Li(2)) continue;
       const cx = x + dx * t, cy = y + dy * t, hh = splay(t);
       for (let g = 1; g <= grow; g += 1) { chamfer(cx, cy - hh - g); chamfer(cx, cy + hh + g); }
     }
-    if (d >= 4) chamfer(x, y - halfH - 1);
+    if (d >= Li(4)) chamfer(x, y - halfH - 1);
     // ...and no nub left to hang: a cell the corner cut isolated (one solid neighbour or
     // none) goes with it, twice over, so a rockslide later finds nothing floating here.
     for (let pass = 0; pass < 2; pass += 1) {
-      for (let t = Math.max(0, d - 3); t <= d; t += 1) {
+      for (let t = Math.max(0, d - Li(3)); t <= d; t += 1) {
         const cx = x + dx * t, cy = y + dy * t, hh = splay(t);
-        for (let k = -(hh + 3); k <= hh + 3; k += 1) {
+        for (let k = -(hh + Li(3)); k <= hh + Li(3); k += 1) {
           const yy = cy + k;
           if (yy <= world.groundTop[cx]) continue;
           const id = PW.get(world, cx, yy) & ID_MASK;
@@ -233,77 +238,79 @@
       // gallery in its flank.
       // (the middle of the map belongs to no one: a bunker keeps the same distance the outposts do)
       const mine = layout.mountains.filter((m) => (side === 'left' ? m.x < centre : m.x > centre)
-        && m.height >= 500 && Math.abs(m.x - centre) > W * 0.06)
+        && m.height >= Li(500) && Math.abs(m.x - centre) > W * 0.06)
         .sort((a, b) => facing > 0 ? b.x - a.x : a.x - b.x);
       let placed = false;
       for (const m of mine) {
         if (placed) break;
         const peak = Math.round(m.x);
-        const canvas = bunkerCanvas({ style, facing, seed: seed + peak });
+        const drawn = bunkerCanvas({ style, facing, seed: seed + peak });
+        const canvas = SCALE_K > 1 && PW.scaleCanvas ? PW.scaleCanvas(drawn) : drawn;
         const BW = canvas.width;
         // Walk down the enemy-facing flank looking for a stretch where the box fits: the front
         // deep enough for the embrasure, the rear still under thick cover, no outpost works.
-        for (let step = 30; step < m.half * 0.9 && !placed; step += 10) {
+        for (let step = Li(30); step < m.half * 0.9 && !placed; step += Li(10)) {
           const xF = peak + facing * step;                         // the firing wall's column
           const xR = xF - facing * (BW - 1);                       // the rear wall's column
-          if (xF < 40 || xF > W - 40 || xR < 40 || xR > W - 40) break;
-          if ((world.outposts || []).some((p) => Math.min(xF, xR) - 40 < p.footprints[0][1] && Math.max(xF, xR) + 40 > p.footprints[0][0])) continue;
+          if (xF < Li(40) || xF > W - Li(40) || xR < Li(40) || xR > W - Li(40)) break;
+          if ((world.outposts || []).some((p) => Math.min(xF, xR) - Li(40) < p.footprints[0][1] && Math.max(xF, xR) + Li(40) > p.footprints[0][0])) continue;
           const surfF = world.groundTop[xF];
-          const ground = surfF + S.CLEAR + S.SLAB * 2 + 4 + COVER * 2;   // box fully behind the face
-          const roofTop = ground - S.CLEAR - S.SLAB * 2 - 4;
+          const ground = surfF + Li(S.CLEAR + S.SLAB * 2 + 4 + COVER * 2);   // box fully behind the face
+          const roofTop = ground - Li(S.CLEAR + S.SLAB * 2 + 4);
           // Every column of the box must be buried: surface above the roof, by COVER at least.
           let buried = true;
-          for (let x = Math.min(xF, xR); x <= Math.max(xF, xR); x += 1) if (world.groundTop[x] > roofTop - COVER) { buried = false; break; }
+          for (let x = Math.min(xF, xR); x <= Math.max(xF, xR); x += 1) if (world.groundTop[x] > roofTop - Li(COVER)) { buried = false; break; }
           if (!buried) continue;
           // And the embrasure must reach daylight within its run.
-          const slitY = ground - 18;
+          const slitY = ground - Li(18);
           let run = 0;
-          while (run < EMBRASURE_MAX && solidRock(world, xF + facing * (run + 1), slitY)) run += 1;
-          if (run >= EMBRASURE_MAX) continue;
+          while (run < Li(EMBRASURE_MAX) && solidRock(world, xF + facing * (run + 1), slitY)) run += 1;
+          if (run >= Li(EMBRASURE_MAX)) continue;
           const id = world.buildings.length + 1;
           const canvasX = facing > 0 ? xR : xF;
           const stamp = PW.stampBuilding(world, canvas, canvasX, ground, { owner: id });
-          reinforce(world, canvasX, roofTop - 2, canvasX + BW - 1, ground + K.VAULT_DEPTH + 2, id);
+          reinforce(world, canvasX, roofTop - Li(2), canvasX + BW - 1, ground + Li(K.VAULT_DEPTH + 2), id);
           // (N32 REMOVED by the user: no openings are cut through the rock. The front-
           // thickness test above still sites the box exactly as before, so the bases
           // stand where they always did, just blind. cutOpening itself remains: it is
           // the ENTRANCE cutter - the outposts' resupply portal - and entrances stay.)
           // The shaft: a ladder drop from outside the rear door down to a junction stub for the
           // tunnels to find (step H).
-          const shaftX = xR - facing * (SHELL + 4);
-          const shaftTop = ground, shaftBottom = ground + 60;
+          const shaftX = xR - facing * Li(SHELL + 4);
+          const shaftTop = ground, shaftBottom = ground + Li(60);
+          const DH = Li(S.DOOR_H), SW = Li(7);
           // N35: the shaft and its junction stub are BUILT works, not black cuts - the user's
           // screenshot read them as core matter severed from the generation. The shaft is
           // lined through the rock, its back the tunnel-lab tone; the stub below is a carved,
           // lit chamber in the same language as every mine room, waiting for step H.
           const T = PW.settlementTools;
-          PW.bunkers.reinforce(world, shaftX - 7, shaftTop - S.DOOR_H, shaftX + 7, shaftBottom + 26, id);
-          for (let y = shaftTop - S.DOOR_H; y <= shaftBottom; y += 1) {
-            for (let dx = -7; dx <= 7; dx += 1) {
+          PW.bunkers.reinforce(world, shaftX - SW, shaftTop - DH, shaftX + SW, shaftBottom + Li(26), id);
+          for (let y = shaftTop - DH; y <= shaftBottom; y += 1) {
+            for (let dx = -SW; dx <= SW; dx += 1) {
               if (PW.get(world, shaftX + dx, y) & ID_MASK) PW.set(world, shaftX + dx, y, M.AIR, { quiet: true });
-              const tk = Math.abs(dx) >= 6 ? 0.62 : 0.78;
+              const tk = Math.abs(dx) >= Li(6) ? 0.62 : 0.78;
               PW.setLayer(world, 'back', shaftX + dx, y, rgb([T.TUNNEL.back[0] * tk, T.TUNNEL.back[1] * tk, T.TUNNEL.back[2] * tk]));
               PW.setLayer(world, 'deco', shaftX + dx, y, 0);
             }
           }
-          PW.settlementTools.ladder(world, shaftX - 6, shaftTop - S.DOOR_H + 4, shaftBottom - 2);
-          T.carveBox(world, shaftX - 16, shaftBottom + 2, shaftX + 16, shaftBottom + 24, id, 4);
-          T.tunnelLamps(world, shaftX - 16, shaftX + 16, shaftBottom + 4, 64);
-          PW.setFlag(world, shaftX, shaftBottom + 12, FLAG.TUNNEL);
+          PW.settlementTools.ladder(world, shaftX - Li(6), shaftTop - DH + Li(4), shaftBottom - Li(2));
+          T.carveBox(world, shaftX - Li(16), shaftBottom + Li(2), shaftX + Li(16), shaftBottom + Li(24), id, Li(4));
+          T.tunnelLamps(world, shaftX - Li(16), shaftX + Li(16), shaftBottom + Li(4), Li(64));
+          PW.setFlag(world, shaftX, shaftBottom + Li(12), FLAG.TUNNEL);
           // (a passage from the gallery door to the shaft)
-          for (let y = ground - S.DOOR_H; y < ground; y += 1) {
-            for (let x = Math.min(shaftX + 7, xR); x <= Math.max(shaftX + 7, xR); x += 1) {
+          for (let y = ground - DH; y < ground; y += 1) {
+            for (let x = Math.min(shaftX + SW, xR); x <= Math.max(shaftX + SW, xR); x += 1) {
               if (PW.get(world, x, y) & ID_MASK) PW.set(world, x, y, M.AIR, { quiet: true });
               PW.setLayer(world, 'back', x, y, rgb([26, 28, 30]));
             }
           }
           const record = PW.buildingRecord(world, stamp, { id, side, style, type: 'military', variant: 'bunker',
-            level: 2, facing, neutral: false, underConstruction: false, works: [Math.min(xF, xR) - SHELL, Math.max(xF, xR) + SHELL], plant: null,
+            level: 2, facing, neutral: false, underConstruction: false, works: [Math.min(xF, xR) - Li(SHELL), Math.max(xF, xR) + Li(SHELL)], plant: null,
             base: { G: ground, walls: [], under: null, cores: canvas.cores.map((q) => ({ x: canvasX + q.x, y: ground + q.y - canvas.ground })) } });
           world.buildings.push(record);
           // Everything that broke the surface - the works and the shaft head - keeps the
           // wild off it (pw-gen-vegetation's blockedColumns reads these).
-          const spans = [[record.works[0], record.works[1]], [Math.min(shaftX - 8, xR), Math.max(shaftX + 8, xR)]];
+          const spans = [[record.works[0], record.works[1]], [Math.min(shaftX - Li(8), xR), Math.max(shaftX + Li(8), xR)]];
           world.bunkers.push({ side, style, building: record, peak, front: xF,
             shaft: { x: shaftX, top: shaftTop, bottom: shaftBottom },
             footprints: [[Math.min(...spans.map((q) => q[0])), Math.max(...spans.map((q) => q[1]))]] });

@@ -500,7 +500,7 @@
         if (interior) {
           if (id !== M.AIR) PW.set(world, x, y, M.AIR, { quiet: true });
           const fromTop = y - y0, fromBottom = y1 - y;
-          const color = fromBottom < 3 ? TUNNEL.floor : tone(TUNNEL.back, fromTop < 4 ? 0.8 : (PW.hash2(x, y) & 15) === 0 ? 1.25 : 1);
+          const color = fromBottom < Li(3) ? TUNNEL.floor : tone(TUNNEL.back, fromTop < Li(4) ? 0.8 : (PW.hash2(x, y) & 15) === 0 ? 1.25 : 1);
           PW.setLayer(world, 'back', x, y, rgb(color));
           PW.setFlag(world, x, y, FLAG.TUNNEL | FLAG.CARVED);
           PW.setLayer(world, 'deco', x, y, 0);
@@ -514,11 +514,11 @@
     }
   }
   function tunnelLamps(world, x0, x1, ceilingY, step = 64) {
-    for (let x = x0 + 20; x <= x1 - 10; x += step) {
-      for (let dx = -2; dx <= 2; dx += 1) PW.setLayer(world, 'back', x + dx, ceilingY, rgb(TUNNEL.lamp));
-      for (let y = ceilingY + 1; y < ceilingY + 26; y += 1) {
-        for (let dx = -16; dx <= 16; dx += 1) {
-          const d = Math.hypot(dx, (y - ceilingY) * 0.8) / 18;
+    for (let x = x0 + Li(20); x <= x1 - Li(10); x += step) {
+      for (let dx = -Li(2); dx <= Li(2); dx += 1) PW.setLayer(world, 'back', x + dx, ceilingY, rgb(TUNNEL.lamp));
+      for (let y = ceilingY + 1; y < ceilingY + Li(26); y += 1) {
+        for (let dx = -Li(16); dx <= Li(16); dx += 1) {
+          const d = Math.hypot(dx * SCALE_K, (y - ceilingY) * SCALE_K * 0.8) / 18;
           if (d >= 1) continue;
           const current = PW.getLayer(world, 'back', x + dx, y);
           if (!current) continue;
@@ -529,9 +529,9 @@
   }
   function ladder(world, x, y0, y1) {
     for (let y = y0; y <= y1; y += 1) {
-      for (let dx = 0; dx < 12; dx += 1) {
-        const rail = dx < 2 || dx > 9;
-        const rung = (y % 6) === 0;
+      for (let dx = 0; dx < Li(12); dx += 1) {
+        const rail = SCALE_K === 1 ? dx < 2 || dx > 9 : dx === 0 || dx === Li(12) - 1;
+        const rung = (y % Li(6)) === 0;
         if (rail || rung) {
           PW.setLayer(world, 'back', x + dx, y, rgb(rail ? TUNNEL.rail : TUNNEL.rung));
           PW.setFlag(world, x + dx, y, FLAG.FIXTURE);   // tunnel development paints around it
@@ -1385,16 +1385,16 @@
     const W = world.width, centre = W / 2;
     world.outposts = [];
     const T = PW.buildingTypes;
-    const nearSite = (x) => layout.sites.some((s) => x > s.x0 - 500 && x < s.x1 + 500);
+    const nearSite = (x) => layout.sites.some((s) => x > s.x0 - Li(500) && x < s.x1 + Li(500));
     const candidates = layout.mountains
-      .filter((m) => m.height >= 430 && !nearSite(m.x) && Math.abs(m.x - centre) > W * 0.06)
+      .filter((m) => m.height >= Li(430) && !nearSite(m.x) && Math.abs(m.x - centre) > W * 0.06)
       .sort((a, b) => b.height - a.height);
     for (const m of candidates) {
       const side = m.x < centre ? 'left' : 'right';
       // Tallest first, until each side holds two summits; a peak too sheer even for terraces is
       // passed over for the next, and only built outposts keep others at a distance.
       if (world.outposts.filter((p) => p.side === side).length >= 2) continue;
-      if (world.outposts.some((p) => Math.abs(p.summit - m.x) < 1600)) continue;
+      if (world.outposts.some((p) => Math.abs(p.summit - m.x) < Li(1600))) continue;
       const style = styles[side];
       const facing = side === 'left' ? 1 : -1;
       const id = world.buildings.length + 1;
@@ -1402,19 +1402,19 @@
       // The summit itself (the massif's highest column near the main peak), cut down to a bench
       // wide enough for the blockhouse and a walk around it.
       let summit = Math.round(m.x);
-      const span = Math.max(60, Math.round(m.half * 0.3));
+      const span = Math.max(Li(60), Math.round(m.half * 0.3));
       for (let x = Math.round(m.x) - span; x <= Math.round(m.x) + span; x += 1) {
         if (x > 2 && x < W - 3 && world.groundTop[x] < world.groundTop[summit]) summit = x;
       }
-      const half = Math.ceil((canvas.body.right - canvas.body.left) / 2) + 16;
+      const half = Math.ceil((canvas.body.right - canvas.body.left) / 2) + Li(16);
       // The bench is cut at least 56 into the summit (C2: the base sits IN the mountain, rock
       // shoulders rising either side of it) - deeper on a sheer crag, so its edges need no more
       // build-up than solid terraces can give; a peak that would need more than a 104-cell cut
       // is left to the next candidate.
       let benchMax = 0;
       for (let x = summit - half; x <= summit + half; x += 1) benchMax = Math.max(benchMax, world.groundTop[x]);
-      const Y = Math.max(world.groundTop[summit] + 56, benchMax - 100);
-      if (Y - world.groundTop[summit] > 104) continue;
+      const Y = Math.max(world.groundTop[summit] + Li(56), benchMax - Li(100));
+      if (Y - world.groundTop[summit] > Li(104)) continue;
       const terrace = PW.foundations.rockTerrace(world, summit - half, summit + half, Y, style, id);
       if (!terrace) continue;
       const canvasX = summit - Math.round((canvas.body.left + canvas.body.right) / 2);
@@ -1426,10 +1426,10 @@
       world.buildings.push(record);
       // HESCO gabions on the terraces: a basket on each tread past the first (clear of the walls
       // and doors), so the steps carry a broken defensive wall down both flanks.
-      for (const tread of terrace.treads) if (Math.abs(tread.x - summit) > half + 20) hesco(world, tread, style, random);
+      for (const tread of terrace.treads) if (Math.abs(tread.x - summit) > half + Li(20)) hesco(world, tread, style, random);
       const works = mountainWorks(world, summit, half, Y, id, facing, record.cores.map((q) => q.x));
       world.outposts.push({ side, style, building: record, terrace, summit,
-        footprints: [[terrace.x0 - 10, terrace.x1 + 10], ...works.footprints] });
+        footprints: [[terrace.x0 - Li(10), terrace.x1 + Li(10)], ...works.footprints] });
     }
   }
   // C2 (your update): the base is IN the mountain, not perched on it. Under the bench two
@@ -1454,64 +1454,65 @@
     // out of the mountainside).
     const clamp = (g) => {
       let x0 = g.x0, x1 = g.x1;
-      const covered = (x) => world.groundTop[x] <= g.y0 - 14;
+      const covered = (x) => world.groundTop[x] <= g.y0 - Li(14);
       while (x0 < x1 && !covered(x0)) x0 += 1;
       while (x1 > x0 && !covered(x1)) x1 -= 1;
-      if (x1 - x0 < 50) return null;
+      if (x1 - x0 < Li(50)) return null;
       return { x0, x1, y0: g.y0, y1: g.y1 };
     };
     // (48 below the bench: the blockhouse's beds and vaults - and the bundle through their
     // connectors - sit whole above the command gallery's ceiling, nothing cut off)
-    const g1 = clamp({ x0: summit - half + 6, x1: summit + half - 6, y0: Y + 48, y1: Y + 88 })
-      || clamp({ x0: summit - half + 6, x1: summit + half - 6, y0: Y + 78, y1: Y + 118 });
+    const g1 = clamp({ x0: summit - half + Li(6), x1: summit + half - Li(6), y0: Y + Li(48), y1: Y + Li(88) })
+      || clamp({ x0: summit - half + Li(6), x1: summit + half - Li(6), y0: Y + Li(78), y1: Y + Li(118) });
     if (!g1) return { footprints, galleries: [], shaft: null };
-    const g2 = clamp({ x0: summit - half + 16, x1: summit + half - 2, y0: g1.y1 + 26, y1: g1.y1 + 66 });
+    const g2 = clamp({ x0: summit - half + Li(16), x1: summit + half - Li(2), y0: g1.y1 + Li(26), y1: g1.y1 + Li(66) });
     for (const g of [g1, g2]) {
       if (!g) continue;
-      PW.bunkers.reinforce(world, g.x0 - 4, g.y0 - 4, g.x1 + 4, g.y1 + 4, id);
-      carveBox(world, g.x0, g.y0, g.x1, g.y1, id, 4);
-      tunnelLamps(world, g.x0, g.x1, g.y0 + 2, 48);
+      PW.bunkers.reinforce(world, g.x0 - Li(4), g.y0 - Li(4), g.x1 + Li(4), g.y1 + Li(4), id);
+      carveBox(world, g.x0, g.y0, g.x1, g.y1, id, Li(4));
+      tunnelLamps(world, g.x0, g.x1, g.y0 + Li(2), Li(48));
     }
     // The ladder shaft: bench to command, command to stores, and on down to the tunnels' stub.
     // It keeps clear of every core (the user's note: nothing cuts a bed off) - candidates are
     // tried until one stands at least 20 from each, inside the command gallery's span.
     let shaftX = summit - facing * Math.round(half * 0.45);
     for (const f of [0.45, 0.25, 0.62, 0.08, -0.18, -0.4]) {
-      const cand = Math.max(g1.x0 + 10, Math.min(g1.x1 - 10, summit - facing * Math.round(half * f)));
-      if (coreXs.every((cx) => Math.abs(cand - cx) >= 20)) { shaftX = cand; break; }
+      const cand = Math.max(g1.x0 + Li(10), Math.min(g1.x1 - Li(10), summit - facing * Math.round(half * f)));
+      if (coreXs.every((cx) => Math.abs(cand - cx) >= Li(20))) { shaftX = cand; break; }
     }
-    const shaftBottom = g2.y1 + 50;
+    const shaftBottom = g2.y1 + Li(50);
+    const DH = Li(S.DOOR_H), SW = Li(7);
     // N35: the shaft is lined and its junction stub is a carved, lit chamber - built works in
     // the tunnel-lab language, never a black cut the eye reads as severed core matter.
-    PW.bunkers.reinforce(world, shaftX - 7, Y - S.DOOR_H, shaftX + 7, shaftBottom + 26, id);
-    for (let y = Y - S.DOOR_H; y <= shaftBottom; y += 1) {
-      for (let dx = -7; dx <= 7; dx += 1) {
+    PW.bunkers.reinforce(world, shaftX - SW, Y - DH, shaftX + SW, shaftBottom + Li(26), id);
+    for (let y = Y - DH; y <= shaftBottom; y += 1) {
+      for (let dx = -SW; dx <= SW; dx += 1) {
         if (PW.get(world, shaftX + dx, y) & 63) PW.set(world, shaftX + dx, y, M.AIR, { quiet: true });
-        const tk = Math.abs(dx) >= 6 ? 0.62 : 0.78;
+        const tk = Math.abs(dx) >= Li(6) ? 0.62 : 0.78;
         PW.setLayer(world, 'back', shaftX + dx, y, rgb([TUNNEL.back[0] * tk | 0, TUNNEL.back[1] * tk | 0, TUNNEL.back[2] * tk | 0]));
         PW.setLayer(world, 'deco', shaftX + dx, y, 0);
       }
     }
-    ladder(world, shaftX - 6, Y - S.DOOR_H + 4, shaftBottom - 2);
-    carveBox(world, shaftX - 16, shaftBottom + 2, shaftX + 16, shaftBottom + 24, id, 4);
-    tunnelLamps(world, shaftX - 16, shaftX + 16, shaftBottom + 4, 64);
-    PW.setFlag(world, shaftX, shaftBottom + 12, FLAG.TUNNEL);
+    ladder(world, shaftX - Li(6), Y - DH + Li(4), shaftBottom - Li(2));
+    carveBox(world, shaftX - Li(16), shaftBottom + Li(2), shaftX + Li(16), shaftBottom + Li(24), id, Li(4));
+    tunnelLamps(world, shaftX - Li(16), shaftX + Li(16), shaftBottom + Li(4), Li(64));
+    PW.setFlag(world, shaftX, shaftBottom + Li(12), FLAG.TUNNEL);
     // The portal on the home flank: cut from the command gallery out to daylight, then the cast
     // concrete frame round the mouth (the Cheyenne portal of your refs).
     const px = facing > 0 ? g1.x0 : g1.x1;
-    const portal = PW.bunkers.cutOpening(world, px - facing, g1.y1 - 16, -facing, 0, 15, 140, id);
+    const portal = PW.bunkers.cutOpening(world, px - facing, g1.y1 - Li(16), -facing, 0, Li(15), Li(140), id);
     if (portal) {
       const mouth = facing > 0 ? portal.x0 : portal.x1;
-      for (let d = 0; d < 4; d += 1) {
+      for (let d = 0; d < Li(4); d += 1) {
         const x = mouth - facing * d;
-        for (let k = -20; k <= 20; k += 1) {
-          const y = g1.y1 - 16 + k;
-          const rim = Math.abs(k) > 15;
+        for (let k = -Li(20); k <= Li(20); k += 1) {
+          const y = g1.y1 - Li(16) + k;
+          const rim = Math.abs(k) > Li(15);
           if (!rim && d > 0) continue;
-          if (rock(x, y) || rim) armour(x, y, d === 3 || Math.abs(k) === 20, (k & 7) === 0);
+          if (rock(x, y) || rim) armour(x, y, d === Li(4) - 1 || Math.abs(k) === Li(20), ((k * SCALE_K) & 7) === 0);
         }
       }
-      footprints.push([Math.min(mouth, px) - 4, Math.max(mouth, px) + 4]);
+      footprints.push([Math.min(mouth, px) - Li(4), Math.max(mouth, px) + Li(4)]);
     }
     // (N32 REMOVED by the user: the embrasure slits that climbed from the command
     // gallery to the face are gone - no shoot-out openings on mountain bases. The
@@ -1519,18 +1520,18 @@
     // The crown armoured along the mountain's own shape: the rock face round the works, from
     // shoulder to shoulder, lined five deep wherever it is not already the base's own work. At
     // either end the lining tapers out and breaks up into the bare rock (no hard seam).
-    const a0 = summit - half - 24, a1 = summit + half + 24;
+    const a0 = summit - half - Li(24), a1 = summit + half + Li(24);
     for (let x = a0; x <= a1; x += 1) {
       const s = world.groundTop[x];
-      if (s >= g1.y0 - 2) continue;
+      if (s >= g1.y0 - Li(2)) continue;
       if (PW.getOwner(world, x, s + 1)) continue;
       const end = Math.min(x - a0, a1 - x);
-      const depth = end >= 16 ? 5 : 1 + ((end * 4 / 16) | 0);
+      const depth = end >= Li(16) ? Li(5) : 1 + ((end * (Li(5) - 1) / Li(16)) | 0);
       for (let d = 1; d <= depth; d += 1) {
         const y = s + d;
         if (!rock(x, y) || PW.getOwner(world, x, y)) continue;
-        if (end < 16 && (PW.hash2(x >> 2, d) & 7) < 3) continue;   // ragged where it runs out (in clumps, no speckle)
-        armour(x, y, d === depth, (x & 7) === 0 && (y & 7) === 0);
+        if (end < Li(16) && (PW.hash2((x * SCALE_K) >> 2, d) & 7) < 3) continue;   // ragged where it runs out (in clumps, no speckle)
+        armour(x, y, d === depth, ((x * SCALE_K) & 7) === 0 && ((y * SCALE_K) & 7) === 0);
       }
     }
     // N79: the blockhouse BEARS. The gallery carve runs under the fort, and its ceiling
@@ -1540,20 +1541,20 @@
     // the piers between galleries carry it, the gallery spans themselves stay open rooms.
     const fort = world.buildings[id - 1];
     if (fort && fort.body) {
-      for (let x = fort.body.left - 2; x <= fort.body.right + 2; x += 1) {
+      for (let x = fort.body.left - Li(2); x <= fort.body.right + Li(2); x += 1) {
         let base = -1;
-        for (let y = fort.ground + 40; y >= fort.body.top; y -= 1) {
+        for (let y = fort.ground + Li(40); y >= fort.body.top; y -= 1) {
           if (PW.getOwner(world, x, y) === id && (PW.get(world, x, y) & 63) !== 0) { base = y; break; }
         }
         if (base < 0) continue;
         let gap = 0, bore = false;
-        while (gap < 9 && (PW.get(world, x, base + 1 + gap) & 63) === 0) {
+        while (gap < Li(9) && (PW.get(world, x, base + 1 + gap) & 63) === 0) {
           // N83: an open cell flagged HOLLOW is the supply bundle's carved lane, not a
           // seam to pack - the fort spans the bundle like any other room.
           if (PW.getFlags(world, x, base + 1 + gap) & PW.FLAG.HOLLOW) { bore = true; break; }
           gap += 1;
         }
-        if (bore || gap === 0 || gap >= 9) continue;   // seated, bore below, or spanning a room by design
+        if (bore || gap === 0 || gap >= Li(9)) continue;   // seated, bore below, or spanning a room by design
         for (let g = 1; g <= gap; g += 1) {
           PW.set(world, x, base + g, M.MASONRY, { quiet: true });
           PW.setOwner(world, x, base + g, id);
@@ -1572,7 +1573,7 @@
     const sandy = [172 - random.int(0, 14), 152 - random.int(0, 12), 110 - random.int(0, 10)];
     for (let x = x0; x < x0 + HESCO_W; x += 1) {
       for (let y = tread.y - HESCO_H; y < tread.y; y += 1) {
-        const mesh = (x - x0) % 4 === 0 || (tread.y - y) % 4 === 1;
+        const mesh = ((x - x0) * SCALE_K) % 4 === 0 || ((tread.y - y) * SCALE_K) % 4 === 1;
         const lip = y === tread.y - HESCO_H;
         const c = lip ? [88, 92, 96] : mesh ? [96, 86, 62] : sandy;
         PW.set(world, x, y, M.FOUNDATION, { quiet: true });
