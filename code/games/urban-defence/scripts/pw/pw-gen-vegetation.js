@@ -562,7 +562,7 @@
     const row = options.row ?? world.groundTop[x];
     const wet = type === 'reeds';
     const ground = makeGround(world, x, row, wet);
-    const sprite = GENERATORS[type](PW.createRandom(seed), size, ground, options.look);
+    const sprite = drawAt(type, PW.createRandom(seed), size, ground, options.look);
     const placed = stamp(world, sprite, x, row, { water: wet, unveil: options.unveil });
     const record = { kind: CATEGORY[type], type, anchorX: x, row, seed, size, look: options.look || null,
       profile: ground.freeze(), x: placed.x, y: placed.y, width: placed.width, height: placed.height,
@@ -575,9 +575,44 @@
     }
     return record;
   }
+  // ---- The rescale (the user's, 2026-12-02): a plant drawn at today's detail, reduced k times ----
+  // The generator draws on the ground as it would be at today's grain (the final ground's offsets
+  // times k); then each k-by-k block of the sprite becomes one cell: wood where a limb crosses it as
+  // a line (a trunk or bough never breaks), leaves where a quarter of the block is leaf (the crown
+  // keeps its outline), the anchor, foot and trunk over k. At k = 1 neither runs.
+  const SK = () => (PW.SCALE && PW.SCALE.k) || 1;
+  const bigGround = (g, k) => Object.assign((dx) => g(dx / k) * k, { surface: (dx) => g.surface(dx / k) * k, freeze: g.freeze });
+  function reduceSprite(s, k) {
+    const W = Math.ceil(s.width / k), H = Math.ceil(s.height / k), out = createSprite(W, H);
+    for (let y = 0; y < H; y += 1) for (let x = 0; x < W; x += 1) {
+      let woodN = 0, woodI = -1, leafN = 0, leafI = -1;
+      for (let dy = 0; dy < k; dy += 1) for (let dx = 0; dx < k; dx += 1) {
+        const sx = x * k + dx, sy = y * k + dy;
+        if (sx >= s.width || sy >= s.height) continue;
+        const i = sy * s.width + sx;
+        if (!s.pixels[i]) continue;
+        if (s.wood[i]) { woodN += 1; if (woodI < 0) woodI = i; } else { leafN += 1; if (leafI < 0) leafI = i; }
+      }
+      const o = y * W + x;
+      if (woodN >= k) { out.pixels[o] = s.pixels[woodI]; out.wood[o] = 1; }
+      else if ((woodN + leafN) * 4 >= k * k) out.pixels[o] = s.pixels[leafI >= 0 ? leafI : woodI];
+    }
+    out.anchorX = Math.round(s.anchorX / k); out.anchorY = Math.round(s.anchorY / k);
+    if (s.base) {
+      out.base = { ...s.base, from: Math.round(s.base.from / k), to: Math.round(s.base.to / k) };
+      if (s.base.roots) out.base.roots = [...new Set(s.base.roots.map((r) => Math.round(r / k)))];
+    }
+    out.trunk = s.trunk ? { dx: s.trunk.dx / k, dy: s.trunk.dy / k } : null;
+    return out;
+  }
+  const drawAt = (type, random, size, ground, look) => {
+    const k = SK();
+    if (k <= 1) return GENERATORS[type](random, size, ground, look);
+    return reduceSprite(GENERATORS[type](random, size, bigGround(ground, k), look), k);
+  };
   function regenerate(record) {
     // (a stored null look must reach the generator as undefined, so its options default applies)
-    return GENERATORS[record.type](PW.createRandom(record.seed), record.size, frozenGround(record.profile), record.look || undefined);
+    return drawAt(record.type, PW.createRandom(record.seed), record.size, frozenGround(record.profile), record.look || undefined);
   }
 
   // A plant's cell as it comes apart: leaves and needles flutter off as leaves; trunk, branches
