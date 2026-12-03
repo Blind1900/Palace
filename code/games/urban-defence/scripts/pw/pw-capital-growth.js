@@ -3078,7 +3078,7 @@
     // military base on a mountain digs its own from its first level, three times slower, and its
     // tunnel goes on growing: another branch every BRANCH_GAP while ore is in reach. (Towns laid at
     // the world's making have their own starter mines.)
-    const SHAFT_STEP = 12, SHAFT_EVERY = 1.6, NECK = 4, BRANCHES_AT3 = 2, BRANCH_GAP = 150, BRANCH_MAX = 6;
+    const SHAFT_STEP = Li(12), SHAFT_EVERY = 1.6, NECK = Li(4), BRANCHES_AT3 = 2, BRANCH_GAP = 150, BRANCH_MAX = 6;
     const mountainBase = (city) => city.kind === 'military' && city.setting === 'mountain';
     const claims = () => world.miningClaims || (world.miningClaims = new Set());
     // How many branches the tunnel may have by now.
@@ -3088,7 +3088,7 @@
     }
     // The next body of ore for a branch: the nearest one in reach not yet reached, nor sought. Depth
     // costs the shaft little - it goes on down - so ore is judged mostly by how far out it lies.
-    const BRANCH_REACH = 1400;
+    const BRANCH_REACH = Li(1400);
     function nextOre(s) {
       const taken = new Set(claims());
       for (const o of PW.mining.list(world)) { taken.add(o.node); if (o.prospect) taken.add(o.prospect.node); }
@@ -3097,8 +3097,8 @@
       for (const n of (world.layout && world.layout.nodes) || []) {
         if (n.found || taken.has(n) || s.tried.has(n) || (n.amount || 0) < 40) continue;
         const dx = Math.abs(n.x - s.x);
-        if (dx > BRANCH_REACH || n.y < world.groundTop[n.x] + 220 || n.y > world.height - 150) continue;
-        const d = dx + 0.5 * Math.abs(n.y - (s.bottom || s.top + 300));
+        if (dx > BRANCH_REACH || n.y < world.groundTop[n.x] + Li(220) || n.y > world.height - Li(150)) continue;
+        const d = dx + 0.5 * Math.abs(n.y - (s.bottom || s.top + Li(300)));
         if (d < best) { best = d; node = n; }
       }
       if (node) { s.tried.add(node); claims().add(node); }
@@ -3129,26 +3129,26 @@
         // (N155, the user's: each base builds its own tunnel system from the foot of its tower - the
         // shaft goes down from under the tower's stair, not the spawn core's vault)
         // (its ladder going on down the tower's own: the shaft's ladder is laid 2 left of its middle)
-        const x = watch ? Math.round(rec.ox + (watch.ladderX ?? (watch.shaft[0] + watch.shaft[1]) / 2) + 2)
+        const x = watch ? Math.round(rec.ox + (watch.ladderX ?? (watch.shaft[0] + watch.shaft[1]) / 2) + Li(2))
           : Math.round(core.vault ? (core.vault.x0 + core.vault.x1) / 2 : core.x);
         // (the hatch: the first row under the core's own casing - its steel and plate are left whole)
-        let top = watch ? rec.ground : Math.round(core.vault ? core.vault.bottom : core.y + 6);
+        let top = watch ? rec.ground : Math.round(core.vault ? core.vault.bottom : core.y + Li(6));
         const casing = (id) => id !== M.AIR && id !== M.FOUNDATION;
-        while (top < world.height - 200 && PW.getOwner(world, x, top) === city.main.owner && casing(PW.get(world, x, top) & 63)) top += 1;
+        while (top < world.height - Li(200) && PW.getOwner(world, x, top) === city.main.owner && casing(PW.get(world, x, top) & 63)) top += 1;
         const g = world.groundTop[x], tried = new Set();
         s = { x, top, y: top, bottom: 0, net: 0, at: T.time + SHAFT_EVERY, tried, branches: [], born: T.time, level: city.level,
           slow: mountainBase(city) ? 3 : 1, done: false, sunk: false };
         const first = [];
         if (!PW.RETIRED) for (let k = 0; k < branchesDue(city, s, T.time); k += 1) { const n = nextOre(s); if (n) first.push(n); }
         // (deep enough for the deepest ore it is bound for, its floor a little under the body's middle)
-        s.bottom = Math.min(world.height - 140, Math.max(top + 160, g + 240, ...first.map((n) => n.y + 8)));
+        s.bottom = Math.min(world.height - Li(140), Math.max(top + Li(160), g + Li(240), ...first.map((n) => n.y + Li(8))));
         s.targets = first;
         s.net = PW.tunnels.createNetwork(world, { side: city.faction || 'neutral', x, y: top, building: city.main.owner }).id;
         // N130: a base up on a mountain digs its way out - an adit from its shaft at the level of the
         // mountain's foot on its front, out to the daylight there (the shaft goes at least that deep)
         if (mountainBase(city)) {
           const exit = exitPlan(city, s);
-          if (exit) { s.exit = exit; s.bottom = Math.min(world.height - 140, Math.max(s.bottom, exit.row + 2)); }
+          if (exit) { s.exit = exit; s.bottom = Math.min(world.height - Li(140), Math.max(s.bottom, exit.row + Li(2))); }
         }
         city.shaft = s;
       }
@@ -3164,13 +3164,13 @@
       // (judged by POSITION, not cell owner - the lining rewrites the hatch cells to the
       // network's own stamp on every healthy shaft)
       const mainRec = world.buildings[city.main.owner - 1];
-      const orphaned = mainRec && mainRec.body && (s.x < mainRec.body.left - 4 || s.x > mainRec.body.right + 4);
+      const orphaned = mainRec && mainRec.body && (s.x < mainRec.body.left - Li(4) || s.x > mainRec.body.right + Li(4));
       if (orphaned) {
         // (sunk or not: the MOUTH is sealed - the first sixty rows - so no open neck cuts the
         // lane; what was dug below stays as an abandoned working, and the city sinks a fresh
         // shaft from where its main stands now)
-        const half = Math.max(NECK, 5);
-        for (let y = s.top; y <= Math.min(s.y + 2, s.top + 60, world.height - 2); y += 1) {
+        const half = Math.max(NECK, Li(5));
+        for (let y = s.top; y <= Math.min(s.y + Li(2), s.top + Li(60), world.height - 2); y += 1) {
           for (let x = s.x - half; x <= s.x + half; x += 1) {
             const id0 = PW.get(world, x, y) & 63;
             if (PW.mat.phase[id0] <= PW.PHASE.GAS && !PW.getOwner(world, x, y)) {
@@ -3179,7 +3179,7 @@
             }
           }
         }
-        for (let x = s.x - half - 2; x <= s.x + half + 2; x += 1) PW.refreshGroundTop(world, x);
+        for (let x = s.x - half - Li(2); x <= s.x + half + Li(2); x += 1) PW.refreshGroundTop(world, x);
         city.shaft = null;
         return false;
       }
@@ -3188,20 +3188,20 @@
         const y1 = Math.min(s.bottom, s.y + SHAFT_STEP);
         // (a shaft stops short of a mountain's road tunnel: its foot is where it stands then)
         // (and short of an underground lake under it - N136: a shaft is never sunk into the water)
-        if ((PW.mining.crossesRoad && PW.mining.crossesRoad(world, s.x - 34, s.y, s.x + 34, y1 + 34))
-          || (PW.mining.crossesAquifer && PW.mining.crossesAquifer(world, s.x - 34, s.y, s.x + 34, y1 + 34))) {
-          if (s.y - s.top < 40) { s.done = true; s.why = 'a road tunnel or a lake under it'; return false; }
+        if ((PW.mining.crossesRoad && PW.mining.crossesRoad(world, s.x - Li(34), s.y, s.x + Li(34), y1 + Li(34)))
+          || (PW.mining.crossesAquifer && PW.mining.crossesAquifer(world, s.x - Li(34), s.y, s.x + Li(34), y1 + Li(34)))) {
+          if (s.y - s.top < Li(40)) { s.done = true; s.why = 'a road tunnel or a lake under it'; return false; }
           s.bottom = s.y;
         } else {
           // (the neck: narrow through the made ground the core stands in, the shaft's full width below)
-          const half = s.y - s.top < 40 ? NECK : 11;
+          const half = s.y - s.top < Li(40) ? NECK : Li(11);
           if (!PW.tunnels.digBox(world, net, s.x - half, s.y, s.x + half, y1, { kind: 'shaft', keepOre: true }).ok) { s.done = true; s.why = 'blocked'; return false; }
-          if (ST.ladder) ST.ladder(world, s.x - 2, s.y, y1 - 1);
+          if (ST.ladder) ST.ladder(world, s.x - Li(2), s.y, y1 - 1);
           s.y = y1;
         }
         if (s.y >= s.bottom) {
           // the shaft's foot: a landing, and the branches set out from the shaft
-          PW.tunnels.digBox(world, net, s.x - 34, s.bottom - 30, s.x + 34, s.bottom + 2, { kind: 'room', keepOre: true });
+          PW.tunnels.digBox(world, net, s.x - Li(34), s.bottom - Li(30), s.x + Li(34), s.bottom + Li(2), { kind: 'room', keepOre: true });
           s.sunk = true; s.sunkAt = T.time;
         }
         // (the way out leaves as soon as the shaft has passed its level)
@@ -3236,17 +3236,17 @@
     // base's troopers come up and walk out (PW.game's way out - hulls still wait for the road tunnel).
     // And the base's tunnels are joined to its side's main base: a drive from the shaft's foot to the
     // capital's shaft, slowly, as the rest of its tunnel grows.
-    const ADIT_STEP = 12, ADIT_H = 30, ADIT_MAX = 6000, ROOM_W = 80, ROOM_H = 44, SETTLE = 6, CORE_BUILD = 0.08;
+    const ADIT_STEP = Li(12), ADIT_H = Li(30), ADIT_MAX = Li(6000), ROOM_W = Li(80), ROOM_H = Li(44), SETTLE = 6, CORE_BUILD = 0.08;
     const front = (city) => (city.faction === 'right' ? -1 : 1);
     function exitPlan(city, s) {
       const rel = world.layout && world.layout.relief;
       if (!rel) return null;
       const dir = front(city);
       let x = s.x;
-      while (x > 80 && x < world.width - 80 && rel[x] > 0.15) x += dir * 8;
+      while (x > Li(80) && x < world.width - Li(80) && rel[x] > 0.15) x += dir * Li(8);
       const row = world.groundTop[x] - 1;
-      if (row - s.top < 60 || row > world.height - 160) return null;   // (a base at the foot: its gate is its way)
-      return { dir, row, x: s.x + dir * 11, footX: x, done: false, why: null, room: null, core: null };
+      if (row - s.top < Li(60) || row > world.height - Li(160)) return null;   // (a base at the foot: its gate is its way)
+      return { dir, row, x: s.x + dir * Li(11), footX: x, done: false, why: null, room: null, core: null };
     }
     function stepExit(city, s, net, T) {
       const e = s.exit;
@@ -3254,15 +3254,19 @@
       if (!e.done) {
         const nx = e.x + e.dir * ADIT_STEP, a = Math.min(e.x, nx), b = Math.max(e.x, nx);
         // (meeting a mountain road tunnel the adit stops there: that is its way out)
-        if (PW.mining.crossesRoad && PW.mining.crossesRoad(world, a, e.row - ADIT_H - 4, b, e.row + 4)) { e.done = true; e.via = 'road tunnel'; return; }
+        if (PW.mining.crossesRoad && PW.mining.crossesRoad(world, a, e.row - ADIT_H - Li(4), b, e.row + Li(4))) { e.done = true; e.via = 'road tunnel'; return; }
         // (a way out is cut clean: ore in its way is broken out with the rock, and a cave it crosses
         // gets a floor laid level across it - no lump to climb, no pit to fall in)
         if (Math.abs(nx - s.x) > ADIT_MAX || !PW.tunnels.digBox(world, net, a, e.row - ADIT_H + 1, b, e.row, { kind: 'drift', exact: true }).ok) { e.why = 'blocked'; return; }
         levelFloor(a, b, e.row);
         e.x = nx;
         // (daylight: the flank's surface ahead has come down to the adit's floor)
-        const ahead = Math.max(0, Math.min(world.width - 1, e.x + e.dir * 6));
-        if (world.groundTop[ahead] >= e.row - 2) { e.done = true; e.mouth = e.x; portal(e, net); }
+        const ahead = Math.max(0, Math.min(world.width - 1, e.x + e.dir * Li(6)));
+        // (k>1: the flank keeps its grade while a man's step shrinks with the cells - the mouth is
+        // only through when the very next column is down to the floor too, no lined sliver left
+        // standing in it taller than a step; at k=1 this is the same test as ever)
+        const near = SCALE_K === 1 ? ahead : Math.max(0, Math.min(world.width - 1, e.x + e.dir));
+        if (world.groundTop[ahead] >= e.row - Li(2) && world.groundTop[near] >= e.row - Li(2)) { e.done = true; e.mouth = e.x; portal(e, net); }
         return;
       }
       // (the way out kept clear: what falls into the adit - a tree felled over its mouth, rock off the
@@ -3270,7 +3274,7 @@
       // seed 11 a tree came down into the mouth and left the adit 20 rows high for a 25-row man)
       if (e.mouth !== undefined && T.time >= (e.muckAt || 0)) {
         e.muckAt = T.time + 2;
-        const a = Math.min(s.x + e.dir * 12, e.mouth + e.dir * 8), b = Math.max(s.x + e.dir * 12, e.mouth + e.dir * 8);
+        const a = Math.min(s.x + e.dir * Li(12), e.mouth + e.dir * Li(8)), b = Math.max(s.x + e.dir * Li(12), e.mouth + e.dir * Li(8));
         for (let x = a; x <= b; x += 1) for (let y = e.row - ADIT_H + 1; y <= e.row; y += 1) {
           const id = PW.get(world, x, y) & 63;
           if (id === M.DEBRIS || id === M.RUBBLE || id === M.LOOSE_SOIL || id === M.LOOSE_STONE || id === M.ASH || id === M.SAND
@@ -3278,7 +3282,7 @@
         }
       }
       if (!e.room) {
-        const a = s.x + e.dir * 12, b = s.x + e.dir * (12 + ROOM_W);
+        const a = s.x + e.dir * Li(12), b = s.x + e.dir * (Li(12) + ROOM_W);
         if (!PW.tunnels.digBox(world, net, Math.min(a, b), e.row - ROOM_H + 1, Math.max(a, b), e.row, { kind: 'room', exact: true }).ok) { e.why = 'no room'; return; }
         levelFloor(Math.min(a, b), Math.max(a, b), e.row);
         e.room = { x0: Math.min(a, b), x1: Math.max(a, b), y0: e.row - ROOM_H + 1, y1: e.row, at: T.time };
@@ -3306,7 +3310,7 @@
     // what bears, a few rows at most - a cave's pit under it is bridged, not filled).
     function levelFloor(a, b, row) {
       for (let x = a; x <= b; x += 1) {
-        for (let y = row + 1; y <= row + 4; y += 1) {
+        for (let y = row + 1; y <= row + Li(4); y += 1) {
           const id = PW.get(world, x, y) & 63;
           if (!PW.mat.open[id] && id !== M.WATER) break;
           PW.set(world, x, y, M.STONE | ((PW.hash2(x, y) & 3) << 6), Q);
@@ -3316,9 +3320,9 @@
     // The adit's mouth: a cast frame on the flank, two posts and a lintel, on the back layer.
     function portal(e, net) {
       const steel = PW.abgr ? PW.abgr(92, 96, 100, 255) : 0, dark = PW.abgr ? PW.abgr(54, 56, 60, 255) : 0;
-      for (const dx of [0, 1, 2, 3]) for (let y = e.row - ADIT_H - 2; y <= e.row; y += 1) {
-        const x = e.mouth - e.dir * (2 + dx);
-        if (dx >= 2 && y > e.row - ADIT_H) continue;
+      for (let dx = 0; dx <= Li(3); dx += 1) for (let y = e.row - ADIT_H - Li(2); y <= e.row; y += 1) {
+        const x = e.mouth - e.dir * (Li(2) + dx);
+        if (dx >= Li(2) && y > e.row - ADIT_H) continue;
         PW.setLayer(world, 'back', x, y, dx === 1 ? dark : steel);
         PW.setFlag(world, x, y, FLAG.FIXTURE);
       }
@@ -3327,12 +3331,12 @@
     // hazard band at its foot - back layer only (nothing in a man's way).
     function drawSpawnCore(k, city) {
       const c = (r, g, b) => (PW.abgr ? PW.abgr(r, g, b, 255) : 0);
-      const H = 26, upTo = Math.round(H * k.build);
+      const H = Li(26), upTo = Math.round(H * k.build);
       for (let h = 0; h < upTo; h += 1) {
         const y = k.y - h;
-        for (let dx = -8; dx <= 8; dx += 1) {
-          const x = k.x + dx, edge = Math.abs(dx) >= 7, band = h < 2;
-          const glow = Math.abs(dx) <= 3 && h >= 6 && h <= 18;
+        for (let dx = -Li(8); dx <= Li(8); dx += 1) {
+          const x = k.x + dx, edge = Math.abs(dx) >= Li(7), band = h < Li(2);
+          const glow = Math.abs(dx) <= Li(3) && h >= Li(6) && h <= Li(18);
           const col = band ? ((((x >> 1) + h) & 1) ? c(222, 186, 52) : c(30, 30, 32))
             : edge ? c(110, 114, 120) : glow ? (city.faction === 'right' ? c(240, 96, 80) : c(96, 214, 236)) : c(64, 68, 74);
           PW.setLayer(world, 'back', x, y, col);
@@ -3351,29 +3355,29 @@
         const dir = Math.sign(cs.x - s.x) || 1;
         // (its level: deep under the lowest ground between - the drive keeps well under the land all
         // the way, under the valleys too - and no higher than the capital's shaft reaches)
-        let row = Math.max(cs.top + 80, Math.min(cs.bottom, s.bottom));
+        let row = Math.max(cs.top + Li(80), Math.min(cs.bottom, s.bottom));
         // (the land's own surface - a shaft or pit open to the sky is not the ground's level)
         const land = world.surface0 || world.groundTop;
-        for (let x = Math.min(s.x, cs.x); x <= Math.max(s.x, cs.x); x += 16) row = Math.max(row, land[x] + 200);
-        row = Math.min(world.height - 260, row);   // (room left under it to go below what stands in its way)
-        const x = s.x + dir * 11;
-        s.link = { to: cap.id, node: { x: cs.x - dir * 11, y: row - 8 }, shaftX: cs.x, capBottom: cs.bottom, row, x, y: row, dir, steps: 0, caves: 0, path: [x, row], from: { x, y: row }, end: null, opened: null, through: true };
+        for (let x = Math.min(s.x, cs.x); x <= Math.max(s.x, cs.x); x += Li(16)) row = Math.max(row, land[x] + Li(200));
+        row = Math.min(world.height - Li(260), row);   // (room left under it to go below what stands in its way)
+        const x = s.x + dir * Li(11);
+        s.link = { to: cap.id, node: { x: cs.x - dir * Li(11), y: row - Li(8) }, shaftX: cs.x, capBottom: cs.bottom, row, x, y: row, dir, steps: 0, caves: 0, path: [x, row], from: { x, y: row }, end: null, opened: null, through: true };
       }
       const L = s.link;
       // (the base's shaft first goes on down to the drive's level)
       if (s.y < L.row) {
         const y1 = Math.min(L.row, s.y + SHAFT_STEP);
-        if (!PW.tunnels.digBox(world, net, s.x - 11, s.y, s.x + 11, y1, { kind: 'shaft', keepOre: true }).ok) { L.end = 'stopped'; return; }
-        if (ST.ladder) ST.ladder(world, s.x - 2, s.y, y1 - 1);
+        if (!PW.tunnels.digBox(world, net, s.x - Li(11), s.y, s.x + Li(11), y1, { kind: 'shaft', keepOre: true }).ok) { L.end = 'stopped'; return; }
+        if (ST.ladder) ST.ladder(world, s.x - Li(2), s.y, y1 - 1);
         s.y = y1;
         return;
       }
-      if (Math.abs(L.x - L.node.x) <= 12) {
+      if (Math.abs(L.x - L.node.x) <= Li(12)) {
         // (through into the capital's shaft - a raise up to its foot where the drive runs under it)
-        PW.tunnels.digBox(world, net, Math.min(L.x, L.shaftX + L.dir * 11), L.y - ADIT_H + 1, Math.max(L.x, L.shaftX + L.dir * 11), L.y, { kind: 'drift', exact: true, through: true });
+        PW.tunnels.digBox(world, net, Math.min(L.x, L.shaftX + L.dir * Li(11)), L.y - ADIT_H + 1, Math.max(L.x, L.shaftX + L.dir * Li(11)), L.y, { kind: 'drift', exact: true, through: true });
         if (L.y > L.capBottom) {
-          PW.tunnels.digBox(world, net, L.shaftX - 11, L.capBottom - 2, L.shaftX + 11, L.y, { kind: 'shaft', exact: true, through: true });
-          if (ST.ladder) ST.ladder(world, L.shaftX - 2, L.capBottom - 2, L.y - 1);
+          PW.tunnels.digBox(world, net, L.shaftX - Li(11), L.capBottom - Li(2), L.shaftX + Li(11), L.y, { kind: 'shaft', exact: true, through: true });
+          if (ST.ladder) ST.ladder(world, L.shaftX - Li(2), L.capBottom - Li(2), L.y - 1);
         }
         L.end = 'joined';
         note(city, 'its tunnels reach the capital\'s');
@@ -3383,18 +3387,18 @@
       // flight of stairs at a time, and on at the new level; a few tries, then it stops there)
       if (L.under > 0) {
         // (down where there is depth for it, else up over it - never within the cover of the land)
-        if (!L.way) L.way = L.y + 70 < world.height - 150 ? 2 : -2;
-        const nx = L.vert ? L.x : L.x + L.dir * 3, ny = L.y + L.way;
+        if (!L.way) L.way = L.y + Li(70) < world.height - Li(150) ? 2 : -2;
+        const nx = L.vert ? L.x : L.x + L.dir * Li(3), ny = L.y + L.way;
         // (the vertical way round an underground lake is a shaft a man's width, on the near side)
-        const bx0 = L.vert ? (L.dir > 0 ? L.x - 12 : L.x) : Math.min(L.x, nx), bx1 = L.vert ? (L.dir > 0 ? L.x : L.x + 12) : Math.max(L.x, nx);
-        const tooHigh = ny - ADIT_H < (world.surface0 || world.groundTop)[Math.max(0, Math.min(world.width - 1, nx))] + 160;
-        const wet = PW.mining.crossesAquifer && PW.mining.crossesAquifer(world, bx0, ny - ADIT_H - 4, bx1, ny + 4);
-        if (ny > world.height - 150 || tooHigh || wet || !PW.tunnels.digBox(world, net, bx0, ny - ADIT_H + 1, bx1, ny, { kind: L.vert ? 'shaft' : 'incline', keepOre: true, exact: true, through: true }).ok) {
+        const bx0 = L.vert ? (L.dir > 0 ? L.x - Li(12) : L.x) : Math.min(L.x, nx), bx1 = L.vert ? (L.dir > 0 ? L.x : L.x + Li(12)) : Math.max(L.x, nx);
+        const tooHigh = ny - ADIT_H < (world.surface0 || world.groundTop)[Math.max(0, Math.min(world.width - 1, nx))] + Li(160);
+        const wet = PW.mining.crossesAquifer && PW.mining.crossesAquifer(world, bx0, ny - ADIT_H - Li(4), bx1, ny + Li(4));
+        if (ny > world.height - Li(150) || tooHigh || wet || !PW.tunnels.digBox(world, net, bx0, ny - ADIT_H + 1, bx1, ny, { kind: L.vert ? 'shaft' : 'incline', keepOre: true, exact: true, through: true }).ok) {
           if (!L.flipped) { L.flipped = true; L.way = -L.way; return; }
           L.end = 'stopped'; L.why = `no way past at ${L.x},${L.y}`; return;
         }
-        for (let d = 0; d <= 3; d += 1) PW.setFlag(world, L.x + L.dir * d, ny, FLAG.LADDER);
-        L.x = nx; L.y = ny; L.node.y = ny - 8; L.path.push(L.x, L.y);
+        for (let d = 0; d <= Li(3); d += 1) PW.setFlag(world, L.x + L.dir * d, ny, FLAG.LADDER);
+        L.x = nx; L.y = ny; L.node.y = ny - Li(8); L.path.push(L.x, L.y);
         L.under -= 1;
         if (!L.under) L.vert = false;
         return;
@@ -3403,24 +3407,24 @@
       const r = PW.mining.driveStep(world, net, L);
       if (r === 'stop') {
         // (what stood in its way, for the suites)
-        const ax = L.x + L.dir * 12, seen = new Set();
-        for (let y = L.y - ADIT_H - 4; y <= L.y + 4; y += 2) for (let x = Math.min(L.x, ax); x <= Math.max(L.x, ax); x += 2) {
+        const ax = L.x + L.dir * Li(12), seen = new Set();
+        for (let y = L.y - ADIT_H - Li(4); y <= L.y + Li(4); y += 2) for (let x = Math.min(L.x, ax); x <= Math.max(L.x, ax); x += 2) {
           const id = PW.get(world, x, y) & 63;
           if (id === M.REINFORCED) { const o = PW.getOwner(world, x, y); seen.add(`lining of ${o}`); }
         }
-        if (PW.mining.crossesRoad && PW.mining.crossesRoad(world, Math.min(L.x, ax), L.y - ADIT_H - 4, Math.max(L.x, ax), L.y + 4)) seen.add('a road tunnel');
-        if (L.y - ADIT_H < (world.surface0 || world.groundTop)[Math.max(0, Math.min(world.width - 1, ax))] + 140) seen.add('the land too near over it');
+        if (PW.mining.crossesRoad && PW.mining.crossesRoad(world, Math.min(L.x, ax), L.y - ADIT_H - Li(4), Math.max(L.x, ax), L.y + Li(4))) seen.add('a road tunnel');
+        if (L.y - ADIT_H < (world.surface0 || world.groundTop)[Math.max(0, Math.min(world.width - 1, ax))] + Li(140)) seen.add('the land too near over it');
         L.blockedBy = [...seen].slice(0, 4).join(', ') || 'unknown';
         L.unders = (L.unders || 0) + 1;
         L.way = 0; L.flipped = false;
         // (N136: an underground lake ahead is gone round, under it or over it, by as much as it
         // takes - its whole height and the keep, not the usual 60 rows - choosing the side the
         // land and the world's floor leave room on)
-        const aq = ((world.layout && world.layout.aquifers) || []).find((a) => ax >= a.x0 - 20 && L.x <= a.x1 + 20 || ax <= a.x1 + 20 && L.x >= a.x0 - 20);
-        if (aq && L.y >= aq.roof - 40 && L.y - ADIT_H <= aq.bottom + 40) {
-          const downRows = aq.bottom + 16 + ADIT_H - L.y, upRows = L.y - (aq.roof - 16);
-          const roomUp = aq.roof - 16 - ADIT_H > (world.surface0 || world.groundTop)[Math.max(0, Math.min(world.width - 1, aq.x))] + 160;
-          const roomDown = aq.bottom + 16 + ADIT_H < world.height - 150;
+        const aq = ((world.layout && world.layout.aquifers) || []).find((a) => ax >= a.x0 - Li(20) && L.x <= a.x1 + Li(20) || ax <= a.x1 + Li(20) && L.x >= a.x0 - Li(20));
+        if (aq && L.y >= aq.roof - Li(40) && L.y - ADIT_H <= aq.bottom + Li(40)) {
+          const downRows = aq.bottom + Li(16) + ADIT_H - L.y, upRows = L.y - (aq.roof - Li(16));
+          const roomUp = aq.roof - Li(16) - ADIT_H > (world.surface0 || world.groundTop)[Math.max(0, Math.min(world.width - 1, aq.x))] + Li(160);
+          const roomDown = aq.bottom + Li(16) + ADIT_H < world.height - Li(150);
           if (roomDown || roomUp) {
             L.way = roomDown && (downRows <= upRows || !roomUp) ? 2 : -2;
             L.under = Math.ceil((L.way > 0 ? downRows : upRows) / 2) + 4;
@@ -3429,14 +3433,14 @@
             L.blockedBy = [...seen].slice(0, 4).join(', ');
           }
         }
-        if (L.unders > 6) { L.end = 'stopped'; L.why = `stopped ${L.unders - 1} times, last at ${L.x},${L.y}`; } else if (!L.under) L.under = 30;   // (60 rows down or up, 90 along)
+        if (L.unders > 6) { L.end = 'stopped'; L.why = `stopped ${L.unders - 1} times, last at ${L.x},${L.y}`; } else if (!L.under) L.under = Math.ceil(Li(60) / 2);   // (60 rows down or up, 90 along)
       } else if (r === 'done') L.opened = null;   // (a mine opened on its way: it drives on)
     }
     // A branch leaves the shaft at the row nearest its ore's depth, through the shaft's side wall.
     function branch(s, node, born) {
       const dir = Math.sign(node.x - s.x) || 1;
-      const y = Math.max(s.top + 80, Math.min(s.bottom, Math.round(node.y + 8)));
-      const x = s.x + dir * 11;
+      const y = Math.max(s.top + Li(80), Math.min(s.bottom, Math.round(node.y + Li(8))));
+      const x = s.x + dir * Li(11);
       const b = { node, x, y, dir, steps: 0, caves: 0, path: [x, y], from: { x, y }, born, end: null, opened: null };
       s.branches.push(b);
       return b;

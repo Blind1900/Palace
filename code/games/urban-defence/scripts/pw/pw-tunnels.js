@@ -18,14 +18,14 @@
   const PW = window.PW;
   const { M, FLAG, ID_MASK, CHUNK_SHIFT, CHUNK_MASK, CHUNK_CELLS } = PW;
 
-  const RATE = 3;          // cells of tunnel developed per second along a branch
-  const LINE = 4;          // lining thickness (0.28 m)
-  const SET_PITCH = 36;    // timber sets 2.5 m apart
-  const RIB_PITCH = 40;    // steel ribs 2.8 m apart
-  const LAMP_PITCH = 64;
   // (the rescale, PW.SCALE: today's rows over k, whole cells - n itself at the default)
   const SCALE_K = (PW.SCALE && PW.SCALE.k) || 1;
   const Li = (n) => (SCALE_K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / SCALE_K)));
+  const RATE = 3 / SCALE_K;    // cells of tunnel developed per second along a branch (its metres kept)
+  const LINE = Li(4);          // lining thickness (0.28 m)
+  const SET_PITCH = Li(36);    // timber sets 2.5 m apart
+  const RIB_PITCH = Li(40);    // steel ribs 2.8 m apart
+  const LAMP_PITCH = Li(64);
   const ROOF_RAISE = 0.015;  // N109: roofs 1.5% higher than laid out, in whole rows (more head room)
   const ROOF_COVER = Li(6);  // ...but never within this many rows of the surface
   const ROAD_CLEAR = 96;     // N104: a road tunnel's open rows over its road (pw-road-tunnels' CLEAR)
