@@ -62,14 +62,14 @@
           stats.blown += 1;
           if (particles && F && (x + y) % 3 === 0) {
             const h = PW.hash2(x, y);
-            particles.spawn(x + 0.5, y - 0.5, ((h & 127) - 64) * 1.2, -90 - (h >>> 7 & 63), M.DEBRIS | 3 << 6, 0, F.LAND | F.DAMAGE, 5);
+            particles.spawn(x + 0.5, y - 0.5, (((h & 127) - 64) * 1.2) / SCALE_K, (-90 - (h >>> 7 & 63)) / SCALE_K, M.DEBRIS | 3 << 6, 0, F.LAND | F.DAMAGE, 5);
           }
         }
       }
     }
     // The rows the core unit takes: from the translator's mouth down to its bed's underside (the
     // vault floor below it is the building's, and stays behind when the core rises).
-    const columnOf = (core) => ({ x0: core.x - REACH, x1: core.x + REACH, top: core.y - 17, bottom: core.y + 11 });
+    const columnOf = (core) => ({ x0: core.x - REACH, x1: core.x + REACH, top: core.y - Li(17), bottom: core.y + Li(11) });
     // (air, smoke and dust are open; rubble is pushed aside; anything else stands in the way)
     const open = (x, y) => PW.mat.phase[PW.get(world, x, y) & ID_MASK] <= PW.PHASE.GAS;
     const loose = (x, y) => LOOSE[PW.get(world, x, y) & ID_MASK] === 1;
@@ -94,7 +94,7 @@
       if (!s.length || s.filter(([x, lo]) => loose(x, lo - 1)).length > s.length / 4) return false;
       // (any part of the orb's flank in the open will do)
       const x0 = s[0][0], x1 = s[s.length - 1][0];
-      for (let y = core.y - 5; y <= core.y + 5; y += 1) if (open(x0 - 1, y) || open(x1 + 1, y)) return true;
+      for (let y = core.y - Li(5); y <= core.y + Li(5); y += 1) if (open(x0 - 1, y) || open(x1 + 1, y)) return true;
       return false;
     }
     // N86: the open drop under the ball - the fewest open rows below any of its body columns
@@ -102,7 +102,7 @@
     function gapBelow(core) {
       let gap = Infinity;
       for (const [x, , hi] of spans(core)) {
-        if (Math.abs(x - core.x) > 7) continue;
+        if (Math.abs(x - core.x) > Li(7)) continue;
         let n = 0;
         while (n <= CLEAR_RISE && PW.mat.phase[PW.get(world, x, hi + 1 + n) & ID_MASK] <= PW.PHASE.GAS) n += 1;
         if (n < gap) gap = n;
@@ -150,7 +150,7 @@
       // Only the ball's own body falls (x within 7 of the axis): the thin connector filaments
       // at the unit's edge tear and stay at the rim - the gift torn from its sockets - rather
       // than hold the whole ball hanging off a floating bed remnant.
-      const s = spans(core).filter(([x]) => Math.abs(x - core.x) <= 7);
+      const s = spans(core).filter(([x]) => Math.abs(x - core.x) <= Li(7));
       if (!s.length) return false;
       for (const [x, , hi] of s) {
         const below = PW.get(world, x, hi + 1) & ID_MASK;
@@ -170,7 +170,7 @@
     // by the free cores' own periodic look.
     function supportLost(x0, y0, x1, y1) {
       const mark = (holder) => {
-        if (holder.x + REACH >= x0 && holder.x - REACH <= x1 && holder.y + 14 >= y0 && holder.y - 20 <= y1) holder.checkSupport = tick || 1;
+        if (holder.x + REACH >= x0 && holder.x - REACH <= x1 && holder.y + Li(14) >= y0 && holder.y - Li(20) <= y1) holder.checkSupport = tick || 1;
       };
       for (const b of world.buildings || []) for (const core of b.cores || []) if (!core.orb) mark(core);
       for (const s of world.seedCores || []) mark(s);
@@ -209,7 +209,7 @@
       if (c) {
         // Take the risen copy apart (its unowned cells, wherever it stopped)...
         const col = columnOf(core);
-        for (let y = col.top - 4; y <= col.bottom + 4; y += 1) for (let x = col.x0; x <= col.x1; x += 1) {
+        for (let y = col.top - Li(4); y <= col.bottom + Li(4); y += 1) for (let x = col.x0; x <= col.x1; x += 1) {
           if (own(x, y)) { PW.set(world, x, y, M.AIR, { quiet: true }); PW.setLayer(world, 'paint', x, y, 0); }
         }
         core.y = core.homeY;
@@ -219,7 +219,7 @@
           const role = c.role[i];
           if (role !== 15 && role !== 8 && role !== 9) continue;   // GRATE, CORE, CRADLE
           const x = b.ox + lx, y = b.oy + ly;
-          if (Math.abs(x - core.x) > REACH || y < core.homeY - 18 || y > core.homeY + 12) {
+          if (Math.abs(x - core.x) > REACH || y < core.homeY - Li(18) || y > core.homeY + Li(12)) {
             if (role !== 15 || Math.abs(x - core.x) > REACH) continue;
           }
           const id = PW.get(world, x, y) & ID_MASK;
@@ -227,7 +227,7 @@
           if (id !== M.AIR && !LOOSE[id] && PW.getOwner(world, x, y) !== b.id && PW.getOwner(world, x, y) !== 0) continue;
           // Flood water in the vault is never destroyed by the re-seat: it leaves as a water
           // particle (PS's catch on the N42O flood - 17 cells vanished under a settling core).
-          if (id === M.WATER && particles) particles.spawn(x + 0.5, y + 0.5, 0, -30, M.WATER, 0, F.WATER, 6);
+          if (id === M.WATER && particles) particles.spawn(x + 0.5, y + 0.5, 0, -30 / SCALE_K, M.WATER, 0, F.WATER, 6);
           PW.set(world, x, y, c.mat[i], { quiet: true });
           PW.setLayer(world, 'paint', x, y, c.paint[i]);
           PW.setOwner(world, x, y, b.id);
@@ -261,7 +261,7 @@
           moved += 1;
           if (particles && F) {
             const h = PW.hash3(x, y, tick), side = core.x < mid ? -1 : 1;
-            particles.spawn(x + 0.5, y + 0.5, side * (40 + (h & 31)), -60 - (h >>> 5 & 31), m, 0, F.LAND, 6);
+            particles.spawn(x + 0.5, y + 0.5, (side * (40 + (h & 31))) / SCALE_K, (-60 - (h >>> 5 & 31)) / SCALE_K, m, 0, F.LAND, 6);
           }
         }
       }
@@ -273,8 +273,8 @@
     // floating grating box (N18O). The repair rebuilds bottom-up, so the bed returns first.
     function bedStands(b, core) {
       let n = 0;
-      for (let x = core.x - 6; x <= core.x + 6; x += 1) {
-        for (let y = core.homeY + 7; y <= core.homeY + 12; y += 1) {
+      for (let x = core.x - Li(6); x <= core.x + Li(6); x += 1) {
+        for (let y = core.homeY + Li(7); y <= core.homeY + Li(12); y += 1) {
           if (PW.getOwner(world, x, y) === b.id) { n += 1; break; }
         }
       }
@@ -283,8 +283,8 @@
     // Is the core's home region rebuilt and clear - nothing foreign and nothing loose in the
     // vault box it would occupy? (Its own building's cells and open air are what belong there.)
     function homeOpen(b, core) {
-      for (let y = core.homeY - 16; y <= core.homeY + 11; y += 1) {
-        for (let x = core.x - 11; x <= core.x + 11; x += 1) {
+      for (let y = core.homeY - Li(16); y <= core.homeY + Li(11); y += 1) {
+        for (let x = core.x - Li(11); x <= core.x + Li(11); x += 1) {
           const id = PW.get(world, x, y) & ID_MASK;
           if (id === M.AIR || LOOSE[id]) continue;
           if (PW.getOwner(world, x, y) === b.id) continue;
@@ -321,7 +321,7 @@
       let wet = false;
       for (let x = b.body.left; x <= b.body.right; x += 1) {
         let y = Math.max(1, b.body.top - 6);
-        for (; y < b.ground + 140 && y < world.height - 2; y += 1) {
+        for (; y < b.ground + Li(140) && y < world.height - 2; y += 1) {
           const id = PW.get(world, x, y) & ID_MASK;
           if (PW.mat.phase[id] <= PW.PHASE.GAS) continue;
           if (id === M.CORE && !PW.getOwner(world, x, y)) continue;
@@ -580,8 +580,8 @@
         if (alive) { holder.wasAlive = true; holder.dead = false; return; }
         if (!holder.wasAlive || holder.dead) return;
         holder.dead = true;
-        if (PW.explode) PW.explode(world, particles, { x, y, radius: big ? 30 : 18, power: big ? 2 : 1.3 });
-        if (world.pipes && world.pipes.notifyDamage) world.pipes.notifyDamage(x - 46, x + 46);
+        if (PW.explode) PW.explode(world, particles, { x, y, radius: big ? Li(30) : Li(18), power: big ? 2 : 1.3 });
+        if (world.pipes && world.pipes.notifyDamage) world.pipes.notifyDamage(x - Li(46), x + Li(46));
         if (particles && F) {
           for (let i = 0; i < 14; i += 1) {
             const h = PW.hash3(x, i, tick), a = (i / 14) * Math.PI * 2;
@@ -640,8 +640,8 @@
             // spanning a hollow is support (the sag leaves made solids standing). Only when
             // the bed itself is gone from under the ball is the ball given up.
             let bears = 0;
-            for (let x = core.x - 6; x <= core.x + 6; x += 1) {
-              for (let y = core.y + 2; y <= core.y + 12; y += 1) {
+            for (let x = core.x - Li(6); x <= core.x + Li(6); x += 1) {
+              for (let y = core.y + Li(2); y <= core.y + Li(12); y += 1) {
                 const id = PW.get(world, x, y) & ID_MASK;
                 // (the cradle, the bed, rubble, anything - but never the ball's own matter)
                 if (id !== M.AIR && id !== M.CORE && PW.mat.phase[id] > PW.PHASE.GAS) { bears += 1; break; }

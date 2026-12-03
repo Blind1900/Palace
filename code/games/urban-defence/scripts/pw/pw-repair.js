@@ -365,8 +365,8 @@
     // a building's cores are out of their vaults, their whole descent corridor is left unscanned:
     // a risen core IS its own cells and brings them back down with it, and nothing may be rebuilt
     // across its way home. Once the cores settle, the corridor is scanned like everything else.
-    const inUnit = (b, x, y) => !!b.coresOpen && (b.cores || []).some((core) => !core.orb && !core.settled && !core.lost && Math.abs(x - core.x) <= 14
-      && y >= Math.min(core.y, core.homeY ?? core.y) - 18 && y <= (core.homeY ?? core.y) + 11);
+    const inUnit = (b, x, y) => !!b.coresOpen && (b.cores || []).some((core) => !core.orb && !core.settled && !core.lost && Math.abs(x - core.x) <= Li(14)
+      && y >= Math.min(core.y, core.homeY ?? core.y) - Li(18) && y <= (core.homeY ?? core.y) + Li(11));
     // ---- N98 (the user's, 2026-11-22): the work vents through the building's top --------------------
     // While the crews work, the dust and the gas of the work go out through vents in the roof, as a
     // ventilation system's would. A building's vents (b.vents, found once per blueprint) are the
