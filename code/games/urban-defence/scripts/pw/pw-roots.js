@@ -244,12 +244,16 @@
       tip.grip = null; tip.timer = 0;
     }
     // (the ore at the core: its side's HM, as a pipe's delivery to a core is - see the header)
+    // (handed in at the capital's main, as WGM's pipes take it - PW.pipes.receive: into its line's
+    // lane at the core's connector, or, no line threaded yet, its side's stock whole. Where there are
+    // no such pipes, its side's stock, as a pipe's delivery to a core is)
     function deliver(sys, hm) {
+      stats.hm += hm;
+      if (PW.pipes && PW.pipes.receive && sys.city.main) { PW.pipes.receive(sys.city.main.owner, 'hm', hm); return; }
       const st = world.stock && world.stock[sys.side];
       if (st) st.hm += hm;
       if (!world.hmDelivered) world.hmDelivered = {};
       world.hmDelivered[sys.side] = (world.hmDelivered[sys.side] || 0) + hm;
-      stats.hm += hm;
     }
     // What still joins the core: the roots' cells looked over, those no longer root (blown away)
     // let go, and a flood from the core through the rest - what it does not reach is cut off, and
@@ -397,4 +401,10 @@
   }
 
   PW.createRoots = createRoots;
+  // (the pages' handle - WGM's hooks in pw-app and pw-capital-lab: a world's roots made on its first
+  // step, stepped and drawn each frame; they grow only while PW.ROOTS or PW.RETIRED is on - see on)
+  PW.roots = {
+    step: (world, dt) => (world.roots || createRoots(world)).step(dt),
+    draw: (renderer, world) => { if (world && world.roots) world.roots.draw(renderer); },
+  };
 })();

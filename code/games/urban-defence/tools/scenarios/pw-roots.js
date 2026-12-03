@@ -10,7 +10,8 @@ const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
 const info = (t) => checks.push(`INFO ${t}`);
 const shots = [];
 const view = async (name, x, y, z) => { pwLab.focus(x, y, z); for (let t = 0; t < 6; t += 1) await sleep(100); shots.push(await shot(name)); };
-const R = world.roots, M = PW.M, W = world.width;
+// (a world's roots, made on its first step by the page's hook - or here, if the test comes first)
+const R = world.roots || (PW.createRoots ? PW.createRoots(world) : null), M = PW.M, W = world.width;
 // (the game's scale - pw-core's PW.SCALE: lengths in cells over k, sc a float, sci whole cells; an
 // ore cell k^2 of today's ore, harvested in k^2 the time. k = 1 as before)
 const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
