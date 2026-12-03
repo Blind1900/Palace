@@ -306,28 +306,29 @@
       // Round timber pillars (5 cells, about 35 cm) every 22 cells from the outer ends inward on
       // stone footings, locked by nuki tie-beams running through them every 20 rows.
       const posts = [];
-      for (let x = hi - 2; x >= lo + 2; x -= 22) posts.push(x);
-      if (!posts.length || posts[posts.length - 1] - lo > 11) posts.push(lo + 2);
+      for (let x = hi - Li(2); x >= lo + Li(2); x -= Li(22)) posts.push(x);
+      if (!posts.length || posts[posts.length - 1] - lo > Li(11)) posts.push(lo + Li(2));
       for (const px of posts) {
         const { top, bottom } = span(px);
-        if (bottom - top < 3 || ground(world, px) - G <= PLINTH) continue;
+        if (bottom - top < Li(3) || ground(world, px) - G <= PLINTH) continue;
         const shade = [C.asian.postLit, C.asian.post, C.asian.post, C.asian.post, C.asian.postDark];
         // (every column of a pillar goes down into the ground under it: none hangs on a slope)
-        for (let d = -2; d <= 2; d += 1) for (let y = top; y < span(px + d).bottom; y += 1) put(world, px + d, y, M.WOOD, shade[d + 2], owner);
+        const pw2 = Li(2);
+        for (let d = -pw2; d <= pw2; d += 1) for (let y = top; y < span(px + d).bottom; y += 1) put(world, px + d, y, M.WOOD, shade[Math.round((d + pw2) * 4 / Math.max(1, 2 * pw2))], owner);
         const gy = ground(world, px);
-        for (let dy = -2; dy <= 1; dy += 1) for (let d = -4 + Math.max(0, -dy - 1); d <= 4 - Math.max(0, -dy - 1); d += 1) {
+        for (let dy = -Li(2); dy <= Li(1); dy += 1) for (let d = -Li(4) + Math.max(0, -dy - 1); d <= Li(4) - Math.max(0, -dy - 1); d += 1) {
           put(world, px + d, gy + dy, M.MASONRY, dy < -1 ? tone(C.asian.footing, 1.15) : dy < 0 ? tone(C.asian.footing, 1.05) : C.asian.footing, owner);
         }
       }
-      const pl = Math.min(...posts) - 2, pr = Math.max(...posts) + 2;
-      for (let y = G + D + 14; y < G + S.supportMax; y += 20) {
+      const pl = Math.min(...posts) - Li(2), pr = Math.max(...posts) + Li(2);
+      for (let y = G + D + Li(14); y < G + S.supportMax; y += Li(20)) {
         let any = false;
         for (let x = pl; x <= pr; x += 1) {
-          if (y + 2 >= ground(world, x) - 1) continue;
+          if (y + Li(2) >= ground(world, x) - 1) continue;
           any = true;
           put(world, x, y, M.WOOD, C.asian.beamLit, owner);
-          put(world, x, y + 1, M.WOOD, C.asian.beam, owner);
-          put(world, x, y + 2, M.WOOD, tone(C.asian.beam, 0.78), owner);
+          if (Li(3) > 1) put(world, x, y + 1, M.WOOD, C.asian.beam, owner);
+          if (Li(3) > 2) put(world, x, y + 2, M.WOOD, tone(C.asian.beam, 0.78), owner);
         }
         if (!any) break;
       }
@@ -336,21 +337,21 @@
         const edge = st.side < 0 ? p.x0 : p.x1;
         for (let k = 1; k <= S.stage; k += 1) {
           const x = edge + st.side * k;
-          deco(world, x, G - 9, P.frame, owner);
-          if (k % 6 === 0 || k === S.stage) for (let dy = 1; dy < 9; dy += 1) deco(world, x, G - dy, tone(P.frame, 0.8), owner);
+          deco(world, x, G - Li(9), P.frame, owner);
+          if (k % Li(6) === 0 || k === S.stage) for (let dy = 1; dy < Li(9); dy += 1) deco(world, x, G - dy, tone(P.frame, 0.8), owner);
         }
       }
     } else if (style === 'gothic') {
       // Piers every 30 cells with pointed arches between them; the vault behind is dark stone.
       const piers = [];
-      for (let x = hi - 3; x >= lo + 3; x -= 30) piers.push(x);
-      if (piers[piers.length - 1] - lo > 12) piers.push(lo + 3);
+      for (let x = hi - Li(3); x >= lo + Li(3); x -= Li(30)) piers.push(x);
+      if (piers[piers.length - 1] - lo > Li(12)) piers.push(lo + Li(3));
       piers.sort((a, b) => a - b);
       for (let x = lo; x <= hi; x += 1) {
         const { top, bottom } = span(x);
         const g = ground(world, x);
         for (let y = top; y < g; y += 1) {
-          PW.setLayer(world, 'back', x, y, rgb((x - lo) % 14 === 0 ? C.gothic.rib : C.gothic.vault));
+          PW.setLayer(world, 'back', x, y, rgb((x - lo) % Li(14) === 0 ? C.gothic.rib : C.gothic.vault));
           PW.setOwner(world, x, y, owner);
         }
         void bottom;
@@ -358,23 +359,23 @@
       for (let n = 0; n < piers.length; n += 1) {
         const px = piers[n];
         const { top } = span(px);
-        if (ground(world, px) - G > PLINTH) for (let d = -3; d <= 2; d += 1) for (let y = top; y < span(px + d).bottom; y += 1) {
-          put(world, px + d, y, M.MASONRY, (y % 6 === 0) ? C.gothic.joint : d === -3 ? C.gothic.stoneLit : d === 2 ? C.gothic.stoneDark : C.gothic.stone, owner);
+        if (ground(world, px) - G > PLINTH) for (let d = -Li(3); d <= Li(2); d += 1) for (let y = top; y < span(px + d).bottom; y += 1) {
+          put(world, px + d, y, M.MASONRY, (y % Li(6) === 0) ? C.gothic.joint : d === -Li(3) ? C.gothic.stoneLit : d === Li(2) ? C.gothic.stoneDark : C.gothic.stone, owner);
         }
         // The pointed arch to the next pier (two arcs meeting at the crown, each centred on the
         // far springing point): masonry spandrel above the curve, open below it.
         if (n + 1 < piers.length) {
-          const a = px + 3, b = piers[n + 1] - 4, half = (b - a) / 2, mid = (a + b) / 2;
+          const a = px + Li(3), b = piers[n + 1] - Li(4), half = (b - a) / 2, mid = (a + b) / 2;
           const lowest = Math.min(ground(world, a), ground(world, b));
-          // Keep at least 32 cells of headroom under the springing so troops walk through.
-          const rise = Math.max(4, Math.min(half * 1.732, lowest - top - 4 - 32));
-          const spring = top + 4 + rise;
+          // Keep at least 32 cells (at this scale) of headroom under the springing so troops walk through.
+          const rise = Math.max(Li(4), Math.min(half * 1.732, lowest - top - Li(4) - Li(32)));
+          const spring = top + Li(4) + rise;
           for (let x = a; x <= b; x += 1) {
             const d = Math.abs(x - mid) / half;                               // 0 at the crown, 1 at a pier
             const above = half * Math.sqrt(Math.max(0, 4 - (d + 1) * (d + 1)));  // arc height over the springing
             const intrados = Math.round(spring - above * rise / (half * 1.732));
             for (let y = top; y < Math.min(intrados, ground(world, x)); y += 1) {
-              put(world, x, y, M.MASONRY, (y % 6 === 0) ? C.gothic.joint : y >= intrados - 2 ? C.gothic.stoneLit : C.gothic.stone, owner);
+              put(world, x, y, M.MASONRY, (y % Li(6) === 0) ? C.gothic.joint : y >= intrados - Li(2) ? C.gothic.stoneLit : C.gothic.stone, owner);
             }
           }
         }
@@ -385,11 +386,11 @@
         const { top } = span(x0);
         const g = ground(world, x0);
         for (let y = top; y < g + EMBED; y += 1) {
-          const out = 3 + Math.floor((y - top) / 16) * 3;
+          const out = Li(3) + Math.floor((y - top) / Li(16)) * Li(3);
           for (let d = 1; d <= out; d += 1) {
             const x = x0 + st.side * d;
             if (y >= ground(world, x) + EMBED) continue;
-            put(world, x, y, M.MASONRY, (y - top) % 16 === 0 ? C.gothic.stoneLit : (y % 6 === 0) ? C.gothic.joint : C.gothic.stone, owner);
+            put(world, x, y, M.MASONRY, (y - top) % Li(16) === 0 ? C.gothic.stoneLit : (y % Li(6) === 0) ? C.gothic.joint : C.gothic.stone, owner);
           }
         }
       }
@@ -397,20 +398,20 @@
       // Pilotis every 30 cells, set back from the deck's ends (the deck cantilevers), braced
       // in steel when tall, on footing pads.
       const posts = [];
-      for (let x = hi - 10; x >= lo + 10; x -= 30) posts.push(x);
+      for (let x = hi - Li(10); x >= lo + Li(10); x -= Li(30)) posts.push(x);
       if (!posts.length) posts.push(Math.round((lo + hi) / 2));
       for (const px of posts) {
         const { top } = span(px);
         if (ground(world, px) - G <= PLINTH) continue;
-        for (let d = -1; d <= 2; d += 1) for (let y = top; y < span(px + d).bottom; y += 1) put(world, px + d, y, M.CONCRETE, d === -1 ? C.modern.concreteLit : d === 2 ? C.modern.concreteDark : C.modern.concrete, owner);
+        for (let d = -Li(1); d <= Li(2); d += 1) for (let y = top; y < span(px + d).bottom; y += 1) put(world, px + d, y, M.CONCRETE, d === -Li(1) ? C.modern.concreteLit : d === Li(2) ? C.modern.concreteDark : C.modern.concrete, owner);
         const gy = ground(world, px);
-        for (let dy = 0; dy < 3; dy += 1) for (let d = -4; d <= 5; d += 1) put(world, px + d, gy + dy, M.FOUNDATION, [124, 122, 116], owner);
+        for (let dy = 0; dy < Li(3); dy += 1) for (let d = -Li(4); d <= Li(5); d += 1) put(world, px + d, gy + dy, M.FOUNDATION, [124, 122, 116], owner);
       }
       posts.sort((a, b) => a - b);
       for (let n = 0; n + 1 < posts.length; n += 1) {
-        const a = posts[n] + 3, b = posts[n + 1] - 2;
-        const top = G + D + 2, bottom = Math.min(ground(world, a), ground(world, b)) - 2;
-        if (bottom - top < 50) continue;
+        const a = posts[n] + Li(3), b = posts[n + 1] - Li(2);
+        const top = G + D + Li(2), bottom = Math.min(ground(world, a), ground(world, b)) - Li(2);
+        if (bottom - top < Li(50)) continue;
         for (const [x0, y0, x1, y1] of [[a, top, b, bottom], [a, bottom, b, top]]) {
           const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
           for (let s = 0; s <= steps; s += 1) {
@@ -425,7 +426,7 @@
         const edge = st.side < 0 ? p.x0 : p.x1;
         for (let k = 1; k <= S.stage; k += 1) {
           const x = edge + st.side * k;
-          for (let dy = 1; dy <= 9; dy += 1) deco(world, x, G - dy, dy === 9 ? C.modern.steel : mix(C.modern.glass, [255, 255, 255], (x + dy) % 7 === 0 ? 0.4 : 0), owner);
+          for (let dy = 1; dy <= Li(9); dy += 1) deco(world, x, G - dy, dy === Li(9) ? C.modern.steel : mix(C.modern.glass, [255, 255, 255], (x + dy) % 7 === 0 ? 0.4 : 0), owner);
         }
       }
     }
@@ -452,10 +453,10 @@
       if (st.access === 'ladder') {
         const rail = style === 'asian' ? C.asian.post : style === 'gothic' ? C.gothic.stoneDark : C.modern.steelDark;
         const rung = style === 'asian' ? C.asian.beamLit : style === 'gothic' ? [96, 92, 100] : C.modern.steel;
-        for (let d = 1; d <= 8; d += 1) {
+        for (let d = 1; d <= Li(8); d += 1) {
           const x = out(d);
-          for (let y = G - 6; y < p.natural(x); y += 1) {
-            const isRail = d === 1 || d === 8, isRung = (y - G) % 6 === 0;
+          for (let y = G - Li(6); y < p.natural(x); y += 1) {
+            const isRail = d === 1 || d === Li(8), isRung = (y - G) % Li(6) === 0;
             if (isRail || isRung) { PW.setLayer(world, 'back', x, y, rgb(isRail ? rail : rung)); PW.setFlag(world, x, y, FLAG.FITTING); }
             PW.setFlag(world, x, y, FLAG.LADDER);
             if (owner) PW.setOwner(world, x, y, owner);
@@ -463,15 +464,15 @@
         }
         continue;
       }
-      const postEvery = style === 'asian' ? 8 : 12;
+      const postEvery = style === 'asian' ? Li(8) : Li(12);
       for (let k = 1; k <= st.run; k += 1) {
         const x = out(k), s = treadRow(G, k), g = p.natural(x);
         // The first tread is tied into the deck; posts (and the last steps) go down to the ground.
         const top = k === 1 ? Math.min(s, G + D - 1) : s;
-        const toGround = style === 'gothic' || k % postEvery < 2 || g - s <= 9;
-        const bottom = toGround ? g + EMBED : s + 5;
+        const toGround = style === 'gothic' || k % postEvery < Li(2) || g - s <= Li(9);
+        const bottom = toGround ? g + EMBED : s + Li(5);
         for (let y = top; y < bottom; y += 1) {
-          const post = y >= s + 5;
+          const post = y >= s + Li(5);
           const c = style === 'asian' ? (y === s ? C.asian.boards : post ? (k % postEvery ? C.asian.postDark : C.asian.post) : C.asian.beam)
             : stepCell(style, y === s, x, y);
           put(world, x, y, stepMat, c, owner);
