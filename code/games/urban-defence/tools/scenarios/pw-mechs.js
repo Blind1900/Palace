@@ -28,11 +28,14 @@ let relaid = 0;
 // (a stretch of the wilds len long: cleared to `sky` cells over its lowest ground, laid flat in stone -
 // from a whole cell: at the game's scale the wilds' bounds may fall between cells)
 function site(len, sky = sci(700)) {
+  // (at ?scale=2 the wilds are a third of today's in metres, and the flat stretches run out before the
+  // last courses: then one less flat, its rise cleared too)
+  for (const rough of K === 1 ? [sc(80)] : [sc(80), sc(160)])
   for (const zone of layout.wilds) for (let x = Math.ceil(zone.x0) + sci(60); x + len < zone.x1 - sci(60); x += sci(40)) {
     if (used.some(([a, b]) => x < b + sci(60) && x + len > a - sci(60))) continue;
     const tops = Array.from({ length: len + 1 }, (_, d) => world.groundTop[x + d]);
     const g = Math.min(...tops);
-    if (Math.max(...tops) - g > sc(80) || g - sky < sc(20)) continue;
+    if (Math.max(...tops) - g > rough || g - sky < sc(20)) continue;
     used.push([x, x + len, g]);
     fill(x, Math.max(1, g - sky), x + len, g - 1, M.AIR);
     for (let xx = x; xx <= x + len; xx += 1) for (let y = g; y <= tops[xx - x] + sci(3) || y <= g + sci(30); y += 1) PW.set(world, xx, y, M.STONE, { quiet: true });
@@ -46,7 +49,7 @@ function site(len, sky = sci(700)) {
     const i = (relaid + n) % used.length, [x, x1, g] = used[i];
     if (x1 - x < len || g - sky < sc(20)) continue;
     relaid = i + 1;
-    for (let xx = x; xx <= x1; xx += 1) for (let y = Math.max(1, g - sky); y <= g + sci(30); y += 1) PW.setOwner(world, xx, y, 0);
+    for (let xx = x; xx <= x1; xx += 1) for (let y = Math.max(1, g - sky); y <= g + sci(30); y += 1) { PW.setOwner(world, xx, y, 0); PW.setFlag(world, xx, y, PW.FLAG.TUNNEL | PW.FLAG.FLORA | PW.FLAG.WOOD | PW.FLAG.CHARRED, false); }
     fill(x, Math.max(1, g - sky), x1, g - 1, M.AIR);
     for (let xx = x; xx <= x1; xx += 1) for (let y = g; y <= g + sci(30); y += 1) PW.set(world, xx, y, M.STONE, { quiet: true });
     PW.rebuildGroundTop(world);

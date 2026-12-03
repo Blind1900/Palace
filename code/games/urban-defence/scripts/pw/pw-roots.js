@@ -141,13 +141,15 @@
       const core = rec.cores.find((k) => k.vault) || rec.cores[0];
       const ox = Math.round(core.vault ? (core.vault.x0 + core.vault.x1) / 2 : core.x);
       let oy = Math.round(core.vault ? core.vault.bottom + 1 : core.y + DROP);
-      // (below the supply lines under it - a bundle under the street, the casing round its core: a
-      // pocket of ground between the vault and a bundle would fence the roots in for good, as a root
-      // never breaks a pipe. The deepest line within LINES rows, and the ground under it)
+      // (below the supply lines under it - a bundle under the street, the casing round its core - and
+      // below its building's footings: a pocket of ground between the vault and a bundle, or between
+      // the vault's slab and a grade beam under it (?scale=2: one row of soil between them, the piles
+      // closing it), would fence the roots in for good, as a root never breaks a pipe nor anyone's
+      // cell. The deepest line or owned cell within LINES rows, and the ground under it)
       for (let k = 0, top = oy; k < LINES; k += 1) {
         const y = top + k;
         if (y >= H - 2) break;
-        if ((mat[y * W + ox] & ID_MASK) === M.PIPE || (PW.getFlags(world, ox, y) & (PW.FLAG.HOLLOW || 0)) || PW.getOwner(world, ox, y) >= 60000) oy = y + 1;
+        if ((mat[y * W + ox] & ID_MASK) === M.PIPE || (PW.getFlags(world, ox, y) & (PW.FLAG.HOLLOW || 0)) || PW.getOwner(world, ox, y) !== 0) oy = y + 1;
       }
       for (let k = 0; k < DOWN && !growable(ox, oy); k += 1) oy += 1;
       return growable(ox, oy) ? [ox, oy] : null;

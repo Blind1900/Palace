@@ -63,7 +63,8 @@ function site(len) {
     const i = 1 + (relaid + n - 1) % (used.length - 1), [x, x1, g] = used[i];
     if (x1 - x < len) continue;
     relaid = i; len = x1 - x;
-    for (let xx = x; xx <= x + len; xx += 1) for (let y = g - sci(170); y <= g + sci(60); y += 1) PW.setOwner(world, xx, y, 0);
+    // (and no tunnel: the road tunnel's course marks its cells so - a tank on it after would stop at it)
+    for (let xx = x; xx <= x + len; xx += 1) for (let y = g - sci(170); y <= g + sci(60); y += 1) { PW.setOwner(world, xx, y, 0); PW.setFlag(world, xx, y, PW.FLAG.TUNNEL, false); }
     const S = lay(x, g, new Array(len + 1).fill(g + sci(60)));
     PW.rebuildGroundTop(world);
     return S;

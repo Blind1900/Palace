@@ -15,19 +15,41 @@ pwApp.setPaused(true);
 const U = PW.troops, DT = 1 / 60;
 // (the game's scale - PW.SCALE: lengths and speeds in cells over k - sc a float, sci whole cells never
 // under 1; k = 1 as before)
-const sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
+const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
 const fill = (a, b, c, d, m) => { for (let y = b; y <= d; y += 1) for (let x = a; x <= c; x += 1) { PW.set(world, x, y, m, { quiet: true }); PW.setLayer(world, 'deco', x, y, 0); PW.setLayer(world, 'back', x, y, 0); } };
 const used = [];
+let relaid = 0;
 // (the zones' ends to whole cells: at k > 1 the layout's may fall between two)
 function site(len) {
+  // (at the rescale the wilds are shorter in metres - at ?scale=2 a third of today's - and the flat
+  // stretches run out before the last courses: then one less flat, its rise cleared too)
+  for (const rough of K === 1 ? [sc(60)] : [sc(60), sc(160)])
   for (const zone of layout.wilds) for (let x = Math.ceil(zone.x0) + sci(60); x + len < Math.floor(zone.x1) - sci(60); x += sci(40)) {
     if (used.some(([a, b]) => x < b + sci(60) && x + len > a - sci(60))) continue;
     const tops = Array.from({ length: len + 1 }, (_, d) => world.groundTop[x + d]);
     const g = Math.min(...tops);
-    if (Math.max(...tops) - g > sc(60)) continue;
-    used.push([x, x + len]);
+    if (Math.max(...tops) - g > rough) continue;
+    used.push([x, x + len, g]);
     fill(x, g - sci(170), x + len, g - 1, M.AIR);
     for (let xx = x; xx <= x + len; xx += 1) for (let y = g; y <= tops[xx - x] + sci(3) || y <= g + sci(40); y += 1) PW.set(world, xx, y, M.STONE, { quiet: true });
+    return { x0: x, g };
+  }
+  // (none left even so: a stretch long enough of one done with, laid afresh - cleared above, stone 40
+  // deep under it, nothing owned, no tunnel and no plant on it - the one used longest ago first. Never
+  // at k = 1, where the wilds have room)
+  for (let n = 0; n < used.length; n += 1) {
+    const i = (relaid + n) % used.length, [x, x1, g] = used[i];
+    if (x1 - x < len) continue;
+    relaid = i + 1;
+    fill(x, g - sci(170), x + len, g - 1, M.AIR);
+    for (let xx = x; xx <= x + len; xx += 1) for (let y = g - sci(170); y <= g + sci(40); y += 1) {
+      if (y >= g) PW.set(world, xx, y, M.STONE, { quiet: true });
+      PW.setOwner(world, xx, y, 0);
+      PW.setFlag(world, xx, y, PW.FLAG.TUNNEL | PW.FLAG.FLORA | PW.FLAG.WOOD | PW.FLAG.CHARRED, false);
+    }
+    const gone = (r) => { const ax = r.anchorX ?? r.x; return ax >= x - sci(3) && ax <= x + len + sci(3); };
+    if (world.flora && world.flora.some(gone)) { world.flora = world.flora.filter((r) => !gone(r)); world.floraIndex = null; }
+    PW.rebuildGroundTop(world);
     return { x0: x, g };
   }
   return null;

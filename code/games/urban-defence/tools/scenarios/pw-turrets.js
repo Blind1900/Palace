@@ -16,7 +16,7 @@
 const { world, layout } = pwApp;
 const { M } = PW;
 // (the game's scale - PW.SCALE: lengths in cells are today's over k; k = 1 as before)
-const sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
+const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
 const shots = [];
@@ -27,17 +27,38 @@ pwApp.setPaused(true);
 const D = PW.defence, U = PW.troops, T = PW.tanks, DT = 1 / 60;
 const fill = (a, b, c, d, m) => { for (let y = b; y <= d; y += 1) for (let x = a; x <= c; x += 1) { PW.set(world, x, y, m, { quiet: true }); PW.setLayer(world, 'deco', x, y, 0); PW.setLayer(world, 'back', x, y, 0); PW.setOwner(world, x, y, 0); } };
 const used = [];
+let relaid = 0;
 function site(len, sky = 400) {
   // (len and sky in today's cells, at the game's scale)
   len = sci(len); sky = sci(sky);
+  // (at the rescale the wilds are shorter in metres - at ?scale=2 a third of today's - and the flat
+  // stretches run out before the last courses: then one less flat, its rise cleared too)
+  for (const rough of K === 1 ? [sc(60)] : [sc(60), sc(160)])
   for (const zone of layout.wilds) for (let x = Math.round(zone.x0 + sc(60)); x + len < zone.x1 - sc(60); x += sci(40)) {
     if (used.some(([a, b]) => x < b + sc(60) && x + len > a - sc(60))) continue;
     const tops = Array.from({ length: len + 1 }, (_, d) => world.groundTop[x + d]);
     const g = Math.min(...tops);
-    if (Math.max(...tops) - g > sc(60) || g - sky < sc(20)) continue;
-    used.push([x, x + len]);
+    if (Math.max(...tops) - g > rough || g - sky < sc(20)) continue;
+    used.push([x, x + len, g]);
     fill(x, g - sky, x + len, g - 1, M.AIR);
     for (let xx = x; xx <= x + len; xx += 1) for (let y = g; y <= tops[xx - x] + 3 || y <= g + sci(30); y += 1) PW.set(world, xx, y, M.STONE, { quiet: true });
+    PW.rebuildGroundTop(world);
+    return { x0: x, g };
+  }
+  // (none left even so: a stretch long enough of one done with, laid afresh - cleared above, stone 30
+  // deep under it, nothing owned, no tunnel and no plant on it - the one used longest ago first. Never
+  // at k = 1, where the wilds have room)
+  for (let n = 0; n < used.length; n += 1) {
+    const i = (relaid + n) % used.length, [x, x1, g] = used[i];
+    if (x1 - x < len || g - sky < sc(20)) continue;
+    relaid = i + 1;
+    fill(x, g - sky, x + len, g - 1, M.AIR);
+    for (let xx = x; xx <= x + len; xx += 1) for (let y = g - sky; y <= g + sci(30); y += 1) {
+      if (y >= g) { PW.set(world, xx, y, M.STONE, { quiet: true }); PW.setOwner(world, xx, y, 0); }
+      PW.setFlag(world, xx, y, PW.FLAG.TUNNEL | PW.FLAG.FLORA | PW.FLAG.WOOD | PW.FLAG.CHARRED, false);
+    }
+    const gone = (r) => { const ax = r.anchorX ?? r.x; return ax >= x - sci(3) && ax <= x + len + sci(3); };
+    if (world.flora && world.flora.some(gone)) { world.flora = world.flora.filter((r) => !gone(r)); world.floraIndex = null; }
     PW.rebuildGroundTop(world);
     return { x0: x, g };
   }
