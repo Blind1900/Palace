@@ -647,6 +647,9 @@ putOut();
   };
   let T = null, S = null;
   for (const b of towers) { S = stairsOf(b); if (S) { T = b; break; } }
+  // (none standing - the town brought down by 4's flood, a tower swept over onto the next and that onto
+  // the next, as seed 3's compact town at ?scale=2 is: the tower of its own in the wilds, 9's and 10's)
+  if (!T) { const q = loneTower(); S = q && stairsOf(q); if (S) T = q; }
   // (the town's supply lines held still the while: what they bring up out of the ground and let
   // out, or draw off, is not the water let go)
   const pipeStep = pwApp.pipes && pwApp.pipes.step;
