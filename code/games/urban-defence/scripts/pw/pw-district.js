@@ -16,15 +16,17 @@
   };
   // Prop drawing buffer: props are drawn bottom-anchored at (x, groundY) into deco. Each prop drawn
   // (begun with piece()) is kept as a record of its cells, so it can be knocked down (see Damage).
+  // (the rescale, PW.SCALE: k; the district works in today's cells, the world is k times coarser)
+  const DK = () => (PW.SCALE && PW.SCALE.k) || 1;
   function prop(world, owner) {
-    const cells = [], starts = [0, 'prop'];
+    const cells = [], starts = [0, 'prop'], K = DK();
     return {
       cells,
       piece(kind) {
         if (starts[starts.length - 2] === cells.length) starts[starts.length - 1] = kind;
         else starts.push(cells.length, kind);
       },
-      put(x, y, color) { cells.push(x | 0, y | 0, rgb(color)); },
+      put(x, y, color) { if (K === 1) cells.push(x | 0, y | 0, rgb(color)); else cells.push(Math.floor(x / K), Math.floor(y / K), rgb(color)); },
       commit() {
         const W = world.width;
         const records = world.streetProps || (world.streetProps = []);
@@ -42,7 +44,8 @@
           if (own.size) records.push({ kind: starts[s + 1], cells: Int32Array.from(own), x0, y0, x1, y1 });
         }
         // Lamp light pools tint the street surface below each lamp head (following the ground).
-        for (const pool of this.pool || []) {
+        for (const pool0 of this.pool || []) {
+          const pool = K === 1 ? pool0 : { ...pool0, x: Math.floor(pool0.x / K), radius: Math.max(1, Math.round(pool0.radius / K)) };
           for (let dx = -pool.radius * 2; dx <= pool.radius * 2; dx += 1) {
             const t = 1 - Math.abs(dx) / (pool.radius * 2);
             const x = pool.x + dx, y = world.groundTop[x];
@@ -182,7 +185,8 @@
 
   // Park tree where two styles meet: a small broadleaf, flower bed and bench.
   function parkTree(world, p, x, g, random) {
-    PW.flora.plant(world, 'broadleaf', x, { row: g, size: random.range(84, 110), seed: random.int(1, 2147483646) });
+    const K = DK();
+    PW.flora.plant(world, 'broadleaf', K === 1 ? x : Math.floor(x / K), { row: K === 1 ? g : Math.floor(g / K), size: random.range(84, 110), seed: random.int(1, 2147483646) });
     const flowers = [[226, 96, 140], [245, 196, 60], [150, 190, 240], [232, 228, 218]];
     for (let dx = -26; dx <= 26; dx += 1) {
       p.put(x + dx, g - 1, [72, 140, 70]); if ((dx & 1) === 0) p.put(x + dx, g - 2, [64, 120, 60]);
@@ -250,12 +254,16 @@
     const random = PW.createRandom(seed + 777);
     world.districts = [];
     world.streetProps = [];
+    const K = DK();
+    // (at this scale the buildings are seen in today's cells: their bodies and works times k)
+    const view = (b) => (K === 1 ? b : { ...b, orig: b, body: { ...b.body, left: b.body.left * K, right: b.body.right * K + K - 1, top: b.body.top * K, bottom: b.body.bottom * K + K - 1 },
+      works: b.works ? [b.works[0] * K, b.works[1] * K + K - 1] : b.works });
     for (const settlement of world.settlements || []) {
-      const list = settlement.buildings.slice().sort((p, q) => p.body.left - q.body.left);
+      const list = settlement.buildings.map(view).sort((p, q) => p.body.left - q.body.left);
       // Props stand on the street between the buildings' bases (walls, stages and steps on
       // sloping ground), each on a stretch level enough for it; the ground row is the lowest
       // under it, so nothing hangs in the air.
-      const gAt = (x) => world.groundTop[x];
+      const gAt = K === 1 ? (x) => world.groundTop[x] : (x) => world.groundTop[Math.max(0, Math.min(world.width - 1, Math.floor(x / K)))] * K;
       const standAt = (x0, w, tolerance = 1) => {
         let top = Infinity, bottom = -Infinity;
         for (let x = x0; x < x0 + w; x += 1) { top = Math.min(top, gAt(x)); bottom = Math.max(bottom, gAt(x)); }
@@ -269,7 +277,7 @@
         const report = { between: [a.id, b.id], gap, props: [] };
         const mixed = a.style !== b.style;
         if (gap > 0 && gap <= 50 && a.type !== 'farm' && b.type !== 'farm' && a.type !== 'core' && b.type !== 'core') {
-          const bridge = skybridge(world, a, b, owner);
+          const bridge = skybridge(world, a.orig || a, b.orig || b, owner);
           report.props.push(bridge ? `skybridge@storey${bridge.storey}` : 'no bridge (no shared floor)');
         }
         const left = (a.works ? a.works[1] : a.body.right) + 1, right = (b.works ? b.works[0] : b.body.left) - 1;
