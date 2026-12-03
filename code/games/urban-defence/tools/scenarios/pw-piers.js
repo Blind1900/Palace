@@ -13,7 +13,7 @@ const id = (x, y) => PW.get(world, x, y) & 63;
 const BRIDGE = PW.FLAG.BRIDGE;
 // (the game's scale, PW.SCALE: the lakes, the channel and the legs' heights today's over k; a leg's
 // thickness - one cell, two - the point of it, at any scale)
-const sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
+const sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n), K = (PW.SCALE && PW.SCALE.k) || 1;
 // (a stretch of the wilds, cleared to a stone floor - from a whole cell: at the game's scale the wilds'
 // bounds may fall between cells)
 let X0 = -1;
@@ -63,8 +63,12 @@ else {
   for (let t = 0; t < 60 * 8; t += 1) pwApp.stepWorld(1);
   const one1 = left(P1, 1, LEG), two1 = left(P2, 2, LEG);
   await view('piers-dam-break', GX + sc(100), g - sc(60), 5);
-  check(one1 < one0 * 0.9 && two1 === two0,
-    `a dam break's front knocks out a leg one cell thick by its drag (${one1} of ${one0} cells left) and a leg two cells thick holds (${two1} of ${two0})`);
+  // (past k = 1 a leg one cell thick is k of today's: a pier that stout stands the front - drag goes with
+  // its thickness, its strength with the cube of it - and bridges there stand on fewer, thicker legs,
+  // further apart: the user's, 2026-12-03. Both hold)
+  check(K === 1 ? one1 < one0 * 0.9 && two1 === two0 : one1 === one0 && two1 === two0,
+    K === 1 ? `a dam break's front knocks out a leg one cell thick by its drag (${one1} of ${one0} cells left) and a leg two cells thick holds (${two1} of ${two0})`
+      : `a dam break's front leaves a leg one cell thick - ${K * 7} cm, a stout pier - standing (${one1} of ${one0} cells left), and one two cells thick (${two1} of ${two0})`);
 }
 pwApp.setPaused(false);
 return { checks, shots: shots.length };

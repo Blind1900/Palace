@@ -40,12 +40,16 @@
   // The Game of Life.
   const LIFE_EVERY = 8;           // ticks per generation (7.5 a second)
   const GREEN = 1, WHITE = 2;     // the two kinds: regrowth, and the sandbox's
-  const GROW_BAND = sci(6);       // cells over the ground a green cell can live in
+  // (Life is the cells' own game: its band and its soup are cells at any scale - the user's,
+  // 2026-12-03, option b - so its patterns have the room to live they have today)
+  const GROW_BAND = 6;            // cells over the ground a green cell can live in
   const GREEN_AGE = 60;           // generations a green cell lives at most
-  const GREEN_GRASS = 0.12;       // chance a generation that a green cell lying on bare soil grasses it
+  // (a cell of soil k times as wide: k times the chance, so the grass comes back as many metres a
+  // minute - Life keeping its own rhythm and its cells)
+  const GREEN_GRASS = Math.min(1, 0.12 * K);   // chance a generation that a green cell lying on bare soil grasses it
   const SPROUT = 0.08;            // chance a visit that bare soil beside grass or green sprouts soup...
   const SPROUT_ALONE = 0.004;     // ...and bare soil with neither near
-  const SPROUT_W = sci(4), SPROUT_H = sci(4), NEAR_GRASS = sci(3);   // (the soup's cells either side and over the ground; grass this near)
+  const SPROUT_W = 4, SPROUT_H = 4, NEAR_GRASS = sci(3);   // (the soup's cells either side and over the ground; grass this near)
   const LIFE_MAX = 40000 / (K * K);   // live cells, at most
   const LIFE_HOT = 120;           // °C: a live cell this hot dies
   const GREEN_TONES = [[206, 255, 132], [158, 238, 96], [104, 196, 70]].map((c) => PW.abgr(c[0], c[1], c[2]));
@@ -305,7 +309,9 @@
     }
     // One generation of Life for every live cell at once (each kind counting its own only).
     function generation() {
-      if (!live.size) return;
+      // (past k = 1 the cores' Life is on their own grids, stepped with the world's: a generation counts
+      // for them though no cell of the world's lives)
+      if (!live.size) { if (FINE && coreOf.size) stats.generations = (stats.generations || 0) + 1; return; }
       nThrees = 0;
       const K = live.cells, V = live.vals, n0 = live.n;
       for (let s = 0; s < n0; s += 1) {
@@ -381,6 +387,7 @@
     }
     // A blast blows away the live cells it reaches.
     function clear(x0, y0, x1, y1) {
+      if (FINE && coreOf.size) fineClear(x0, y0, x1, y1);
       if (!live.size) return;
       const K = live.cells;
       for (let s = 0, n = live.n; s < n; s += 1) {
@@ -405,6 +412,7 @@
       const z = camera.zoom, size = Math.max(1, Math.round(z));
       const x0 = camera.x, y0 = camera.y, x1 = x0 + view.width / z, y1 = y0 + view.height / z;
       look(renderer);
+      if (FINE && coreOf.size) fineDraw(renderer);
       if (!live.size) return;
       const groups = new Map(), K = live.cells, V = live.vals;
       for (let s = 0, n = live.n; s < n; s += 1) {
@@ -648,6 +656,13 @@
     function coreTick(core, vigor) {
       const cx = Math.round(core.x), cy = Math.round(core.y);
       let e = coreOf.get(core);
+      if (FINE) {
+        if (!e) { e = { core, x: cx, y: cy, vigor, seen: tick, shock: 0, stirred: 0, grid: new Uint8Array(FS * FS), next: new Uint8Array(FS * FS) }; coreOf.set(core, e); }
+        e.vigor = vigor; e.seen = tick; e.x = cx; e.y = cy;
+        // (its centre in its own cells: the middle of the world cell it is in)
+        e.fx = Math.floor(core.x) * K + (K >> 1); e.fy = Math.floor(core.y) * K + (K >> 1);
+        return;
+      }
       if (!e) { e = { core, x: cx, y: cy, vigor, seen: tick, shock: 0, stirred: 0 }; coreOf.set(core, e); enter(e); }
       e.vigor = vigor; e.seen = tick;
       if (cx !== e.x || cy !== e.y) {
@@ -683,37 +698,100 @@
       return homes.get(core) || null;
     }
     const working = (b) => !b || !!b.site || !!b.siteWanted || !!b.underConstruction || (PW.isGrowing ? PW.isGrowing(world, b) : !!b.growing);
+    // ---- Past k = 1: each core's Life on a grid of its own (the user's, 2026-12-03, option b) -------------
+    // A world cell k of today's across leaves a core's ring a dozen cells: no room for Life's patterns to
+    // live. So there each core keeps its ring at today's grain - FS x FS cells of its own, k to a world
+    // cell each way, round its centre (fx, fy, in those cells), its live cells kept relative to it, so it
+    // moves with the core. The same rule (B3/S23), the same sparks; a cell of it lives where the world
+    // cell it lies in is the core's home; a blast clears those in its box; drawn over the core at its own
+    // grain. (At k = 1 none of this runs: the world's grid is that grain.)
+    const FINE = K > 1, FR = CORE_H + 2, FS = 2 * FR + 1;
+    const FMASK = new Uint8Array(FS * FS);   // (1 its ring, 2 its edge - the nucleus and just past the rim)
+    for (let q = 0; q < CORE_EDGE_AT.length; q += 2) FMASK[(CORE_EDGE_AT[q + 1] + FR) * FS + CORE_EDGE_AT[q] + FR] = 2;
+    for (let q = 0; q < CORE_RING_AT.length; q += 2) FMASK[(CORE_RING_AT[q + 1] + FR) * FS + CORE_RING_AT[q] + FR] = 1;
+    const fineHome = (e, dx, dy) => e.vigor > 0 && coreHome(world, Math.floor((e.fx + dx) / K), Math.floor((e.fy + dy) / K));
+    const fineIndex = (dx, dy) => (dx < -FR || dy < -FR || dx > FR || dy > FR ? -1 : (dy + FR) * FS + dx + FR);
+    function fineGeneration(e) {
+      const g = e.grid, next = e.next;
+      next.fill(0);
+      for (let y = 0; y < FS; y += 1) for (let x = 0; x < FS; x += 1) {
+        const i = y * FS + x;
+        if (FMASK[i] !== 1) continue;
+        let n = 0;
+        for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
+          const xx = x + dx, yy = y + dy;
+          if ((dx || dy) && xx >= 0 && yy >= 0 && xx < FS && yy < FS && g[yy * FS + xx]) n += 1;
+        }
+        if ((g[i] ? n === 2 || n === 3 : n === 3) && fineHome(e, x - FR, y - FR)) next[i] = 1;
+      }
+      e.next = g; e.grid = next;
+    }
+    // (as coreSpark, in the core's own cells)
+    function fineSpark(e, h, anywhere) {
+      const u = (h & 1023) / 1023, w = (h >>> 10 & 1023) / 1023;
+      const a = !anywhere && u < CORE_POLES ? ((h >>> 20) & 1 ? -1 : 1) * Math.PI / 2 + (w - 0.5) * 0.7 : w * Math.PI * 2;
+      const sx = Math.round(Math.cos(a) * (CORE_IN + SPARK_OUT)), sy = Math.round(Math.sin(a) * (CORE_IN + SPARK_OUT));
+      for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
+        const i = fineIndex(sx + dx, sy + dy);
+        if (i < 0 || FMASK[i] !== 1 || (PW.hash3(h, dx, dy) & 1023) >= 560 || e.grid[i] || !fineHome(e, sx + dx, sy + dy)) continue;
+        e.grid[i] = 1;
+      }
+    }
+    const finePop = (e) => { let n = 0; for (let i = 0; i < e.grid.length; i += 1) n += e.grid[i]; return n; };
+    function fineClear(x0, y0, x1, y1) {
+      for (const e of coreOf.values()) for (let i = 0; i < e.grid.length; i += 1) {
+        if (!e.grid[i]) continue;
+        const x = Math.floor((e.fx + (i % FS) - FR) / K), y = Math.floor((e.fy + ((i / FS) | 0) - FR) / K);
+        if (x >= x0 && x <= x1 && y >= y0 && y <= y1) e.grid[i] = 0;
+      }
+    }
+    function fineDraw(renderer, only = null) {
+      const { ctx, camera, view } = renderer, z = camera.zoom, size = Math.max(1, Math.round(z / K));
+      const x1 = view ? camera.x + view.width / z : Infinity, y1 = view ? camera.y + view.height / z : Infinity, reach = FR / K + 1;
+      let any = false;
+      for (const e of only ? [only] : coreOf.values()) {
+        if (e.x + reach < camera.x || e.x - reach > x1 || e.y + reach < camera.y || e.y - reach > y1) continue;
+        for (let i = 0; i < e.grid.length; i += 1) {
+          if (!e.grid[i]) continue;
+          if (!any) { ctx.fillStyle = `rgb(${WHITE_TONE & 255},${WHITE_TONE >>> 8 & 255},${WHITE_TONE >>> 16 & 255})`; ctx.beginPath(); any = true; }
+          ctx.rect(Math.round(((e.fx + (i % FS) - FR) / K - camera.x) * z), Math.round(((e.fy + ((i / FS) | 0) - FR) / K - camera.y) * z), size, size);
+        }
+      }
+      if (any) ctx.fill();
+    }
     function coreSparks() {
       const gen = stats.generations || 0;
       for (const e of coreOf.values()) {
         // (a core no longer stepped - sealed home in its vault, gone: its disc is let go)
-        if (tick - e.seen > LIFE_EVERY * 2) { leave(e); coreOf.delete(e.core); continue; }
-        if (!working(homeOf(e.core))) { ringCells(e, (i) => { if (discOf.get(i) === e) live.delete(i); }); continue; }
+        if (tick - e.seen > LIFE_EVERY * 2) { if (!FINE) leave(e); coreOf.delete(e.core); continue; }
+        if (!working(homeOf(e.core))) { if (FINE) e.grid.fill(0); else ringCells(e, (i) => { if (discOf.get(i) === e) live.delete(i); }); continue; }
+        // (its own grid's generation, past k = 1: the world's ran just now)
+        if (FINE) fineGeneration(e);
         if (e.vigor <= 0) continue;
         const salt = (e.x * 7 + e.y * 13) | 0;
         if (e.shock > 0) {
-          for (let s = 0, n = 2 + Math.round(e.shock * 5); s < n; s += 1) coreSpark(e, PW.hash3(salt, gen, 900 + s), true);
+          for (let s = 0, n = 2 + Math.round(e.shock * 5); s < n; s += 1) (FINE ? fineSpark : coreSpark)(e, PW.hash3(salt, gen, 900 + s), true);
           e.stirred = Math.max(e.stirred, Math.round(e.shock * 8));   // (generations: about a second)
           e.shock = 0;
         }
         let pop = 0;
-        ringCells(e, (i) => { if (live.has(i)) pop += 1; });
+        if (FINE) pop = finePop(e); else ringCells(e, (i) => { if (live.has(i)) pop += 1; });
         const stir = e.vigor + (e.stirred > 0 ? 1 : 0);
         if (e.stirred > 0) e.stirred -= 1;
         const p = Math.min(1, CORE_SPARK * stir + (pop < CORE_LOW ? 0.6 : 0));
-        if ((PW.hash3(salt, gen, 77) & 1023) / 1023 < p) coreSpark(e, PW.hash3(salt, gen, 78), false);
+        if ((PW.hash3(salt, gen, 77) & 1023) / 1023 < p) (FINE ? fineSpark : coreSpark)(e, PW.hash3(salt, gen, 78), false);
       }
     }
     // (a blast shakes the cores in its reach: a burst of sparks next generation, stirred a while -
     // the cells it blows away, clear does)
     function coreShock(x, y, r, power) {
-      const reach = r * 3 + CORE_OUT;
+      const reach = r * 3 + CORE_OUT / K;   // (world cells)
       for (const e of coreOf.values()) {
         const d = Math.hypot(e.x - x, e.y - y);
         if (d < reach) e.shock = Math.max(e.shock, Math.min(1, power * (1 - d / reach)));
       }
     }
-    const coreCells = (core) => { const e = coreOf.get(core); let n = 0; if (e) ringCells(e, (i) => { if (live.has(i)) n += 1; }); return n; };
+    const coreCells = (core) => { const e = coreOf.get(core); if (FINE) return e ? finePop(e) : 0; let n = 0; if (e) ringCells(e, (i) => { if (live.has(i)) n += 1; }); return n; };
     // (where no page runs this Life - the capital lab - the cores' step runs it for the cores alone,
     // a generation at the same rhythm, and each core's disc is drawn as draw draws the white)
     function stepCores() {
@@ -723,6 +801,7 @@
     function drawCore(renderer, core) {
       const e = coreOf.get(core);
       if (!e) return;
+      if (FINE) { fineDraw(renderer, e); return; }
       const { ctx, camera } = renderer, z = camera.zoom, size = Math.max(1, Math.round(z));
       ctx.fillStyle = `rgb(${WHITE_TONE & 255},${WHITE_TONE >>> 8 & 255},${WHITE_TONE >>> 16 & 255})`;
       ctx.beginPath();
@@ -755,7 +834,15 @@
     // (one live cell put exactly, where it has room: patterns for the tests)
     const put = (x, y, kind = WHITE) => { if (room(x, y, kind)) live.set(y * W + x, kind); };
     const api = { step, advance, stats, seed, put, clear, draw, look, sprout, generation, parentNear, living, inSight, get cells() { return live.size; }, at: (x, y) => live.get(y * W + x) || 0, GREEN, WHITE,
-      coreTick, coreShock, coreCells, coreSparks, stepCores, drawCore, coreEntry: (core) => coreOf.get(core) || null, get cores() { return coreOf.size; } };
+      coreTick, coreShock, coreCells, coreSparks, stepCores, drawCore, coreEntry: (core) => coreOf.get(core) || null, get cores() { return coreOf.size; },
+      // (past k = 1, a core's own grid for the tests: dx, dy in its own cells from its centre - null at k = 1)
+      coreFine: FINE ? {
+        K, IN: CORE_IN, OUT: CORE_OUT,
+        at: (core, dx, dy) => { const e = coreOf.get(core), i = fineIndex(dx, dy); return e && i >= 0 ? e.grid[i] : 0; },
+        put: (core, dx, dy) => { const e = coreOf.get(core), i = fineIndex(dx, dy); if (e && i >= 0 && FMASK[i] === 1 && fineHome(e, dx, dy)) e.grid[i] = 1; },
+        generation: (core) => { const e = coreOf.get(core); if (e) fineGeneration(e); },
+        centre: (core) => { const e = coreOf.get(core); return e ? [e.fx, e.fy] : null; },
+      } : null };
     world.lifeGame = api;
     return api;
   }
@@ -778,10 +865,12 @@
   // PW.coreLife is the cores' handle on it: step (each tick, from the cores' own step), draw (the
   // world's Life draws the cells; only where no page runs it does the core draw its own disc) and
   // blast (from PW.explode).
-  // (at the scale its disc goes with the core's body: radii over k (CORE_H whole cells), the cells
-  // it counts as running low an area's, over k^2; a spark lit SPARK_OUT past the nucleus)
-  const CORE_IN = sc(2.4), CORE_OUT = sc(8.4), CORE_H = sci(9), CORE_EDGE = sc(1.5);
-  const CORE_SPARK = 0.5, CORE_LOW = 10 / (K * K), CORE_POLES = 0.8, SPARK_OUT = sc(1.2), DISC_PAD = sci(4);
+  // (in today's cells at any scale - the user's, 2026-12-03, option b: past k = 1 a core's Life runs on
+  // a grid of its own at today's grain, k of its cells to a world cell each way, drawn over the core -
+  // see FINE in createLife - so its patterns have the room they have today; at k = 1 that grid is the
+  // world's own)
+  const CORE_IN = 2.4, CORE_OUT = 8.4, CORE_H = 9, CORE_EDGE = 1.5;
+  const CORE_SPARK = 0.5, CORE_LOW = 10, CORE_POLES = 0.8, SPARK_OUT = 1.2, DISC_PAD = 4;
   // (the disc's cells as (dx, dy) pairs from its centre: the ring, and its edge - the nucleus and a
   // band just past the rim, where its Life is never born)
   const CORE_RING_AT = [], CORE_EDGE_AT = [];
@@ -822,6 +911,7 @@
   function coreBlast(world, x, y, r, power = 1) {
     if (world.lifeGame && world.lifeGame.coreShock) world.lifeGame.coreShock(x, y, r, power);
   }
-  PW.coreLife = { step: coreStep, draw: coreDraw, blast: coreBlast, home: coreHome, IN: CORE_IN, OUT: CORE_OUT,
+  // (its radii in world cells)
+  PW.coreLife = { step: coreStep, draw: coreDraw, blast: coreBlast, home: coreHome, IN: CORE_IN / K, OUT: CORE_OUT / K,
     cells: (world, core) => (world.lifeGame && world.lifeGame.coreCells ? world.lifeGame.coreCells(core) : 0) };
 })();
