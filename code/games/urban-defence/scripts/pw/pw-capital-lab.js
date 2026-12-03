@@ -9,6 +9,7 @@
   const { M } = PW;
   const params = new URL(window.location.href).searchParams;
   const rootsOn = params.get('roots') === '1';   // (PS's roots, while they grow in)
+  if (PW.ROOTS === undefined) PW.ROOTS = rootsOn && !!PW.roots;
   const canvas = document.getElementById('world-canvas');
   const status = document.getElementById('world-status');
   const toolbar = document.getElementById('world-tools');
@@ -138,6 +139,7 @@
   if (pipes) pipes.build();
 
   const growth = PW.createCapitalGrowth(world, { seed });
+  if (PW.roots && PW.ROOTS && PW.roots.create) PW.roots.create(world);
 
   // ---- Tools --------------------------------------------------------------------------------
   let tool = 'capital', style = 'modern', speed = 4, paused = PW.DETERMINISTIC;
@@ -233,7 +235,7 @@
       // N104: the mountain road tunnels' bores go on at the lab's growth speed
       if (PW.roadTunnels) PW.roadTunnels.step(world, DT * speed);
       // (the roots - PS's, behind ?roots=1 - ride the lab's speed, as the growth does)
-      if (PW.roots && rootsOn) PW.roots.step(world, DT * speed);
+      if (PW.roots && PW.ROOTS) PW.roots.step(world, DT * speed);
       if (PW.tanks) PW.tanks.step(world, DT);   // (N3 vehicle rule: tanks test the lab's streets;
       // N77 rounds step inside it - the lab stays the suites' bench, so no looped flag here)
       if (stability) stability.step();
@@ -270,7 +272,7 @@
     if (cores && cores.draw) cores.draw(renderer, now);
     if (life && life.draw) life.draw(renderer);   // (D15: the discs' white is the world Life)
     if (pipes) pipes.draw(renderer, now / 1000);   // (N75: the cargo moves in the lab too)
-    if (PW.roots && rootsOn && PW.roots.draw) PW.roots.draw(renderer, world, now / 1000);
+    if (PW.roots && PW.ROOTS && PW.roots.draw) PW.roots.draw(renderer, world, now / 1000);
     growth.draw(renderer, now / 1000);
     if (PW.debugHitboxes && fragments && fragments.drawHitboxes) fragments.drawHitboxes(renderer);
     if (PW.drawUnitsHook) PW.drawUnitsHook(renderer);   // N77: the lab shows its tanks too

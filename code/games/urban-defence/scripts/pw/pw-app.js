@@ -49,6 +49,9 @@
         // (the retirement, the user's pick a: on past the default scale once the roots - the economy's
         // income after the mines - are in; flags=RETIRED forces it either way for the suites)
         if (PW.RETIRED === undefined) PW.RETIRED = SC.k > 1 && !!PW.roots;
+        // (the roots run wherever the retirement is on - they are its income - and on ?roots=1 alone
+        // for PS's tests at any scale)
+        if (PW.ROOTS === undefined) PW.ROOTS = PW.RETIRED || (rootsOn && !!PW.roots);
         const chunks = (n) => Math.max(PW.CHUNK, Math.round(n / PW.CHUNK) * PW.CHUNK);
         world = SC.world > 1 ? PW.createWorld(chunks((opts.width || 36096) / SC.world), chunks(4096 / SC.world))
           : PW.createWorld(opts.width || 36096, 4096);
@@ -85,6 +88,7 @@
         if (PW.pickups && !gallery) PW.pickups.placeDrills(world, PW.createRandom(seed + 727));
         pipes = PW.createPipes ? PW.createPipes(world) : null;
         if (pipes && !gallery) pipes.build();
+        if (PW.roots && PW.ROOTS && PW.roots.create && !gallery) PW.roots.create(world);
       } },
       // Made ground under the towns, down to their supply lines.
       { name: 'urban', label: 'Making the ground under the towns', when: () => wild() && PW.urban, run() {
@@ -714,7 +718,7 @@
       charge('particles');
       if (PW.mining) PW.mining.step(world, DT);
       // (the roots - PS's, behind ?roots=1 until they stand on their own)
-      if (PW.roots && rootsOn) PW.roots.step(world, DT);
+      if (PW.roots && PW.ROOTS) PW.roots.step(world, DT);
       if (pipes) pipes.step();
       // (N115: the test's build speed - the crews, the growth and the workings' clock, not the physics)
       const build = world.buildSpeed || 1;
@@ -781,7 +785,7 @@
     if (pipes) pipes.draw(renderer, now / 1000);
     if (fragments) fragments.draw(renderer);
     if (PW.mining) PW.mining.draw(renderer, world, now / 1000);
-    if (PW.roots && rootsOn && PW.roots.draw) PW.roots.draw(renderer, world, now / 1000);
+    if (PW.roots && PW.ROOTS && PW.roots.draw) PW.roots.draw(renderer, world, now / 1000);
     if (PW.defence && PW.defence.pointer) PW.defence.pointer(world, cursorWorld ? cursorWorld.x : null, cursorWorld ? cursorWorld.y : null);
     if (PW.drawUnitsHook) {
       // N123: the other side's units are drawn only where the watching side sees them
