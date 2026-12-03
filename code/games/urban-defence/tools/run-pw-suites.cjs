@@ -3,7 +3,7 @@
 // A suite whose page never got ready is retried once; each suite is capped at --limit seconds.
 //
 // Usage (from code/games/urban-defence, with Node or ELECTRON_RUN_AS_NODE=1 Code.exe):
-//   node tools/run-pw-suites.cjs [--jobs=2] [--seed=7] [--only=pw-fire,pw-pipes] [--limit=240]
+//   node tools/run-pw-suites.cjs [--jobs=2] [--seed=7] [--only=pw-fire,pw-pipes] [--limit=240] [--scale=4]
 'use strict';
 const { spawn, execFileSync } = require('node:child_process');
 const path = require('node:path');
@@ -101,7 +101,8 @@ const out = path.join(os.tmpdir(), 'claude-scratch', 'shots');
 function run(suite, attempt = 1) {
   return new Promise((resolve) => {
     const started = Date.now();
-    const params = suite.params ? `${suite.params}&seed=${seed}` : `seed=${seed}`;
+    // (--scale=4: every suite on the rescaled game, PW.SCALE {4, 3.3, 5}; none given, today's)
+    const params = (suite.params ? `${suite.params}&seed=${seed}` : `seed=${seed}`) + (args.scale ? `&scale=${args.scale}` : '');
     const cap = suite.limit || limit;   // (a long match suite may take more than the usual cap)
     const child = spawn(process.execPath, [path.join(__dirname, 'check-beta-game.cjs'), `--page=${suite.page || 'pixel-world.html'}`, `--params=${params}`,
       ...(suite.ready ? [`--ready=${suite.ready}`] : []), ...(suite.file ? ['--file'] : []), ...(suite.mathSeed ? [`--seed=${seed}`] : []),
