@@ -203,10 +203,15 @@ if (lm) {
   // later capital's lots)
   let bm = null;
   const why2 = [];
-  for (const dir2 of [-1, 1]) for (let k = 0; k < 10 && !bm; k += 1) {
+  // (at the rescale the map is a quarter shorter in metres than its towns: the left third is all
+  // town, so the search runs on to the open land before the centre's mountain)
+  const reachOut = K > 1 ? 0.42 : 1 / 3, tries = K > 1 ? 24 : 10;
+  for (const dir2 of [-1, 1]) for (let k = 0; k < tries && !bm; k += 1) {
     const edge = dir2 < 0 ? Math.min(start.edge.left, start.capEdge.left) : Math.max(start.edge.right, start.capEdge.right, later ? later.edge.right : 0);
     const x = Math.round(edge + dir2 * sci(260 + k * 140));
-    const r = x > sci(200) && x < world.width / 3 ? G.seed(m, 'left', 'military', x) : { ok: false, note: 'off its third' };
+    // (and, at the rescale, clear of the towns either side - room for its posts)
+    const hemmed = K > 1 && world.capitalGrowth.cities.some((c) => x > c.edge.left - sci(400) && x < c.edge.right + sci(400));
+    const r = hemmed ? { ok: false, note: 'among the towns' } : x > sci(200) && x < world.width * reachOut ? G.seed(m, 'left', 'military', x) : { ok: false, note: 'off its third' };
     if (r.ok) bm = r.city; else if (why2.length < 6) why2.push(`${x}: ${r.note}`);
   }
   if (!bm) info(`no open ground for a base of its own (${why2.join('; ')})`);

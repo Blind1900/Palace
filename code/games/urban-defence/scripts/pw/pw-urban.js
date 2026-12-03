@@ -225,7 +225,7 @@
       // the same reach (never below any column's own land, so no column starts above its layers).
       const land = new Int32Array(n);
       for (let k = 0; k < n; k += 1) land[k] = landAt(x0 + k);
-      const LEVEL = Li(48), peak = new Float64Array(n), level = new Int32Array(n);
+      const LEVEL = 48, peak = new Float64Array(n), level = new Int32Array(n);
       {
         // (sliding minimum over the town's columns, then a windowed mean by prefix sums)
         const value = (j) => (inTown[j] ? land[j] : Infinity);

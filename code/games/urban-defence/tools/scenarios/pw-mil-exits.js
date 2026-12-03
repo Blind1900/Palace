@@ -10,6 +10,9 @@ const info = (t) => checks.push(`INFO ${t}`);
 const shots = [];
 const { world, layout } = pwApp;
 const m = pwApp.match(), G = PW.game, eng = world.capitalGrowth, T = PW.tunnels;
+// (the rescale: today's lengths over k and today's cell counts over k^2, whole cells)
+const K = (PW.SCALE && PW.SCALE.k) || 1;
+const sci = (n) => (K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / K)));
 // (the shots look past the fog of war: the mountain's flank and the neutral towns lie beyond the
 // side's sight)
 const view = async (name, x, y, z) => {
@@ -30,7 +33,7 @@ m.neutralHold = true;   // (held while the base's parts run - they grow from par
 const [a, b] = G.thirdOf(world, 'left');
 let start = null;
 for (let k = 0; k < 30 && !start; k += 1) {
-  const x = Math.round((a + b) / 2 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 120);
+  const x = Math.round((a + b) / 2 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * sci(120));
   const r = G.placeStart(m, 'left', x);
   if (r.ok) start = r.city || eng.cities.find((c) => c.faction === 'left' && c.start);
 }
@@ -40,12 +43,12 @@ for (let s = 0; s < 120 && !built(start); s += 1) secs(1);
 
 // 2. A military base up on a mountain: on its front flank, well above the foot.
 const rel = layout.relief;
-const footFrom = (x) => { let f = x; while (f < world.width - 80 && rel[f] > 0.15) f += 8; return f - x; };
+const footFrom = (x) => { let f = x; while (f < world.width - sci(80) && rel[f] > 0.15) f += sci(8); return f - x; };
 let base = null;
 const tried = [];
 for (const mt of eng.barriers.filter((q) => q.kind === 'mountain')) {
-  for (let x = mt.x0 + 30; x <= mt.x1 - 30 && !base && tried.length < 60; x += 40) {
-    if (!(rel[x] > 0.3) || footFrom(x) > 1400 || footFrom(x) < 200) continue;
+  for (let x = mt.x0 + sci(30); x <= mt.x1 - sci(30) && !base && tried.length < 60; x += sci(40)) {
+    if (!(rel[x] > 0.3) || footFrom(x) > sci(1400) || footFrom(x) < sci(200)) continue;
     const r = eng.drop(x, 'military', 'modern', 'left');
     tried.push(`${x}: ${r && r.city ? `${r.city.setting}` : r && r.note}`);
     if (r && r.city && r.city.setting === 'mountain') base = r.city;
@@ -69,10 +72,10 @@ for (let s = 0; s < 900 && !(base.shaft && base.shaft.exit && base.shaft.exit.co
 const sh = base.shaft, e = sh && sh.exit;
 info(`its tunnel: ${sh ? `${sh.top}..${sh.y}/${sh.bottom}${sh.why ? ` ${sh.why}` : ''}` : 'none'}; exit ${e ? `row ${e.row}, at ${e.x} of foot ${e.footX}${e.done ? ' through' : ''}${e.via ? ` via ${e.via}` : ''}${e.why ? ` ${e.why}` : ''}` : 'none'}`);
 check(!!e && e.done && !e.why, `an adit is driven out from its shaft to the daylight at the mountain's foot (${e ? `${Math.abs((e.mouth || e.x) - sh.x)} cells long at row ${e.row}` : 'no exit planned'})`);
-if (e && e.mouth) await view('n130-adit-mouth', e.mouth, e.row - 20, 4);
+if (e && e.mouth) await view('n130-adit-mouth', e.mouth, e.row - sci(20), 4);
 const k = e && e.core;
 check(!!k && k.ready && (rec().spawnCores || []).includes(k), `once the room by the shaft has cleared a spawn core is set down and built there (${k ? `at ${k.x}, ${k.y}` : 'none'})`);
-if (k) await view('n130-spawn-core', k.x, k.y - 20, 6);
+if (k) await view('n130-spawn-core', k.x, k.y - sci(20), 6);
 // 5. Now a trooper comes up at a core and walks out to the open ground on the front.
 const w1 = G.wayOut(m, rec(), 'trooper');
 const d = G.canDeploy(m, 'left', 'trooper', rec()).ok ? G.deploy(m, 'left', 'trooper', rec()) : { ok: false, note: G.canDeploy(m, 'left', 'trooper', rec()).note };
@@ -80,11 +83,11 @@ if (!w1.ok) info(`the trooper's tries: ${JSON.stringify(w1.tried || [])}`);
 check(d.ok, `a trooper deploys (${d.ok ? `at ${Math.round(d.unit.x)},${Math.round(d.unit.y)} from the ${w1.from && w1.from.tunnel ? 'spawn core in the tunnel' : 'base\'s core'}` : d.note})`);
 if (d.ok) {
   const u = d.unit, cores = [...(rec().cores || []), ...(rec().spawnCores || [])];
-  check(cores.some((q) => Math.abs(q.x - u.x) < 70), `it came up at a core (nearest ${Math.round(Math.min(...cores.map((q) => Math.abs(q.x - u.x))))} cells)`);
+  check(cores.some((q) => Math.abs(q.x - u.x) < sci(70)), `it came up at a core (nearest ${Math.round(Math.min(...cores.map((q) => Math.abs(q.x - u.x))))} cells)`);
   const goal = w1.goal;
-  for (let s = 0; s < 90 && goal && Math.abs(u.x - goal.x) > 40; s += 1) secs(1);
-  check(!u.dead && goal && Math.abs(u.x - goal.x) <= 60 && rel[Math.round(u.x)] <= 0.2, `and walks out to the open ground on the front (at ${Math.round(u.x)},${Math.round(u.y)}, the goal ${goal ? goal.x : '-'})`);
-  await view('n130-out-on-the-front', u.x, u.y - 30, 4);
+  for (let s = 0; s < 90 && goal && Math.abs(u.x - goal.x) > sci(40); s += 1) secs(1);
+  check(!u.dead && goal && Math.abs(u.x - goal.x) <= sci(60) && rel[Math.round(u.x)] <= 0.2, `and walks out to the open ground on the front (at ${Math.round(u.x)},${Math.round(u.y)}, the goal ${goal ? goal.x : '-'})`);
+  await view('n130-out-on-the-front', u.x, u.y - sci(30), 4);
 }
 // (the user's correction: troopers, tanks and mechs only from a military building's core spawner -
 // never from another building, never from the bare ground)
@@ -105,7 +108,7 @@ if (L) await view('n130-link', (L.from.x + L.x) / 2, L.y, 1);
 // 8. The neutral towns start at the lowest level and the match levels them up as it goes on.
 check(neutral0.length >= 1 && neutral0.every((n) => n.level <= 1), `the neutral towns start at the lowest level (${neutral0.map((n) => `#${n.c.id} level ${n.level}`).join(', ') || 'none'})`);
 const N = neutral0[0] && neutral0[0].c;
-if (N) await view('n130-neutral-early', N.x, world.groundTop[Math.round(N.x)] - 100, 2);
+if (N) await view('n130-neutral-early', N.x, world.groundTop[Math.round(N.x)] - sci(100), 2);
 m.neutralHold = false;
 world.buildSpeed = 4;   // (the test's own pace again: the neutral towns grow as a match's would)
 for (let s = 0; s < 420 && !neutral0.some((n) => n.c.level >= 2); s += 1) secs(1);
@@ -113,5 +116,5 @@ check(neutral0.some((n) => n.c.level >= 2), `the match levels them up as it goes
 for (const n of neutral0) info(`neutral #${n.c.id}: blocked ${JSON.stringify(n.c.blocked)}, shaft ${n.c.shaft ? `${n.c.shaft.top}..${n.c.shaft.y}, ${n.c.shaft.branches.length} branches` : 'none'}, purse ${JSON.stringify(world.stock && world.stock[n.c.faction] || null)}, notes ${(n.c.notes || []).slice(-3).map((q) => q.text || q).join(' | ')}`);
 check(neutral0.some((n) => lotsOf(n.c) > n.lots), `and they grow as they level - new lots past their first (${neutral0.map((n) => `#${n.c.id} lots ${n.lots} -> ${lotsOf(n.c)}`).join('; ')})`);
 secs(30);
-if (N) await view('n130-neutral-later', N.x, world.groundTop[Math.round(N.x)] - 100, 2);
+if (N) await view('n130-neutral-later', N.x, world.groundTop[Math.round(N.x)] - sci(100), 2);
 return { checks, shots };

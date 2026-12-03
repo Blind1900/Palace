@@ -9,11 +9,15 @@ const { world } = pwLab;
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
 const G = pwLab.growth;
-let at = 1200, spread = 1e9;
-for (let x = 500; x < world.width - 2100; x += 60) {
+// (the rescale: today's lengths over k and today's cell counts over k^2, whole cells)
+const K = (PW.SCALE && PW.SCALE.k) || 1;
+const sci = (n) => (K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / K)));
+const area = (n) => (K === 1 ? n : Math.max(1, Math.round(n / (K * K))));
+let at = sci(1200), spread = 1e9;
+for (let x = sci(500); x < world.width - sci(2100); x += sci(60)) {
   let lo = 1e9, hi = -1e9;
-  for (let d = 0; d < 1600; d += 20) { const g = world.groundTop[x + d]; lo = Math.min(lo, g); hi = Math.max(hi, g); }
-  if (hi - lo < spread) { spread = hi - lo; at = x + 800; }
+  for (let d = 0; d < sci(1600); d += sci(20)) { const g = world.groundTop[x + d]; lo = Math.min(lo, g); hi = Math.max(hi, g); }
+  if (hi - lo < spread) { spread = hi - lo; at = x + sci(800); }
 }
 pwLab.setSpeed(20);
 pwLab.drop(at, 'capital', 'modern');
@@ -79,7 +83,7 @@ for (const l of mils) {
   if (!wing.length) continue;
   // (the merged storeys: from under the wing's roof - its top storey's ceiling - to the grade;
   // the roof itself carries its parapets, rails and turrets in the open air)
-  const yTop = wing[0].y - 32;
+  const yTop = wing[0].y - sci(32);
   // (the joined stretch: from the tower's middle to the middle of the building on the wing's side -
   // the wing faces away from the city's centre, the next ring out; a both-sided tower both ways)
   const mid = (lot) => { const r = world.buildings[lot.owner - 1]; return Math.round((r.body.left + r.body.right) / 2); };
@@ -89,7 +93,8 @@ for (const l of mils) {
   const weldable = (n) => {
     const gapW = n.ring > l.ring ? (n.placed.worksL - 1) - (l.placed.worksR + 1) + 1
       : (l.placed.worksL - 1) - (n.placed.worksR + 1) + 1;
-    return gapW >= 1 && gapW <= 66;
+    // (the weld's own gate, gapW > 66 / k refused - unrounded, so the judged pairs are the welded ones)
+    return gapW >= 1 && gapW <= 66 / K;
   };
   const sides = [lots[l.ring + 1]].concat(l.milBoth ? [lots[l.ring - 1]] : []).filter((n) => n && n.placed && weldable(n));
   const spans = sides.map((n) => [Math.min(mid(l), mid(n)), Math.max(mid(l), mid(n))]);
@@ -98,7 +103,7 @@ for (const l of mils) {
     while (x <= x1) {
       if (!open(x, y)) { x += 1; continue; }
       let e = x; while (e <= x1 && open(e, y)) e += 1;
-      if (x > x0 && e <= x1 && face(x - 1, y) && face(e, y) && e - x < 60) {
+      if (x > x0 && e <= x1 && face(x - 1, y) && face(e, y) && e - x < sci(60)) {
         const a = PW.getOwner(world, x - 1, y), c = PW.getOwner(world, e, y);
         // (only the wing's own joins: the tower to its wing, the wing to the building beside it)
         if (a === l.owner && c === l.owner) { inner += 1; if (where.length < 6) where.push(`in ${l.side[0]}${l.ring} ${x}-${e - 1}@${y}`); }
@@ -118,7 +123,7 @@ check(inner === 0, `the wing meets its sloped tower at every storey: no open air
 check(between === 0, `the wing meets the building beside it: floors, roof and walls carried across (${between} gaps)`);
 const shots = [];
 for (const l of mils.slice(0, 2)) {
-  pwLab.focus(l.side === 'left' ? l.placed.worksL : l.placed.worksR, world.buildings[l.owner - 1].ground - 90, 5);
+  pwLab.focus(l.side === 'left' ? l.placed.worksL : l.placed.worksR, world.buildings[l.owner - 1].ground - sci(90), 5);
   await sleep(300);
   shots.push(await shot(`n97-joined-${l.side}${l.ring}`));
 }

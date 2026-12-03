@@ -504,7 +504,7 @@
         for (let y = Math.max(y0, Math.min(s, trench(x))); y <= y1; y += 1) {
           if ((PW.get(world, x, y) & 63) !== M.AIR || PW.getLayer(world, 'back', x, y)) continue;
           if (PW.getFlags(world, x, y) & (FLAG.TUNNEL | FLAG.CARVED)) continue;
-          if (y < roadY && y > roadY - 96) continue;
+          if (y < roadY && y > roadY - Li(96)) continue;
           const d = y - s;
           // (inside a settlement's made-ground span the town's ground IS made ground, its
           // full depth - a natural regrow there left grass and topsoil lenses buried under

@@ -18,6 +18,10 @@ pwApp.setPaused(true);
 const id = (x, y) => PW.get(world, x, y) & 63;
 const S = pwApp.structure;
 const under = (b) => (b.failed || []).filter((f) => f.under);
+// (the rescale: today's lengths over k and today's cell counts over k^2, whole cells)
+const K = (PW.SCALE && PW.SCALE.k) || 1;
+const sci = (n) => (K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / K)));
+const area = (n) => (K === 1 ? n : Math.max(1, Math.round(n / (K * K))));
 const fell = (b) => under(b).map((f) => `${f.reason}${f.dir > 0 ? '>' : '<'}`).join(' ') || 'none';
 
 // 1. The world's own: every building on a raised base printed as built, and standing 20 s on - none of
@@ -36,17 +40,18 @@ const fell = (b) => under(b).map((f) => `${f.reason}${f.dir > 0 ? '>' : '<'}`).j
 const used = [];
 function hillside(n, drop, run) {
   let x0 = -1;
-  for (const z of layout.wilds || []) for (let x = z.x0 + 100; x0 < 0 && x + n * 800 + 100 < z.x1; x += 200) {
-    if (!used.some(([a, b]) => x < b + 300 && x + n * 800 > a - 300)) x0 = x;
+  const LOT = sci(800), SHELF = sci(260);
+  for (const z of layout.wilds || []) for (let x = (K === 1 ? z.x0 : Math.round(z.x0)) + sci(100); x0 < 0 && x + n * LOT + sci(100) < z.x1; x += sci(200)) {
+    if (!used.some(([a, b]) => x < b + sci(300) && x + n * LOT > a - sci(300))) x0 = x;
   }
   if (x0 < 0) return null;
-  used.push([x0, x0 + n * 800]);
-  let base = Infinity; for (let x = x0; x < x0 + n * 800; x += 1) base = Math.min(base, world.groundTop[x]);
-  const surf = (x) => { const u = (x - x0) % 800; return base + (u < 260 ? 0 : u < 260 + run ? Math.round(drop * (u - 260) / run) : drop); };
-  for (let x = x0; x < x0 + n * 800; x += 1) {
+  used.push([x0, x0 + n * LOT]);
+  let base = Infinity; for (let x = x0; x < x0 + n * LOT; x += 1) base = Math.min(base, world.groundTop[x]);
+  const surf = (x) => { const u = (x - x0) % LOT; return base + (u < SHELF ? 0 : u < SHELF + run ? Math.round(drop * (u - SHELF) / run) : drop); };
+  for (let x = x0; x < x0 + n * LOT; x += 1) {
     const s = surf(x);
-    for (let y = base - 500; y < s; y += 1) { PW.set(world, x, y, M.AIR, { quiet: true }); PW.setLayer(world, 'deco', x, y, 0); PW.setLayer(world, 'back', x, y, 0); }
-    for (let y = s; y < s + 60; y += 1) PW.set(world, x, y, y < s + 4 ? M.SOIL : M.STONE, { quiet: true });
+    for (let y = base - sci(500); y < s; y += 1) { PW.set(world, x, y, M.AIR, { quiet: true }); PW.setLayer(world, 'deco', x, y, 0); PW.setLayer(world, 'back', x, y, 0); }
+    for (let y = s; y < s + sci(60); y += 1) PW.set(world, x, y, y < s + sci(4) ? M.SOIL : M.STONE, { quiet: true });
   }
   PW.rebuildGroundTop(world);
   return x0;
@@ -59,10 +64,10 @@ function towers(x0, styles, tall) {
   styles.forEach((style, k) => {
     const keep = { supportMax: ST[style].supportMax, bias: ST[style].bias };
     ST[style].bias = 0.05;
-    if (tall) ST[style].supportMax = 240;
+    if (tall) ST[style].supportMax = sci(240);
     const canvas = PW.buildingTypes.population({ style, level: 3, variant: 'slab', seed: 11 + k, facing: 1 });
-    const lip = x0 + k * 800 + 260;
-    const worldX = lip + 10 - canvas.body.left;
+    const lip = x0 + k * sci(800) + sci(260);
+    const worldX = lip + sci(10) - canvas.body.left;
     const owner = world.buildings.length + 1;
     const res = PW.foundations.place(world, canvas, worldX, { style, owner });
     ST[style].supportMax = keep.supportMax; ST[style].bias = keep.bias;
@@ -78,21 +83,21 @@ function towers(x0, styles, tall) {
 // (its legs: columns under its floor where the ground is 30 or more lower, nine tenths its structure)
 function legs(L) {
   const cols = [];
-  for (let x = L.plan.x0 - 30; x <= L.plan.x1 + 30; x += 1) {
-    const g = L.plan.natural(x); if (g - L.plan.G < 30) continue;
-    let run = 0; for (let y = L.plan.G + 8; y < g; y += 1) if (PW.getOwner(world, x, y) === L.rec.id && PW.mat.structural[id(x, y)]) run += 1;
-    if (run > (g - L.plan.G - 8) * 0.9) cols.push(x);
+  for (let x = L.plan.x0 - sci(30); x <= L.plan.x1 + sci(30); x += 1) {
+    const g = L.plan.natural(x); if (g - L.plan.G < sci(30)) continue;
+    let run = 0; for (let y = L.plan.G + sci(8); y < g; y += 1) if (PW.getOwner(world, x, y) === L.rec.id && PW.mat.structural[id(x, y)]) run += 1;
+    if (run > (g - L.plan.G - sci(8)) * 0.9) cols.push(x);
   }
-  const groups = []; for (const x of cols) { const g = groups[groups.length - 1]; if (g && x - g[g.length - 1] <= 2) g.push(x); else groups.push([x]); }
+  const groups = []; for (const x of cols) { const g = groups[groups.length - 1]; if (g && x - g[g.length - 1] <= sci(2)) g.push(x); else groups.push([x]); }
   return groups;
 }
-const blow = (L, g) => { const px = g[g.length >> 1]; pwApp.explode(px, Math.round((L.plan.G + L.plan.natural(px)) / 2), 7, 1.0); };
+const blow = (L, g) => { const px = g[g.length >> 1]; pwApp.explode(px, Math.round((L.plan.G + L.plan.natural(px)) / 2), sci(7), 1.0); };
 const health = (L) => L.rec.health ?? 1;
 
 // 2-4. Each style's tower on its stage: it stands; one leg blown, it stands; every leg blown, it comes
 // down off them, over the way the hill falls (or straight down into its footprint).
 {
-  const x0 = hillside(3, 120, 160);
+  const x0 = hillside(3, sci(120), sci(160));
   if (x0 === null) check(false, 'a stretch of the wilds 2600 wide for the hillside');
   else {
     const lots = towers(x0, ['asian', 'gothic', 'modern'], false);
@@ -102,37 +107,37 @@ const health = (L) => L.rec.health ?? 1;
     const desc = (L) => `${L.style} ${L.legs.length} legs, ${L.P ? L.P.n : 0} columns bearing down to +${L.P ? L.P.deep - L.plan.G : 0}`;
     check(lots.length === 3 && lots.every((L) => L.legs.length >= 2 && L.P && L.P.n > 0 && health(L) === 1 && !under(L.rec).length),
       `each style's tower stands on its stage over the hillside, 30 s, whole (${lots.map(desc).join('; ')})`);
-    for (const L of lots) await view(`base-legs-${L.style}-standing`, (L.plan.x0 + L.plan.x1) / 2, L.plan.G + 30, 5);
+    for (const L of lots) await view(`base-legs-${L.style}-standing`, (L.plan.x0 + L.plan.x1) / 2, L.plan.G + sci(30), 5);
     for (const L of lots) blow(L, L.legs[L.legs.length >> 1]);
     pwApp.stepWorld(60 * 20);
     check(lots.every((L) => !under(L.rec).length && health(L) > 0.8),
       `one leg blown, each stands on the rest (${lots.map((L) => `${L.style} health ${health(L).toFixed(2)}, ${fell(L.rec)}`).join('; ')})`);
     for (const L of lots) L.legs.forEach((g, n) => { if (n !== L.legs.length >> 1) blow(L, g); });
     pwApp.stepWorld(60 * 3);
-    for (const L of lots) await view(`base-legs-${L.style}-falling`, (L.plan.x0 + L.plan.x1) / 2, L.plan.G + 30, 5);
+    for (const L of lots) await view(`base-legs-${L.style}-falling`, (L.plan.x0 + L.plan.x1) / 2, L.plan.G + sci(30), 5);
     pwApp.stepWorld(60 * 27);
     check(lots.every((L) => under(L.rec).some((f) => f.reason === 'pancake' || f.dir > 0) && health(L) < 0.25),
       `every leg blown, each comes down off them - over the way the hill falls, or into its footprint - and lies in ruins (${lots.map((L) => `${L.style} ${fell(L.rec)}, health ${health(L).toFixed(2)}`).join('; ')})`);
-    for (const L of lots) await view(`base-legs-${L.style}-down`, (L.plan.x0 + L.plan.x1) / 2, L.plan.G + 60, 5);
+    for (const L of lots) await view(`base-legs-${L.style}-down`, (L.plan.x0 + L.plan.x1) / 2, L.plan.G + sci(60), 5);
   }
 }
 
 // 5. The old finding: a tower all over the fall on supports up to 240 tall, every one of them cut through
 // 40 under its floor - held by what stood uphill of it, 115 cells out, it stood whole. Now it falls.
 {
-  const x0 = hillside(1, 260, 200);
+  const x0 = hillside(1, sci(260), sci(200));
   if (x0 === null) check(false, 'a stretch of the wilds 1000 wide for the tall stage');
   else {
     const [L] = towers(x0, ['modern'], true);
     pwApp.stepWorld(60 * 10);
     const whole = health(L) === 1 && !under(L.rec).length;
     let cut = 0;
-    for (let y = L.plan.G + 40; y < L.plan.G + 50; y += 1) for (let x = L.plan.x0 - 40; x <= L.plan.x1 + 40; x += 1) if (PW.getOwner(world, x, y) === L.rec.id && PW.mat.structural[id(x, y)]) { PW.set(world, x, y, M.AIR); cut += 1; }
+    for (let y = L.plan.G + sci(40); y < L.plan.G + sci(50); y += 1) for (let x = L.plan.x0 - sci(40); x <= L.plan.x1 + sci(40); x += 1) if (PW.getOwner(world, x, y) === L.rec.id && PW.mat.structural[id(x, y)]) { PW.set(world, x, y, M.AIR); cut += 1; }
     S.notify(L.rec.id, true);
     pwApp.stepWorld(60 * 30);
-    check(whole && cut > 100 && under(L.rec).length && health(L) < 0.25,
+    check(whole && cut > area(100) && under(L.rec).length && health(L) < 0.25,
       `a tower over the fall on supports to 240, every one cut through (${cut} cells), comes down off them (${fell(L.rec)}, health ${health(L).toFixed(2)}) - it stood whole before`);
-    await view('base-legs-tall-down', (L.plan.x0 + L.plan.x1) / 2, L.plan.G + 100, 6);
+    await view('base-legs-tall-down', (L.plan.x0 + L.plan.x1) / 2, L.plan.G + sci(100), 6);
   }
 }
 pwApp.setPaused(false);

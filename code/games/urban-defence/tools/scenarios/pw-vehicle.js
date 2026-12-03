@@ -8,13 +8,19 @@ const { world } = pwLab;
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
 const shots = [];
+// (the rescale: today's lengths over k and today's cell counts over k^2, whole cells; a hull's
+// travel in a second, fractional like its x, over k unrounded)
+const K = (PW.SCALE && PW.SCALE.k) || 1;
+const sci = (n) => (K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / K)));
+const area = (n) => (K === 1 ? n : Math.max(1, Math.round(n / (K * K))));
+const scf = (n) => (K === 1 ? n : n / K);
 
 // the flattest wide stretch takes the city (steep terrace country is a named later slice)
-let at = 1200, spread = 1e9;
-for (let x = 500; x < world.width - 2100; x += 60) {
+let at = sci(1200), spread = 1e9;
+for (let x = sci(500); x < world.width - sci(2100); x += sci(60)) {
   let lo = 1e9, hi = -1e9;
-  for (let d = 0; d < 1600; d += 20) { const g = world.groundTop[x + d]; lo = Math.min(lo, g); hi = Math.max(hi, g); }
-  if (hi - lo < spread) { spread = hi - lo; at = x + 800; }
+  for (let d = 0; d < sci(1600); d += sci(20)) { const g = world.groundTop[x + d]; lo = Math.min(lo, g); hi = Math.max(hi, g); }
+  if (hi - lo < spread) { spread = hi - lo; at = x + sci(800); }
 }
 pwLab.setSpeed(20);
 pwLab.drop(at, 'capital', 'modern');
@@ -53,7 +59,7 @@ const crossR = ringR.slice(0, Math.min(5, ringR.length));
 // room, and settle() wedged it at 60 degrees before the drive began (PS's trace). Open
 // lane = no own body within the span, and the ground across it inside a stride of the
 // centre's; failing that, the first body-clear column keeps the old behaviour.)
-let from = main.placed.worksR + 30;
+let from = main.placed.worksR + sci(30);
 // (body-clear ±60 proved unsatisfiable: inside a grown city a lot's body stands every
 // hundred cells, so no 120-cell window is ever free of one, and the walk kept the bad
 // start. GROUND is the judge: a ghosted body under a level surface bears the hull - it
@@ -62,21 +68,21 @@ let from = main.placed.worksR + 30;
 // (EVEN: the set-down's own measure, not the tank's STEP - at STEP 35 a stair head down into
 // a tower's forecourt pit passed for even ground on seed 11, a dead end the old tank stops at
 // the brink of and the new one drives down into: the start moved, not the tank)
-const EVEN = 22;
+const EVEN = sci(22);
 const groundEven = (x) => {
   const g0 = world.groundTop[x];
-  for (let d = -60; d <= 60; d += 6) { if (Math.abs(world.groundTop[Math.max(4, Math.min(world.width - 5, x + d))] - g0) > EVEN) return false; }
+  for (let d = -sci(60); d <= sci(60); d += sci(6)) { if (Math.abs(world.groundTop[Math.max(4, Math.min(world.width - 5, x + d))] - g0) > EVEN) return false; }
   return true;
 };
 let pick = -1;
-for (let x = from; x < from + 480 && pick < 0; x += 6) { if (groundEven(x)) pick = x; }
+for (let x = from; x < from + sci(480) && pick < 0; x += sci(6)) { if (groundEven(x)) pick = x; }
 from = pick >= 0 ? pick : from;
-checks.push(`INFO start ${from} (worksR+30 was ${main.placed.worksR + 30}), gt ${world.groundTop[from]}`);
+checks.push(`INFO start ${from} (worksR+30 was ${main.placed.worksR + sci(30)}), gt ${world.groundTop[from]}`);
 // (the goal sits INSIDE the last crossed tower's works - past its body, before its apron ends.
 // +20 overshot onto whatever lies beyond: on seed 3 the ring's terrace ends there over a natural
 // valley a hundred rows down, and the hull rightly halted at the brink - a correct stop read as
 // a failure. Crossing the five towers is the rule; the land past the city is not.)
-const to = crossR[crossR.length - 1].placed.worksR - 6;
+const to = crossR[crossR.length - 1].placed.worksR - sci(6);
 
 // 1. the friendly crossing: the tallest hull, the city's own side.
 // A friendly hull GHOSTS its own side's buildings - it never rams one. PS's ram() stamps
@@ -94,17 +100,17 @@ const WAIT_MAX = 60 * 90;
 let lastX = friend.x, still = 0, ticks = 0, waited = 0;
 for (; ticks < 60 * 120 + waited && still < 5 && friend.x < to; ticks += 1) {
   pwLab.stepWorld(1);
-  if ((ticks % 60) === 59) { if (Math.abs(friend.x - lastX) < 2) still += 1; else still = 0; lastX = friend.x; }
+  if ((ticks % 60) === 59) { if (Math.abs(friend.x - lastX) < scf(2)) still += 1; else still = 0; lastX = friend.x; }
   if ((friend.blocked || still >= 2) && waited < WAIT_MAX) {
-    const site = world.buildings.find((b) => b && b.underConstruction && !b.ruined && b.body && b.body.right >= friend.x && b.body.left <= friend.x + 58 + 60);
+    const site = world.buildings.find((b) => b && b.underConstruction && !b.ruined && b.body && b.body.right >= friend.x && b.body.left <= friend.x + sci(58) + sci(60));
     // (and not only a SITE: a collapse's heap the crews are still eating, loose ground a
     // lane is mid-heal over - the city carries its own given its crews' time, the user's
     // doctrine, and the drive's one moment was a dice roll against a live city. The hull
     // waits as it would at real roadworks, inside the same WAIT_MAX budget.)
     let works = !!site;
-    for (let x = Math.round(friend.x) - 20; x <= Math.round(friend.x) + 140 && !works; x += 4) {
+    for (let x = Math.round(friend.x) - sci(20); x <= Math.round(friend.x) + sci(140) && !works; x += sci(4)) {
       const g = world.groundTop[Math.max(4, Math.min(world.width - 5, x))];
-      for (let y = Math.max(2, g - 4); y < Math.min(world.height - 2, g + 8) && !works; y += 2) {
+      for (let y = Math.max(2, g - sci(4)); y < Math.min(world.height - 2, g + sci(8)) && !works; y += sci(2)) {
         const cid = PW.get(world, Math.max(4, Math.min(world.width - 5, x)), y) & 63;
         works = cid === PW.M.RUBBLE || cid === PW.M.WRECK || cid === PW.M.DEBRIS || cid === PW.M.LOOSE_SOIL || cid === PW.M.LOOSE_STONE;
       }
@@ -120,7 +126,7 @@ for (; ticks < 60 * 120 + waited && still < 5 && friend.x < to; ticks += 1) {
 }
 const sc = friend.stopCell ? ` stopCell ${friend.stopCell[0]},${friend.stopCell[1]}` : '';
 check(friend.x >= to, `the friendly hull crosses the inner city (${Math.round(friend.x)} of ${to}, ${(ticks / 60).toFixed(0)}s${waited ? `, ${(waited / 60).toFixed(0)}s of it waiting on a site being built` : ''}, blocked='${friend.blocked || ''}'${sc})`);
-pwLab.focus(Math.round(friend.x), world.groundTop[Math.round(friend.x)] - 10, 4);
+pwLab.focus(Math.round(friend.x), world.groundTop[Math.round(friend.x)] - sci(10), 4);
 for (let w = 0; w < 4; w += 1) await sleep(80);
 shots.push(await shot('vh-crossed'));
 
@@ -166,9 +172,9 @@ for (let i = 0; i < ticks && still < 4; i += 1) {
   pwLab.stepWorld(1);
   if (foe.rammed && firstRam < 0) firstRam = i;
   if (firstRam >= 0 && i - firstRam < 60) crawl = Math.min(crawl, Math.abs(foe.v));
-  if ((i % 60) === 59) { if (Math.abs(foe.x - lastX) < 2) still += 1; else still = 0; lastX = foe.x; }
+  if ((i % 60) === 59) { if (Math.abs(foe.x - lastX) < scf(2)) still += 1; else still = 0; lastX = foe.x; }
 }
-pwLab.focus(Math.round(foe.x), world.groundTop[Math.round(foe.x)] - 10, 4);
+pwLab.focus(Math.round(foe.x), world.groundTop[Math.round(foe.x)] - sci(10), 4);
 for (let w = 0; w < 4; w += 1) await sleep(80);
 shots.push(await shot('vh-foe-rams'));
 const foeLine = `the enemy hull rams its way in, slowed facade by facade (${foe.rammed || 0} cells crushed, ${crawl.toFixed(0)} cells/s at its slowest in the first facade; in the friend's ${(ticks / 60).toFixed(0)}s it got to ${Math.round(foe.x)} of ${to}, blocked='${foe.blocked || ''}')`;

@@ -9,6 +9,11 @@ const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
 const shots = [];
 const view = async (name, x, y, zoomIndex) => { pwApp.focus(x, y, zoomIndex); for (let t = 0; t < 10; t += 1) await sleep(100); shots.push(await shot(name)); };
 pwApp.setPaused(true);
+// (the rescale, PW.SCALE: lengths in cells over k; k = 1 as before. The tunnels' own geometry -
+// pw-tunnels.js's shafts, rooms, linings and rate - is not rescaled yet: offsets into it stay in its
+// cells. Only what goes to a rescaled system is converted: the blast in section 6.)
+const K = (PW.SCALE && PW.SCALE.k) || 1;
+const sci = (n) => (K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / K)));
 const W = world.width;
 const flagsAt = (x, y) => PW.getFlags(world, x, y);
 const left = world.buildings.find((b) => b.type === 'core' && b.side === 'left');
@@ -85,12 +90,12 @@ await view('tn-developed-shaft', shaft.x, shaft.top + 60, 5);
 
 // 6. A blast in the storage room fills it with rubble and blows its lining open; the crew digs
 // the rubble out and the lining is cast again along the room's own profile.
-const bx = Math.round((room.x0 + room.x1) / 2), by = room.bottom - 12;
-pwApp.explode(bx, by - 30, 26, 1.1);   // (from above, through the room's roof)
+const bx = Math.round((room.x0 + room.x1) / 2), by = room.bottom - sci(12);
+pwApp.explode(bx, by - sci(30), sci(26), 1.1);   // (from above, through the room's roof)
 pwApp.stepWorld(60);
 const inProfile = () => {
   let filled = 0;
-  for (let y = room.top; y <= room.bottom; y += 2) for (let x = room.x0; x <= room.x1; x += 2) {
+  for (let y = room.top; y <= room.bottom; y += sci(2)) for (let x = room.x0; x <= room.x1; x += sci(2)) {
     if (PW.tunnels.netAt(world, x, y) !== net.id) continue;
     const id = PW.get(world, x, y) & 63;
     if (PW.mat.phase[id] === PW.PHASE.POWDER || PW.mat.terrain[id]) filled += 1;
