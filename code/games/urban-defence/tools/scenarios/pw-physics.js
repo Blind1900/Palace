@@ -873,7 +873,9 @@ putOut();
       const cm = (S && S.clearMs) || 0;
       if (cm > clearMax) { clearMax2 = clearMax; clearMax = cm; } else if (cm > clearMax2) clearMax2 = cm;
       if (t % 30 === 0 && inside() - in0 <= 0) gone = t;
-      if (t % 15 === 0) {
+      // (looked at every 15 ticks - at the scale k^2 times as often: k^2 fewer cells carried, each over
+      // a tread as briefly; seed 7 at ?scale=2 had one there at once, seen only looking every tick)
+      if (t % Math.max(1, Math.round(15 / (K * K))) === 0) {
         let n = 0;
         for (let y = T.body.top; y < T.ground; y += 1) for (let x = T.body.left; x <= T.body.right; x += 1) if (loose(id(x, y)) && roleAt(x, y + 1) === ROLE.STAIR) n += 1;
         onTreads = Math.max(onTreads, n);
