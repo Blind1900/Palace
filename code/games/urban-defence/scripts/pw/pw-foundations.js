@@ -154,11 +154,11 @@
     const { edge, at, T, thick, court, wallX, H, faceAt, wallTop, Hw, startX, access } = L;
     // Cut the forecourt down to the floor: every column in front of the wall's face is opened to
     // the sky (the face leans back into the hill as it rises when battered).
-    for (let h = 1; h <= Hw + 2; h += 1) {
+    for (let h = 1; h <= Hw + Li(2); h += 1) {
       const y = G - h, n = Math.abs(faceAt(h) - edge);
       for (let k = 1; k < n; k += 1) if (y >= natural(at(k))) dig(world, at(k), y);
     }
-    for (let k = 1; k <= court + 2 + Math.round(H * 0.32); k += 1) {
+    for (let k = 1; k <= court + Li(2) + Math.round(H * 0.32); k += 1) {
       for (let y = G - Hw - Li(240); y < G; y += 1) PW.setLayer(world, 'deco', at(k), y, 0);
     }
     // Forecourt paving.
@@ -243,7 +243,7 @@
     return tone(t === 0 ? C.modern.concreteLit : C.modern.concrete, k);
   }
   function stepCell(style, nose, x, y, P) {
-    if (style === 'asian') return nose ? [150, 146, 138] : C.asian.stone[PW.hash2(x >> 2, y >> 2) % 4];
+    if (style === 'asian') return nose ? [150, 146, 138] : C.asian.stone[PW.hash2((x * SCALE_K) >> 2, (y * SCALE_K) >> 2) % 4];
     if (style === 'gothic') return nose ? C.gothic.stoneLit : C.gothic.stone;
     return nose ? C.modern.concreteLit : C.modern.concrete;
   }
@@ -266,10 +266,10 @@
       while (k <= RUN * 2 && G + (k >> 1) < natural(out(k))) k += 1;
       return { side, end, out, access: 'ramp', run: k - 1 };
     }
-    if (natural(out(2)) - G < 6) return { side, end, out, access: 'level', run: 0 };
+    if (natural(out(Li(2))) - G < Li(6)) return { side, end, out, access: 'level', run: 0 };
     let n = 1;
     while (n <= RUN && treadRow(G, n) < natural(out(n))) n += 1;
-    return n > RUN ? { side, end, out, access: 'ladder', run: 8, ladderX: out(5) } : { side, end, out, access: 'steps', run: n - 1 };
+    return n > RUN ? { side, end, out, access: 'ladder', run: Li(8), ladderX: out(Li(5)) } : { side, end, out, access: 'steps', run: n - 1 };
   }
   function underStructure(world, p, owner) {
     const { style, G } = p;
@@ -298,7 +298,7 @@
     // The deck.
     for (const x of cols) for (let r = 0; r < D; r += 1) {
       let c;
-      if (style === 'asian') c = r === 0 ? (x % 6 === 0 ? tone(C.asian.boards, 0.82) : C.asian.boards) : C.asian.beam;
+      if (style === 'asian') c = r === 0 ? ((x * SCALE_K) % 6 === 0 ? tone(C.asian.boards, 0.82) : C.asian.boards) : C.asian.beam;
       else if (style === 'gothic') c = r === 0 ? tone(P.frame, 1.12) : r === D - 1 ? C.gothic.stoneDark : C.gothic.stone;
       else c = r === 0 ? C.modern.concreteLit : r === D - 1 ? C.modern.concreteDark : C.modern.concrete;
       put(world, x, G + r, style === 'asian' ? M.WOOD : style === 'gothic' ? M.MASONRY : M.CONCRETE, c, owner);
@@ -421,7 +421,7 @@
             const x = Math.round(x0 + (x1 - x0) * s / steps), y = Math.round(y0 + (y1 - y0) * s / steps);
             if (y >= ground(world, x)) continue;
             put(world, x, y, M.STEEL, C.modern.steel, owner);
-            put(world, x, y + 1, M.STEEL, C.modern.steelDark, owner);
+            if (Li(2) > 1) put(world, x, y + 1, M.STEEL, C.modern.steelDark, owner);
           }
         }
       }
@@ -429,7 +429,7 @@
         const edge = st.side < 0 ? p.x0 : p.x1;
         for (let k = 1; k <= S.stage; k += 1) {
           const x = edge + st.side * k;
-          for (let dy = 1; dy <= Li(9); dy += 1) deco(world, x, G - dy, dy === Li(9) ? C.modern.steel : mix(C.modern.glass, [255, 255, 255], (x + dy) % 7 === 0 ? 0.4 : 0), owner);
+          for (let dy = 1; dy <= Li(9); dy += 1) deco(world, x, G - dy, dy === Li(9) ? C.modern.steel : mix(C.modern.glass, [255, 255, 255], ((x + dy) * SCALE_K) % 7 === 0 ? 0.4 : 0), owner);
         }
       }
     }
@@ -447,7 +447,7 @@
         for (let k = 1; k <= st.run; k += 1) {
           const x = out(k), s = G + (k >> 1), g = p.natural(x);
           for (let y = k === 1 ? Math.min(s, G + D - 1) : s; y < g + EMBED; y += 1) {
-            const c = y === s ? (pave ? pave.paving : [96, 96, 92]) : y === s + 1 ? (pave ? pave.base : [80, 76, 70]) : wallCell(style, x, y, 1, y - s, 99, P);
+            const c = y === s ? (pave ? pave.paving : [96, 96, 92]) : y === s + 1 && Li(2) > 1 ? (pave ? pave.base : [80, 76, 70]) : wallCell(style, x, y, 1, y - s, 99, P);
             put(world, x, y, style === 'modern' ? M.CONCRETE : M.MASONRY, c, owner);
           }
         }
@@ -503,7 +503,8 @@
   function lie(world, x0, x1) {
     let lo = Infinity, hi = -Infinity, rise = 0, runs = 0;
     for (let x = x0; x <= x1; x += 1) { const g = ground(world, x); lo = Math.min(lo, g); hi = Math.max(hi, g); }
-    for (let x = x0; x + 16 <= x1; x += 4) { rise += Math.abs(ground(world, x + 16) - ground(world, x)) / 16; runs += 1; }
+    const LW = Li(16);
+    for (let x = x0; x + LW <= x1; x += Li(4)) { rise += Math.abs(ground(world, x + LW) - ground(world, x)) / LW; runs += 1; }
     return { relief: hi - lo, grade: runs ? rise / runs : 0 };
   }
   // Whether a building of `type` may stand on the land under [x0, x1].
@@ -519,20 +520,20 @@
   function measure(world, canvas, worldX, style) {
     const p = plan(world, canvas, worldX, style);
     if (!p) return null;
-    let left = p.x0 - 2, right = p.x1 + 2;
+    let left = p.x0 - Li(2), right = p.x1 + Li(2);
     const reach = (side, x) => { if (side < 0) left = Math.min(left, x); else right = Math.max(right, x); };
     // (and how tall a retaining wall each side needs: the town's layout keeps a lot off ground
     // that would need one much taller than the deepest cut)
     const wall = { '-1': 0, 1: 0 };
     for (const side of p.uphill) {
       const L = wallLayout(p, side);
-      if (L) { reach(side, L.far + side * 2); wall[side] = L.Hw; }
+      if (L) { reach(side, L.far + side * Li(2)); wall[side] = L.Hw; }
     }
     for (const side of p.downhill) {
       const st = stagePlan(p, side);
       // A gothic stage ends in a buttress stepping out 3 cells for every 16 it falls.
-      const buttress = p.style === 'gothic' ? 3 + Math.floor((p.natural(st.end) + EMBED - p.G) / 16) * 3 : 0;
-      reach(side, st.end + side * (Math.max(st.run, buttress) + 2));
+      const buttress = p.style === 'gothic' ? Li(3) + Math.floor((p.natural(st.end) + EMBED - p.G) / Li(16)) * Li(3) : 0;
+      reach(side, st.end + side * (Math.max(st.run, buttress) + Li(2)));
     }
     return { plan: p, left, right, wall };
   }
@@ -561,7 +562,7 @@
     // Where the flank falls away, the bench's edge is carried down on stepped terraces of solid
     // fill; where the mountain rises on, the cut is benched instead - a back-wall of steps up to
     // the natural ground, each face short enough to hold (never one sheer cut that sheds).
-    const uphill = { '-1': natural(x0 - 2) < Y - FLAT, 1: natural(x1 + 2) < Y - FLAT };
+    const uphill = { '-1': natural(x0 - Li(2)) < Y - FLAT, 1: natural(x1 + Li(2)) < Y - FLAT };
     const target = (x) => {
       const side = x < x0 ? -1 : x > x1 ? 1 : 0;
       if (!side) return Y;
@@ -582,15 +583,16 @@
     for (let x = edge[-1]; x <= edge[1]; x += 1) {
       const T = target(x), g = natural(x);
       // Clear plants over the works, cut the rock above the profile...
-      for (let y = Math.min(g, T) - 240; y < Math.min(g, T); y += 1) PW.setLayer(world, 'deco', x, y, 0);
+      for (let y = Math.min(g, T) - Li(240); y < Math.min(g, T); y += 1) PW.setLayer(world, 'deco', x, y, 0);
       for (let y = Math.min(g, T); y < T; y += 1) dig(world, x, y);
       // ...and build the profile up to the rock below it in solid battered courses: coursed fill,
       // a darker outer face on the risers, a lit cap along every tread (a benched back-wall gets
       // the cap alone: its steps are cut rock, not fill).
-      const course = (y) => (y - Y) % 7 === 0 || (x + ((((y - Y) / 7) | 0) & 1) * 4) % 11 === 0;
+      // (the courses read at today's grain)
+      const course = (y) => { const r = (y - Y) * SCALE_K; return r % 7 === 0 || (x * SCALE_K + (((r / 7) | 0) & 1) * 4) % 11 === 0; };
       const outward = x < x0 ? -1 : 1;
-      for (let y = T; y < T + 2; y += 1) put(world, x, y, M.FOUNDATION, col.cap, owner);
-      for (let y = T + 2; y < g + EMBED; y += 1) {
+      for (let y = T; y < T + Li(2); y += 1) put(world, x, y, M.FOUNDATION, col.cap, owner);
+      for (let y = T + Li(2); y < g + EMBED; y += 1) {
         const riser = target(x + outward) !== T;   // column at a step's outer face
         put(world, x, y, M.FOUNDATION, course(y) ? col.joint : riser ? col.face : col.fill, owner);
       }
@@ -609,24 +611,25 @@
   function giftSkirt(world, p, owner) {
     for (const side of [-1, 1]) {
       const edge = side < 0 ? p.x0 : p.x1;
-      for (let d = 1; d <= 14; d += 1) {
+      for (let d = 1; d <= Li(14); d += 1) {
         const x = edge + side * d;
         if (x < 2 || x >= world.width - 2) break;
         const g = ground(world, x);
         if (PW.getFlags(world, x, g) & FLAG.ROAD) break;        // the street's own base takes over
-        if (PW.getOwner(world, x, g + 2)) break;                // a neighbour's work already there
+        if (PW.getOwner(world, x, g + Li(2))) break;                // a neighbour's work already there
         // Only bare, natural turf takes the skirt: any style's paving - or its flared road base
         // reaching past the flags - stops it dead.
         const sid = PW.get(world, x, g) & ID_MASK;
         if (![M.GRASS, M.TOPSOIL, M.SOIL, M.CLAY, M.GRAVEL, M.STONE, M.SAND, M.LOOSE_SOIL, M.LOOSE_STONE].includes(sid)) break;
-        const depth = d < 6 ? 3 : d < 10 ? 2 : 1;
+        const dd = d * SCALE_K;   // (today's distance from the edge, for the skirt's thinning)
+        const depth = Li(dd < 6 ? 3 : dd < 10 ? 2 : 1);
         for (let k = 0; k < depth; k += 1) {
-          const y = g + 2 + k;
+          const y = g + Li(2) + k;
           // (breaking up with distance - in CLUMPS, never lone speckle cells)
-          if ((PW.hash2(x >> 2, k) & 7) < (d > 8 ? 4 : d > 4 ? 2 : 0)) continue;
+          if ((PW.hash2((x * SCALE_K) >> 2, k) & 7) < (dd > 8 ? 4 : dd > 4 ? 2 : 0)) continue;
           const id = PW.get(world, x, y) & ID_MASK;
           if (!PW.mat.terrain[id] || id === M.ORE || id === M.BEDROCK) continue;
-          const c = mix([96, 100, 106], [100, 92, 76], Math.min(1, d / 14));
+          const c = mix([96, 100, 106], [100, 92, 76], Math.min(1, dd / 14));
           put(world, x, y, M.FOUNDATION, tone(c, (PW.hash2(x, y) & 3) === 0 ? 0.88 : 1), owner);
         }
       }
@@ -644,15 +647,15 @@
       put(world, x, y, M.FOUNDATION, color, owner);
     };
     for (let r = 0; r < 3; r += 1) {
-      let x = cx + [-7, 1, 8][r] + (PW.hash2(cx, r) & 1);
-      const len = 12 + (PW.hash2(cx + r * 17, yTop) & 15);
+      let x = cx + [-Li(7), Li(1), Li(8)][r] + (SCALE_K === 1 ? (PW.hash2(cx, r) & 1) : 0);
+      const len = Li(12 + (PW.hash2(cx + r * 17, yTop) & 15));
       for (let d = 0; d < len; d += 1) {
         const y = yTop + d;
         if ((PW.hash2(x, y) & 3) === 3) x += (PW.hash2(y, x) & 1) ? 1 : -1;
         const tipD = len - d;
-        if (tipD <= 2) { lay(x, y, [8, 8, 10]); continue; }
-        lay(x, y, d % 5 === 2 ? [40, 40, 44] : [84, 88, 94]);
-        if (tipD > 5) lay(x + 1, y, (d & 3) === 1 ? [8, 8, 10] : [74, 78, 84]);
+        if (tipD <= Li(2)) { lay(x, y, [8, 8, 10]); continue; }
+        lay(x, y, (d * SCALE_K) % 5 === 2 ? [40, 40, 44] : [84, 88, 94]);
+        if (tipD > Li(5) && SCALE_K === 1) lay(x + 1, y, (d & 3) === 1 ? [8, 8, 10] : [74, 78, 84]);
       }
     }
   }
@@ -663,8 +666,8 @@
   // slender piers carry the deck down to it and the slope shows through underneath. It radiates
   // like everything else: more finished against the beds, earthing with distance.
   function bedUnderbody(world, beds, G, naturalAt, owner) {
-    const wall = (PW.buildingKit && PW.buildingKit.VAULT ? PW.buildingKit.VAULT.wall : 4);
-    const deckBot = G + 8;
+    const wall = Li(PW.buildingKit && PW.buildingKit.VAULT ? PW.buildingKit.VAULT.wall : 4);
+    const deckBot = G + Li(8);
     const lay = (x, y, color) => {
       const id = PW.get(world, x, y) & ID_MASK;
       if (PW.mat.structural[id] || id === M.ORE || id === M.BEDROCK) return;
@@ -677,8 +680,8 @@
     // through an under-deck gap must not reach a core's underside).
     for (const bed of beds) {
       const bot = bed.bottom ?? deckBot;
-      for (let x = bed.x0 - 2; x <= bed.x1 + 2; x += 1) {
-        const n = Math.max(bot + 4, Math.round(naturalAt(x)) + 5);
+      for (let x = bed.x0 - Li(2); x <= bed.x1 + Li(2); x += 1) {
+        const n = Math.max(bot + Li(4), Math.round(naturalAt(x)) + Li(5));
         for (let y = bot + 1; y <= n; y += 1) {
           lay(x, y, mix(tone([96, 100, 106], (PW.hash2(x >> 1, y >> 1) & 3) === 0 ? 0.9 : 1), [98, 90, 74], Math.min(1, (y - bot) / 14)));
         }
@@ -686,25 +689,25 @@
     }
     for (let i = 0; i + 1 < beds.length; i += 1) {
       const a = beds[i], b = beds[i + 1];
-      const x0 = a.x1 + wall + 2, x1 = b.x0 - wall - 2;
-      if (x1 - x0 < 2) continue;
+      const x0 = a.x1 + wall + Li(2), x1 = b.x0 - wall - Li(2);
+      if (x1 - x0 < Li(2)) continue;
       const half = Math.max(1, (x1 - x0) / 2);
       for (let x = x0; x <= x1; x += 1) {
         const t = 1 - Math.min(x - x0, x1 - x) / half;
-        const n = Math.max(deckBot - 4, Math.round(naturalAt(x)));
+        const n = Math.max(deckBot - Li(4), Math.round(naturalAt(x)));
         const gap = n - deckBot;
-        if (gap <= 6) {
+        if (gap <= Li(6)) {
           // the land runs close: the deck embeds into it, breaking up with depth (in clumps,
           // never lone speckle cells)
-          for (let y = deckBot + 1; y <= n + 5; y += 1) {
-            if ((PW.hash2(x >> 2, y >> 1) & 7) < (y > n + 2 ? 3 : 0)) continue;
+          for (let y = deckBot + 1; y <= n + Li(5); y += 1) {
+            if ((PW.hash2(x >> 2, y >> 1) & 7) < (y > n + Li(2) ? 3 : 0)) continue;
             lay(x, y, mix(tone([96, 100, 106], (PW.hash2(x, y) & 3) === 0 ? 0.9 : 1), [98, 90, 74], Math.min(1, (1 - t) * 0.45 + (y - deckBot) / 16)));
           }
-        } else if (((x - x0) % 18) < 2) {
+        } else if (((x - x0) % Li(18)) < (SCALE_K === 1 ? 2 : 1)) {
           // the land falls away: a slender pier carries the deck down to it, an ink dash in it,
           // a black spear foot driven into the ground
-          for (let y = deckBot + 1; y <= n + 6; y += 1) {
-            lay(x, y, y > n + 3 ? [8, 8, 10] : (y - deckBot) % 6 === 3 ? [40, 40, 44] : [84, 88, 94]);
+          for (let y = deckBot + 1; y <= n + Li(6); y += 1) {
+            lay(x, y, y > n + Li(3) ? [8, 8, 10] : (y - deckBot) % Li(6) === (SCALE_K === 1 ? 3 : 0) ? [40, 40, 44] : [84, 88, 94]);
           }
         }
       }
@@ -720,7 +723,7 @@
     const ox = Math.round(worldX), oy = Math.round(groundY - canvas.ground);
     const { width, height } = canvas;
     const R = PW.buildingKit.ROLE;
-    const keep = (i, ly) => ly >= canvas.ground - 2 || canvas.role[i] === R.CORE || canvas.role[i] === R.GRATE;
+    const keep = (i, ly) => ly >= canvas.ground - Li(2) || canvas.role[i] === R.CORE || canvas.role[i] === R.GRATE;
     for (let ly = 0; ly < height; ly += 1) {
       const wy = oy + ly;
       if (wy < 1 || wy >= world.height - 1) continue;
@@ -783,12 +786,12 @@
         if (lineY >= g + 1) break;                 // met the land: the ramp is home
         const go = PW.getOwner(world, x, g);
         if (go && go !== owner) break;             // a neighbour's works: theirs to keep
-        for (let y = lineY; y <= Math.min(world.height - 2, g + 2); y += 1) {
+        for (let y = lineY; y <= Math.min(world.height - 2, g + Li(2)); y += 1) {
           const id = PW.get(world, x, y) & ID_MASK;
           if (PW.mat.structural[id] || id === M.ORE || id === M.BEDROCK) continue;
           const o = PW.getOwner(world, x, y);
           if (o && o !== owner) continue;
-          put(world, x, y, M.FOUNDATION, mix([108, 106, 100], [98, 90, 74], Math.min(1, d / 22)), owner);
+          put(world, x, y, M.FOUNDATION, mix([108, 106, 100], [98, 90, 74], Math.min(1, d * SCALE_K / 22)), owner);
         }
         reach[side < 0 ? 0 : 1] = d;
         PW.refreshGroundTop(world, x);
@@ -834,10 +837,10 @@
       }
     }
     // the levelled beds: core vaults, the spawn pad, a hangar's floor (the door drives out at grade)
-    for (const k of canvas.cores || []) if (k.vault) holdSpan(worldX + k.vault.x0 - 2, worldX + k.vault.x1 + 2);
-    if (canvas.pad) holdSpan(worldX + canvas.pad.x0 - 2, worldX + canvas.pad.x1 + 2);
+    for (const k of canvas.cores || []) if (k.vault) holdSpan(worldX + k.vault.x0 - Li(2), worldX + k.vault.x1 + Li(2));
+    if (canvas.pad) holdSpan(worldX + canvas.pad.x0 - Li(2), worldX + canvas.pad.x1 + Li(2));
     if (canvas.hangar) holdSpan(worldX + canvas.hangar.left, worldX + canvas.hangar.right);
-    for (const d of canvas.doors || []) holdSpan(worldX + d.x - 3, worldX + d.x + 3);
+    for (const d of canvas.doors || []) holdSpan(worldX + d.x - Li(3), worldX + d.x + Li(3));
     // N3 holds over N154: a drive-through ground storey (the gate halls' raise - the streets run
     // through them, every friendly hull with them) does not follow AT ALL for now. The tanks'
     // corridor reads the grade at b.ground flat, and a risen floor's cells stood in it as friendly
@@ -874,7 +877,7 @@
     const S = PW.buildingKit.S;
     const raise = (canvas.meta && canvas.meta.hallRaise) || 0;
     const bandTop = canvas.ground - (S.FLOOR + raise) + S.SLAB;
-    const bandBot = Math.min(canvas.height - 1, canvas.ground + 2);   // the floor's own embed rows
+    const bandBot = Math.min(canvas.height - 1, canvas.ground + Li(2));   // the floor's own embed rows
     const c = { ...canvas, mat: canvas.mat.slice(), paint: canvas.paint.slice(), back: canvas.back.slice(),
       deco: canvas.deco.slice(), role: canvas.role.slice(),
       // (source: the pristine canvas, kept so a re-found can follow its NEW ground - the heap it
@@ -927,9 +930,9 @@
     if (follow) canvas = applyFloorFollow(canvas, follow, worldX);
     // Clear plants over the lot, then cut the building's own footprint down to the floor's line -
     // within the follow budget that line IS the surface, and nothing is dug at all.
-    for (let x = p.x0 - 2; x <= p.x1 + 2; x += 1) {
+    for (let x = p.x0 - Li(2); x <= p.x1 + Li(2); x += 1) {
       const L = lineAt(Math.max(p.x0, Math.min(p.x1, x)));
-      for (let y = Math.min(ground(world, x), L) - 240; y < Math.min(ground(world, x), L); y += 1) PW.setLayer(world, 'deco', x, y, 0);
+      for (let y = Math.min(ground(world, x), L) - Li(240); y < Math.min(ground(world, x), L); y += 1) PW.setLayer(world, 'deco', x, y, 0);
       for (let y = Math.min(ground(world, x), L); y < L; y += 1) dig(world, x, y);
     }
     // A plinth under the floor wherever the ground is only a little lower (on a level lot too).
@@ -950,11 +953,11 @@
       : PW.stampBuilding(world, canvas, worldX, G, { owner });
     if (stamp && under && under.posts) stamp.posts = under.posts;   // (N124: see underStructure)
     const beds =canvas.cores.filter((k) => !k.standing && k.vault)
-      .map((k) => ({ x0: worldX + k.vault.x0, x1: worldX + k.vault.x1, bottom: G + k.vault.bottom - canvas.ground + 11 })).sort((u, v) => u.x0 - v.x0);
+      .map((k) => ({ x0: worldX + k.vault.x0, x1: worldX + k.vault.x1, bottom: G + k.vault.bottom - canvas.ground + Li(11) })).sort((u, v) => u.x0 - v.x0);
     bedUnderbody(world, beds, G, p.natural, owner);
     for (const k of canvas.cores) {
       if (k.standing || !k.vault) continue;
-      coreRoots(world, worldX + k.x, G + k.vault.bottom - canvas.ground + 12, owner);
+      coreRoots(world, worldX + k.x, G + k.vault.bottom - canvas.ground + Li(12), owner);
     }
     const cores = canvas.cores.map((c) => ({ x: worldX + c.x, y: G + c.y - canvas.ground }));
     return { stamp, plan: p, walls, under, cores,
