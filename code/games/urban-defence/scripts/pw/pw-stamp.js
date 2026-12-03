@@ -263,7 +263,7 @@
     if (v && typeof v === 'object' && !ArrayBuffer.isView(v)) {
       const o = {};
       for (const [kk, u] of Object.entries(v)) o[kk] = typeof u === 'function' ? u : scaleFields(u, k, kk, p, q);
-      if (typeof v.x0 === 'number' && typeof v.x1 === 'number' && v.x1 >= v.x0) {
+      if (key !== 'hatches' && typeof v.x0 === 'number' && typeof v.x1 === 'number' && v.x1 >= v.x0) {
         const w = Math.max(1, Math.round((v.x1 - v.x0 + 1) / k)), mid = ((v.x0 + v.x1) / 2 + p + 0.5) / k;
         o.x0 = Math.round(mid - w / 2); o.x1 = o.x0 + w - 1;
       }
@@ -327,8 +327,25 @@
       }
       if (best) { kc.x = best.x; kc.y = best.y; }
     }
-    // (a gate is a column: one cell each after the reduction)
-    if (Array.isArray(out.gates)) { const seen = new Set(); out.gates = out.gates.filter((g) => { const key = `${g.x}`; if (seen.has(key)) return false; seen.add(key); return true; }); }
+    // (a gate is a column: the hall's piers found again on the reduced canvas - within each run of
+    // gates of one height, every column holding a wall, frame or glass cell over its rows)
+    if (Array.isArray(out.gates) && out.gates.length) {
+      const RL = R(), PIER = new Set([RL.WALL, RL.FRAME, RL.GLASS]), runs = new Map();
+      for (const g of out.gates) {
+        const key = `${g.y0}:${g.y1}`, r = runs.get(key);
+        if (!r) runs.set(key, { y0: g.y0, y1: g.y1, x0: g.x, x1: g.x, extra: g });
+        else { r.x0 = Math.min(r.x0, g.x); r.x1 = Math.max(r.x1, g.x); }
+      }
+      const gates = [];
+      for (const r of runs.values()) {
+        for (let x = Math.max(0, r.x0 - 1); x <= Math.min(W - 1, r.x1 + 1); x += 1) {
+          let pier = false;
+          for (let y = Math.max(0, r.y0); y <= Math.min(H - 1, r.y1) && !pier; y += 1) { const i = y * W + x; if (out.mat[i] && PIER.has(out.role[i])) pier = true; }
+          if (pier) gates.push({ ...r.extra, x, y0: r.y0, y1: r.y1 });
+        }
+      }
+      out.gates = gates;
+    }
     return out;
   }
   PW.scaleCanvas = scaleCanvas;

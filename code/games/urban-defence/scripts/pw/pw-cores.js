@@ -404,6 +404,13 @@
           if (role === 15 || role === 8) continue;   // GRATE, CORE
           if (isBundle(wx, wy) || tunnel(wx, wy)) continue;
           if (c.mat[i]) {
+            // (standing water where the gift goes is lifted, not lost: into the first open cell over it
+            // in its column - PS's water-count find, seed 3)
+            if ((PW.get(world, wx, wy) & ID_MASK) === M.WATER) {
+              for (let uy = wy - 1; uy > 0 && uy > wy - 60; uy -= 1) {
+                if ((PW.get(world, wx, uy) & ID_MASK) === M.AIR) { PW.set(world, wx, uy, M.WATER); break; }
+              }
+            }
             PW.set(world, wx, wy, c.mat[i], { quiet: true, keepPaint: true });
             PW.setLayer(world, 'paint', wx, wy, c.paint[i]);
           } else {
