@@ -888,7 +888,8 @@
       // (piers a third as often as they were: each leg displaces the lake it stands in - water kept,
       // never deleted (N153) - and over a wide, deep lake 18 apart they raised it 14 rows over the
       // deck; at these spans the deck still holds with one pier lost (SAG_SPAN))
-      const pierEvery = strong ? Li(54) : Li(34);
+      const SPREAD = SCALE_K === 1 ? 1 : 1.5;   // (the user's: at the rescale fewer, thicker legs, further apart)
+      const pierEvery = strong ? Li(54 * SPREAD) : Li(34 * SPREAD);
       const plank = [[126, 96, 58], [110, 84, 50], [96, 72, 44]];
       const steel = [[96, 100, 106], [84, 88, 94], [70, 74, 80]];
       // (a deck or leg cell laid where the lake stands displaces its water - never deleted: PS found
@@ -952,7 +953,7 @@
           // (each leg two cells thick: the water a leg displaces comes back in on the lake and runs
           // at the legs as a front - a leg one thick is knocked out by it, two thick holds (PS's pier
           // rule, a3c9891))
-          for (const px of [x, x + 1, x + legGap - 1, x + legGap]) {
+          for (const px of SCALE_K === 1 ? [x, x + 1, x + legGap - 1, x + legGap] : [x, x + 1]) {
             // (and on through the lake's loose bed - sand, silt, rubble - as a driven pile, down to
             // ground that bears it: a leg standing on sand is no footing (legHolds), and a long
             // bridge over a sandy bed sagged and snapped the moment it was finished)
@@ -2783,7 +2784,9 @@
     // piers: one holds while either leg runs unbroken from the deck to the bed. The longest
     // unheld run sags the deck a little further each check; past the limit the deck snaps at
     // the sag's centre and the freed span falls as rigid pieces for the fragments to break.
-    const SAG_SPAN = { strong: L(120), plank: L(70) };
+    // (at the rescale the piers stand half as far again apart - the user's: fewer, thicker legs - and the
+    // span the deck holds over grows with them: one pier lost, it still stands)
+    const SAG_SPAN = SCALE_K === 1 ? { strong: L(120), plank: L(70) } : { strong: L(180), plank: L(105) };
     const SNAP_SAG = L(5);
     function legHolds(br, px) {
       for (let y = br.y + br.rows; y < world.height - Li(28); y += 1) {
