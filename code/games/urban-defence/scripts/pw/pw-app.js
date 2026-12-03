@@ -7,6 +7,9 @@
 // PW.gameUI (the menu, the HUD and the game bar); the sandbox tools stay on the dev page.
 (function () {
   const PW = window.PW;
+  // (the rescale, PW.SCALE: a world length in today's cells at this scale, whole cells; n at k = 1)
+  const SCALE_K = (PW.SCALE && PW.SCALE.k) || 1;
+  const Li = (n) => (SCALE_K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / SCALE_K)));
   const params = new URL(window.location.href).searchParams;
   const canvas = document.getElementById('world-canvas');
   const status = document.getElementById('world-status');
@@ -169,7 +172,7 @@
     const BUBBLE_COLORS = [PW.abgr(206, 232, 248, 230), PW.abgr(168, 210, 238, 210), PW.abgr(232, 244, 252, 240)];
     world.emitBubble = (x, y) => {
       const h = PW.hash3(x, y, world.tick);
-      particles.spawn(x + 0.5, y + 0.5, ((h & 15) - 7.5) * 0.6, -2, 0, BUBBLE_COLORS[h % 3], PW.PARTICLE.BUBBLE, 25);
+      particles.spawn(x + 0.5, y + 0.5, ((h & 15) - 7.5) * (0.6 / SCALE_K), -2 / SCALE_K, 0, BUBBLE_COLORS[h % 3], PW.PARTICLE.BUBBLE, 25);
     };
   }
 
@@ -179,7 +182,7 @@
     pan: null,
     water: () => M.WATER, sand: () => M.SAND, soil: () => M.LOOSE_SOIL,
     debris: () => M.DEBRIS | (world.random.int(0, 3) << 6), concrete: () => M.CONCRETE, erase: () => M.AIR,
-    blastS: { radius: 22, power: 0.9 }, blastM: { radius: 32, power: 1.1 }, blastL: { radius: 90, power: 1.35 },   // (N142, the user's: the medium blast 32)
+    blastS: { radius: Li(22), power: 0.9 }, blastM: { radius: Li(32), power: 1.1 }, blastL: { radius: Li(90), power: 1.35 },   // (N142, the user's: the medium blast 32)
     smoke: () => M.SMOKE | 3 << 6,
   };
   // Torch: heat the brush disc to flame temperature (ignites grass, plants and wood; boils water).
@@ -205,9 +208,9 @@
     (world.labBlasts = world.labBlasts || []).push({ x, y, t: world.tick || 0 });
     if (world.labBlasts.length > 24) world.labBlasts.shift();
     // (the lines look at the struck columns next tick instead of waiting for the watch window)
-    if (pipes && pipes.notifyDamage) pipes.notifyDamage(x - radius - 14, x + radius + 14);
+    if (pipes && pipes.notifyDamage) pipes.notifyDamage(x - radius - Li(14), x + radius + Li(14));
     // (and any core or seed near the blast looks at its support - N18O, event-driven)
-    if (cores && cores.supportLost) cores.supportLost(x - radius - 14, y - radius - 14, x + radius + 14, y + radius + 14);
+    if (cores && cores.supportLost) cores.supportLost(x - radius - Li(14), y - radius - Li(14), x + radius + Li(14), y + radius + Li(14));
     return r;
   }
   // Dig a raw tunnel box for a side: it joins that side's network if it touches one, otherwise it
@@ -216,8 +219,8 @@
   const TEST_BUILD_SPEED = 4;   // N115: the gameplay test builds four times as fast (the user's)
   function dig(side, x0, y0, x1, y1) {
     let net = null;
-    for (let y = Math.min(y0, y1) - 2; y <= Math.max(y0, y1) + 2 && !net; y += 1) {
-      for (let x = Math.min(x0, x1) - 2; x <= Math.max(x0, x1) + 2; x += 1) {
+    for (let y = Math.min(y0, y1) - Li(2); y <= Math.max(y0, y1) + Li(2) && !net; y += 1) {
+      for (let x = Math.min(x0, x1) - Li(2); x <= Math.max(x0, x1) + Li(2); x += 1) {
         const found = PW.tunnels.networkAt(world, x, y);
         if (found && found.side === side) { net = found; break; }
       }
@@ -225,7 +228,7 @@
     if (!net) net = PW.tunnels.createNetwork(world, { side, x: (x0 + x1) / 2, y: Math.max(y0, y1) });
     const result = PW.tunnels.digBox(world, net, x0, y0, x1, y1);
     lastDig = result.blocked ? `dig ${side}: blocked by developed lining` : `dig ${side}: ${result.cells} cells${result.breached.length ? ', broke into a raw tunnel' : ''}`;
-    if (result.blocked) world.effects.push({ kind: 'flash', x: result.at.x, y: result.at.y, radius: 18, age: 0, life: 0.5 });
+    if (result.blocked) world.effects.push({ kind: 'flash', x: result.at.x, y: result.at.y, radius: Li(18), age: 0, life: 0.5 });
     // Reaching a vein opens a mining operation there.
     if (result.ok && PW.mining) {
       const op = PW.mining.afterDig(world, net, { x0: Math.min(x0, x1), y0: Math.min(y0, y1), x1: Math.max(x0, x1), y1: Math.max(y0, y1) });
@@ -242,10 +245,10 @@
   // Planning a dig with the DIG tools: what the tunnel at the cursor would do.
   const preview = { box: null, node: null, note: '', tone: '' };
   function planDig(side, p) {
-    const box = { x0: Math.round(p.x - 30), y0: Math.round(p.y - 18), x1: Math.round(p.x + 30), y1: Math.round(p.y + 18) };
+    const box = { x0: Math.round(p.x - Li(30)), y0: Math.round(p.y - Li(18)), x1: Math.round(p.x + Li(30)), y1: Math.round(p.y + Li(18)) };
     preview.box = box; preview.node = null;
     let blocked = false, breach = false;
-    for (let y = box.y0; y <= box.y1 && !blocked; y += 2) for (let x = box.x0; x <= box.x1; x += 2) {
+    for (let y = box.y0; y <= box.y1 && !blocked; y += Li(2)) for (let x = box.x0; x <= box.x1; x += Li(2)) {
       const net = PW.tunnels.networkAt(world, x, y);
       if (!net || net.side === side) continue;
       if ((PW.get(world, x, y) & 63) === PW.M.REINFORCED) { blocked = true; break; }
@@ -538,10 +541,10 @@
     const kind = which === 'seedF' ? 'farm' : which === 'seedM' ? 'military' : 'capital';
     // (the engine knows its own cities' claims; the standing worldgen towns are guarded here)
     for (const s of world.settlements || []) {
-      if (p.x > s.streetLeft - 220 && p.x < s.streetRight + 220) { lastDig = 'seed: claimed by a standing town'; return; }
+      if (p.x > s.streetLeft - Li(220) && p.x < s.streetRight + Li(220)) { lastDig = 'seed: claimed by a standing town'; return; }
     }
     for (const o of [...(world.outposts || []), ...(world.bunkers || [])]) {
-      for (const f of o.footprints || []) if (p.x > f[0] - 90 && p.x < f[1] + 90) { lastDig = 'seed: claimed by the military'; return; }
+      for (const f of o.footprints || []) if (p.x > f[0] - Li(90) && p.x < f[1] + Li(90)) { lastDig = 'seed: claimed by the military'; return; }
     }
     let near = null;
     for (const s of world.settlements || []) {
@@ -603,7 +606,7 @@
         return;
       }
       if (hit) { select(hit); return; }
-      if (tool === 'digL' || tool === 'digR') dig(tool === 'digL' ? 'left' : 'right', Math.round(p.x - 30), Math.round(p.y - 18), Math.round(p.x + 30), Math.round(p.y + 18));
+      if (tool === 'digL' || tool === 'digR') dig(tool === 'digL' ? 'left' : 'right', Math.round(p.x - Li(30)), Math.round(p.y - Li(18)), Math.round(p.x + Li(30)), Math.round(p.y + Li(18)));
       else if (tool === 'seedC' || tool === 'seedF' || tool === 'seedM') dropSeed(tool, p);
       else if (spec && typeof spec === 'object') explode(p.x, p.y, spec.radius, spec.power);
       else useTool(event);
@@ -781,7 +784,7 @@
           const all = world[list];
           if (!all || !all.length) continue;
           kept.push([list, all]);
-          world[list] = all.filter((u) => u.side === fog || PW.vision.sees(world, fog, u.x, (u.y ?? 0) - 12));
+          world[list] = all.filter((u) => u.side === fog || PW.vision.sees(world, fog, u.x, (u.y ?? 0) - Li(12)));
         }
       }
       try { PW.drawUnitsHook(renderer); } finally { for (const [list, all] of kept) world[list] = all; }

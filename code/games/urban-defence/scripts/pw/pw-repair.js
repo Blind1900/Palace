@@ -75,7 +75,7 @@
     const EAT_PER_CELL = 2;        // heap cells taken into each restored cell
     const SINK_STEP = Li(3);           // rows the building comes down at a time
     const SINK_EVERY = 12;         // ticks between steps at the most
-    const SINK_LOW = 16;           // heap credit under which the crews take the next rows from under the bed
+    const SINK_LOW = Math.max(1, Math.round(16 / (SCALE_K * SCALE_K)));           // heap credit under which the crews take the next rows from under the bed
     const FENCE = Li(96);              // cells either side of the body the heap is taken from
     const REST_LOOKS = 3, REST_STEADY = 12, REST_EVERY = 20, REST_GIVE_UP = 30 * 60;
     // (the ground row the building first stood on: it never comes down past it)
@@ -129,10 +129,10 @@
     const tunnelAt = (x, y) => (PW.getFlags(world, x, y) & PW.FLAG.TUNNEL) !== 0;
     // (the bundle's bed beside its bore is the line's, not the heap)
     const byBore = (x, y) => bundleAt(x - 1, y) || bundleAt(x + 1, y) || bundleAt(x, y - 1) || bundleAt(x, y + 1)
-      || bundleAt(x, y - 2) || bundleAt(x, y + 2);
+      || bundleAt(x, y - Li(2)) || bundleAt(x, y + Li(2));
     // The heap: wreck lying loose, and the mound a re-found packed under the building (made ground
     // in the mound's columns over the ground the building first stood on - b.mound, pw-cores)
-    const moundAt = (b, x, y) => !!b.mound && x >= b.mound.x0 && x <= b.mound.x1 && y < homeOf(b) - 2
+    const moundAt = (b, x, y) => !!b.mound && x >= b.mound.x0 && x <= b.mound.x1 && y < homeOf(b) - Li(2)
       && (PW.get(world, x, y) & ID_MASK) === M.FILL && !PW.getOwner(world, x, y) && !byBore(x, y);
     const heapAt = (b, x, y) => (HEAP[PW.get(world, x, y) & ID_MASK] === 1 && !PW.getOwner(world, x, y)) || moundAt(b, x, y);
     const looseAt = (x, y) => LOOSE[PW.get(world, x, y) & ID_MASK] === 1 && !PW.getOwner(world, x, y);
@@ -143,7 +143,7 @@
       // (N154: the street's own bed on the last rows home - a followed first seat keeps the road
       // bed beside its floor, and one such cell at home+2 held a whole come-down 33 rows up for
       // ever on seed 7. The town re-paves its street under a landed building as it always has.)
-      || (y >= homeOf(b) - 4 && !PW.getOwner(world, x, y)
+      || (y >= homeOf(b) - Li(4) && !PW.getOwner(world, x, y)
         && ((PW.get(world, x, y) & ID_MASK) === M.ROADBED || (PW.get(world, x, y) & ID_MASK) === M.ASPHALT)));
     // (1) At rest: the building's lot - the body and the fence round it, down to where its heap
     // lies - quiet, no ball of it still rising or floating, a few looks running. Quiet is PS's
@@ -160,7 +160,7 @@
       if (tick < (job.restLookAt || 0)) return !!job.calm;
       job.restLookAt = tick + REST_EVERY;
       const x0 = Math.max(1, b.body.left - FENCE), x1 = Math.min(world.width - 2, b.body.right + FENCE);
-      const y0 = b.body.top - 20, y1 = b.ground + 120;
+      const y0 = b.body.top - Li(20), y1 = b.ground + Li(120);
       const fr = world.fragments;
       let piece = false;
       if (fr) for (const p of fr.list) {
@@ -176,10 +176,10 @@
       const S = world.stability;
       const quiet = !(S && S.settling && S.settling(x0, y0, x1, y1));
       const tops = [];
-      for (let x = x0; x <= x1; x += 3) tops.push(world.groundTop[x]);
+      for (let x = x0; x <= x1; x += Li(3)) tops.push(world.groundTop[x]);
       const prev = job.restTops;
       job.restTops = tops;
-      const moved = prev && prev.length === tops.length ? tops.filter((y, i) => Math.abs(y - prev[i]) > 2).length : Infinity;
+      const moved = prev && prev.length === tops.length ? tops.filter((y, i) => Math.abs(y - prev[i]) > Li(2)).length : Infinity;
       const steady = moved <= Math.max(2, tops.length * 0.05);
       // (a ball out of its bed - climbing out of the wreck, or in the air over its bed; one come
       // down onto it, or fallen past it, waits there for the crews)
@@ -248,10 +248,10 @@
     function clearMound(b, job) {
       const m = b.mound, w = m.x1 - m.x0 + 1;
       let took = 0;
-      for (let k = 0; k < w && took < 40; k += 1) {
+      for (let k = 0; k < w && took < Math.max(1, Math.round(40 / (SCALE_K * SCALE_K))); k += 1) {
         const x = m.x0 + (job.moundCol = ((job.moundCol || 0) + 1) % w);
         const y = world.groundTop[x];
-        if (y >= homeOf(b) - 2 || !beside(b, x, y) || !heapAt(b, x, y)) continue;
+        if (y >= homeOf(b) - Li(2) || !beside(b, x, y) || !heapAt(b, x, y)) continue;
         PW.set(world, x, y, M.AIR, { quiet: true });
         took += 1;
       }
@@ -316,7 +316,7 @@
           put(x, ty, PW.get(world, x, y), PW.getOwner(world, x, y), LAYERS.map((l) => PW.getLayer(world, l, x, y)), PW.getFlags(world, x, y));
         }
         for (let y = top; y < top + dy; y += 1) if (!fixed(x, y)) put(x, y, M.AIR, 0, NONE, 0);
-        if (PW.refreshGroundTop) PW.refreshGroundTop(world, x, Math.max(0, top - 4));
+        if (PW.refreshGroundTop) PW.refreshGroundTop(world, x, Math.max(0, top - Li(4)));
       }
       job.heapCredit = (job.heapCredit || 0) + ate;
       stats.eaten = (stats.eaten || 0) + ate;
@@ -356,7 +356,7 @@
     const EMPTY_PRINT = [];
     const coresAlive = (b) => (b.cores || []).filter((core) => {
       // A core is alive while any of its own heart cells still stands.
-      for (let dy = -2; dy <= 2; dy += 1) for (let dx = -2; dx <= 2; dx += 1) {
+      for (let dy = -Li(2); dy <= Li(2); dy += 1) for (let dx = -Li(2); dx <= Li(2); dx += 1) {
         if ((PW.get(world, core.x + dx, core.y + dy) & ID_MASK) === M.CORE) return true;
       }
       return false;
@@ -378,11 +378,11 @@
       if (b.vents && b.vents.canvas === b.canvas) return b.vents.list;
       const list = [];
       const { left, right, top, bottom } = b.body;
-      const roofAt = (x) => { for (let y = Math.max(1, top - 2); y <= bottom; y += 1) if (PW.getOwner(world, x, y) === b.id && !PW.mat.open[PW.get(world, x, y) & ID_MASK]) return y; return -1; };
+      const roofAt = (x) => { for (let y = Math.max(1, top - Li(2)); y <= bottom; y += 1) if (PW.getOwner(world, x, y) === b.id && !PW.mat.open[PW.get(world, x, y) & ID_MASK]) return y; return -1; };
       const span = right - left;
-      for (const f of span > 60 ? [0.22, 0.78] : [0.5]) {
+      for (const f of span > Li(60) ? [0.22, 0.78] : [0.5]) {
         let best = null;
-        for (let d = 0; d < Math.max(8, span * 0.12) && !best; d += 1) {
+        for (let d = 0; d < Math.max(Li(8), span * 0.12) && !best; d += 1) {
           for (const x of [Math.round(left + span * f) + d, Math.round(left + span * f) - d]) {
             const y = roofAt(x);
             if (y > 1 && PW.mat.open[PW.get(world, x, y - 1) & ID_MASK] && PW.mat.open[PW.get(world, x, y - 2) & ID_MASK]) { best = { x, y: y - 1, roof: y }; break; }
@@ -409,8 +409,8 @@
       const h = PW.hash2(v.x * 7 + (job.ventN || 0), (world.tick || 0) & 1023);
       // the work's gas - a grey breath rising out of the vent - and now and then a fleck of its dust
       const g = 112 + (h & 31);
-      particles.spawn(v.x + 0.5, v.y - 0.5, ((h >>> 5 & 31) - 16) * 0.4, -34 - (h >>> 10 & 15), 0, PW.abgr(g, g - 2, g - 6, 170), F.SMOKE | F.THIN, 2.6 + (h >>> 14 & 7) * 0.3);
-      if ((h >>> 17 & 3) === 0) particles.spawn(v.x + 0.5, v.y - 0.5, ((h >>> 19 & 31) - 16) * 0.6, -40, M.DUST | 1 << 6, 0, 0, 2);
+      particles.spawn(v.x + 0.5, v.y - 0.5, (((h >>> 5 & 31) - 16) * 0.4) / SCALE_K, (-34 - (h >>> 10 & 15)) / SCALE_K, 0, PW.abgr(g, g - 2, g - 6, 170), F.SMOKE | F.THIN, 2.6 + (h >>> 14 & 7) * 0.3);
+      if ((h >>> 17 & 3) === 0) particles.spawn(v.x + 0.5, v.y - 0.5, (((h >>> 19 & 31) - 16) * 0.6) / SCALE_K, -40 / SCALE_K, M.DUST | 1 << 6, 0, 0, 2);
     }
     // (N122: the seconds a paced building has been growing - world time, at the build speed)
     const paceElapsed = (b) => ((world.tick || 0) - (b.paceAt || 0)) / 60 * (world.buildSpeed || 1);
@@ -638,7 +638,7 @@
         job.built = (job.built || 0) + 1;
         job.passProgress = (job.passProgress || 0) + 1;
         if (particles && F && (stats.restored & 3) === 0) {
-          particles.spawn(cell.x + 0.5, cell.y + 0.5, ((PW.hash2(cell.x, cell.y) & 63) - 32) * 0.6, -26, M.DEBRIS | 3 << 6, 0, 0, 3);
+          particles.spawn(cell.x + 0.5, cell.y + 0.5, (((PW.hash2(cell.x, cell.y) & 63) - 32) * 0.6) / SCALE_K, -26 / SCALE_K, M.DEBRIS | 3 << 6, 0, 0, 3);
         }
         kill(idx, cell);
         return true;
@@ -675,8 +675,8 @@
     // The recycler: debris lying against the building - on its floors, its roof, in its rooms -
     // is swept into the pool, a few cells a second, while the building wants HM.
     function recycle(b, job, cells) {
-      const left = b.body.left - 2, right = b.body.right + 2;
-      const top = b.body.top - 4, bottom = (b.ground || b.body.bottom) + 6;
+      const left = b.body.left - Li(2), right = b.body.right + Li(2);
+      const top = b.body.top - Li(4), bottom = (b.ground || b.body.bottom) + Li(6);
       for (let n = 0; n < cells * 8 && n < (right - left + 1); n += 1) {
         const x = left + ((job.recCol = ((job.recCol || 0) + 1)) % (right - left + 1));
         for (let y = top; y <= bottom; y += 1) {
@@ -742,7 +742,7 @@
             // down with it to the ground it first stood on
             else if (homeOf(b) > b.ground && ((world.tick || 0) < (job.sinkAt || 0) || trySink(b, job))) {
               if ((world.tick || 0) >= (job.sinkAt || 0)) job.sinkAt = (world.tick || 0) + SINK_EVERY;
-            } else if (b.mound && homeOf(b) <= b.ground + 3 && clearMound(b, job)) {
+            } else if (b.mound && homeOf(b) <= b.ground + Li(3) && clearMound(b, job)) {
               // (home: the rest of the mound goes)
             } else if (b.paceSecs && b.buildFree && paceElapsed(b) < b.paceSecs) {
               // (N122: built, it is not whole till its kind's time is up - the last touches)
@@ -756,7 +756,7 @@
               // bundle - keeps the job open and the building a site.)
               if (!clearGates(b)) job.gateLookAt = (world.tick || 0) + 60;
             } else {
-              if (b.mound && homeOf(b) <= b.ground + 3) b.mound = null;
+              if (b.mound && homeOf(b) <= b.ground + Li(3)) b.mound = null;
               const stock = world.stock && world.stock[b.side];
               if (stock && job.heapCredit) { stock.hm += job.heapCredit * HM_PER_DEBRIS; stats.hmFromDebris += job.heapCredit * HM_PER_DEBRIS; }
               jobs.delete(id); b.growing = false;
@@ -776,7 +776,7 @@
         // A resurrected site keeps clearing at the translators' own pace after the ruin is over
         // (b.coresHome): the fine work cannot close walls into heaps of its old wreck. An
         // ordinary wounded building still only sips from the debris touching it.
-        const rate = risen || b.coresHome ? alive * CELLS_PER_HM / RATE : (job.pool < 2 ? 5 : 0);
+        const rate = risen || b.coresHome ? alive * CELLS_PER_HM / RATE : (job.pool < 2 ? 5 / (SCALE_K * SCALE_K) : 0);
         if (rate > 0) {
           job.recycleBudget = (job.recycleBudget || 0) + dt * rate;
           if (job.recycleBudget >= 1) { recycle(b, job, Math.floor(job.recycleBudget)); job.recycleBudget %= 1; }
@@ -798,7 +798,7 @@
         // of the mound beside it goes into the work
         if ((job.heapCredit || 0) < SINK_LOW && (world.tick || 0) >= (job.sinkAt || 0)) {
           job.sinkAt = (world.tick || 0) + SINK_EVERY;
-          if (!trySink(b, job) && b.mound && homeOf(b) <= b.ground + 3) clearMound(b, job);
+          if (!trySink(b, job) && b.mound && homeOf(b) <= b.ground + Li(3)) clearMound(b, job);
         }
         while (job.budget >= 1) {
           if (!restore(b, job)) break;

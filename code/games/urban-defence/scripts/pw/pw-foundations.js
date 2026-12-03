@@ -683,7 +683,7 @@
       for (let x = bed.x0 - Li(2); x <= bed.x1 + Li(2); x += 1) {
         const n = Math.max(bot + Li(4), Math.round(naturalAt(x)) + Li(5));
         for (let y = bot + 1; y <= n; y += 1) {
-          lay(x, y, mix(tone([96, 100, 106], (PW.hash2(x >> 1, y >> 1) & 3) === 0 ? 0.9 : 1), [98, 90, 74], Math.min(1, (y - bot) / 14)));
+          lay(x, y, mix(tone([96, 100, 106], (PW.hash2((x * SCALE_K) >> 1, (y * SCALE_K) >> 1) & 3) === 0 ? 0.9 : 1), [98, 90, 74], Math.min(1, (y - bot) / L(14))));
         }
       }
     }
@@ -700,8 +700,8 @@
           // the land runs close: the deck embeds into it, breaking up with depth (in clumps,
           // never lone speckle cells)
           for (let y = deckBot + 1; y <= n + Li(5); y += 1) {
-            if ((PW.hash2(x >> 2, y >> 1) & 7) < (y > n + Li(2) ? 3 : 0)) continue;
-            lay(x, y, mix(tone([96, 100, 106], (PW.hash2(x, y) & 3) === 0 ? 0.9 : 1), [98, 90, 74], Math.min(1, (1 - t) * 0.45 + (y - deckBot) / 16)));
+            if ((PW.hash2((x * SCALE_K) >> 2, (y * SCALE_K) >> 1) & 7) < (y > n + Li(2) ? 3 : 0)) continue;
+            lay(x, y, mix(tone([96, 100, 106], (PW.hash2(x, y) & 3) === 0 ? 0.9 : 1), [98, 90, 74], Math.min(1, (1 - t) * 0.45 + (y - deckBot) / L(16))));
           }
         } else if (((x - x0) % Li(18)) < (SCALE_K === 1 ? 2 : 1)) {
           // the land falls away: a slender pier carries the deck down to it, an ink dash in it,

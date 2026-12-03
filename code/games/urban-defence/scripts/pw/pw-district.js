@@ -18,6 +18,7 @@
   // (begun with piece()) is kept as a record of its cells, so it can be knocked down (see Damage).
   // (the rescale, PW.SCALE: k; the district works in today's cells, the world is k times coarser)
   const DK = () => (PW.SCALE && PW.SCALE.k) || 1;
+  const SCALE_K = DK(), Li = (n) => (SCALE_K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / SCALE_K)));   // (world-cell lengths: n at k = 1)
   function prop(world, owner) {
     const cells = [], starts = [0, 'prop'], K = DK();
     return {
@@ -218,7 +219,7 @@
     const x0 = a.body.right + 1, x1 = b.body.left - 1;
     // Open both walls at this storey (door height) so units can cross.
     for (const [building, edge, inward] of [[a, a.body.right, -1], [b, b.body.left, 1]]) {
-      for (let d = 0; d < S.WALL + 2; d += 1) for (let yy = y - S.DOOR_H; yy < y; yy += 1) {
+      for (let d = 0; d < S.WALL + Lr(2); d += 1) for (let yy = y - S.DOOR_H; yy < y; yy += 1) {
         const x = edge + inward * d;
         const id = PW.get(world, x, yy) & 63;
         if (id !== M.AIR) PW.set(world, x, yy, M.AIR, { quiet: true });
@@ -333,7 +334,7 @@
   // piece of building, fire), what is left of it is looked at: parts no longer joined to its feet
   // fall, and a prop that has lost much of itself, or whose weight now lies beyond its feet (a gate
   // with one pillar gone), topples and breaks up as it comes down. Nothing is left hanging.
-  const REACH = 3;          // cells this close count as joined (the drawings have hairline gaps)
+  const REACH = Li(3);          // cells this close count as joined (the drawings have hairline gaps)
   const KEEPS = 0.7;        // a prop that has lost more than this share of itself comes down
   const { METAL, WOOD } = PW.DEBRIS_KIND;
   const RUBBLE_KIND = { lamp: METAL, railing: METAL, signal: METAL, hydrant: METAL, bin: METAL, bollards: METAL,
@@ -369,7 +370,7 @@
     }
     // (its weight over its feet, give or take a little)
     const centre = joined ? rec.x0 + sx / joined : 0;
-    const topples = alive < rec.cells.length * KEEPS || !joined || centre < fx0 - 2 || centre > fx1 + 2;
+    const topples = alive < rec.cells.length * KEEPS || !joined || centre < fx0 - Li(2) || centre > fx1 + Li(2);
     const lean = !joined ? 0 : centre < fx0 ? -1 : centre > fx1 ? 1 : 0;
     const footY = rec.y1 + 1;
     const rubble = M.DEBRIS | (RUBBLE_KIND[rec.kind] ?? PW.DEBRIS_KIND.CONCRETE) << 6;
@@ -384,9 +385,9 @@
       // (a lamp, a railing, a gate is thin metal and timber: only a share of it lands as rubble)
       if (!particles || PW.hash2(x, y) % 3 !== 0) continue;
       // Toppling, the top swings over fastest; struck by a blast, it is thrown away from it.
-      let vx = lean * (footY - y) * 2.2 + ((PW.hash3(x, y, 7) & 63) - 32) * 0.4, vy = -8 - (PW.hash3(x, y, 9) & 15);
+      let vx = lean * (footY - y) * 2.2 + ((PW.hash3(x, y, 7) & 63) - 32) * (0.4 / SCALE_K), vy = (-8 - (PW.hash3(x, y, 9) & 15)) / SCALE_K;
       if (from) {
-        const dx = x - from.x, dy = y - from.y, d = Math.hypot(dx, dy) || 1, push = Math.min(240, 9000 * (from.power || 1) / (d + 20));
+        const dx = x - from.x, dy = y - from.y, d = Math.hypot(dx, dy) || 1, push = Math.min(240 / SCALE_K, 9000 / (SCALE_K * SCALE_K) * (from.power || 1) / (d + 20 / SCALE_K));
         vx += dx / d * push; vy += dy / d * push * 0.6 - push * 0.3;
       }
       particles.spawn(x + 0.5, y + 0.5, vx, vy, rubble, color, PW.PARTICLE.LAND, 6, 0);

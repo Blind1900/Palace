@@ -80,8 +80,8 @@
     return true;
   }
   // (a base already standing near - an artillery plate keeps its overhang's width from the next)
-  const crowded = (world, x0, floor, w, gap) => (world.mounts || []).some((m) => Math.abs(m.base.y - floor) < 80 && m.base.x0 < x0 + w + Math.max(gap, SPACING) && m.base.x1 > x0 - Math.max(gap, SPACING))
-    || (world.buildings || []).some((b) => b && b.devices && b.devices.some((d) => d.base && Math.abs(d.base.y - floor) < 80 && d.base.x0 < x0 + w + Math.max(gap, 8) && d.base.x1 > x0 - Math.max(gap, 8)));
+  const crowded = (world, x0, floor, w, gap) => (world.mounts || []).some((m) => Math.abs(m.base.y - floor) < Li(80) && m.base.x0 < x0 + w + Math.max(gap, SPACING) && m.base.x1 > x0 - Math.max(gap, SPACING))
+    || (world.buildings || []).some((b) => b && b.devices && b.devices.some((d) => d.base && Math.abs(d.base.y - floor) < Li(80) && d.base.x0 < x0 + w + Math.max(gap, Li(8)) && d.base.x1 > x0 - Math.max(gap, Li(8))));
   // (N114: the room an artillery piece lays its pods in - the columns `side` either side of its plate
   // open over it through its clear rows, nobody's. The pods are raised on their cradle before they
   // swing out, so the low corners beside the plate are never swept: the reach starts OVERHANG_LOW
@@ -91,8 +91,8 @@
     if (!K.side) return true;
     const top = floor - BASE_H;
     for (const [a, b] of [[x0 - K.side, x0 - 1], [x0 + w, x0 + w + K.side - 1]]) {
-      for (let x = Math.max(1, a); x <= Math.min(world.width - 2, b); x += 2) {
-        for (let y = top - OVERHANG_LOW; y >= top - (K.clear - BASE_H); y -= 3) {
+      for (let x = Math.max(1, a); x <= Math.min(world.width - 2, b); x += Li(2)) {
+        for (let y = top - OVERHANG_LOW; y >= top - (K.clear - BASE_H); y -= Li(3)) {
           if (y < 1 || !openAt(world, x, y)) return false;
           const owner = PW.getOwner(world, x, y);
           if (owner && owner < TUNNEL_OWNER) return false;
@@ -132,8 +132,8 @@
       const sx = x0 + k + 1, d = Math.abs(sx + pw / 2 - near);
       if (d >= bestD || crowded(world, sx, lo, pw, K.side)) continue;
       // (not where a building stands over it, nor in the way of its doors)
-      if (!room && (world.buildings || []).some((b) => b && b.body && !b.dismantled && b.body.left < sx + pw + 12 && b.body.right > sx - 12
-        && b.ground > lo - 400 && b.body.top < lo + 4)) continue;
+      if (!room && (world.buildings || []).some((b) => b && b.body && !b.dismantled && b.body.left < sx + pw + Li(12) && b.body.right > sx - Li(12)
+        && b.ground > lo - Li(400) && b.body.top < lo + Li(4))) continue;
       if (!overhangClear(world, sx, pw, lo, K)) continue;
       best = { x0: sx, floor: lo, floors: Array.from(floor.subarray(k + 1, k + 1 + pw)), kind: opts.kind || 'turret' };
       bestD = d;
@@ -159,7 +159,7 @@
         PW.setOwner(world, x, y, 0);
         if (flags(world, x, y) & PW.FLAG.TUNNEL) PW.setFlag(world, x, y, PW.FLAG.TUNNEL, false);   // (in a room: no longer its open way)
       }
-      if (PW.refreshGroundTop) PW.refreshGroundTop(world, x, Math.max(0, top - 4));
+      if (PW.refreshGroundTop) PW.refreshGroundTop(world, x, Math.max(0, top - Li(4)));
     }
     const m = { id: ++seq, kind, x: spot.x0 + w / 2, y: top, facing: info.facing || 1, normal: [0, -1],
       side: info.side || 'neutral', style: info.style || 'modern', building: 0, at: info.at || (spot.room ? 'room' : 'land'),
@@ -289,25 +289,25 @@
       if (!b || b.type !== 'military' || !b.body || b.dismantled) continue;
       const side = sideOf(b), dir = towards(side, (b.body.left + b.body.right) / 2);
       let edge = dir > 0 ? b.body.right : b.body.left;
-      const town = cities.find((c) => edge > c.edge.left - 140 && edge < c.edge.right + 140);
-      if (town) edge = dir > 0 ? Math.max(edge, town.edge.right + 140) : Math.min(edge, town.edge.left - 140);
+      const town = cities.find((c) => edge > c.edge.left - Li(140) && edge < c.edge.right + Li(140));
+      if (town) edge = dir > 0 ? Math.max(edge, town.edge.right + Li(140)) : Math.min(edge, town.edge.left - Li(140));
       // (the rolling land - N133 - may have no flat enough for a plate close in: it looks on further out)
-      for (const [from, to] of [[40, 400], [400, 800]]) {
+      for (const [from, to] of [[Li(40), Li(400)], [Li(400), Li(800)]]) {
         const a = edge + dir * from, z = edge + dir * to;
-        if (place(world, Math.min(a, z), Math.max(a, z), { near: edge + dir * (from + 50), side, style: styleOf(side, b.style), facing: dir, at: 'land' })) { n += 1; break; }
+        if (place(world, Math.min(a, z), Math.max(a, z), { near: edge + dir * (from + Li(50)), side, style: styleOf(side, b.style), facing: dir, at: 'land' })) { n += 1; break; }
       }
     }
     // (underground the floor is looked for from inside the room down: from its pad's head height, or
     // a couple of rows under the room's roof)
     for (const cb of world.caveBases || []) {
       const dir = towards(cb.side, cb.x);
-      if (place(world, cb.x0 + 4, cb.x1 - 4, { room: true, top: cb.y - 20, bottom: cb.y + 2, near: cb.x, side: cb.side, style: styleOf(cb.side, cb.style), facing: dir, at: 'room' })) n += 1;
+      if (place(world, cb.x0 + Li(4), cb.x1 - Li(4), { room: true, top: cb.y - Li(20), bottom: cb.y + Li(2), near: cb.x, side: cb.side, style: styleOf(cb.side, cb.style), facing: dir, at: 'room' })) n += 1;
     }
     for (const s of world.settlements || []) {
       const mine = s.core && s.core.mine, rm = mine && mine.storage;
       if (!rm) continue;
       const side = s.side || 'neutral', toShaft = Math.sign(mine.shaft.x - (rm.x0 + rm.x1) / 2) || 1;
-      if (place(world, rm.x0 + 6, rm.x1 - 6, { room: true, top: rm.top + 2, bottom: rm.bottom + 2, near: (rm.x0 + rm.x1) / 2, side, style: styleOf(side, s.style), facing: toShaft, at: 'room' })) n += 1;
+      if (place(world, rm.x0 + Li(6), rm.x1 - Li(6), { room: true, top: rm.top + Li(2), bottom: rm.bottom + Li(2), near: (rm.x0 + rm.x1) / 2, side, style: styleOf(side, s.style), facing: toShaft, at: 'room' })) n += 1;
     }
     return n;
   }
@@ -315,7 +315,7 @@
   // open rows over it) - for the rooms dug as the match goes (an armoury) and the halls-and-rooms
   // tunnels' rooms.
   function room(world, x0, x1, floor, height, info = {}) {
-    return place(world, x0 + 6, x1 - 6, { ...info, room: true, top: floor - height + 3, bottom: floor + 2, at: 'room' });
+    return place(world, x0 + Li(6), x1 - Li(6), { ...info, room: true, top: floor - height + Li(3), bottom: floor + Li(2), at: 'room' });
   }
 
   PW.mounts = { find, lay, place, relay, room, intact, sweep, step, seed, BASE_W, BASE_H, CLEAR, KINDS, typeFor };

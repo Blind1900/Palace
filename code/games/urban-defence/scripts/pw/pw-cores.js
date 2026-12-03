@@ -18,6 +18,7 @@
   // today's metres a second - a row k times taller takes k ticks; a sweep throws k x k fewer cells)
   const SCALE_K = (PW.SCALE && PW.SCALE.k) || 1;
   const Li = (n) => (SCALE_K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / SCALE_K)));
+  const L = (n) => n / SCALE_K;
   const SETTLE = 60;        // ticks after the gratings blow before the cores start to rise (1 s)
   const FLOAT_HOLD = 120;   // D15: a risen ball floats this long before it will descend (2 s)
   const RISE_EVERY = SCALE_K;     // ticks per row risen (60 rows a second: up through a tower's heap in seconds)
@@ -253,8 +254,8 @@
     function sweep(b, core) {
       const c = columnOf(core), mid = (b.body.left + b.body.right) / 2;
       let moved = 0;
-      for (let y = c.top - 6; y <= c.bottom && moved < PER_SWEEP; y += 1) {
-        for (let x = c.x0 - 2; x <= c.x1 + 2 && moved < PER_SWEEP; x += 1) {
+      for (let y = c.top - Li(6); y <= c.bottom && moved < PER_SWEEP; y += 1) {
+        for (let x = c.x0 - Li(2); x <= c.x1 + Li(2) && moved < PER_SWEEP; x += 1) {
           const m = PW.get(world, x, y);
           if (!LOOSE[m & ID_MASK]) continue;
           PW.set(world, x, y, M.AIR);
@@ -278,7 +279,7 @@
           if (PW.getOwner(world, x, y) === b.id) { n += 1; break; }
         }
       }
-      return n >= 4;
+      return n >= Li(4);
     }
     // Is the core's home region rebuilt and clear - nothing foreign and nothing loose in the
     // vault box it would occupy? (Its own building's cells and open air are what belong there.)
@@ -320,7 +321,7 @@
       const tops = [];
       let wet = false;
       for (let x = b.body.left; x <= b.body.right; x += 1) {
-        let y = Math.max(1, b.body.top - 6);
+        let y = Math.max(1, b.body.top - Li(6));
         for (; y < b.ground + Li(140) && y < world.height - 2; y += 1) {
           const id = PW.get(world, x, y) & ID_MASK;
           if (PW.mat.phase[id] <= PW.PHASE.GAS) continue;
@@ -350,14 +351,14 @@
       // out as it fell still answer to it, and taken for footing they crumbled out from under
       // the new slab later)
       let packed = 0;
-      const wx0 = Math.max(1, b.ox - 96), wx1 = Math.min(world.width - 2, b.ox + c.width + 96);
-      const wy0 = Math.max(1, Math.min(b.oy, G - c.ground) - 20), wy1 = Math.min(world.height - 2, Math.max(b.oy, b.oy + dy) + c.height + 40);
+      const wx0 = Math.max(1, b.ox - Li(96)), wx1 = Math.min(world.width - 2, b.ox + c.width + Li(96));
+      const wy0 = Math.max(1, Math.min(b.oy, G - c.ground) - Li(20)), wy1 = Math.min(world.height - 2, Math.max(b.oy, b.oy + dy) + c.height + Li(40));
       for (let y = wy0; y <= wy1; y += 1) {
         for (let x = wx0; x <= wx1; x += 1) {
           if (PW.getOwner(world, x, y) !== b.id) continue;
           const id = PW.get(world, x, y) & ID_MASK;
           if (id === M.CORE || isBundle(x, y)) continue;
-          if (y < G - 2) {
+          if (y < G - Li(2)) {
             if (PW.mat.structural[id]) PW.set(world, x, y, PW.mat.breaksTo[id] || M.DEBRIS, { quiet: true });
           } else if (PW.mat.phase[id] > PW.PHASE.GAS && id !== M.WATER) {
             PW.set(world, x, y, M.FILL, { quiet: true, keepPaint: true });
@@ -392,7 +393,7 @@
       }
       // 3. The gift below the ground line is set whole at the new level, the cradle with it (the
       // bed the ball comes down onto) - only the ball's own place and its grating left open.
-      for (let ly = Math.max(0, c.ground - 2); ly < c.height; ly += 1) {
+      for (let ly = Math.max(0, c.ground - Li(2)); ly < c.height; ly += 1) {
         const wy = b.oy + ly;
         if (wy < 1 || wy >= world.height - 1) continue;
         for (let lx = 0; lx < c.width; lx += 1) {
@@ -425,15 +426,15 @@
       // over it - a blast from below leaves its cavity there, and the ground over it subsided
       // with the footing on it. Natural caves lie far deeper - 220 rows under the surface at the
       // least - and the dug tunnels are flagged and passed by.)
-      const reach = 64, deep = Math.max(G, b.ground - dy) + 100, deepest = Math.max(G, b.ground - dy) + 200;
+      const reach = Li(64), deep = Math.max(G, b.ground - dy) + Li(100), deepest = Math.max(G, b.ground - dy) + Li(200);
       const x0 = Math.min(b.body.left, b.ox) - reach, x1 = Math.max(b.body.right, b.ox + c.width - 1) + reach;
       for (let x = Math.max(1, x0); x <= Math.min(world.width - 2, x1); x += 1) {
         // (the line the fill comes up to: the ground line in any column the gift stands in -
         // every hollow round and under its piers packed, its own cells and rooms left as they
         // are - and beside it the 45-degree flank)
         let gift = false;
-        for (let y = G - 2; y <= deep && !gift; y += 1) if (PW.getOwner(world, x, y) === b.id) gift = true;
-        const top = gift ? G - 2 : G + (x < b.body.left ? b.body.left - x : x > b.body.right ? x - b.body.right : 0);
+        for (let y = G - Li(2); y <= deep && !gift; y += 1) if (PW.getOwner(world, x, y) === b.id) gift = true;
+        const top = gift ? G - Li(2) : G + (x < b.body.left ? b.body.left - x : x > b.body.right ? x - b.body.right : 0);
         // (the deepest open pocket in this column within `deep`, read once)
         let lowestPocket = -1;
         for (let y = Math.min(deep, world.height - 3); y > top; y -= 1) {
@@ -463,7 +464,7 @@
           if (LOOSE[id] && paint) PW.setLayer(world, 'paint', x, y, paint);
           PW.setOwner(world, x, y, 0);
         }
-        if (PW.refreshGroundTop) PW.refreshGroundTop(world, x, Math.max(0, G - 260));
+        if (PW.refreshGroundTop) PW.refreshGroundTop(world, x, Math.max(0, G - Li(260)));
       }
       // N100: the mound is the wreck's still - packed hard enough to bear the footing (loose
       // rubble packed there, PS's judges broke it loose from under the slab), but it is the heap
@@ -519,7 +520,7 @@
       if (!balls.every((q) => q.free && tick - (q.freeAt || 0) >= FLOAT_HOLD)) { b.refoundWait = 'balls rising'; return; }
       const s = surfaceOf(b);
       if (!s) return;
-      const top = Math.min(s.lo, b.ground) - 40, bottom = Math.max(s.hi, b.ground) + 40;
+      const top = Math.min(s.lo, b.ground) - Li(40), bottom = Math.max(s.hi, b.ground) + Li(40);
       // At rest, judged on the solids (PS's recipe, the chunk half swapped for the heap's own
       // profile: smoke drifting over the heap keeps its chunks awake long after the rubble has
       // stopped): no stability look pending in the box, no falling piece in it, and the
@@ -529,13 +530,13 @@
       // down - and the balls' columns are left out: a floating ball's field sweeps the grit that
       // lands on it every few ticks, and a neighbour's crews and judges at work beside the lot
       // keep stability looking there for as long as they work; neither is the wreck moving)
-      const skip = balls.map((q) => [q.x - REACH - 6, q.x + REACH + 6]).sort((p, r) => p[0] - r[0]);
+      const skip = balls.map((q) => [q.x - REACH - Li(6), q.x + REACH + Li(6)]).sort((p, r) => p[0] - r[0]);
       let settlingNow = false;
       if (world.stability && world.stability.settling) {
         let from = x0;
         for (const [a, z] of [...skip, [x1 + 1, x1 + 1]]) {
           const to = Math.min(x1, a - 1);
-          if (to >= from && world.stability.settling(from, s.lo - 2, to, bottom)) { settlingNow = true; break; }
+          if (to >= from && world.stability.settling(from, s.lo - Li(2), to, bottom)) { settlingNow = true; break; }
           from = Math.max(from, z + 1);
         }
       }
@@ -551,7 +552,7 @@
       const prev = b.refoundTops, prevG = b.refoundG;
       b.refoundTops = s.tops;
       b.refoundG = s.G;
-      const moved = prev && prev.length === s.tops.length ? s.tops.filter((y, i) => Math.abs(y - prev[i]) > 2).length : Infinity;
+      const moved = prev && prev.length === s.tops.length ? s.tops.filter((y, i) => Math.abs(y - prev[i]) > Li(2)).length : Infinity;
       const steady = moved <= Math.max(2, s.tops.length * 0.05) && Math.abs(s.G - (prevG ?? -1e9)) <= 1;
       if (!steady) still = false;
       // (a heap that has held its shape for four seconds with nothing falling onto it is at rest,
@@ -565,7 +566,7 @@
       // the proud rubble the crews recycle, the dips under the beds are packed)
       if (s.wet) { b.refoundWait = 'flooded'; return; }
       b.refoundWait = '';
-      if (Math.abs(s.G - b.ground) > 2) refound(b, s.G);
+      if (Math.abs(s.G - b.ground) > Li(2)) refound(b, s.G);
       done();
     }
     // The god's gift does not die quietly (the user's rule): a ball whose last core cell is
@@ -574,7 +575,7 @@
     function deathWatch() {
       const watch = (holder, x, y, big, id) => {
         let alive = false;
-        for (let dy = -3; dy <= 3 && !alive; dy += 1) for (let dx = -3; dx <= 3 && !alive; dx += 1) {
+        for (let dy = -Li(3); dy <= Li(3) && !alive; dy += 1) for (let dx = -Li(3); dx <= Li(3) && !alive; dx += 1) {
           if ((PW.get(world, x + dx, y + dy) & ID_MASK) === M.CORE) alive = true;
         }
         if (alive) { holder.wasAlive = true; holder.dead = false; return; }
@@ -585,7 +586,7 @@
         if (particles && F) {
           for (let i = 0; i < 14; i += 1) {
             const h = PW.hash3(x, i, tick), a = (i / 14) * Math.PI * 2;
-            particles.spawn(x + 0.5, y + 0.5, Math.cos(a) * (90 + (h & 63)), Math.sin(a) * (90 + (h >> 6 & 63)), M.DEBRIS | 3 << 6, 0, F.LAND, 6);
+            particles.spawn(x + 0.5, y + 0.5, Math.cos(a) * L(90 + (h & 63)), Math.sin(a) * L(90 + (h >> 6 & 63)), M.DEBRIS | 3 << 6, 0, F.LAND, 6);
           }
         }
         if (id && world.onDamage) world.onDamage(id);
@@ -604,7 +605,7 @@
       // (a planted seed core over sunk or blown-out ground comes down whole too)
       for (const s of world.seedCores || []) {
         if (s.building) continue;
-        if (s.checkSupport || tick % 15 === 7) { s.checkSupport = 0; for (let n = 0; n < 3 && fall(s); n += 1); }
+        if (s.checkSupport || tick % 15 === 7) { s.checkSupport = 0; for (let n = 0; n < Li(3) && fall(s); n += 1); }
       }
       // D15: the ball's white energy is a real Game of Life (PS's half in pw-life) - every
       // drawn ball steps its disc each tick: agitated out of its vault, at rest at home.
@@ -647,7 +648,7 @@
                 if (id !== M.AIR && id !== M.CORE && PW.mat.phase[id] > PW.PHASE.GAS) { bears += 1; break; }
               }
             }
-            if (bears < 4) {
+            if (bears < Li(4)) {
               core.settled = false; core.free = false;
               if (core.homeY === undefined) core.homeY = core.y;
               const c = columnOf(core);
@@ -668,8 +669,8 @@
             // that has come below its home falls whole)
             if (core.free && core.homeY !== undefined && core.y < core.homeY) continue;
             let fell = 0;
-            while (fell < 3 && fall(core)) fell += 1;
-            if (fell === 3) core.checkSupport = tick;   // still falling: carry on next tick
+            while (fell < Li(3) && fall(core)) fell += 1;
+            if (fell === Li(3)) core.checkSupport = tick;   // still falling: carry on next tick
           }
         }
         // A free core goes home as soon as its vault region is rebuilt and clear - the repair
@@ -782,7 +783,7 @@
         ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${a})`;
         ctx.fillRect(Math.round((wx - camera.x) * z), Math.round((wy - camera.y) * z), Math.max(1, Math.round(z)), Math.max(1, Math.round(z)));
       };
-      const vx0 = camera.x - 20, vx1 = camera.x + view.width / z + 20, vy0 = camera.y - 20, vy1 = camera.y + view.height / z + 20;
+      const vx0 = camera.x - Li(20), vx1 = camera.x + view.width / z + Li(20), vy0 = camera.y - Li(20), vy1 = camera.y + view.height / z + Li(20);
       const WHITE = [238, 242, 246], DIM = [168, 174, 180];
       // N38: the white energy is a LIGHT EQUATION, not scripted sprites - a standing-wave
       // field over the ball whose interference breathes and orbits like an atom's shells:

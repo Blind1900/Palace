@@ -177,7 +177,7 @@
     return [c[0] * t[0] * k, c[1] * t[1] * k, c[2] * t[2] * k];
   }
   // The course `row` cells below the street's top (4 = first row under the paving) at (x, y).
-  function roadCourse(world, style, x, y, row, m) {
+  function roadCourse(world, style, x, y, row, m, wx = x) {
     const h = PW.hash2(x, y * 7 + 3), piece = PW.hash2(x >> 1, y);   // (chips and pebbles two cells long)
     if (row < 4 + BASE_ROWS) {
       if (style === 'gothic' && row === 4) return { id: M.FILL, color: (h & 3) ? [176, 160, 124] : [190, 176, 140] };       // setts' sand bed
@@ -190,7 +190,7 @@
       return { id: M.FILL, color: pebble === 0 ? [122, 112, 100] : pebble === 1 ? [148, 98, 70] : pebble === 2 ? [196, 184, 160] : (h & 3) ? [170, 146, 106] : [184, 160, 120] };
     }
     // Subgrade: the land itself, compacted; fine cracks run down through it.
-    const c = naturalColor(world, x, y, m), crack = PW.hash2(x - (y >> 1), y >> 2) % 19 === 0;
+    const c = naturalColor(world, wx, y, m), crack = PW.hash2(x - (y >> 1), y >> 2) % 19 === 0;
     const k = crack ? 0.62 : 0.84;
     return { id: m & 63, color: [c[0] * k, c[1] * k, c[2] * k], natural: true };
   }
@@ -204,7 +204,7 @@
       const m = mat[y * W + x], id = m & 63;
       if (!PW.mat.terrain[id] || id === M.FILL || id === M.SLAB || id === M.COURSE || id === M.ORE || id === M.BEDROCK || id === M.WATER) continue;
       if (PW.getOwner(world, x, y) || (PW.getFlags(world, x, y) & (FLAG.TUNNEL | FLAG.ROAD))) continue;
-      const course = roadCourse(world, style, x * SCALE_K, y, row * SCALE_K, m);
+      const course = roadCourse(world, style, x * SCALE_K, y, row * SCALE_K, m, x);
       if (!course.natural) PW.set(world, x, y, course.id | (PW.hash2(x, y) & 3) << 6, { quiet: true });
       PW.setLayer(world, 'paint', x, y, rgb(course.color.map((v) => Math.round(v))));
     }
@@ -218,11 +218,11 @@
       if (x < 1 || x >= W - 1 || (PW.getFlags(world, x, world.groundTop[x]) & FLAG.ROAD)) break;
       for (let row = Math.round((4 + Math.ceil(d * SCALE_K * 1.2)) / SCALE_K); row < Math.round((4 + BASE_ROWS + SUBBASE_ROWS) / SCALE_K); row += 1) {
         const y = top + row;
-        if (y < world.groundTop[x] + 2) continue;
+        if (y < world.groundTop[x] + Li(2)) continue;
         const m = mat[y * W + x], id = m & 63;
         if (!PW.mat.terrain[id] || id === M.FILL || id === M.SLAB || id === M.COURSE || id === M.ORE || id === M.WATER) continue;
         if (PW.getOwner(world, x, y) || (PW.getFlags(world, x, y) & FLAG.TUNNEL)) continue;
-        const course = roadCourse(world, style, x * SCALE_K, y, row * SCALE_K, m);
+        const course = roadCourse(world, style, x * SCALE_K, y, row * SCALE_K, m, x);
         PW.set(world, x, y, course.id | (PW.hash2(x, y) & 3) << 6, { quiet: true });
         PW.setLayer(world, 'paint', x, y, rgb(course.color.map((v) => Math.round(v))));
       }
@@ -324,11 +324,11 @@
       if (PW.getFlags(world, x, padY) & FLAG.ROAD) continue;
       if (PW.getOwner(world, x, padY)) continue;
       let sown = false;
-      for (let row = 0; row < 3; row += 1) {
+      for (let row = 0; row < Li(3); row += 1) {
         const y = padY + row;
         if (!PW.mat.ground[PW.get(world, x, y) & 63] || PW.getOwner(world, x, y)) continue;
         PW.set(world, x, y, M.TOPSOIL | (row << 6), { quiet: true });
-        const furrow = (x % 6) < 3;                                   // dark furrows between the rows
+        const furrow = ((x * SCALE_K) % 6) < 3;                                   // dark furrows between the rows
         PW.setLayer(world, 'paint', x, y, rgb(row === 0 ? (furrow ? [48, 37, 28] : [82, 63, 45]) : [64, 49, 35]));
         PW.setFlag(world, x, y, FLAG.FIELD);
         sown = true;
@@ -366,47 +366,47 @@
     const base = (x) => fieldY(field, x);
     const open = (x, y) => (PW.get(world, x, y) & 63) === M.AIR && !(PW.getFlags(world, x, y) & FLAG.CHARRED)
       && !PW.getLayer(world, 'back', x, y) && !PW.getOwner(world, x, y) && (!PW.getLayer(world, 'deco', x, y) || (PW.getFlags(world, x, y) & FLAG.FLORA));
-    for (let x = x0 - 4; x <= x1 + 4; x += 1) {
+    for (let x = x0 - Li(4); x <= x1 + Li(4); x += 1) {
       const b = base(x);
-      for (let i = 1; i <= 36; i += 1) {
+      for (let i = 1; i <= Li(36); i += 1) {
         if (PW.getFlags(world, x, b - i) & FLAG.FLORA) { PW.setLayer(world, 'deco', x, b - i, 0); PW.setFlag(world, x, b - i, FLAG.FLORA | FLAG.WOOD | FLAG.CHARRED, false); }
       }
     }
     field.stalks = [];
     const put = (x, y, color) => {
-      if (x < x0 - 3 || x > x1 + 3 || !open(x, y)) return false;
+      if (x < x0 - Li(3) || x > x1 + Li(3) || !open(x, y)) return false;
       PW.setLayer(world, 'deco', x, y, rgb(color));
       PW.setFlag(world, x, y, FLAG.FLORA);
       return true;
     };
     const ripe = growth >= 0.85, young = growth < 0.4;
-    for (let x = x0; x <= x1; x += 2) {
+    for (let x = x0; x <= x1; x += Li(2)) {
       const padY = base(x);
       if (!(PW.getFlags(world, x, padY) & FLAG.FIELD)) continue;
-      const full = 24 + (PW.hash2(x, 41) % 9);                      // 1.7-2.3 m
-      const h = Math.max(2, Math.round(full * Math.min(1, growth * 1.1)));
+      const full = Li(24) + (PW.hash2(x, 41) % Li(9));                      // 1.7-2.3 m
+      const h = Math.max(Li(2), Math.round(full * Math.min(1, growth * 1.1)));
       field.stalks.push({ x, h });
       const pick = (list, k) => list[PW.hash2(x, k) % list.length];
       for (let i = 1; i <= h; i += 1) {
-        const top = i > h - 4 && !young;
+        const top = i > h - Li(4) && !young;
         const color = young ? pick(MAIZE.leaf, i) : top ? (ripe ? pick(MAIZE.husk, i) : pick(MAIZE.tassel, i)) : ripe ? pick(MAIZE.straw, i) : pick(MAIZE.stalk, i);
         if (!put(x, padY - i, color)) break;
         // Leaves arch out from the stalk every few cells, on alternating sides, drooping at the tip.
-        if (!top && i > 3 && (i + (PW.hash2(x, 7) & 3)) % 5 === 0) {
-          const side = ((i / 5) | 0) % 2 ? 1 : -1, leaf = ripe ? pick(MAIZE.strawLeaf, i) : pick(MAIZE.leaf, i + 1);
-          put(x + side, padY - i - 1, leaf); put(x + 2 * side, padY - i - 1, leaf); put(x + 3 * side, padY - i, leaf);
-          if (!young) put(x + 4 * side, padY - i + 1, leaf);
+        if (!top && i > Li(3) && (i * SCALE_K + (PW.hash2(x, 7) & 3)) % 5 === 0) {
+          const side = ((i * SCALE_K / 5) | 0) % 2 ? 1 : -1, leaf = ripe ? pick(MAIZE.strawLeaf, i) : pick(MAIZE.leaf, i + 1);
+          put(x + side, padY - i - 1, leaf); put(x + Li(2) * side, padY - i - 1, leaf); put(x + Li(3) * side, padY - i, leaf);
+          if (!young) put(x + Li(4) * side, padY - i + 1, leaf);
         }
         // An ear of corn halfway up a grown stalk.
         if (!young && i === Math.round(h * 0.55)) put(x + 1, padY - i, pick(MAIZE.husk, i));
       }
       // The tassel's side spikes.
-      if (!young && h > 6) { put(x - 1, padY - h + 1, pick(MAIZE.tassel, 3)); put(x + 1, padY - h + 2, pick(MAIZE.tassel, 4)); }
+      if (!young && h > Li(6)) { put(x - 1, padY - h + 1, pick(MAIZE.tassel, 3)); put(x + 1, padY - h + Li(2), pick(MAIZE.tassel, 4)); }
     }
   }
   // (CHAMBER: the reach the old pump chamber took round its intake - kept as the strip a lake's
   // intake reserves, so the wild growth still grows the world it always did; see pumpSite)
-  const CHAMBER = Object.freeze({ half: 28, height: 30, wall: 4, cover: 10 });
+  const CHAMBER = Object.freeze({ half: Li(28), height: Li(30), wall: Li(4), cover: Li(10) });
   const PUMP_STEEL = [122, 130, 136];
   // Where a farm's intake goes on this lake: wholly under the water, where the floor round it
   // is gentle, nearest the given shore (over the deepest spot, if the floor is uneven
@@ -418,7 +418,7 @@
     const wetAt = (x) => (PW.get(world, x, world.groundTop[x]) & 63) === M.WATER;
     const reach = CHAMBER.half + CHAMBER.wall;
     let best = null, deepest = null;
-    for (let x = lake.left + reach + 4; x <= lake.right - reach - 4; x += 2) {
+    for (let x = lake.left + reach + Li(4); x <= lake.right - reach - Li(4); x += Li(2)) {
       if (taken(x)) continue;
       let top = Infinity, low = -Infinity, wet = true;
       for (let k = -reach; k <= reach; k += 1) {
@@ -428,7 +428,7 @@
       }
       if (!wet) continue;
       if (!deepest || low > deepest.low) deepest = { x, top, low };
-      if (low - top > 24) continue;
+      if (low - top > Li(24)) continue;
       const score = Math.abs(x - shore) + (low - top) * 2;
       if (!best || score < best.score) best = { x, score, top, low };
     }
@@ -454,14 +454,14 @@
     };
     const bed = bedAt(cx);
     let low = bed;
-    for (let dx = -3; dx <= 3; dx += 1) low = Math.max(low, bedAt(cx + dx));
+    for (let dx = -Li(3); dx <= Li(3); dx += 1) low = Math.max(low, bedAt(cx + dx));
     // the open end flush in the bed: perforated, the water's way in
-    for (let dx = -2; dx <= 2; dx += 1) put(cx + dx, bedAt(cx + dx), M.PIPE, (dx & 1) ? [40, 46, 52] : PUMP_STEEL);
+    for (let dx = -Li(2); dx <= Li(2); dx += 1) put(cx + dx, bedAt(cx + dx), M.PIPE, (dx & 1) ? [40, 46, 52] : PUMP_STEEL);
     // the pipe straight down out of it, three wide, its casing lit on the left and shaded on the right
     const bottom = low + INTAKE_DOWN;
     for (let y = bed + 1; y <= bottom; y += 1) for (let dx = -1; dx <= 1; dx += 1) put(cx + dx, y, M.PIPE, dx < 0 ? [150, 156, 160] : dx > 0 ? [70, 76, 82] : [118, 124, 130]);
-    return { x: cx, y: bottom - 1, left: cx - 3, right: cx + 3, lake, intakeX: cx, intake: true,
-      span: [cx - 3, cx + 3],
+    return { x: cx, y: bottom - 1, left: cx - Li(3), right: cx + Li(3), lake, intakeX: cx, intake: true,
+      span: [cx - Li(3), cx + Li(3)],
       box: { x0: cx - 4, x1: cx + 4, y0: bed - 2, y1: bottom + 2 } };
   }
   // N50: a world-drawn work (the lake pump) captured as a print - the cells repair rebuilds
@@ -491,7 +491,7 @@
   // ---- Tunnels: lined shafts, drifts and rooms (tunnel network lab look) ---------------------------------
   const TUNNEL = { back: [24, 23, 22], floor: [44, 36, 28], prop: [76, 54, 32], lamp: [255, 220, 140], rail: [150, 112, 62], rung: [214, 178, 112] };
   // Carve an axis-aligned interior box; line its rim with orange LINING where it meets ground.
-  function carveBox(world, x0, y0, x1, y1, owner, lining = 4) {
+  function carveBox(world, x0, y0, x1, y1, owner, lining = Li(4)) {
     const { mat, width: W } = world;
     for (let y = y0 - lining; y <= y1 + lining; y += 1) {
       for (let x = x0 - lining; x <= x1 + lining; x += 1) {
@@ -514,7 +514,7 @@
       }
     }
   }
-  function tunnelLamps(world, x0, x1, ceilingY, step = 64) {
+  function tunnelLamps(world, x0, x1, ceilingY, step = Li(64)) {
     for (let x = x0 + Li(20); x <= x1 - Li(10); x += step) {
       for (let dx = -Li(2); dx <= Li(2); dx += 1) PW.setLayer(world, 'back', x + dx, ceilingY, rgb(TUNNEL.lamp));
       for (let y = ceilingY + 1; y < ceilingY + Li(26); y += 1) {
@@ -1048,7 +1048,7 @@
       // field has room to grow (not up a mountainside).
       if (neutral) {
         const f = plan.findIndex((lot) => lot.field);
-        if (f >= 0 && ploughable(world, site.x1, 1, 500) > ploughable(world, site.x0, -1, 500)) plan.push(plan.splice(f, 1)[0]);
+        if (f >= 0 && ploughable(world, site.x1, 1, Li(500)) > ploughable(world, site.x0, -1, Li(500))) plan.push(plan.splice(f, 1)[0]);
       }
       // Each base's buildings face the enemy (the right base is the left base's mirror image);
       // a farm with a field faces outward, where its crops grow. Neutral buildings are mixed,
@@ -1099,7 +1099,7 @@
             const last = index === lots.length - 1;
             if (last) cursor += step * lot.plantW;
             // (the lot's near edge at the cursor; nudged on until its works clear the cursor)
-            let x = step > 0 ? cursor - lot.canvas.body.left + 4 : cursor - lot.canvas.body.right - 4;
+            let x = step > 0 ? cursor - lot.canvas.body.left + Li(4) : cursor - lot.canvas.body.right - Li(4);
             let m = PW.foundations.measure(world, lot.canvas, x, style);
             for (let n = 0; n < 4 && m && (step > 0 ? m.left < cursor : m.right > cursor); n += 1) {
               x += step > 0 ? cursor - m.left : cursor - m.right;
@@ -1115,7 +1115,7 @@
           });
           return row;
         };
-        let start = dir > 0 ? site.x0 + 30 : site.x1 - 30;
+        let start = dir > 0 ? site.x0 + Li(30) : site.x1 - Li(30);
         if (neutral) {
           const centre = Math.round((site.x0 + site.x1) / 2);
           const trial = lay(centre - Math.round(total / 2));
@@ -1124,11 +1124,11 @@
           // Keep dry land at both ends of the town for the defence lines (200 cells), and beyond the
           // farm for its field, a pump house and its intake on the shore and the line (420): the town
           // moves away from a lake that crowds one end, as far as the other end can spare.
-          const wet = (x) => layout.lakes.some((lake) => lake.left !== undefined && x > lake.left - 30 && x < lake.right + 30);
+          const wet = (x) => layout.lakes.some((lake) => lake.left !== undefined && x > lake.left - Li(30) && x < lake.right + Li(30));
           const dry = (from, out, limit) => { let d = 0; while (d < limit && !wet(from + out * d)) d += 1; return d; };
           const farm = trial.find((row) => row.lot.field);
-          const need = (out) => (farm && farm.lot.facing === out ? 420 : 200);
-          const roomL = dry(span[0] + shift, -1, 800) - need(-1), roomR = dry(span[1] + shift, 1, 800) - need(1);
+          const need = (out) => (farm && farm.lot.facing === out ? Li(420) : Li(200));
+          const roomL = dry(span[0] + shift, -1, Li(800)) - need(-1), roomR = dry(span[1] + shift, 1, Li(800)) - need(1);
           if (roomL < 0 && roomR > 0) shift += Math.min(-roomL, roomR);
           else if (roomR < 0 && roomL > 0) shift -= Math.min(-roomR, roomL);
           // ...and back from a mountain at either end: a lot there would need a retaining wall far
@@ -1139,7 +1139,7 @@
           const WALL_OK = PW.foundations.CUT_MAX_HANGAR;
           let chosen = null;
           for (let n = 0; n <= 60 && !(chosen && chosen.ok); n += 1) {
-            const s = shift + (n & 1 ? 1 : -1) * Math.ceil(n / 2) * 24;
+            const s = shift + (n & 1 ? 1 : -1) * Math.ceil(n / 2) * Li(24);
             const r = lay(centre - Math.round(total / 2) + s);
             if (!r.length) continue;
             const tallest = Math.max(r[0].m.wall[-1], r[r.length - 1].m.wall[1]);
@@ -1156,12 +1156,12 @@
           const over = (r) => {
             if (!r.length) return 0;
             const m = r[r.length - 1].m, front = dir > 0 ? m.right + runwayLength : m.left - runwayLength;
-            return dir > 0 ? front - (site.x1 + 60) : (site.x0 - 60) - front;
+            return dir > 0 ? front - (site.x1 + Li(60)) : (site.x0 - Li(60)) - front;
           };
           for (let n = 0; n < 6 && over(row) > 0; n += 1) {
             const optional = lots.findIndex((lot) => lot.optional);
             if (n > 0 && optional >= 0) { lots.splice(optional, 1); gaps.splice(optional, 1); }
-            else for (let k = 0; k < gaps.length; k += 1) gaps[k] = Math.max(6, gaps[k] >> 1);
+            else for (let k = 0; k < gaps.length; k += 1) gaps[k] = Math.max(Li(6), gaps[k] >> 1);
             row = lay(start);
           }
         }
@@ -1173,7 +1173,7 @@
           placed.push(lot);
         }
       } else {
-        let cursor = neutral ? Math.round((site.x0 + site.x1) / 2 - total / 2) : dir > 0 ? site.x0 + 30 : site.x1 - 30;
+        let cursor = neutral ? Math.round((site.x0 + site.x1) / 2 - total / 2) : dir > 0 ? site.x0 + Li(30) : site.x1 - Li(30);
         const step = neutral ? 1 : dir;
         lots.forEach((lot, index) => {
           const { canvas } = lot;
@@ -1195,7 +1195,7 @@
       placed.sort((a, b) => a.left - b.left);
       // Each building placed with its own base (without the foundations, on one pad).
       const settlement = { side, style, padY, buildings: [], site };
-      if (!relief) terracePad(world, placed[0].left - 50, placed[placed.length - 1].right + 50, padY);
+      if (!relief) terracePad(world, placed[0].left - Li(50), placed[placed.length - 1].right + Li(50), padY);
       for (const lot of placed) {
         const id = world.buildings.length + 1;
         let stamp, base = null;
@@ -1233,10 +1233,10 @@
       const ends = settlement.buildings, first = ends[0], last = ends[ends.length - 1];
       const farms = settlement.buildings.filter((b) => b.type === 'farm');
       // (a farm's ground is field, never road: its lot, and the open strip its field grows into)
-      const onFarm = (x) => farms.some((b) => (x >= b.works[0] - 2 && x <= b.works[1] + 2)
-        || (b.plant && x >= Math.min(b.plant.x0, b.plant.x1) - 2 && x <= Math.max(b.plant.x0, b.plant.x1) + 2));
-      const streetLeft = settlement.streetLeft = first.type === 'farm' ? first.works[1] + 3 : first.works[0] - 50;
-      const streetRight = settlement.streetRight = last.type === 'farm' ? last.works[0] - 3 : last.works[1] + 50;
+      const onFarm = (x) => farms.some((b) => (x >= b.works[0] - Li(2) && x <= b.works[1] + Li(2))
+        || (b.plant && x >= Math.min(b.plant.x0, b.plant.x1) - Li(2) && x <= Math.max(b.plant.x0, b.plant.x1) + Li(2)));
+      const streetLeft = settlement.streetLeft = first.type === 'farm' ? first.works[1] + Li(3) : first.works[0] - Li(50);
+      const streetRight = settlement.streetRight = last.type === 'farm' ? last.works[0] - Li(3) : last.works[1] + Li(50);
       // Streets through the ground floors (style paving) and the runway. In a neutral town the
       // street follows the ground between the buildings' bases (which have their own paving,
       // stages and steps) and runs through each ground floor.
@@ -1268,7 +1268,7 @@
       if (settlement.runway) footprints.push([Math.min(settlement.runway.from, settlement.runway.to), Math.max(settlement.runway.from, settlement.runway.to)]);
       // Farm fields on the farm's outward side (stopping short of any water), and a pump at the
       // nearest lake.
-      const wetAt = (x) => layout.lakes.some((lake) => lake.left !== undefined && x > lake.left - 30 && x < lake.right + 30);
+      const wetAt = (x) => layout.lakes.some((lake) => lake.left !== undefined && x > lake.left - Li(30) && x < lake.right + Li(30));
       for (const b of settlement.buildings.filter((item) => item.type === 'farm')) {
         // (N154: a followed record carries a CLONE of the lot's canvas - the join matches the
         // clone's pristine source too, or every followed farm skipped its field and its pump)
@@ -1277,11 +1277,11 @@
         const outward = b.facing;
         // (on a flat base the field carries straight on from the lot; on rolling ground it is its
         // own terrace a little way off)
-        const gap = relief ? 14 : 1;
+        const gap = relief ? Li(14) : 1;
         const start = outward > 0 ? b.works[1] + gap : b.works[0] - gap;
         // (the farm's own yard takes the first stretch of its land, before the field; a farm
         // without a leading field of its own still ploughs the open strip it was given)
-        let length = lot.field ? (neutral ? 110 : 150) : 90;
+        let length = lot.field ? (neutral ? Li(110) : Li(150)) : Li(90);
         for (let d = 0; d <= length; d += 1) {
           const x = start + outward * d;
           // (it stops short of the shore: the lake guards a town on that side)
@@ -1292,13 +1292,13 @@
         // columns), and it reaches out only as far as the land stays gentle enough to plough
         // (about 1 in 2) - it stops short where the land climbs or falls away.
         length = Math.min(length, ploughable(world, start, outward, length));
-        if (length >= 60) {
+        if (length >= Li(60)) {
           const x0 = Math.min(start, start + outward * length), x1 = Math.max(start, start + outward * length);
           const ys = new Int32Array(x1 - x0 + 1);
           for (let x = x0; x <= x1; x += 1) {
             let sum = 0;
-            for (let k = -6; k <= 6; k += 1) sum += world.groundTop[x + k];
-            ys[x - x0] = Math.round(sum / 13);
+            for (let k = -Li(6); k <= Li(6); k += 1) sum += world.groundTop[x + k];
+            ys[x - x0] = Math.round(sum / (Li(6) * 2 + 1));
           }
           for (let x = x0; x <= x1; x += 1) shapeColumn(world, x, ys[x - x0], true);
           b.field = sowField(world, x0, x1, (x) => world.groundTop[x], random);
@@ -1312,8 +1312,8 @@
         // second pump WOULD have taken stays reserved all the same, so the wild growth grows
         // the same world it always did (its serial stream reshuffled the whole map's trees
         // otherwise, and one such reshuffle left a flood eroding forever on seed 7).
-        if (lake && Math.abs(lake.x - b.body.left) < 2200) {
-          const inUse = (spans) => (x) => spans.some(([a, c]) => x >= a - 8 && x <= c + 8);
+        if (lake && Math.abs(lake.x - b.body.left) < Li(2200)) {
+          const inUse = (spans) => (x) => spans.some(([a, c]) => x >= a - Li(8) && x <= c + Li(8));
           const taken = (x) => inUse(footprints)(x) || world.settlements.some((s) => inUse(s.footprints || [])(x));
           if (lake.pumpOwner) {
             const site = pumpSite(world, lake, b.body.left, taken);

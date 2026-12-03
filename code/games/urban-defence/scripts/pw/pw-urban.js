@@ -175,7 +175,7 @@
     const { mat, width: W } = world;
     const pipes = world.pipes;
     // The bottom of the made ground at x: the bed under the deepest supply line there.
-    const bed = pipes ? pipes.BED : 2, bore = pipes ? pipes.BORE : 7;
+    const bed = pipes ? pipes.BED : Li(2), bore = pipes ? pipes.BORE : Li(7);
     // A fraying band swells and thins along its length, breaks into lenses, and leaves a few thin
     // stray lenses past its reach: all smooth along the band, never speckled.
     const swell = PW.createNoise1D(0x51ca77, 23), breaks = PW.createNoise1D(0x7e1a5, 16), strays = PW.createNoise1D(0x3391f, 11);
@@ -186,7 +186,7 @@
     const { terrain, ground } = PW.mat;
     const landAt = (x) => {
       let g = world.groundTop[x];
-      for (let n = 0; n < 400 && g < world.height - 1; n += 1, g += 1) {
+      for (let n = 0; n < Li(400) && g < world.height - 1; n += 1, g += 1) {
         const id = mat[g * W + x] & ID_MASK, o = PW.getOwner(world, x, g);
         if (ground[id] && (terrain[id] || !(o > 0 && o < 50000))) break;
       }
@@ -225,7 +225,7 @@
       // the same reach (never below any column's own land, so no column starts above its layers).
       const land = new Int32Array(n);
       for (let k = 0; k < n; k += 1) land[k] = landAt(x0 + k);
-      const LEVEL = 48, peak = new Float64Array(n), level = new Int32Array(n);
+      const LEVEL = Li(48), peak = new Float64Array(n), level = new Int32Array(n);
       {
         // (sliding minimum over the town's columns, then a windowed mean by prefix sums)
         const value = (j) => (inTown[j] ? land[j] : Infinity);
@@ -271,7 +271,7 @@
         // through its upper metre, and the made ground never ends above the bundle's bed.
         let lineBed = -1;
         for (const line of lines) if (x >= line.x0 && x <= line.x1) lineBed = Math.max(lineBed, line.ys[x - line.x0] + bore - 1 + bed);
-        const soft = s + FULL + Math.round(wander(x + 4001) * 8);
+        const soft = s + FULL + Math.round(wander(x + 4001) * Li(8));
         const start = covered ? own : e > 0 ? own + (paved ? PAVED : KEEP_SOIL) : Math.max(s + PAVED, own + KEEP_SOIL);
         const last = Math.max(lineBed, soft + SINK);
         // Past the face the layers bend with the land, more the further out they reach.
@@ -339,10 +339,10 @@
             if (!Number.isFinite(lineTop)) continue;
             // (first THROUGH the line's own bed and jacket - starting inside the bed's
             // fill read as 'body reached' and the envelope never filled a cell)
-            let y = lineTop - 2;
+            let y = lineTop - Li(2);
             const madeish = (yy) => { const c = mat[yy * W + x] & ID_MASK; return c === M.FILL || c === M.SLAB || c === M.COURSE || c === M.PIPE; };
-            while (y > world.groundTop[x] + 3 && madeish(y)) y -= 1;
-            for (; y > world.groundTop[x] + 3; y -= 1) {
+            while (y > world.groundTop[x] + Li(3) && madeish(y)) y -= 1;
+            for (; y > world.groundTop[x] + Li(3); y -= 1) {
               const cid = mat[y * W + x] & ID_MASK;
               if (cid === M.FILL || cid === M.SLAB || cid === M.COURSE) break;
               // (AROUND a footing, a stray stone, a fitting - the BODY is the climb's only

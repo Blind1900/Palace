@@ -15,17 +15,21 @@ const view = async (name, x, y, z) => { pwApp.focus(x, y, z); for (let t = 0; t 
 pwApp.setPaused(true);
 const id = (x, y) => PW.get(world, x, y) & 63;
 const repair = world.repair;
+// (the rescale: today's lengths over k and today's cell counts over k^2, whole cells)
+const K = (PW.SCALE && PW.SCALE.k) || 1;
+const sci = (n) => (K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / K)));
+const area = (n) => (K === 1 ? n : Math.max(1, Math.round(n / (K * K))));
 const towers = (side) => world.buildings.filter((b) => b.type === 'population' && b.side === side && !b.ruined
   && (b.cores || []).some((c) => c.vault && !c.orb) && !(b.cores || []).some((c) => c.orb));
 const A = towers('left').sort((a, b) => (a.ground - a.body.top) - (b.ground - b.body.top)).pop();
 const home = A.ground, mid = Math.round((A.body.left + A.body.right) / 2);
-const fx0 = A.body.left - 96, fx1 = A.body.right + 96;
+const fx0 = A.body.left - sci(96), fx1 = A.body.right + sci(96);
 const HEAP = new Set([M.DEBRIS, M.RUBBLE, M.RUIN, M.FILL]);
 // (the heap: unowned wreck lying over the ground the tower stood on, across its lot - with the
 // mound the re-found packed of it, made ground)
 const count = (ids) => {
   let n = 0;
-  for (let x = fx0; x <= fx1; x += 1) for (let y = home - 500; y < home - 2; y += 1) if (ids.has(id(x, y)) && !PW.getOwner(world, x, y)) n += 1;
+  for (let x = fx0; x <= fx1; x += 1) for (let y = home - sci(500); y < home - sci(2); y += 1) if (ids.has(id(x, y)) && !PW.getOwner(world, x, y)) n += 1;
   return n;
 };
 // (check 4 counts the LOT's made ground only - under the body and the canvas margin round it. The
@@ -34,19 +38,19 @@ const count = (ids) => {
 const countLot = () => {
   let n = 0;
   const lx0 = Math.max(fx0, A.ox), lx1 = Math.min(fx1, A.ox + A.canvas.width - 1);
-  for (let x = lx0; x <= lx1; x += 1) for (let y = home - 500; y < home - 2; y += 1) if (id(x, y) === M.FILL && !PW.getOwner(world, x, y)) n += 1;
+  for (let x = lx0; x <= lx1; x += 1) for (let y = home - sci(500); y < home - sci(2); y += 1) if (id(x, y) === M.FILL && !PW.getOwner(world, x, y)) n += 1;
   return n;
 };
 const fill0 = countLot();
-await view('n100-0-before', mid, home - 120, 4);
+await view('n100-0-before', mid, home - sci(120), 4);
 const stats0 = { eaten: repair.stats.eaten || 0, fromHeap: repair.stats.fromHeap || 0 };
-for (let x = A.body.left + 6; x <= A.body.right - 6; x += 14) pwApp.explode(x, A.ground - 16, 14, 1.3);
+for (let x = A.body.left + sci(6); x <= A.body.right - sci(6); x += sci(14)) pwApp.explode(x, A.ground - sci(16), sci(14), 1.3);
 
 // (anything still coming down over the lot, looked at three times a second: a piece of it in the
 // air, the heap's surface across the lot shifting - and a look of the ground's own pending)
 let tops0 = null;
 const look = () => {
-  const x0 = A.body.left - 96, x1 = A.body.right + 96, y0 = Math.min(A.body.top, home - 200) - 40, y1 = Math.max(A.ground, home) + 120;
+  const x0 = A.body.left - sci(96), x1 = A.body.right + sci(96), y0 = Math.min(A.body.top, home - sci(200)) - sci(40), y1 = Math.max(A.ground, home) + sci(120);
   let piece = false;
   for (const p of (world.fragments ? world.fragments.list : [])) {
     const cs = Math.cos(p.angle), sn = Math.sin(p.angle), cx = p.px + p.gx * cs - p.gy * sn, cy = p.py + p.gx * sn + p.gy * cs;
@@ -79,11 +83,11 @@ for (let t = 0; t < LIMIT; t += 1) {
   }
   if (A.refounded && refoundT < 0) {
     refoundT = t; groundRef = A.ground; heap0 = count(HEAP); healthRef = A.health || 0;
-    await view('n100-1-refounded-on-heap', mid, home - 120, 4);
+    await view('n100-1-refounded-on-heap', mid, home - sci(120), 4);
   }
   if (refoundT >= 0 && !midShot && A.ground >= groundRef + (home - groundRef) / 2 && home - groundRef > 8) {
     midShot = true;
-    await view('n100-2-coming-down', mid, home - 120, 4);
+    await view('n100-2-coming-down', mid, home - sci(120), 4);
   }
   if (refoundT >= 0 && !j && t - refoundT > 300) { doneT = t; break; }
 }
@@ -94,9 +98,9 @@ check(builtFalling === 0, `1 - nothing is rebuilt while the tower is still comin
 check(firstBuild >= 0 && restAt >= 0 && firstBuild >= restAt - 20, `1 - the crews start only once the wreck has come to rest (still from tick ${restAt}, first cell at ${firstBuild})`);
 // 2. two for one
 const eaten = (repair.stats.eaten || 0) - stats0.eaten, fromHeap = (repair.stats.fromHeap || 0) - stats0.fromHeap;
-check(fromHeap > 200 && eaten >= 2 * fromHeap - 2 && eaten <= 2 * fromHeap + 4000, `2 - the heap goes into the rebuild two cells to one (${eaten} heap cells taken, ${fromHeap} cells built from them)`);
+check(fromHeap > area(200) && eaten >= 2 * fromHeap - 2 && eaten <= 2 * fromHeap + area(4000), `2 - the heap goes into the rebuild two cells to one (${eaten} heap cells taken, ${fromHeap} cells built from them)`);
 // 3. the building comes down with its heap, to the ground it first stood on
-if (Math.abs(A.ground - home) > 3) {
+if (Math.abs(A.ground - home) > sci(3)) {
   // (what holds it up: the first cells under its foot where the descent stopped)
   const j = repair.jobs.get(A.id), held = [];
   const foot = (lx) => { for (let y = Math.min(world.height - 3, A.oy + A.canvas.height); y >= A.oy; y -= 1) if (PW.getOwner(world, A.ox + lx, y) === A.id) return y; return -1; };
@@ -115,9 +119,9 @@ const heap1 = count(HEAP);
 check(heap1 <= heap0 * 0.3, `3 - the heap under and round it is used up (${heap0} -> ${heap1} cells of wreck and mound over the old ground line)`);
 // (and it stands on what it came down onto - no gap left under the bed)
 let seams = 0, cols = 0;
-for (let x = A.body.left; x <= A.body.right; x += 3) {
+for (let x = A.body.left; x <= A.body.right; x += sci(3)) {
   let low = -1;
-  for (let y = A.ground + 80; y >= A.ground - 4; y -= 1) if (PW.getOwner(world, x, y) === A.id) { low = y; break; }
+  for (let y = A.ground + sci(80); y >= A.ground - sci(4); y -= 1) if (PW.getOwner(world, x, y) === A.id) { low = y; break; }
   if (low < 0) continue;
   cols += 1;
   const fl = PW.getFlags(world, x, low + 1);
@@ -128,7 +132,7 @@ check(cols > 5 && seams === 0, `3 - the footing bears on the ground under it, no
 const fill1 = countLot();
 {
   const zones = {};
-  for (let x = fx0; x <= fx1; x += 1) for (let y = home - 500; y < home - 2; y += 1) {
+  for (let x = fx0; x <= fx1; x += 1) for (let y = home - sci(500); y < home - sci(2); y += 1) {
     if (id(x, y) !== M.FILL || PW.getOwner(world, x, y)) continue;
     const lx = x - A.ox, z = lx < 0 ? 'left of canvas' : lx >= A.canvas.width ? 'right of canvas' : x < A.body.left || x > A.body.right ? 'canvas margin' : 'under body';
     const k = `${z} rows ${Math.floor((home - y) / 10) * 10}+`;
@@ -136,8 +140,8 @@ const fill1 = countLot();
   }
   info(`fill left: ${Object.entries(zones).map(([k, n]) => `${k}: ${n}`).join(', ')}`);
 }
-check(fill1 - fill0 <= 300, `4 - no mound of made ground left on the lot (${fill0} -> ${fill1} cells of fill over the old ground line under the body and its canvas margin; the street approach beyond is street works)`);
+check(fill1 - fill0 <= area(300), `4 - no mound of made ground left on the lot (${fill0} -> ${fill1} cells of fill over the old ground line under the body and its canvas margin; the street approach beyond is street works)`);
 // (the heap pays for half of what it was; the rest of the tower is the side's HM - the work goes on)
 check(A.health > healthRef + 0.04, `the crews raise the tower again from its old ground (health ${healthRef.toFixed(2)} at the re-found -> ${A.health.toFixed(2)})`);
-await view('n100-3-rebuilt-home', mid, home - 120, 4);
+await view('n100-3-rebuilt-home', mid, home - sci(120), 4);
 return { checks, shots };

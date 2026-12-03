@@ -24,9 +24,9 @@
     let timer = 0, turn = 0;
 
     const occupied = (x, self) => {
-      for (const s of world.settlements || []) if (s !== self && x > s.streetLeft - 220 && x < s.streetRight + 220) return true;
+      for (const s of world.settlements || []) if (s !== self && x > s.streetLeft - Li(220) && x < s.streetRight + Li(220)) return true;
       for (const p of [...(world.outposts || []), ...(world.bunkers || [])]) {
-        for (const f of p.footprints || []) if (x > f[0] - 90 && x < f[1] + 90) return true;
+        for (const f of p.footprints || []) if (x > f[0] - Li(90) && x < f[1] + Li(90)) return true;
       }
       return false;
     };
@@ -38,15 +38,15 @@
     // Gentle, open, dry ground wide enough for a level-1 lot.
     const lotFits = (x) => {
       let hi = -1e9, lo = 1e9;
-      for (let dx = -LOT; dx <= LOT; dx += 7) {
+      for (let dx = -LOT; dx <= LOT; dx += Li(7)) {
         const cx = x + dx;
-        if (cx < 80 || cx > world.width - 80) return false;
+        if (cx < Li(80) || cx > world.width - Li(80)) return false;
         const g = world.groundTop[cx];
         if (g > hi) hi = g;
         if (g < lo) lo = g;
-        if (wet(cx) || PW.getOwner(world, cx, g + 4)) return false;
+        if (wet(cx) || PW.getOwner(world, cx, g + Li(4))) return false;
       }
-      return hi - lo <= 30;
+      return hi - lo <= Li(30);
     };
 
     function attempt(side) {
@@ -61,9 +61,9 @@
       // The town tries the open country on both flanks, nearest lot first.
       for (const dir of (turn & 2) === 0 ? [1, -1] : [-1, 1]) {
         const start = (dir > 0 ? s.streetRight : s.streetLeft) + dir * (EDGE + LOT);
-        for (let d = 0; d <= REACH; d += 14) {
+        for (let d = 0; d <= REACH; d += Li(14)) {
           const x = start + dir * d;
-          if (x < 120 || x > world.width - 120) break;
+          if (x < Li(120) || x > world.width - Li(120)) break;
           if (occupied(x, s)) { stats.blocked += 1; break; }
           if (!lotFits(x)) continue;
           const site = PW.seeds.drop(world, x, side);
@@ -77,14 +77,14 @@
           const tools = PW.settlementTools;
           if (tools && tools.paveStreet) {
             const from = dir > 0 ? s.streetRight : s.streetLeft;
-            const to = dir > 0 ? b.body.left - 2 : b.body.right + 2;
+            const to = dir > 0 ? b.body.left - Li(2) : b.body.right + Li(2);
             const y0 = world.groundTop[from], y1 = b.ground;
             const span = Math.max(1, Math.abs(to - from));
             tools.paveStreet(world, Math.min(from, to), Math.max(from, to),
               (px) => Math.round(y0 + (y1 - y0) * Math.abs(px - from) / span), () => s.style);
           }
-          if (dir > 0) s.streetRight = (b.works ? b.works[1] : b.body.right) + 6;
-          else s.streetLeft = (b.works ? b.works[0] : b.body.left) - 6;
+          if (dir > 0) s.streetRight = (b.works ? b.works[1] : b.body.right) + Li(6);
+          else s.streetLeft = (b.works ? b.works[0] : b.body.left) - Li(6);
           stats.grown += 1;
           return;
         }
