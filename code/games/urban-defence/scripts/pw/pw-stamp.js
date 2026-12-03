@@ -242,23 +242,29 @@
   const SPAN_KEYS = new Set(['x', 'y', 'x0', 'x1', 'y0', 'y1', 'left', 'right', 'top', 'bottom', 'from', 'to', 'floorRow', 'upperRow',
     'radius', 'length', 'ladderX', 'cabFloor', 'cabTop', 'lid', 'ground', 'shaft', 'hall', 'wing', 'annex', 'cx', 'cy', 'w', 'h', 'width', 'height', 'bed', 'deck', 'depth']);
   const KEEP_KEYS = /^(storey|dir|side|facing|direction|strength|color|tier|seed|level|n|count|kind|variant|hallRaise|amount|share|i|id|mat|role|r|g|b|alpha|angle|lit|capacity|fieldSide|normal)$/;
+  const X_POS = new Set(['x', 'x0', 'x1', 'left', 'right', 'cx', 'ladderX', 'from', 'to']);
   const unscaledSeen = new Set();
-  function scaleFields(v, k, key) {
+  function scaleFields(v, k, key, p = 0) {
     if (typeof v === 'number') {
-      if (SPAN_KEYS.has(key)) return Math.round(v / k);
+      // (a column is the block it falls in: floor; a length or a row rounds)
+      if (SPAN_KEYS.has(key)) return X_POS.has(key) && p >= 0 && k > 1 ? Math.floor((v + p) / k) : Math.round(v / k);
       if (key && !KEEP_KEYS.test(key) && !unscaledSeen.has(key)) { unscaledSeen.add(key); if (typeof console !== 'undefined') console.warn(`scaleCanvas: '${key}' left unscaled`); }
       return v;
     }
-    if (Array.isArray(v)) return SPAN_KEYS.has(key) ? v.map((q) => (typeof q === 'number' ? Math.round(q / k) : scaleFields(q, k, key))) : v.map((q) => scaleFields(q, k, key));
-    if (v && typeof v === 'object' && !ArrayBuffer.isView(v)) { const o = {}; for (const [kk, q] of Object.entries(v)) o[kk] = typeof q === 'function' ? q : scaleFields(q, k, kk); return o; }
+    if (Array.isArray(v)) return SPAN_KEYS.has(key) ? v.map((q) => (typeof q === 'number' ? Math.round((q + (X_POS.has(key) ? p : 0)) / k) : scaleFields(q, k, key, p))) : v.map((q) => scaleFields(q, k, key, p));
+    if (v && typeof v === 'object' && !ArrayBuffer.isView(v)) { const o = {}; for (const [kk, q] of Object.entries(v)) o[kk] = typeof q === 'function' ? q : scaleFields(q, k, kk, p); return o; }
     return v;
   }
   function scaleCanvas(c) {
     const k = (PW.SCALE && PW.SCALE.k) || 1;
     if (k <= 1 || !c || c.scaled) return c;
-    const W = Math.ceil(c.width / k), H = Math.ceil(c.height / k), n = W * H;
+    // (the grid is laid from the body's back edge - its left facing right, its right facing left - so
+    // a design and its mirror reduce to mirror images about the body)
+    const b = c.body || { left: 0, right: c.width - 1 };
+    const p = c.meta && c.meta.facing < 0 ? (k - ((b.right + 1) % k)) % k : (k - (b.left % k)) % k;
+    const W = Math.ceil((c.width + p) / k), H = Math.ceil(c.height / k), n = W * H;
     const out = {};
-    for (const [key, v] of Object.entries(c)) if (!ArrayBuffer.isView(v) && key !== 'meta') out[key] = scaleFields(v, k, key);
+    for (const [key, v] of Object.entries(c)) if (!ArrayBuffer.isView(v) && key !== 'meta') out[key] = scaleFields(v, k, key, p);
     Object.assign(out, { width: W, height: H, ground: Math.round(c.ground / k), meta: c.meta, scaled: k,
       mat: new Uint8Array(n), paint: new Uint32Array(n), role: new Uint8Array(n), back: new Uint32Array(n), deco: new Uint32Array(n),
       light: c.light && c.light.length === c.width * c.height ? new Float32Array(n) : new Float32Array(0) });
@@ -269,7 +275,8 @@
         const sy = y * k + dy;
         if (sy >= c.height) break;
         for (let dx = 0; dx < k; dx += 1) {
-          const sx = x * k + dx;
+          const sx = x * k + dx - p;
+          if (sx < 0) continue;
           if (sx >= c.width) break;
           const i = sy * c.width + sx;
           if (c.mat[i]) { const cl = ROLE_CLASS[c.role[i]] || 1; classN[cl] += 1; if (classFirst[cl] < 0) classFirst[cl] = i; }
@@ -283,7 +290,7 @@
       if (pick >= 0) { out.mat[o] = c.mat[pick]; out.paint[o] = c.paint[pick]; out.role[o] = c.role[pick]; }
       if (backN * 2 >= k * k || (pick < 0 && backN >= k)) out.back[o] = c.back[backI];
       if (decoN >= k) out.deco[o] = c.deco[decoI];
-      if (out.light.length) out.light[o] = c.light[Math.min(c.height - 1, y * k + (k >> 1)) * c.width + Math.min(c.width - 1, x * k + (k >> 1))];
+      if (out.light.length) out.light[o] = c.light[Math.min(c.height - 1, y * k + (k >> 1)) * c.width + Math.max(0, Math.min(c.width - 1, x * k + (k >> 1) - p))];
       void bestClass;
     }
     // (a gate is a column: one cell each after the reduction)
