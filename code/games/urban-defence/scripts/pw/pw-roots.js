@@ -8,7 +8,8 @@
 // ground there (no enemy unit within ENEMY_NEAR - the user's, 2026-12-01). Our own code: a tip feels
 // its way through the ground, a flood from the core tells what still joins it, a small Life of its
 // own runs on the casing.
-// Phase 1: they run beside the miners (pw-mining), switched on by PW.ROOTS (the page's ?roots=1),
+// They run where the mines are retired (WGM's PW.RETIRED: at the flip, the roots being here) - the
+// HM's one source then - or, beside the miners, where PW.ROOTS is on (the page's ?roots=1);
 // and hand their ore to their side's stock at the core, as a pipe's delivery does; WGM's
 // pipes.receive takes over the handing in, and the miners go, in the joint sequence (the roots and
 // pipes proposal, 2026-11-30).
@@ -16,6 +17,7 @@
   const PW = window.PW;
   const { M, ID_MASK } = PW;
   if (PW.ROOTS === undefined && typeof location !== 'undefined') PW.ROOTS = new URLSearchParams(location.search).get('roots') === '1';
+  const on = () => !!(PW.ROOTS || PW.RETIRED);
   // (the game's scale - pw-core's PW.SCALE: lengths in cells are today's over k, sc a float, sci whole
   // cells never under 1; k = 1 as before. The roots grow as many metres a second; an ore cell at k
   // holds k^2 of today's ore, so it is worth k^2 the HM and takes k^2 the time to harvest - a body
@@ -336,7 +338,7 @@
       sys.life = next;
     }
     function step(dt) {
-      if (!PW.ROOTS) return;
+      if (!on()) return;
       const tick = world.tick || 0;
       if (tick % 30 === 0) adopt();
       let cells = 0, tips = 0, gripping = 0;
@@ -366,7 +368,7 @@
     }
     // The Life on the casings: white over the black metal, where the camera looks.
     function draw(renderer) {
-      if (!PW.ROOTS || !systems.length) return;
+      if (!on() || !systems.length) return;
       const { ctx, camera, view } = renderer;
       const z = camera.zoom, size = Math.max(1, Math.round(z));
       const x0 = camera.x - 2, y0 = camera.y - 2, x1 = camera.x + view.width / z + 2, y1 = camera.y + view.height / z + 2;
