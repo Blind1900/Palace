@@ -15,6 +15,7 @@
   const status = document.getElementById('world-status');
   const toolbar = document.getElementById('world-tools');
   const gameMode = params.get('mode') === 'game' || !!PW.GAME_PAGE;
+  const rootsOn = params.get('roots') === '1';   // (PS's roots, while they grow in)
   // Engine switches from the URL, for the labs and the suite runner: flags=PIPE_CAVITY turns
   // PW.PIPE_CAVITY on (flags=REBUILD_RUINS:0 turns one off) before anything is generated.
   for (const f of (params.get('flags') || '').split(',')) {
@@ -712,6 +713,8 @@
       if (PW.stepSmoulders) PW.stepSmoulders(world, DT);
       charge('particles');
       if (PW.mining) PW.mining.step(world, DT);
+      // (the roots - PS's, behind ?roots=1 until they stand on their own)
+      if (PW.roots && rootsOn) PW.roots.step(world, DT);
       if (pipes) pipes.step();
       // (N115: the test's build speed - the crews, the growth and the workings' clock, not the physics)
       const build = world.buildSpeed || 1;
@@ -778,6 +781,7 @@
     if (pipes) pipes.draw(renderer, now / 1000);
     if (fragments) fragments.draw(renderer);
     if (PW.mining) PW.mining.draw(renderer, world, now / 1000);
+    if (PW.roots && rootsOn && PW.roots.draw) PW.roots.draw(renderer, world, now / 1000);
     if (PW.defence && PW.defence.pointer) PW.defence.pointer(world, cursorWorld ? cursorWorld.x : null, cursorWorld ? cursorWorld.y : null);
     if (PW.drawUnitsHook) {
       // N123: the other side's units are drawn only where the watching side sees them

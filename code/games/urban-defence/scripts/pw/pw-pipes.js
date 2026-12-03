@@ -1885,6 +1885,13 @@
             if (core.timer >= LANES[LANE_OF[resource]].every && spawnAt(line, resource, { core })) core.timer = 0;
           }
         }
+        // (the roots' backlog at a core feeds in no faster than its lane carries, as a hopper's does)
+        for (const core of line.cores) {
+          if (!core.pending) continue;
+          for (const resource of ['hm', 'sm', 'water']) {
+            if (core.pending[resource] > 0 && tick % 4 === 0 && spawnAt(line, resource, { core })) core.pending[resource] -= 1;
+          }
+        }
         for (const riser of line.risers) {
           if (riser.flow !== 'out') continue;
           if (riser.kind === 'pump') {
@@ -1906,6 +1913,27 @@
       const sown = fields.reduce((s, f) => s + (f.columns || 0), 0);
       if (!sown) return 0.5;
       return fields.reduce((s, f) => s + (f.alive || 0) * Math.min(1, f.growth), 0) / sown;
+    }
+    // The roots' harvest (PS's, the mines' heirs): `value` of a resource handed in at a building's
+    // core - the capital's main - enters the lane at its connector, a packet a beat, no faster than
+    // the lane carries (the hopper's own rule). No line or no core threaded yet: the side's stock
+    // takes it whole, so nothing of the harvest is lost while the bundle grows out.
+    function receive(building, resource, value) {
+      if (!(value > 0) || LANE_OF[resource] === undefined) return false;
+      for (const line of lines) {
+        const core = line.cores.find((c) => c.building === building);
+        if (core) {
+          const p = core.pending || (core.pending = { hm: 0, sm: 0, water: 0 });
+          p[resource] += value;
+          return true;
+        }
+      }
+      const stock = world.stock || (world.stock = {});
+      const b = (world.buildings || [])[building - 1];
+      const side = (b && (b.faction ?? b.side)) || 'neutral';
+      const own = stock[side] || (stock[side] = { sm: 0, hm: 0, water: 0 });
+      own[resource] = (own[resource] || 0) + value;
+      return false;
     }
     // A mining operation loads `value` HM into its hopper riser.
     function carry(op, value) {
@@ -2243,7 +2271,7 @@
       }
     }
 
-    const api = { build, step, draw, attach, attachWell, carry, connectCore, releaseBuilding, releaseSeedCore, notifyDamage, heal, openEnds, unite, lines, stats, flowing, lineFor, lineNear, contour, relayAlong, BORE, BED, LANES, TAPS };
+    const api = { build, step, draw, attach, attachWell, carry, receive, connectCore, releaseBuilding, releaseSeedCore, notifyDamage, heal, openEnds, unite, lines, stats, flowing, lineFor, lineNear, contour, relayAlong, BORE, BED, LANES, TAPS };
     return api;
   }
 
