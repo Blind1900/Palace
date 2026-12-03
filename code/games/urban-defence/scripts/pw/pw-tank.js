@@ -62,7 +62,9 @@
   // (at the scale whole cells rounded down, never up: a storey's clear height, 36 today, is a cell
   // over it at any k - see the building kit's CLEAR - so a fallen gate hall's pier is never a step)
   const STEP = Math.max(1, Math.floor(35 / K));   // cells it climbs straight up at most - 2.5 m (was 22, N107: a bank 1.6 m high)
-  const DROP = sci(35);         // cells it drives off a ledge, nose down onto the ground below, at most (was 16)
+  // (rounded down as STEP is: a drop of a storey's clear height, 36 today, is more than a DROP at any
+  // k - a slot between two lots that deep is a trench it bridges, not a ledge it noses off)
+  const DROP = Math.max(1, Math.floor(35 / K));   // cells it drives off a ledge, nose down onto the ground below, at most (was 16)
   const MAX_DESCENT = 70;       // degrees it goes down at most, a face falling more than a DROP (it stops at its brink)
   const TRENCH = sci(30);       // cells across a trench or a crack it rolls over at most, its hull bridging it
                                 // on the lips - 2.1 m (an Abrams is rated for 2.7)
