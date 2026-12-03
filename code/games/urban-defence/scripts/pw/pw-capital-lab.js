@@ -20,7 +20,12 @@
     PW[name] = v === undefined ? true : v !== '0';
   }
 
-  const world = PW.createWorld(12288, 2304);
+  // (the rescale, PW.SCALE: the lab's land at this scale - its width, depth, control points, lakes
+  // and strata over k, in whole chunks; as it was at the default. The lab keeps the same land in
+  // metres: its map is not shortened by the world factor, so the suites' places scale by k alone)
+  const SK = (PW.SCALE && PW.SCALE.k) || 1;
+  const chunked = (n) => Math.max(PW.CHUNK, Math.round(n / SK / PW.CHUNK) * PW.CHUNK);
+  const world = SK === 1 ? PW.createWorld(12288, 2304) : PW.createWorld(chunked(12288), chunked(2304));
   world.random = PW.createRandom(seed + 99);
   world.effects = [];
   world.buildings = [];
@@ -30,7 +35,7 @@
   // Height control points, smoothstepped between: [x, surface row]. Slopes are tuned so the
   // hills stay ploughable, the lake and pond shores stay gentle (their water is the barrier),
   // and the cliff steps and mountain flanks read as mountain barriers.
-  const CONTROLS = [
+  const CONTROLS0 = [
     [0, 1500], [2400, 1500],                                        // plain A
     [2550, 1494], [2700, 1454], [2950, 1518], [3200, 1464],         // rolling hills
     [3450, 1528], [3700, 1468], [3950, 1512], [4150, 1500],
@@ -46,7 +51,10 @@
     [10260, 1240], [10500, 1395], [10700, 1450],                    // down the far flank
     [11600, 1480], [12287, 1495],                                   // high plain
   ];
-  const LAKES = [{ x0: 4330, x1: 5330, top: 1500 }, { x0: 6300, x1: 6366, top: 1488 }];
+  const CONTROLS = SK === 1 ? CONTROLS0 : CONTROLS0.map(([x, y]) => [Math.round(x / SK), y / SK]);
+  const LAKES = [{ x0: 4330, x1: 5330, top: 1500 }, { x0: 6300, x1: 6366, top: 1488 }]
+    .map((l) => (SK === 1 ? l : { x0: Math.round(l.x0 / SK), x1: Math.round(l.x1 / SK), top: Math.round(l.top / SK) }));
+  const Lr = (n) => (SK === 1 ? n : Math.max(1, Math.round(n / SK)));
   function surfaceAt(x) {
     let a = CONTROLS[0], b = CONTROLS[CONTROLS.length - 1];
     for (let i = 1; i < CONTROLS.length; i += 1) if (CONTROLS[i][0] >= x) { a = CONTROLS[i - 1]; b = CONTROLS[i]; break; }
@@ -58,17 +66,17 @@
     const { mat, width: W, height: H } = world;
     for (let x = 0; x < W; x += 1) {
       const inLake = LAKES.some((l) => x >= l.x0 && x <= l.x1);
-      const ripple = inLake ? 0 : ((PW.hash2(x >> 2, seed) & 7) - 3.5) * 0.45;
+      const ripple = inLake ? 0 : (((PW.hash2((x * SK) >> 2, seed) & 7) - 3.5) * 0.45) / SK;
       const s = Math.round(surfaceAt(x) + ripple);
-      const rocky = s < 1150;                       // bare stone high up the mountain
+      const rocky = s < 1150 / SK;                       // bare stone high up the mountain
       for (let y = 0; y < H; y += 1) {
         let id;
         if (y < s) id = M.AIR;
-        else if (y >= H - 26) id = M.BEDROCK;
+        else if (y >= H - Lr(26)) id = M.BEDROCK;
         else if (rocky) id = M.STONE;
-        else if (y < s + 3) id = M.GRASS;
-        else if (y < s + 16) id = M.TOPSOIL;
-        else if (y < s + 260) id = M.SOIL;
+        else if (y < s + Lr(3)) id = M.GRASS;
+        else if (y < s + Lr(16)) id = M.TOPSOIL;
+        else if (y < s + Lr(260)) id = M.SOIL;
         else id = M.STONE;
         mat[y * W + x] = id | (PW.hash2(x >> 3, y >> 3) & 3) << 6;
       }
@@ -76,7 +84,7 @@
     // The water: fill each basin up to its shore line.
     for (const lake of LAKES) {
       for (let x = lake.x0; x <= lake.x1; x += 1) {
-        for (let y = lake.top; y < H - 26; y += 1) {
+        for (let y = lake.top; y < H - Lr(26); y += 1) {
           const id = mat[y * W + x] & 63;
           if (id !== M.AIR) break;
           mat[y * W + x] = M.WATER;
