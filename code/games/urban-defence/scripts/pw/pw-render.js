@@ -8,7 +8,10 @@
   const { palettes, phase } = PW.mat;
 
   // Device pixels per cell. Below 1, each screen pixel shows a power-of-two block of cells.
-  const ZOOM_STEPS = [1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 3, 4, 6, 8];
+  // (the rescale, PW.SCALE: a cell k times bigger in metres is drawn k times bigger on screen, so
+  // every step shows the same metres as before - a trooper as tall on screen, coarser; as it was at
+  // the default)
+  const ZOOM_STEPS = [1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 3, 4, 6, 8].map((z) => z * ((PW.SCALE && PW.SCALE.k) || 1));
   const MAX_LOD = 3;            // chunk rasters exist for 1, 1/2, 1/4 and 1/8 scale
   const OVERVIEW_LOD = 3;       // whole-map overview is stored at 1/8 scale
   const RASTER_BUDGET = 28;     // new chunk rasters per frame (the rest show a coarser placeholder)
