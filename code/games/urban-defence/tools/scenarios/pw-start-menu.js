@@ -76,7 +76,9 @@ check(sawLoading, 'the loading screen in the same look');
 const m = window.pwApp && pwApp.match();
 check(!!m, 'the match begins');
 if (!m) return { checks, shots };
-check(pwApp.world.width === 24064, `the small map (${pwApp.world.width} wide, ${pwApp.world.height} tall)`);
+// (the rescale: the map's extent over the world factor, in whole chunks - as pw-app allocates it)
+const WF = (PW.SCALE && PW.SCALE.world) || 1;
+check(pwApp.world.width === (WF > 1 ? Math.max(PW.CHUNK, Math.round(24064 / WF / PW.CHUNK) * PW.CHUNK) : 24064), `the small map (${pwApp.world.width} wide, ${pwApp.world.height} tall)`);
 check(m.human === 'right' && m.sides.right.style === 'asian', `you hold the right side, in R (${m.human}, ${m.sides.right.style})`);
 const hud = document.querySelector('#gm-top [data-info] .side');
 check(!!hud && /RIGHT · R \(YOU\)/.test(hud.textContent), `the HUD names the side by its letter (${hud ? hud.textContent : '-'})`);

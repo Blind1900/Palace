@@ -21,6 +21,7 @@ const view = async (name, x, y, z) => { pwApp.focus(x, y, z); for (let t = 0; t 
 const open = (x, y) => PW.mat.phase[PW.get(world, x, y) & 63] <= PW.PHASE.GAS;
 const ART = ['launcher', 'dome', 'patriot'];
 pwApp.stepWorld(90);
+const sci = ((n) => { const k = (PW.SCALE && PW.SCALE.k) || 1; return k === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / k)); });   // (the rescale: today's cells over k, whole cells)
 
 // 1. The roofs: no launcher or interceptor painted into them - a plate of its own width where it stood.
 const roofs = [];
@@ -29,7 +30,7 @@ const widthOk = roofs.every(({ d }) => d.base && d.base.x1 - d.base.x0 + 1 === M
 let painted = 0;
 for (const { b, d } of roofs) {
   const c = b.canvas;
-  for (let y = d.base.y - 40; y < d.base.y; y += 1) for (let x = d.base.x0; x <= d.base.x1; x += 1) {
+  for (let y = d.base.y - sci(40); y < d.base.y; y += 1) for (let x = d.base.x0; x <= d.base.x1; x += 1) {
     const lx = x - b.ox, ly = y - b.oy;
     if (lx >= 0 && ly >= 0 && lx < c.width && ly < c.height && c.role[ly * c.width + lx] === ROLE_DEVICE) painted += 1;
   }
@@ -48,12 +49,12 @@ check(seated.length >= standingRoofs.length, `PS's piece is seated on every stan
 const types = seated.map(({ d }) => (world.defence.find((u) => u.mount && Math.abs(u.x - d.x) < 1 && u.y === d.y) || {}).type);
 info(`seated: ${types.join(' ')}`);
 const roof = seated[0] || roofs[0];
-if (roof) await view('n114-roof-artillery', roof.d.x, roof.d.y - 40, 5);
+if (roof) await view('n114-roof-artillery', roof.d.x, roof.d.y - sci(40), 5);
 
 // 2. Never in a tunnel or under a roof: a launcher's or interceptor's base is only ever found under the sky.
 const cb = (world.caveBases || [])[0];
-if (cb) check(!MT.find(world, cb.x0, cb.x1, { kind: 'launcher', room: true, top: cb.y - 20, bottom: cb.y + 2 }), 'no launcher base is found in a cave base');
-check(!MT.find(world, 1000, 3000, { kind: 'interceptor', room: true, top: 1500, bottom: 1900 }), 'no interceptor base is found in a room');
+if (cb) check(!MT.find(world, cb.x0, cb.x1, { kind: 'launcher', room: true, top: cb.y - sci(20), bottom: cb.y + sci(2) }), 'no launcher base is found in a cave base');
+check(!MT.find(world, sci(1000), sci(3000), { kind: 'interceptor', room: true, top: sci(1500), bottom: sci(1900) }), 'no interceptor base is found in a room');
 
 // 3. Placed by a click: on flat ground open to the sky, in vision, for HM and SM.
 world.stock.left.hm = 6000; world.stock.left.sm = 1000;
@@ -61,17 +62,17 @@ for (const b of G.bases(m, 'left')) b.level = Math.max(b.level || 1, 4);
 const front = G.frontOf(m, 'left', true), dir = m.sides.left.dir;
 // (the town behind the front is built up: open, flat ground nearest the front - behind it or just
 // ahead, in sight)
-const spot = MT.find(world, Math.min(front - dir * 1500, front + dir * 450), Math.max(front - dir * 1500, front + dir * 450), { kind: 'launcher', road: true, near: front });
+const spot = MT.find(world, Math.min(front - dir * sci(1500), front + dir * sci(450)), Math.max(front - dir * sci(1500), front + dir * sci(450)), { kind: 'launcher', road: true, near: front });
 check(!!spot && PW.vision.sees(world, 'left', spot.x0), `flat ground open to the sky near the front, in sight (${spot ? spot.x0 : 'none'})`);
 if (!spot) return { checks, shots };
 const sx = spot.x0 + MT.KINDS.launcher.w / 2;
-pwApp.focus(sx, spot.floor - 40, 4);
+pwApp.focus(sx, spot.floor - sci(40), 4);
 await sleep(150);
 const p0 = G.purse(m, 'left');
 const bt = document.querySelector('#gm-bar [data-tool="art:launcher"]');
 check(!!bt && !document.querySelector('#gm-bar [data-deploy="launcher"]'), 'ROCKETS is a placing tool on the bar, no longer a deploy button');
 const c0 = centre(bt); await click(c0.x, c0.y); await sleep(40);
-clickAt(sx, spot.floor - 4);
+clickAt(sx, spot.floor - sci(4));
 await sleep(40);
 const placed = (world.mounts || []).filter((q) => q.placedBy === 'left' && q.kind === 'launcher');
 const p1 = G.purse(m, 'left'), A = G.ARTILLERY.launcher;
@@ -82,20 +83,20 @@ if (lm) {
   // (the sky over it and the overhang's room either side - PS's pods: ~60 ahead, ~85 up)
   let blocked = 0;
   // (straight over the plate from its top; either side from 20 rows up, where the raised pods swing)
-  for (let x = lm.base.x0 - 60; x <= lm.base.x1 + 60; x += 2) {
+  for (let x = lm.base.x0 - sci(60); x <= lm.base.x1 + sci(60); x += sci(2)) {
     const over = x >= lm.base.x0 && x <= lm.base.x1;
-    for (let y = lm.base.y - (over ? 1 : 20); y >= lm.base.y - 84; y -= 3) if (!open(x, y)) blocked += 1;
+    for (let y = lm.base.y - (over ? 1 : sci(20)); y >= lm.base.y - sci(84); y -= sci(3)) if (!open(x, y)) blocked += 1;
   }
   check(blocked === 0, `open sky over it, and 60 clear either side from 20 up to 85 up (${blocked} cells in the way)`);
   pwApp.stepWorld(70);
   const u = (world.defence || []).find((q) => !q.dead && q.mount === `m${lm.id}`);
   check(!!u && u.type === 'launcher' && !u.hold, `PS's launcher is seated on it, armed (${u ? `${u.type} at ${Math.round(u.x)},${u.y}` : 'none'})`);
-  await view('n114-placed-launcher', lm.x, lm.y - 40, 5);
+  await view('n114-placed-launcher', lm.x, lm.y - sci(40), 5);
 }
 // (the interceptors: an Iron Dome and a Patriot, each on its base)
 for (const type of ['dome', 'patriot']) {
   let r = null;
-  for (let k = 0; k < 16 && !(r && r.ok); k += 1) r = G.placeArtillery(m, 'left', type, front + dir * (400 - k * 110));
+  for (let k = 0; k < 16 && !(r && r.ok); k += 1) r = G.placeArtillery(m, 'left', type, front + dir * sci(400 - k * 110));
   pwApp.stepWorld(70);
   const u = r && r.ok ? (world.defence || []).find((q) => !q.dead && q.mount === `m${r.mount.id}`) : null;
   check(!!r && r.ok && r.mount.kind === 'interceptor' && !!u && u.type === type, `a ${type} is set on an interceptor's base (${r ? (r.ok ? `at ${r.mount.x}, seated ${u ? u.type : 'none'}` : r.note) : '-'})`);
@@ -108,7 +109,7 @@ const cap = G.artilleryCap(m, 'left');
 const placedNow = () => (world.mounts || []).filter((q) => q.placedBy === 'left' && q.kind !== 'turret' && !q.spent).length;
 let why = '';
 for (let guard = 0; placedNow() < cap && guard < 12; guard += 1) {
-  const s = MT.find(world, Math.min(front - dir * 3000, front + dir * 450), Math.max(front - dir * 3000, front + dir * 450), { kind: 'launcher', road: true, near: front });
+  const s = MT.find(world, Math.min(front - dir * sci(3000), front + dir * sci(450)), Math.max(front - dir * sci(3000), front + dir * sci(450)), { kind: 'launcher', road: true, near: front });
   if (!s) { why = 'no spot found'; break; }
   const r = G.placeArtillery(m, 'left', 'launcher', s.x0 + MT.KINDS.launcher.w / 2);
   if (!r.ok) { why = `at ${s.x0}: ${r.note}`; break; }

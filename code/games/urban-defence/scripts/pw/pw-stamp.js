@@ -94,6 +94,9 @@
     return record;
   }
 
+  // (the rescale: the galleries' lengths over k, whole cells - n itself at k = 1)
+  const GK = () => (PW.SCALE && PW.SCALE.k) || 1;
+  const Lg = (n) => (GK() === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / GK())));
   // Flat world strip for the building gallery.
   function flattenStrip(world, x0, x1, groundY) {
     const { mat, width: W, height: H } = world;
@@ -101,10 +104,10 @@
       for (let y = 0; y < H; y += 1) {
         let id;
         if (y < groundY) id = M.AIR;
-        else if (y < groundY + 3) id = M.GRASS;
-        else if (y < groundY + 16) id = M.TOPSOIL;
-        else if (y < groundY + 260) id = M.SOIL;
-        else if (y < H - 26) id = M.STONE;
+        else if (y < groundY + Lg(3)) id = M.GRASS;
+        else if (y < groundY + Lg(16)) id = M.TOPSOIL;
+        else if (y < groundY + Lg(260)) id = M.SOIL;
+        else if (y < H - Lg(26)) id = M.STONE;
         else id = M.BEDROCK;
         mat[y * W + x] = id | (PW.hash2(x >> 3, y >> 3) & 3) << 6;
       }
@@ -119,10 +122,10 @@
       for (let y = 0; y < H; y += 1) {
         let id;
         if (y < s) id = M.AIR;
-        else if (y < s + 3) id = M.GRASS;
-        else if (y < s + 16) id = M.TOPSOIL;
-        else if (y < s + 260) id = M.SOIL;
-        else if (y < H - 26) id = M.STONE;
+        else if (y < s + Lg(3)) id = M.GRASS;
+        else if (y < s + Lg(16)) id = M.TOPSOIL;
+        else if (y < s + Lg(260)) id = M.SOIL;
+        else if (y < H - Lg(26)) id = M.STONE;
         else id = M.BEDROCK;
         mat[y * W + x] = id | (PW.hash2(x >> 3, y >> 3) & 3) << 6;
       }
@@ -133,27 +136,28 @@
   function slopeGallery(world, seed, groundY) {
     const T = PW.buildingTypes;
     const styles = ['asian', 'gothic', 'modern'];
-    const band = 3000;
+    const band = Lg(3000), K = GK();
     const smoothstep = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
     const lots = [];
     styles.forEach((style, n) => {
-      const b0 = 300 + n * band;
+      const b0 = Lg(300) + n * band;
       // Gentle rise to the right (1:4), a crest, a steep hillside falling to the right (1:1.2) to a
       // valley floor, then a mountain that steepens as it climbs and falls back to the plain.
-      const valley = groundY + 200, peak = valley - 380;
+      const valley = groundY + Lg(200), peak = valley - Lg(380);
+      // (the profile in today's cells along u, its rows over k)
       const surfaceAt = (x) => {
-        const u = x - b0;
+        const u = (x - b0) * K;
         if (u < 100) return groundY;
-        if (u < 800) return groundY - (u - 100) / 4;
-        if (u < 900) return groundY - 175;
-        if (u < 2050) return Math.min(valley, groundY - 175 + (u - 900) / 1.2);
-        if (u < 2500) return valley - 380 * Math.pow((u - 2050) / 450, 1.6);
+        if (u < 800) return groundY - (u - 100) / 4 / K;
+        if (u < 900) return groundY - 175 / K;
+        if (u < 2050) return Math.min(valley, groundY - 175 / K + (u - 900) / 1.2 / K);
+        if (u < 2500) return valley - 380 / K * Math.pow((u - 2050) / 450, 1.6);
         return peak + (groundY - peak) * smoothstep((u - 2500) / 350);
       };
-      profileStrip(world, b0 - 150, b0 + band - 150, surfaceAt);
-      lots.push({ style, kind: 'population-rise', x: b0 + 450, make: () => T.population({ style, level: 4, variant: 'setback', seed: seed + n * 7, facing: 1 }) });
-      lots.push({ style, kind: 'population-hillside', x: b0 + 1120, make: () => T.population({ style, level: 3, variant: 'slab', seed: seed + n * 11, facing: -1 }) });
-      lots.push({ style, kind: 'military-mountain-foot', x: b0 + 2050, make: () => T.military({ style, level: 3, variant: 'command', seed: seed + n * 13, facing: -1 }) });
+      profileStrip(world, b0 - Lg(150), b0 + band - Lg(150), surfaceAt);
+      lots.push({ style, kind: 'population-rise', x: b0 + Lg(450), make: () => T.population({ style, level: 4, variant: 'setback', seed: seed + n * 7, facing: 1 }) });
+      lots.push({ style, kind: 'population-hillside', x: b0 + Lg(1120), make: () => T.population({ style, level: 3, variant: 'slab', seed: seed + n * 11, facing: -1 }) });
+      lots.push({ style, kind: 'military-mountain-foot', x: b0 + Lg(2050), make: () => T.military({ style, level: 3, variant: 'command', seed: seed + n * 13, facing: -1 }) });
     });
     PW.rebuildGroundTop(world);
     world.surface0 = Int32Array.from(world.groundTop);
@@ -171,7 +175,7 @@
   }
 
   function generateGallery(world, seed, set = 'population') {
-    const groundY = 1500;
+    const groundY = Lg(1500);
     flattenStrip(world, 0, world.width, groundY);
     world.surface0 = new Int32Array(world.width).fill(groundY);
     PW.rebuildGroundTop(world);
@@ -180,17 +184,17 @@
       return { placed: world.gallery, groundY, sites: [], lakes: [], mountains: [], nodes: [], caves: [], baseY: groundY };
     }
     const placed = [];
-    let x = 160;
+    let x = Lg(160);
     const styles = ['asian', 'gothic', 'modern'];
     const row = (y, kinds) => {
-      x = 160;
+      x = Lg(160);
       for (const style of styles) {
         for (const kind of kinds) {
           const canvas = kind.make(style);
           placed.push({ ...stampBuilding(world, canvas, x, y), style, kind: kind.name });
-          x += canvas.width + 50;
+          x += canvas.width + Lg(50);
         }
-        x += 160;
+        x += Lg(160);
       }
     };
     const T = PW.buildingTypes;
@@ -234,8 +238,10 @@
   const ROLE_CLASS = new Uint8Array(32);
   {
     const r = R();
-    for (const k of ['CORE', 'CRADLE', 'CROWN', 'VAULT']) if (r[k] !== undefined) ROLE_CLASS[r[k]] = 4;
-    for (const k of ['WALL', 'FRAME', 'SLAB', 'ROOF', 'STAIR', 'BRIDGE', 'GRATE']) if (r[k] !== undefined) ROLE_CLASS[r[k]] = 3;
+    for (const k of ['CRADLE', 'CROWN', 'VAULT']) if (r[k] !== undefined) ROLE_CLASS[r[k]] = 4;
+    if (r.GRATE !== undefined) ROLE_CLASS[r.GRATE] = 5;
+    if (r.CORE !== undefined) ROLE_CLASS[r.CORE] = 6;
+    for (const k of ['WALL', 'FRAME', 'SLAB', 'ROOF', 'STAIR', 'BRIDGE']) if (r[k] !== undefined) ROLE_CLASS[r[k]] = 3;
     if (r.GLASS !== undefined) ROLE_CLASS[r.GLASS] = 2;
     for (const k of ['ORNAMENT', 'DEVICE', 'PROP', 'NONE']) if (r[k] !== undefined) ROLE_CLASS[r[k]] = 1;
   }
@@ -243,16 +249,26 @@
     'radius', 'length', 'ladderX', 'cabFloor', 'cabTop', 'lid', 'ground', 'shaft', 'hall', 'wing', 'annex', 'cx', 'cy', 'w', 'h', 'width', 'height', 'bed', 'deck', 'depth']);
   const KEEP_KEYS = /^(storey|dir|side|facing|direction|strength|color|tier|seed|level|n|count|kind|variant|hallRaise|amount|share|i|id|mat|role|r|g|b|alpha|angle|lit|capacity|fieldSide|normal)$/;
   const X_POS = new Set(['x', 'x0', 'x1', 'left', 'right', 'cx', 'ladderX', 'from', 'to']);
+  const Y_POS = new Set(['y', 'y0', 'y1', 'top', 'bottom', 'floorRow', 'upperRow', 'cabFloor', 'cabTop', 'lid', 'ground', 'cy']);
   const unscaledSeen = new Set();
-  function scaleFields(v, k, key, p = 0) {
+  // (a place - a column or a row - is the block it falls in; a length rounds)
+  const place = (v, k, key, p, q) => (X_POS.has(key) ? Math.floor((v + p) / k) : Y_POS.has(key) ? Math.floor((v + q) / k) : Math.round(v / k));
+  function scaleFields(v, k, key, p = 0, q = 0) {
     if (typeof v === 'number') {
-      // (a column is the block it falls in: floor; a length or a row rounds)
-      if (SPAN_KEYS.has(key)) return X_POS.has(key) && p >= 0 && k > 1 ? Math.floor((v + p) / k) : Math.round(v / k);
+      if (SPAN_KEYS.has(key)) return place(v, k, key, p, q);
       if (key && !KEEP_KEYS.test(key) && !unscaledSeen.has(key)) { unscaledSeen.add(key); if (typeof console !== 'undefined') console.warn(`scaleCanvas: '${key}' left unscaled`); }
       return v;
     }
-    if (Array.isArray(v)) return SPAN_KEYS.has(key) ? v.map((q) => (typeof q === 'number' ? Math.round((q + (X_POS.has(key) ? p : 0)) / k) : scaleFields(q, k, key, p))) : v.map((q) => scaleFields(q, k, key, p));
-    if (v && typeof v === 'object' && !ArrayBuffer.isView(v)) { const o = {}; for (const [kk, q] of Object.entries(v)) o[kk] = typeof q === 'function' ? q : scaleFields(q, k, kk, p); return o; }
+    if (Array.isArray(v)) return SPAN_KEYS.has(key) ? v.map((u) => (typeof u === 'number' ? place(u, k, key, p, q) : scaleFields(u, k, key, p, q))) : v.map((u) => scaleFields(u, k, key, p, q));
+    if (v && typeof v === 'object' && !ArrayBuffer.isView(v)) {
+      const o = {};
+      for (const [kk, u] of Object.entries(v)) o[kk] = typeof u === 'function' ? u : scaleFields(u, k, kk, p, q);
+      if (typeof v.x0 === 'number' && typeof v.x1 === 'number' && v.x1 >= v.x0) {
+        const w = Math.max(1, Math.round((v.x1 - v.x0 + 1) / k)), mid = ((v.x0 + v.x1) / 2 + p + 0.5) / k;
+        o.x0 = Math.round(mid - w / 2); o.x1 = o.x0 + w - 1;
+      }
+      return o;
+    }
     return v;
   }
   function scaleCanvas(c) {
@@ -260,19 +276,22 @@
     if (k <= 1 || !c || c.scaled) return c;
     // (the grid is laid from the body's back edge - its left facing right, its right facing left - so
     // a design and its mirror reduce to mirror images about the body)
-    const b = c.body || { left: 0, right: c.width - 1 };
+    const b = (c.meta && c.meta.garageBody) || c.body || { left: 0, right: c.width - 1 };
     const p = c.meta && c.meta.facing < 0 ? (k - ((b.right + 1) % k)) % k : (k - (b.left % k)) % k;
-    const W = Math.ceil((c.width + p) / k), H = Math.ceil(c.height / k), n = W * H;
+    // (and its rows from the ground row: the floor's own block row ends on it)
+    const q = (k - (c.ground % k)) % k;
+    const W = Math.ceil((c.width + p) / k), H = Math.ceil((c.height + q) / k), n = W * H;
     const out = {};
-    for (const [key, v] of Object.entries(c)) if (!ArrayBuffer.isView(v) && key !== 'meta') out[key] = scaleFields(v, k, key, p);
-    Object.assign(out, { width: W, height: H, ground: Math.round(c.ground / k), meta: c.meta, scaled: k,
+    for (const [key, v] of Object.entries(c)) if (!ArrayBuffer.isView(v) && key !== 'meta') out[key] = scaleFields(v, k, key, p, q);
+    Object.assign(out, { width: W, height: H, ground: (c.ground + q) / k, meta: c.meta, scaled: k,
       mat: new Uint8Array(n), paint: new Uint32Array(n), role: new Uint8Array(n), back: new Uint32Array(n), deco: new Uint32Array(n),
       light: c.light && c.light.length === c.width * c.height ? new Float32Array(n) : new Float32Array(0) });
     for (let y = 0; y < H; y += 1) for (let x = 0; x < W; x += 1) {
       let bestClass = 0, pick = -1, backN = 0, backI = -1, decoN = 0, decoI = -1;
-      const classN = [0, 0, 0, 0, 0], classFirst = [-1, -1, -1, -1, -1];
+      const classN = [0, 0, 0, 0, 0, 0, 0], classFirst = [-1, -1, -1, -1, -1, -1, -1];
       for (let dy = 0; dy < k; dy += 1) {
-        const sy = y * k + dy;
+        const sy = y * k + dy - q;
+        if (sy < 0) continue;
         if (sy >= c.height) break;
         for (let dx = 0; dx < k; dx += 1) {
           const sx = x * k + dx - p;
@@ -285,13 +304,28 @@
         }
       }
       // (a core's part or structure keeps the cell from a line through it; glass and finery need a line too)
-      for (let cl = 4; cl >= 1; cl -= 1) if (classN[cl] >= k) { bestClass = cl; pick = classFirst[cl]; break; }
+      for (let cl = 6; cl >= 1; cl -= 1) if (classN[cl] >= k) { bestClass = cl; pick = classFirst[cl]; break; }
+      if (pick < 0 && classN[1] + classN[2] + classN[3] + classN[4] + classN[5] + classN[6] >= k) {
+        for (let cl = 6; cl >= 1; cl -= 1) if (classN[cl]) { bestClass = cl; pick = classFirst[cl]; break; }
+      }
       const o = y * W + x;
       if (pick >= 0) { out.mat[o] = c.mat[pick]; out.paint[o] = c.paint[pick]; out.role[o] = c.role[pick]; }
       if (backN * 2 >= k * k || (pick < 0 && backN >= k)) out.back[o] = c.back[backI];
       if (decoN >= k) out.deco[o] = c.deco[decoI];
-      if (out.light.length) out.light[o] = c.light[Math.min(c.height - 1, y * k + (k >> 1)) * c.width + Math.max(0, Math.min(c.width - 1, x * k + (k >> 1) - p))];
+      if (out.light.length) out.light[o] = c.light[Math.max(0, Math.min(c.height - 1, y * k + (k >> 1) - q)) * c.width + Math.max(0, Math.min(c.width - 1, x * k + (k >> 1) - p))];
       void bestClass;
+    }
+    // (a core's place is its reduced cell: the nearest CORE cell to where it fell)
+    if (Array.isArray(out.cores) && PW.M && PW.M.CORE) for (const kc of out.cores) {
+      if (typeof kc.x !== 'number' || typeof kc.y !== 'number') continue;
+      let best = null;
+      for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
+        const x = kc.x + dx, y = kc.y + dy;
+        if (x < 0 || y < 0 || x >= W || y >= H || out.mat[y * W + x] !== PW.M.CORE) continue;
+        const d = Math.abs(dx) + Math.abs(dy);
+        if (!best || d < best.d) best = { x, y, d };
+      }
+      if (best) { kc.x = best.x; kc.y = best.y; }
     }
     // (a gate is a column: one cell each after the reduction)
     if (Array.isArray(out.gates)) { const seen = new Set(); out.gates = out.gates.filter((g) => { const key = `${g.x}`; if (seen.has(key)) return false; seen.add(key); return true; }); }

@@ -1719,7 +1719,9 @@
       c.paint[j] = src.paint[i]; c.role[j] = src.role[i];
     }
     const sx = (p) => ({ ...p, x: p.x + padL });
-    c.meta = { ...src.meta, militarised: true, garage: true, garagePad: padL };
+    // (garageBody: the building's own body in the garaged canvas - the rescale's reduction lays its
+    // grid from it, so the building reduces cell for cell as it does without its garage)
+    c.meta = { ...src.meta, militarised: true, garage: true, garagePad: padL, garageBody: { left: src.body.left + padL, right: src.body.right + padL } };
     c.floors = src.floors.map((f) => ({ ...f, left: f.left + padL, right: f.right + padL }));
     c.stairs = src.stairs.map((s) => ({ ...s, from: s.from + padL, to: s.to + padL }));
     c.hatches = (src.hatches || []).map((h) => ({ ...h, x0: h.x0 + padL, x1: h.x1 + padL }));

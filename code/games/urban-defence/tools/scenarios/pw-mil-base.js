@@ -16,7 +16,12 @@ world.buildSpeed = 8;
 if (world.stock && world.stock.left) { world.stock.left.hm = 1e6; world.stock.left.sm = 1e5; }
 const secs = (s) => { for (let k = 0; k < s; k += 1) pwApp.stepWorld(60); };
 const built = (c) => { const r = world.buildings[c.main.owner - 1]; return r && !r.underConstruction; };
-const CELLS_M = 13.9;
+// (the rescale: today's cells over k, whole cells; metres a cell times k; a width drawn at today's
+// detail and reduced lands within a cell of it)
+const K = (PW.SCALE && PW.SCALE.k) || 1;
+const sci = (n) => (K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / K)));
+const widthIs = (w, n) => (K === 1 ? w === n : Math.abs(w - n / K) <= 1);
+const CELLS_M = 13.9 / K;
 
 // 1. The designs: every faction, every level, the four main variants - a watch tower base.
 const bad = [], heights = [];
@@ -27,12 +32,12 @@ for (const style of ['modern', 'gothic', 'asian']) for (const variant of PW.MILI
   const m = (c.ground - w.cabTop) / CELLS_M;
   heights.push(m);
   if (m < 12 || m > 18.2) bad.push(`${style} ${variant} L${level} ${m.toFixed(1)} m`);
-  if (!c.pad || c.pad.x1 - c.pad.x0 + 1 !== 140 || !c.hangar) bad.push(`${style} ${variant} L${level} no pad in a hall`);
-  const core = c.cores.find((k) => k.vault && Math.abs(k.x - (c.pad.x0 + c.pad.x1) / 2) <= 2);
+  if (!c.pad || !widthIs(c.pad.x1 - c.pad.x0 + 1, 140) || !c.hangar) bad.push(`${style} ${variant} L${level} no pad in a hall`);
+  const core = c.cores.find((k) => k.vault && Math.abs(k.x - (c.pad.x0 + c.pad.x1) / 2) <= sci(2));
   if (!core) bad.push(`${style} ${variant} L${level} no core under the pad`);
   const lad = (c.ladders || []).find((l) => l.y0 <= w.cabFloor && l.y1 >= c.ground - 1);
   if (!lad) bad.push(`${style} ${variant} L${level} no ladder foot to cab`);
-  if (c.hangar.bottom - c.hangar.top + 1 < 100) bad.push(`${style} ${variant} L${level} hall ${c.hangar.bottom - c.hangar.top + 1} clear`);
+  if (c.hangar.bottom - c.hangar.top + 1 < sci(100)) bad.push(`${style} ${variant} L${level} hall ${c.hangar.bottom - c.hangar.top + 1} clear`);
   if (variant !== c.meta.variant) bad.push(`${style} ${variant} L${level} variant ${c.meta.variant}`);
   if (!c.devices.length || !c.panels.length) bad.push(`${style} ${variant} L${level} ${c.devices.length} guns ${c.panels.length} panels`);
 }
@@ -66,8 +71,12 @@ check(!bad.length, `every main base a watch tower 12-18 m on a winged base, its 
   let changed = 0, total = 0, garages = 0;
   for (const style of ['modern', 'gothic', 'asian']) for (const side of [-1, 1, 0]) {
     const opts = { style, level: 4, variant: 'slab', seed: 21, facing: 1 };
-    const src = T.population(opts), c = PW.militaryGarage(T.population(opts), style, side);
-    const padL = c.meta.garagePad;
+    const raw = T.population.raw || T.population;
+    const src = T.population(opts), drawn = PW.militaryGarage(raw(opts), style, side);
+    const c = K > 1 && PW.scaleCanvas ? PW.scaleCanvas(drawn) : drawn;
+    // (the reduction's grid is laid from the body, so the building's cells line up by its body)
+    const ph = (v) => (K - (v % K)) % K, Ls = raw(opts).body.left, Lc = drawn.meta.garageBody.left;
+    const padL = K > 1 ? (Lc - Ls + ph(Lc) - ph(Ls)) / K : c.meta.garagePad;
     for (let y = 0; y < src.height; y += 1) for (let x = 0; x < src.width; x += 1) {
       const i = y * src.width + x;
       if (!src.mat[i] && !src.back[i]) continue;
@@ -84,7 +93,7 @@ check(!bad.length, `every main base a watch tower 12-18 m on a winged base, its 
 let base = null;
 eng.manual = true;   // (as in a match: its levels bought - it stays at its first while its tunnel begins)
 for (let k = 0; k < 24 && !base; k += 1) {
-  const x = Math.round(layout.sites[0].x1 + 1400 + k * 160);
+  const x = Math.round(layout.sites[0].x1 + sci(1400) + k * sci(160));
   const r = eng.drop(x, 'military', 'modern', 'left');
   if (r && r.city && r.city.setting !== 'mountain') base = r.city;
 }
@@ -99,16 +108,16 @@ if (base) {
   const cells = fences.reduce((a, f) => a + f.cells.length, 0);
   const gate = fences.find((f) => !f.wall), wall = fences.find((f) => f.wall);
   check(fences.length >= 1 && cells > 0 && flagged === cells, `its perimeter's cells are flagged FENCE (${flagged} of ${cells}; ${wall ? 'a T-wall' : 'no T-wall'}, ${gate ? 'a gate' : 'no gate'})`);
-  if (gate) check(gate.dress.length > 200, `the gate dressed: posts, the boom, the emblem plate, chain-link and wire (${gate.dress.length} cells)`);
-  if (rec) await view('n155-base', (rec.body.left + rec.body.right) / 2, rec.ground - 110, 3);
-  if (gate) await view('n155-gate', gate.x, world.groundTop[gate.x] - 20, 7);
-  if (wall) await view('n155-twall', wall.x, world.groundTop[wall.x] - 15, 7);
-  for (let s = 0; s < 90 && !(base.shaft && base.shaft.y > base.shaft.top + 60); s += 1) secs(1);
+  if (gate) check(gate.dress.length > Math.round(200 / (K * K)), `the gate dressed: posts, the boom, the emblem plate, chain-link and wire (${gate.dress.length} cells)`);
+  if (rec) await view('n155-base', (rec.body.left + rec.body.right) / 2, rec.ground - sci(110), 3);
+  if (gate) await view('n155-gate', gate.x, world.groundTop[gate.x] - sci(20), 7);
+  if (wall) await view('n155-twall', wall.x, world.groundTop[wall.x] - sci(15), 7);
+  for (let s = 0; s < 90 && !(base.shaft && base.shaft.y > base.shaft.top + sci(60)); s += 1) secs(1);
   const sh = base.shaft, w = rec && rec.canvas && rec.canvas.watch;
   const sx = w && [rec.ox + w.shaft[0], rec.ox + w.shaft[1]];
-  check(!!sh && sx && sh.x >= sx[0] && sh.x <= sx[1] && sh.y > sh.top + 40 && sh.level <= 2,
+  check(!!sh && sx && sh.x >= sx[0] && sh.x <= sx[1] && sh.y > sh.top + sci(40) && sh.level <= 2,
     `it digs its own tunnel from the foot of its tower, begun at its first levels (${sh ? `shaft at ${sh.x}, ${sh.y - sh.top} down, begun at level ${sh.level}; the tower ${sx}` : 'no shaft'})`);
-  if (sh) await view('n155-tower-shaft', sh.x, sh.top + 10, 4);
+  if (sh) await view('n155-tower-shaft', sh.x, sh.top + sci(10), 4);
   // (levelled up, the tower stands where it stood: its tunnel still goes down under it)
   eng.manual = false;
   for (let s = 0; s < 160 && !(base.level >= 3 && built(base)); s += 1) secs(1);
@@ -117,7 +126,7 @@ if (base) {
   check(!!sh && sx2 && base.level >= 3 && sh.x >= sx2[0] && sh.x <= sx2[1], `levelled up (to ${base.level}) the tower stands where it stood, over its tunnel (the tower ${sx2}, the shaft ${sh && sh.x})`);
   const hangar = [...base.rings.left, ...base.rings.right].find((l) => l.variant === 'hangar' && l.placed);
   info(`base level ${base.level}, posts ${[...base.rings.left, ...base.rings.right].map((l) => l.variant).join(' ')}`);
-  if (hangar) await view('n155-hangar', (hangar.placed.worksL + hangar.placed.worksR) / 2, world.groundTop[Math.round(hangar.x)] - 60, 3);
+  if (hangar) await view('n155-hangar', (hangar.placed.worksL + hangar.placed.worksR) / 2, world.groundTop[Math.round(hangar.x)] - sci(60), 3);
 }
 
 // 3. A road tunnel through: the spawn rig parked in it. (where this world has one; the road tunnel's
@@ -130,9 +139,9 @@ if (through.length) {
   const t = rigged[0];
   if (t) {
     let n = 0;
-    for (let x = t.rig.x0; x <= t.rig.x1; x += 1) for (let y = t.floorAt(x) - 50; y < t.floorAt(x); y += 1) if (PW.getFlags(world, x, y) & PW.FLAG.FIXTURE) n += 1;
-    check(n > 1200, `the rig is on the wall, kept by the lining crews (${n} fixture cells)`);
-    await view('n155-rig', (t.rig.x0 + t.rig.x1) / 2, t.floorAt(t.rig.x0) - 40, 6);
+    for (let x = t.rig.x0; x <= t.rig.x1; x += 1) for (let y = t.floorAt(x) - sci(50); y < t.floorAt(x); y += 1) if (PW.getFlags(world, x, y) & PW.FLAG.FIXTURE) n += 1;
+    check(n > Math.round(1200 / (K * K)), `the rig is on the wall, kept by the lining crews (${n} fixture cells)`);
+    await view('n155-rig', (t.rig.x0 + t.rig.x1) / 2, t.floorAt(t.rig.x0) - sci(40), 6);
   }
 }
 return { checks, shots };

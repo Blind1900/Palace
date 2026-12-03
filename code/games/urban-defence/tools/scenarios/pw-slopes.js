@@ -8,6 +8,10 @@ const settle = async (ms = 1200) => { for (let t = 0; t < ms; t += 100) await sl
 const shots = [];
 const view = async (name, x, y, zoomIndex) => { pwApp.focus(x, y, zoomIndex); await settle(); shots.push(await shot(name)); };
 
+// (the rescale: today's cells over k, whole cells - n itself at the default)
+const sci = ((n) => { const k = (PW.SCALE && PW.SCALE.k) || 1; return k === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / k)); });
+// (a rise no higher than today's n: whole cells, rounded up - a 35 cm step is 2 rows of 28 cm)
+const upTo = (n) => Math.ceil(n / ((PW.SCALE && PW.SCALE.k) || 1));
 const placed = world.gallery || [];
 check(placed.length === 9, `9 lots placed (got ${placed.length})`);
 const id = (x, y) => PW.get(world, x, y) & 63;
@@ -20,13 +24,13 @@ for (const lot of placed) {
   const own = (x, y) => PW.getOwner(world, x, y) === owner;
   // Extent of everything the lot built.
   let ox0 = Infinity, ox1 = -Infinity, oy0 = Infinity;
-  for (let x = p.x0 - 260; x <= p.x1 + 260; x += 1) for (let y = Math.min(lot.y, G - 420) - 4; y < G + 260; y += 1) {
+  for (let x = p.x0 - sci(260); x <= p.x1 + sci(260); x += 1) for (let y = Math.min(lot.y, G - sci(420)) - 4; y < G + sci(260); y += 1) {
     if (own(x, y)) { ox0 = Math.min(ox0, x); ox1 = Math.max(ox1, x); oy0 = Math.min(oy0, y); }
   }
   // Nothing floats: every owned solid cell is joined to undisturbed ground (side by side or
   // corner to corner, as pixel lines are drawn).
   const N8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-  const X0 = ox0 - 2, Y0 = oy0 - 2, w = ox1 - ox0 + 5, h = G + 262 - Y0;
+  const X0 = ox0 - 2, Y0 = oy0 - 2, w = ox1 - ox0 + 5, h = G + sci(260) + 2 - Y0;
   const seen = new Uint8Array(w * h);
   const queue = [];
   let total = 0;
@@ -74,7 +78,7 @@ for (const lot of placed) {
     for (let x = p.x0 + 1; x <= p.x1; x += 1) {
       const d = F.dy[(x - lot.x) - F.x0] || 0, dPrev = F.dy[(x - 1 - lot.x) - F.x0] || 0;
       if (Math.abs(d - dPrev) > 1) badStep += 1;
-      if (Math.abs(d) > 14) over += 1;
+      if (Math.abs(d) > sci(14)) over += 1;
       if (!d) continue;
       cols += 1;
       const L = G + d;
@@ -89,7 +93,7 @@ for (const lot of placed) {
     let left = 0;
     for (let k = 1; k <= wall.court; k += 1) {
       const x = wall.edge + wall.side * k;
-      for (let y = wall.top - 12; y < G; y += 1) if (!own(x, y) && PW.mat.ground[id(x, y)]) left += 1;
+      for (let y = wall.top - sci(12); y < G; y += 1) if (!own(x, y) && PW.mat.ground[id(x, y)]) left += 1;
     }
     check(left === 0, `${name}: forecourt ${wall.side < 0 ? 'left' : 'right'} open to the sky (${left} cells of hill left)`);
     // A way up the wall: steps no higher than 5 cells from the floor to the ground behind the
@@ -98,13 +102,13 @@ for (const lot of placed) {
       let worst = 0, last = G;
       for (let k = 1; ; k += 1) {
         const x = wall.edge + wall.side * k;
-        if ((x - wall.far) * wall.side > 4) break;
-        let top = wall.top - 30;
+        if ((x - wall.far) * wall.side > sci(4)) break;
+        let top = wall.top - sci(30);
         while (top < G && !solid(x, top)) top += 1;
         worst = Math.max(worst, Math.abs(top - last));
         last = top;
       }
-      check(worst <= 5, `${name}: steps from the floor over the ${wall.height}-cell wall (largest rise ${worst})`);
+      check(worst <= upTo(5), `${name}: steps from the floor over the ${wall.height}-cell wall (largest rise ${worst})`);
     } else {
       let rungs = 0;
       for (let y = wall.top; y < G; y += 1) if (PW.getFlags(world, wall.ladderAt(y), y) & FLAG.LADDER) rungs += 1;
@@ -115,15 +119,15 @@ for (const lot of placed) {
   for (const st of (lot.under ? lot.under.stages : [])) {
     if (st.access === 'steps' || st.access === 'ramp') {
       let worst = 0, last = G;
-      for (let k = 0; k <= st.run + 6; k += 1) {
+      for (let k = 0; k <= st.run + sci(6); k += 1) {
         const x = st.end + st.side * k;
-        let top = G - 10;
-        while (top < G + 400 && !solid(x, top)) top += 1;
+        let top = G - sci(10);
+        while (top < G + sci(400) && !solid(x, top)) top += 1;
         worst = Math.max(worst, Math.abs(top - last));
         last = top;
       }
-      if (st.access === 'ramp') check(worst <= 2, `${name}: vehicle ramp down from the hangar (${st.run} cells, largest drop ${worst})`);
-      else check(worst <= 5, `${name}: steps down from the stage (${st.run} cells, largest drop ${worst})`);
+      if (st.access === 'ramp') check(worst <= sci(2), `${name}: vehicle ramp down from the hangar (${st.run} cells, largest drop ${worst})`);
+      else check(worst <= upTo(5), `${name}: steps down from the stage (${st.run} cells, largest drop ${worst})`);
     } else if (st.access === 'ladder') {
       const g = world.groundTop[st.ladderX];
       let rungs = 0;
@@ -135,7 +139,7 @@ for (const lot of placed) {
   if (p.hangarSide) {
     const outside = world.surface0[p.hangarSide < 0 ? p.x0 - 1 : p.x1 + 1];
     const ramp = lot.under && lot.under.stages.some((st) => st.side === p.hangarSide && st.access === 'ramp');
-    check(ramp || Math.abs(outside - G) <= 3, `${name}: hangar door at grade (${outside - G} cells) or on a ramp (${ramp})`);
+    check(ramp || Math.abs(outside - G) <= sci(3), `${name}: hangar door at grade (${outside - G} cells) or on a ramp (${ramp})`);
   }
   // The cores sit in their vaults under the floor, under a grating flush with it.
   const vaulted = lot.cores.filter((c) => c.y > G);
@@ -145,7 +149,7 @@ for (const lot of placed) {
   check(lot.works && lot.works[0] <= ox0 && lot.works[1] >= ox1, `${name}: measured extent ${lot.works} covers the works ${ox0}..${ox1}`);
   // The ground beyond the works is as it was.
   let changed = 0;
-  for (const x of [...Array(60).keys()].flatMap((k) => [ox0 - 1 - k, ox1 + 1 + k])) if (world.groundTop[x] !== world.surface0[x]) changed += 1;
+  for (const x of [...Array(sci(60)).keys()].flatMap((k) => [ox0 - 1 - k, ox1 + 1 + k])) if (world.groundTop[x] !== world.surface0[x]) changed += 1;
   check(changed === 0, `${name}: ground beyond the works untouched (${changed} columns changed)`);
   report.push(`${name} G ${G} span ${p.gMax - p.gMin} walls ${lot.walls.map((w) => `${w.height}/${w.court}/${w.access}`).join(',') || '-'} ` +
     `stages ${lot.under ? lot.under.stages.map((s) => s.access).join(',') : '-'} works ${ox0}..${ox1}`);
