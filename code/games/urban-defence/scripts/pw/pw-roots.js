@@ -70,17 +70,21 @@
     };
     const costOf = (x, y) => (hardness[mat[y * W + x] & ID_MASK] >= HARD ? HARD_COST : 1);
     // (where a tip may step: ground it may take, or its own root - a root is laid three across about
-    // its tip, so the cells round the tip are root already; laid, they cost a cell's growth, no more)
+    // its tip, so the cells round the tip are root already. What a step costs is the ground it lays
+    // anew: see lay)
     const stepOK = (sys, x, y) => growable(x, y) || sys.cells.has(y * W + x);
-    const stepCost = (sys, x, y) => (sys.cells.has(y * W + x) ? 1 : costOf(x, y));
-    // (lay the root's cells: three across, about the centre cell - HALF either side - only into ground it may take)
+    // (lay the root's cells: three across, about the centre cell - HALF either side - only into ground it
+    // may take. Its cost: the hardest ground it took - a cell's growth if it took none)
     function lay(sys, cx, cy) {
+      let cost = 1;
       for (let dy = -HALF; dy <= HALF; dy += 1) for (let dx = -HALF; dx <= HALF; dx += 1) {
         const x = cx + dx, y = cy + dy;
         if (!growable(x, y)) continue;
+        cost = Math.max(cost, costOf(x, y));
         PW.set(world, x, y, M.ROOT | (PW.hash2(x, y) & 3) << 6, { quiet: true });
         sys.cells.add(y * W + x);
       }
+      return cost;
     }
     // (the ore bodies of the map, as the generator laid them: what is left of each)
     const nodes = () => (world.layout && world.layout.nodes) || [];
@@ -162,8 +166,7 @@
       if (tip.neck > 0) {
         const y = tip.y + 1;
         if (!stepOK(sys, tip.x, y)) { tip.neck = 0; return 0; }
-        const c = stepCost(sys, tip.x, y);
-        lay(sys, tip.x, y); tip.y = y; tip.neck -= 1;
+        const c = lay(sys, tip.x, y); tip.y = y; tip.neck -= 1;
         if (tip.neck === 0) { tip.target = targetFor(tip.x, tip.y); if (!tip.target) tip.done = true; else tip.best = Math.hypot(tip.target.x - tip.x, tip.target.y - tip.y); }
         return c;
       }
@@ -190,8 +193,7 @@
         if (d < bd) { bd = d; bx = x; by = y; }
       }
       if (bd === Infinity) { tip.done = true; return 0; }
-      const c = stepCost(sys, bx, by);
-      lay(sys, bx, by);
+      const c = lay(sys, bx, by);
       if (tip.link) for (let dy = -HALF; dy <= HALF; dy += 1) for (let dx = -HALF; dx <= HALF; dx += 1) tip.own.add((by + dy) * W + bx + dx);
       tip.visited.add(by * W + bx);
       tip.x = bx; tip.y = by; tip.steps += 1; stats.steps += 1;
