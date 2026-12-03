@@ -1121,13 +1121,18 @@
       nodes.push(node);
     }
     // Depth bands, deepest (largest) first so they get their room.
+    // (the rescale: the bottom trim leaves the land's line far less ground under it than the bands'
+    // 2000 rows - past the default they are drawn in, in proportion, into the depth there is, so every
+    // band still lies under the flats and the mother lodes are not left to the mountains alone)
+    const SCW = (PW.SCALE && PW.SCALE.world) || 1;
+    const deep = SCW > 1 ? Math.min(1, (world.height - 90 - layout.baseY) / 2000) : 1;
     for (const spec of ORE_TIERS.slice().reverse()) {
       let placed = 0;
       // (as many to the column as on the first, narrower map)
       const count = Math.round(spec.count * W / 16384);
       for (let attempt = 0; placed < count && attempt < 4000; attempt += 1) {
         const x = random.range(200, W - 200);
-        const y = top[Math.round(x)] + random.range(spec.depth[0], spec.depth[1]);
+        const y = top[Math.round(x)] + random.range(spec.depth[0] * deep, spec.depth[1] * deep);
         if (y > world.height - 90 || tooClose(x, y, spec.spacing)) continue;
         const node = oreVein(world, x, y, spec, random);
         if (!node) continue;

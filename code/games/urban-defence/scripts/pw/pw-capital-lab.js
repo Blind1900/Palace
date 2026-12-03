@@ -9,7 +9,6 @@
   const { M } = PW;
   const params = new URL(window.location.href).searchParams;
   const rootsOn = params.get('roots') === '1';   // (PS's roots, while they grow in)
-  if (PW.ROOTS === undefined) PW.ROOTS = rootsOn && !!PW.roots;
   const canvas = document.getElementById('world-canvas');
   const status = document.getElementById('world-status');
   const toolbar = document.getElementById('world-tools');
@@ -21,6 +20,11 @@
     const [name, v] = f.split(':');
     PW[name] = v === undefined ? true : v !== '0';
   }
+  // (the retirement and the roots as in the live app: retired past the default scale once the roots
+  // are in - the lab grew mines and tunnels at k > 1 that the game no longer has - and the roots
+  // wherever the retirement is, or on ?roots=1 for PS's tests)
+  if (PW.RETIRED === undefined) PW.RETIRED = ((PW.SCALE && PW.SCALE.k) || 1) > 1 && !!PW.roots;
+  if (PW.ROOTS === undefined) PW.ROOTS = PW.RETIRED || (rootsOn && !!PW.roots);
 
   // (the rescale, PW.SCALE: the lab's land at this scale - its width, depth, control points, lakes
   // and strata over k, in whole chunks; as it was at the default. The lab keeps the same land in

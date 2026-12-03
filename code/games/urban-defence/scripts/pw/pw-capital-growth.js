@@ -475,7 +475,10 @@
       for (let y = y0; y <= y1; y += 1) for (let x = x0; x <= x1; x += 1) {
         if (PW.getOwner(world, x, y) !== lot.owner) continue;
         if (PW.getFlags(world, x, y) & FLAG.HOLLOW) { boreL = Math.min(boreL, x); boreR = Math.max(boreR, x); }
-        PW.set(world, x, y, M.AIR, Q);
+        // (water or steam standing in the lot's rooms is the world's, not the lot's: it stays and
+        // falls out where the building was - PS's find, a re-seat in a flood deleted 237 cells of it)
+        const mid = PW.get(world, x, y) & 63;
+        if (mid !== M.WATER && mid !== M.STEAM) PW.set(world, x, y, M.AIR, Q);
         PW.setLayer(world, 'paint', x, y, 0);
         PW.setLayer(world, 'back', x, y, 0);
         PW.setLayer(world, 'deco', x, y, 0);
@@ -2847,7 +2850,9 @@
           if (w.by === 'none') noteFarm(b, 'dry: no water within reach');
         }
         if (w.by === 'lake') { b.dry = false; continue; }
-        if (w.by === 'none') { b.dry = true; continue; }
+        // (no lake or well in reach: its water roots, PS's, water it once a tip grips a lake - dry
+        // while they reach for one, or while the roots are off)
+        if (w.by === 'none') { b.dry = !(PW.roots && PW.roots.watered && PW.roots.watered(world, b.id)); continue; }
         // (the line the well hangs from - the nearest of its side's: the neutral towns each have one)
         const line = P && P.lineNear ? P.lineNear(side, w.x) : P && P.lineFor ? P.lineFor(side) : null;
         if (!w.done) {
