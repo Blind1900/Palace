@@ -117,7 +117,7 @@
     const at = (k) => edge + side * k;
     const H0 = G - natural(at(1));
     if (H0 <= 0) return null;
-    const T = style === 'asian' ? 8 : 6;
+    const T = style === 'asian' ? Li(8) : Li(6);
     // The wall for a forecourt `court` cells wide: as tall as the hill where it stands (the ground
     // keeps rising behind the court), its face battered back into the hill as it rises, and its
     // top level a little above the highest ground it retains.
@@ -126,10 +126,10 @@
       let H = H0;
       for (let t = 0; t < T; t += 1) H = Math.max(H, G - natural(wallX + side * t));
       const batter = (h) => style === 'asian' ? Math.round(H * 0.32 * (1 - Math.pow(1 - h / H, 2)))
-        : style === 'gothic' ? (h < 6 ? 6 - h : 0) * -1 : 0;
+        : style === 'gothic' ? (h < Li(6) ? Li(6) - h : 0) * -1 : 0;
       const faceAt = (h) => wallX + side * batter(Math.max(0, Math.min(H, h)));
       let wallTop = G - H;
-      for (let t = 0; t < T; t += 1) wallTop = Math.min(wallTop, natural(faceAt(H) + side * t) - 2);
+      for (let t = 0; t < T; t += 1) wallTop = Math.min(wallTop, natural(faceAt(H) + side * t) - Li(2));
       const Hw = G - wallTop;
       const startX = faceAt(Hw) - side;
       return { court, wallX, H, faceAt, wallTop, Hw, startX, room: Math.abs(startX - edge) - 1 };
@@ -137,14 +137,14 @@
     // The forecourt is widened until a 45° flight of steps from the top of the wall fits. Where
     // the hill is too steep for that (widening the court only makes the wall taller) it stays a
     // narrow area and a ladder climbs the wall.
-    let L = layout(Math.max(14, Math.min(COURT_MAX, H0 + 10)));
-    for (let n = 0; n < 8 && L.Hw + 4 > L.room && L.court < COURT_MAX; n += 1) {
-      L = layout(Math.min(COURT_MAX, L.court + (L.Hw + 4 - L.room) + 2));
+    let L = layout(Math.max(Li(14), Math.min(COURT_MAX, H0 + Li(10))));
+    for (let n = 0; n < 8 && L.Hw + Li(4) > L.room && L.court < COURT_MAX; n += 1) {
+      L = layout(Math.min(COURT_MAX, L.court + (L.Hw + Li(4) - L.room) + Li(2)));
     }
-    if (L.Hw + 4 > L.room) L = layout(COURT_MIN);
+    if (L.Hw + Li(4) > L.room) L = layout(COURT_MIN);
     const thick = (h) => T + (style === 'asian' ? Math.round((L.H - Math.max(0, h)) * 0.08) : 0);
     // (the far side of the wall top includes an ishigaki wall's tiled cap, one cell past the stones)
-    return { ...L, side, edge, at, T, thick, access: L.Hw + 4 <= L.room ? 'steps' : 'ladder', far: L.faceAt(L.Hw) + side * (Math.max(thick(L.Hw), T) + 1) };
+    return { ...L, side, edge, at, T, thick, access: L.Hw + Li(4) <= L.room ? 'steps' : 'ladder', far: L.faceAt(L.Hw) + side * (Math.max(thick(L.Hw), T) + 1) };
   }
   function retainingWall(world, p, side, owner) {
     const L = wallLayout(p, side);
@@ -159,18 +159,18 @@
       for (let k = 1; k < n; k += 1) if (y >= natural(at(k))) dig(world, at(k), y);
     }
     for (let k = 1; k <= court + 2 + Math.round(H * 0.32); k += 1) {
-      for (let y = G - Hw - 240; y < G; y += 1) PW.setLayer(world, 'deco', at(k), y, 0);
+      for (let y = G - Hw - Li(240); y < G; y += 1) PW.setLayer(world, 'deco', at(k), y, 0);
     }
     // Forecourt paving.
     const pave = PW.settlementTools ? PW.settlementTools.PAVING[style] : null;
     for (let k = 1; k <= court; k += 1) {
       const x = at(k);
-      put(world, x, G, M.ASPHALT, pave ? tone(pave.paving, (x % 9 === 0) ? 0.85 : 1) : [110, 108, 100], owner);
-      put(world, x, G + 1, M.ROADBED, pave ? pave.base : [80, 76, 70], owner);
+      put(world, x, G, M.ASPHALT, pave ? tone(pave.paving, ((x * SCALE_K) % 9 === 0) ? 0.85 : 1) : [110, 108, 100], owner);
+      if (Li(2) > 1) put(world, x, G + 1, M.ROADBED, pave ? pave.base : [80, 76, 70], owner);
     }
     // The wall, from the floor's footing up to its level top (an ishigaki wall is thicker at its
     // foot).
-    for (let h = -4; h <= Hw; h += 1) {
+    for (let h = -Li(4); h <= Hw; h += 1) {
       const y = G - h, face = faceAt(h);
       for (let t = 0; t < thick(h); t += 1) {
         const x = face + side * t;
@@ -179,29 +179,30 @@
     }
     // Modern: tie-back anchors and weep holes on the face; a railing on top. Gothic: buttresses.
     if (style === 'modern') {
-      for (let h = 8; h < Hw - 4; h += 14) {
+      for (let h = Li(8); h < Hw - Li(4); h += Li(14)) {
         const x = faceAt(h) + side;
-        for (let dy = -1; dy <= 1; dy += 1) put(world, x, G - h + dy, M.MASONRY, dy === 0 ? C.modern.bolt : C.modern.anchor, owner);
+        for (let dy = SCALE_K === 1 ? -1 : 0; dy <= (SCALE_K === 1 ? 1 : 0); dy += 1) put(world, x, G - h + dy, M.MASONRY, dy === 0 ? C.modern.bolt : C.modern.anchor, owner);
       }
-      for (let h = 2; h < Math.min(Hw, 8); h += 6) put(world, faceAt(h), G - h, M.MASONRY, C.modern.weep, owner);
-      for (let k = 0; k < T; k += 1) for (let dy = 1; dy <= 9; dy += 1) if (dy === 9 || k % 4 === 0) deco(world, faceAt(Hw) + side * k, wallTop - dy, C.modern.steel, owner);
+      for (let h = Li(2); h < Math.min(Hw, Li(8)); h += Li(6)) put(world, faceAt(h), G - h, M.MASONRY, C.modern.weep, owner);
+      for (let k = 0; k < T; k += 1) for (let dy = 1; dy <= Li(9); dy += 1) if (dy === Li(9) || k % Li(4) === 0) deco(world, faceAt(Hw) + side * k, wallTop - dy, C.modern.steel, owner);
     } else if (style === 'gothic') {
-      for (let h = 0; h < Hw - 6; h += 1) {
+      for (let h = 0; h < Hw - Li(6); h += 1) {
         // A buttress on the forecourt side, stepping back as it rises.
-        const out = h < Hw * 0.35 ? 6 : h < Hw * 0.7 ? 4 : 2;
-        for (let d = 1; d <= out; d += 1) put(world, faceAt(h) - side * d, G - h, M.MASONRY, (h % 6 === 0) ? C.gothic.joint : d === out ? C.gothic.stoneLit : C.gothic.stone, owner);
+        const out = h < Hw * 0.35 ? Li(6) : h < Hw * 0.7 ? Li(4) : Li(2);
+        for (let d = 1; d <= out; d += 1) put(world, faceAt(h) - side * d, G - h, M.MASONRY, (h % Li(6) === 0) ? C.gothic.joint : d === out ? C.gothic.stoneLit : C.gothic.stone, owner);
       }
     } else {
       // Asian: a tiled cap on the wall.
-      for (let k = -1; k <= T; k += 1) { put(world, faceAt(Hw) + side * k, wallTop - 1, M.TILE, P.roof, owner); put(world, faceAt(Hw) + side * k, wallTop - 2, M.TILE, P.roofLight, owner); }
+      for (let k = -1; k <= T; k += 1) { put(world, faceAt(Hw) + side * k, wallTop - 1, M.TILE, P.roof, owner); if (SCALE_K === 1) put(world, faceAt(Hw) + side * k, wallTop - 2, M.TILE, P.roofLight, owner); }
     }
     // Steps from the top of the wall down the forecourt towards the door (45°, 4-cell steps), or a
     // ladder up the face where the court is too narrow for the flight.
     if (access === 'steps') {
-      for (let i = 0; wallTop + i * 4 < G; i += 1) {
-        const surface = wallTop + i * 4;
-        for (let j = 0; j < 4; j += 1) {
-          const x = startX - side * (i * 4 + j);
+      const ST = Li(4);
+      for (let i = 0; wallTop + i * ST < G; i += 1) {
+        const surface = wallTop + i * ST;
+        for (let j = 0; j < ST; j += 1) {
+          const x = startX - side * (i * ST + j);
           for (let y = surface; y < G; y += 1) put(world, x, y, M.MASONRY, stepCell(style, y === surface, x, y, P), owner);
         }
       }
@@ -210,18 +211,20 @@
       const rung = style === 'asian' ? C.asian.beamLit : style === 'gothic' ? [96, 92, 100] : C.modern.steel;
       // It leans on the face of a battered ishigaki wall; elsewhere it stands clear of the base course.
       const ladderAt = (h) => (style === 'asian' ? faceAt(h) : faceAt(0));
-      for (let y = wallTop - 6; y < G; y += 1) for (let d = 1; d <= 8; d += 1) {
+      for (let y = wallTop - Li(6); y < G; y += 1) for (let d = 1; d <= Li(8); d += 1) {
         const x = ladderAt(G - y) - side * d;
-        const isRail = d === 1 || d === 8, isRung = (y - wallTop) % 6 === 0;
+        const isRail = d === 1 || d === Li(8), isRung = (y - wallTop) % Li(6) === 0;
         if (isRail || isRung) { PW.setLayer(world, 'back', x, y, rgb(isRail ? rail : rung)); PW.setFlag(world, x, y, FLAG.FITTING); }
         PW.setFlag(world, x, y, FLAG.LADDER);
         if (owner) PW.setOwner(world, x, y, owner);
       }
     }
     return { side, edge, wallX, court, height: Hw, top: wallTop, access, far: L.far,
-      ladderAt: access === 'ladder' ? (y) => (style === 'asian' ? faceAt(G - y) : faceAt(0)) - side * 4 : null };
+      ladderAt: access === 'ladder' ? (y) => (style === 'asian' ? faceAt(G - y) : faceAt(0)) - side * Li(4) : null };
   }
   function wallCell(style, x, y, t, h, H, P) {
+    // (the rescale: the stones, courses and lifts read at today's grain)
+    if (SCALE_K !== 1) { x *= SCALE_K; y *= SCALE_K; h *= SCALE_K; H *= SCALE_K; }
     if (style === 'asian') {
       // Big irregular stones (a jittered cell grid) with dark joints.
       const gx = Math.floor((x + (Math.floor(y / 7) & 1) * 4) / 9), gy = Math.floor(y / 7);
