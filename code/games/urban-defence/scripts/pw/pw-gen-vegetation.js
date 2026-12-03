@@ -582,14 +582,17 @@
   // keeps its outline), the anchor, foot and trunk over k. At k = 1 neither runs.
   const SK = () => (PW.SCALE && PW.SCALE.k) || 1;
   // (a prop's floor profile has no surface of its own: its ground is its surface)
-  const bigGround = (g, k) => Object.assign((dx) => g(dx / k) * k, { surface: (dx) => (g.surface || g)(dx / k) * k, freeze: g.freeze });
-  function reduceSprite(s, k) {
-    const W = Math.ceil(s.width / k), H = Math.ceil(s.height / k), out = createSprite(W, H);
+  // (each block of k columns from the anchor stands on its one final column's ground)
+  const bigGround = (g, k) => Object.assign((dx) => g(Math.floor(dx / k)) * k, { surface: (dx) => (g.surface || g)(Math.floor(dx / k)) * k, freeze: g.freeze });
+  function reduceSprite(s, k, ground = null) {
+    // (the blocks are laid from the anchor: it falls on a block's corner)
+    const padX = (k - (s.anchorX % k)) % k, padY = (k - (s.anchorY % k)) % k;
+    const W = Math.ceil((s.width + padX) / k), H = Math.ceil((s.height + padY) / k), out = createSprite(W, H);
     for (let y = 0; y < H; y += 1) for (let x = 0; x < W; x += 1) {
       let woodN = 0, woodI = -1, leafN = 0, leafI = -1;
       for (let dy = 0; dy < k; dy += 1) for (let dx = 0; dx < k; dx += 1) {
-        const sx = x * k + dx, sy = y * k + dy;
-        if (sx >= s.width || sy >= s.height) continue;
+        const sx = x * k + dx - padX, sy = y * k + dy - padY;
+        if (sx < 0 || sy < 0 || sx >= s.width || sy >= s.height) continue;
         const i = sy * s.width + sx;
         if (!s.pixels[i]) continue;
         if (s.wood[i]) { woodN += 1; if (woodI < 0) woodI = i; } else { leafN += 1; if (leafI < 0) leafI = i; }
@@ -598,18 +601,38 @@
       if (woodN >= k) { out.pixels[o] = s.pixels[woodI]; out.wood[o] = 1; }
       else if ((woodN + leafN) * 4 >= k * k) out.pixels[o] = s.pixels[leafI >= 0 ? leafI : woodI];
     }
-    out.anchorX = Math.round(s.anchorX / k); out.anchorY = Math.round(s.anchorY / k);
+    out.anchorX = (s.anchorX + padX) / k; out.anchorY = (s.anchorY + padY) / k;
     if (s.base) {
-      out.base = { ...s.base, from: Math.round(s.base.from / k), to: Math.round(s.base.to / k) };
-      if (s.base.roots) out.base.roots = [...new Set(s.base.roots.map((r) => Math.round(r / k)))];
+      // (the foot: the columns whose whole block lies in the drawn foot - a block it only clips
+      // stands under the crown, not on the ground)
+      const from = Math.ceil(s.base.from / k), to = Math.max(from, Math.floor((s.base.to + 1) / k) - 1);
+      out.base = { ...s.base, from, to };
+      if (s.base.roots) out.base.roots = [...new Set(s.base.roots.map((r) => Math.floor(r / k)))].filter((r) => r >= from && r <= to);
     }
     out.trunk = s.trunk ? { dx: s.trunk.dx / k, dy: s.trunk.dy / k } : null;
+    if (ground && out.base) {
+      for (let dx = out.base.from; dx <= out.base.to; dx += 1) {
+        const x = out.anchorX + dx, bed = out.anchorY + ground(dx) - 1;
+        if (x < 0 || x >= W || bed < 0 || bed >= H) continue;
+        let low = -1;
+        for (let y = bed; y >= 0 && y >= bed - k; y -= 1) if (out.pixels[y * W + x]) { low = y; break; }
+        if (low < 0 || low === bed) continue;
+        // (only where the drawing reached its ground in this column's blocks)
+        let met = false;
+        for (let c = 0; c < k && !met; c += 1) {
+          const sx = x * k + c - padX, sy = (bed + 1) * k - 1 - padY;
+          if (sx >= 0 && sx < s.width && sy >= 0 && sy < s.height && s.pixels[sy * s.width + sx]) met = true;
+        }
+        if (!met) continue;
+        for (let y = low + 1; y <= bed; y += 1) { out.pixels[y * W + x] = out.pixels[low * W + x]; out.wood[y * W + x] = out.wood[low * W + x]; }
+      }
+    }
     return out;
   }
   const drawAt = (type, random, size, ground, look) => {
     const k = SK();
     if (k <= 1) return GENERATORS[type](random, size, ground, look);
-    return reduceSprite(GENERATORS[type](random, size, bigGround(ground, k), look), k);
+    return reduceSprite(GENERATORS[type](random, size, bigGround(ground, k), look), k, ground);
   };
   function regenerate(record) {
     // (a stored null look must reach the generator as undefined, so its options default applies)

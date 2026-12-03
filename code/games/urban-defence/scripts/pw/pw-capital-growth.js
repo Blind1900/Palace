@@ -589,6 +589,7 @@
         for (let y = target; y < g; y += 1) {
           if (PW.getOwner(world, x, y)) continue;
           PW.set(world, x, y, M.FILL | ((PW.hash2(x >> 3, y >> 3) & 3) << 6), Q);
+          PW.setLayer(world, 'deco', x, y, 0);   // (whatever stood there - a runway light - is buried)
         }
         PW.refreshGroundTop(world, x);
         if (world.surface0) world.surface0[x] = world.groundTop[x];
@@ -725,6 +726,7 @@
               // every street paved over it stood baseless: town streets stand on a base
               // course and sub-base, and the sub-base is the bank's own body)
               PW.set(world, x, y, M.FILL | ((PW.hash2(x >> 3, y >> 3) & 3) << 6), Q);
+              PW.setLayer(world, 'deco', x, y, 0);   // (whatever stood there - a runway light - is buried)
             }
             PW.refreshGroundTop(world, x);
             if (world.surface0) world.surface0[x] = world.groundTop[x];
@@ -781,7 +783,7 @@
       for (let x = x0; x <= x1; x += 1) {
         const g = world.groundTop[x];
         if (!(PW.getFlags(world, x, g) & FLAG.ROAD)) continue;
-        for (let y = g + 4; y < Math.min(world.height - 2, g + 11); y += 1) {
+        for (let y = g + Li(4); y < Math.min(world.height - 2, g + Li(11)); y += 1) {
           const cid = PW.get(world, x, y) & 63;
           if (PW.getOwner(world, x, y) || cid === M.FILL || cid === M.WATER || cid === M.PIPE || (PW.getFlags(world, x, y) & FLAG.HOLLOW)) continue;
           PW.set(world, x, y, M.FILL | ((PW.hash2(x >> 3, y >> 3) & 3) << 6), Q);

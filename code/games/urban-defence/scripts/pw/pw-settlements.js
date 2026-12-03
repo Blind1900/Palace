@@ -300,7 +300,8 @@
       }
       for (let y = padY - Li(60); y < padY; y += 1) PW.setLayer(world, 'deco', x, y, 0);
       // Edge lights on short posts.
-      if (SCALE_K === 1 ? i % 30 === 6 : i % Li(30) === Li(6)) { PW.setLayer(world, 'deco', x, padY - 1, rgb([40, 40, 44])); PW.setLayer(world, 'deco', x, padY - 2, rgb(R.light)); }
+      // (a post stands only in the open: where a street runs on over the strip's end, none is buried in it)
+      if ((SCALE_K === 1 ? i % 30 === 6 : i % Li(30) === Li(6)) && (PW.get(world, x, padY - 1) & 63) === M.AIR && (PW.get(world, x, padY - 2) & 63) === M.AIR) { PW.setLayer(world, 'deco', x, padY - 1, rgb([40, 40, 44])); PW.setLayer(world, 'deco', x, padY - 2, rgb(R.light)); }
     }
   }
   const mod = (a, n) => ((a % n) + n) % n;
