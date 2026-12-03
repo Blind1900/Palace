@@ -23,17 +23,23 @@
   const PW = window.PW;
   const { M, ID_MASK } = PW;
   const { phase, passable } = PW.mat;
-  const G = () => PW.GRAVITY || 260;
+  // (the game's scale - pw-core's PW.SCALE: every length and rate in cells is today's over k, sc a
+  // float, sci whole cells never under 1; k = 1 as before. The numbers in the comments are k = 1's.
+  // The drawings are made in the design's - k = 1's - cells, sampled at each world cell's point
+  // times k: see artPose, turretPose. Beware laying's and impactAt's own K - a round's kind)
+  const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
+  const G = () => PW.GRAVITY || sc(260);
 
   // (N114, the user's: the launchers and batteries are artillery standing on a base - a roof, flat
-  // ground - not vehicles: see the artillery below. reload: s its crew takes to load it again, spent)
+  // ground - not vehicles: see the artillery below. reload: s its crew takes to load it again, spent.
+  // length, range: cells)
   const TYPES = {
-    launcher: { length: 60, ammo: 12, kind: 'rocket', hp: 60, reload: 60, fixed: true },
-    dome: { length: 44, ammo: 20, kind: 'interceptor', hp: 60, range: 4000, perThreat: 2, protect: true, reload: 45, fixed: true },
-    patriot: { length: 64, ammo: 8, kind: 'patriot', hp: 70, range: 4500, perThreat: 2, protect: false, jets: true, reload: 45, fixed: true },
+    launcher: { length: sc(60), ammo: 12, kind: 'rocket', hp: 60, reload: 60, fixed: true },
+    dome: { length: sc(44), ammo: 20, kind: 'interceptor', hp: 60, range: sc(4000), perThreat: 2, protect: true, reload: 45, fixed: true },
+    patriot: { length: sc(64), ammo: 8, kind: 'patriot', hp: 70, range: sc(4500), perThreat: 2, protect: false, jets: true, reload: 45, fixed: true },
     // an autocannon turret on its base on a roof, the ground, a tunnel room's floor or a wall (N103:
     // see the turrets below) - bursts at the hostile units it sees; a box of rounds, reloaded
-    turret: { length: 26, ammo: 120, kind: 'cannon', hp: 45, burst: 5, rof: 1 / 7, rest: 0.9, reload: 4, fixed: true },
+    turret: { length: sc(26), ammo: 120, kind: 'cannon', hp: 45, burst: 5, rof: 1 / 7, rest: 0.9, reload: 4, fixed: true },
   };
   const RIPPLE = 0.008;         // s between a salvo's rockets (N142, the user's: fired all at once - the pod's
                                 // twelve away within a tenth of a second)
@@ -41,7 +47,7 @@
   const ENGAGE = 5;             // s: a Dome fires at a threat this near coming down on its ground, no sooner
   const ENGAGE_LAST = 1;        // s: ... and no later - its interceptor would meet it too low
   const LOOK_EVERY = 6;         // ticks between a battery's looks at the sky
-  const COVER = 70;             // cells: a threat coming down this near its side's building or unit is a threat to it
+  const COVER = sc(70);         // cells: a threat coming down this near its side's building or unit is a threat to it
   // (each side's paint - N128: dulled to the war photos' olive and grey)
   const STYLES = {
     modern: { body: [100, 101, 87], dark: [71, 72, 62], light: [127, 128, 111] },
@@ -94,10 +100,12 @@
   // (is the way its rounds go up open - nothing solid over its tubes along it for CLEAR_RUN cells,
   // a roof, a tower, a mast? It does not fire into one. Looked at again every CLEAR_EVERY s, the
   // world changing round it)
-  const CLEAR_RUN = 360, CLEAR_EVERY = 2;
+  const CLEAR_RUN = sc(360), CLEAR_EVERY = 2;
+  // (looked along from CLEAR_FROM cells out, every CLEAR_STEP cells)
+  const CLEAR_FROM = sc(4), CLEAR_STEP = sc(2);
   function skyClear(world, u, facing = u.facing) {
     const t = tubeOf(u, facing), dx = Math.cos(t.up) * facing, dy = -Math.sin(t.up);
-    for (let d = 4; d < CLEAR_RUN; d += 2) {
+    for (let d = CLEAR_FROM; d < CLEAR_RUN; d += CLEAR_STEP) {
       const x = Math.round(t.x + dx * d), y = Math.round(t.y + dy * d);
       if (y < 0) return true;
       if (blocks(world, x, y)) return false;
@@ -165,13 +173,15 @@
   // The drone made in its pod, the pod turned the way it is to go and raised to the angle - steeper
   // over high ground near ahead - then fired off it; the pod held up a moment, then back at rest.
   const DRONE_LO = 45 * Math.PI / 180, DRONE_HI = 85 * Math.PI / 180;
-  const DRONE_CLEAR = 80;       // cells it climbs over the ground ahead with to spare
+  const DRONE_CLEAR = sc(80);   // cells it climbs over the ground ahead with to spare
   const DRONE_HOLD = 0.8;       // s the pod stays up after
+  // (cells ahead it looks at the ground, from and to, every DRONE_LOOK_STEP)
+  const DRONE_LOOK_FROM = sc(30), DRONE_LOOK_TO = sc(700), DRONE_LOOK_STEP = sc(10);
   // (the angle its way: as steep as clearing the highest of the ground ahead within reach needs)
   function droneAngle(world, u, f) {
     const t = tubeOf(u, f), W = world.width;
     let a = 55 * Math.PI / 180;
-    for (let d = 30; d <= 700; d += 10) {
+    for (let d = DRONE_LOOK_FROM; d <= DRONE_LOOK_TO; d += DRONE_LOOK_STEP) {
       const x = Math.round(t.x + f * d);
       if (x < 0 || x >= W) break;
       a = Math.max(a, Math.atan2(t.y - (world.groundTop[x] - DRONE_CLEAR), d));
@@ -181,7 +191,7 @@
   // (open along it: nothing solid over the pod's mouth that way for CLEAR_RUN cells)
   function wayOpen(world, u, f, a) {
     const t = tubeOf(u, f), dx = Math.cos(a) * f, dy = -Math.sin(a);
-    for (let d = 4; d < CLEAR_RUN; d += 2) {
+    for (let d = CLEAR_FROM; d < CLEAR_RUN; d += CLEAR_STEP) {
       const x = Math.round(t.x + dx * d), y = Math.round(t.y + dy * d);
       if (y < 0) return true;
       if (blocks(world, x, y)) return false;
@@ -203,7 +213,7 @@
       if (!wayOpen(world, u, -f, b)) return null;
       f = -f; a = b;
     }
-    const j = PW.jets.create(world, { pod: u, style: opts.style || u.style, side: opts.side || u.side, facing: f, x: u.x, y: u.y - 20, pitch: a, radians: true });
+    const j = PW.jets.create(world, { pod: u, style: opts.style || u.style, side: opts.side || u.side, facing: f, x: u.x, y: u.y - sc(20), pitch: a, radians: true });
     u.facing = f; u.launching = j; u.launchA = a; u.launchHold = 0;
     stats.drones = (stats.drones || 0) + 1;
     return j;
@@ -287,7 +297,8 @@
       if (s.done || !s.k.blast || !(s.kind === 'rocket' || s.kind === 'missile') || !s.side || s.side === u.side) continue;
       if (Math.hypot(s.x - u.x, s.y - u.y) > T.range) continue;
       if ((u.engaged.get(s) || 0) >= T.perThreat) continue;
-      let soon = Math.hypot(s.x - u.x, s.y - u.y) / 1000;
+      // (s till it strikes, closing at about 1000 cells/s)
+      let soon = Math.hypot(s.x - u.x, s.y - u.y) / sc(1000);
       if (T.protect) {
         // (only what comes down on its side's ground - and that once it is on its way down to it)
         const at = impactAt(world, s);
@@ -299,7 +310,7 @@
     }
     if (T.jets) for (const j of world.jets || []) {
       if (j.dead || j.down || j.pod || !j.side || j.side === u.side || Math.hypot(j.x - u.x, j.y - u.y) > T.range) continue;
-      if ((u.engaged.get(j) || 0) < T.perThreat) threats.push({ s: j, soon: Math.hypot(j.x - u.x, j.y - u.y) / 1000 });
+      if ((u.engaged.get(j) || 0) < T.perThreat) threats.push({ s: j, soon: Math.hypot(j.x - u.x, j.y - u.y) / sc(1000) });
     }
     // (what will strike soonest first, one at a time, its interceptors a moment apart)
     threats.sort((a, b) => a.soon - b.soon);
@@ -334,24 +345,24 @@
     // (its ammunition goes up - a turret's a little, where it sits, its head falling, burnt; a
     // launcher's or a battery's harder, burning on where it stood)
     if (u.type === 'turret') {
-      const p = u.pivot || { x: u.x, y: u.y - 4 };
-      if (PW.explode) PW.explode(world, world.particles, { x: p.x, y: p.y, radius: 5, power: 0.4 });
+      const p = u.pivot || { x: u.x, y: u.y - sc(4) };
+      if (PW.explode) PW.explode(world, world.particles, { x: p.x, y: p.y, radius: sc(5), power: 0.4 });
       if (u.ras) fallOff(world, u, true);
       return;
     }
-    if (PW.explode) PW.explode(world, world.particles, { x: u.x, y: u.y - 14, radius: 10, power: 0.8 });
-    if (PW.addSmoulder) PW.addSmoulder(world, u.x, u.y, 30, 60);
+    if (PW.explode) PW.explode(world, world.particles, { x: u.x, y: u.y - sc(14), radius: sc(10), power: 0.8 });
+    if (PW.addSmoulder) PW.addSmoulder(world, u.x, u.y, 30, sci(60));
   }
   function blast(world, cx, cy, r, power = 1) {
     for (const u of world.defence || []) {
       if (u.dead) continue;
-      const c = u.type === 'turret' && u.pivot ? u.pivot : { x: u.x, y: u.y - 14 };
-      const d = Math.max(0, Math.hypot(c.x - cx, c.y - cy) - TYPES[u.type].length / 2), reach = r * 1.6 + 6;
+      const c = u.type === 'turret' && u.pivot ? u.pivot : { x: u.x, y: u.y - sc(14) };
+      const d = Math.max(0, Math.hypot(c.x - cx, c.y - cy) - TYPES[u.type].length / 2), reach = r * 1.6 + sc(6);
       if (d < reach) hurt(world, u, 80 * power * (1 - d / reach) ** 2, 'blast');
     }
   }
   const boxOf = (u) => (u.ras ? { x0: u.ras.x0, x1: u.ras.x0 + u.ras.w, y0: u.ras.y0, y1: u.ras.y0 + u.ras.h }
-    : { x0: u.x - TYPES[u.type].length / 2, x1: u.x + TYPES[u.type].length / 2, y0: u.y - 30, y1: u.y });
+    : { x0: u.x - TYPES[u.type].length / 2, x1: u.x + TYPES[u.type].length / 2, y0: u.y - sc(30), y1: u.y });
   const target = {
     hit(world, s, x0, y0, x1, y1) {
       let best = null;
@@ -423,14 +434,21 @@
   // round) and raises or lowers its box at `slew`; it fires once round and laid. In cells: ring - the
   // turntable's width and height; post - the cradle's height to its trunnion over the ring; trunnion
   // - how far behind its middle that is; pod - the box's length and depth; stow - the box's rest
-  // angle (a Dome's and a Patriot's: their fixed firing angle).
-  const BUILD = {
+  // angle (a Dome's and a Patriot's: their fixed firing angle). DESIGN in the design's - k = 1's -
+  // cells (what artPose draws it by); BUILD the same in the world's at the game's scale (what its
+  // tubes, its pivot and its base go by - the turntable's width whole cells, the base WGM lays)
+  const DESIGN = {
     launcher: { ring: [30, 4], post: 7, trunnion: -14, pod: [58, 16], stow: 0.17, slew: 0.9, seams: 'rows' },
     dome: { ring: [22, 3], post: 5, trunnion: -6, pod: [40, 15], stow: 1.4, slew: 0.9, seams: 'ribs', radar: true },
     patriot: { ring: [30, 4], post: 7, trunnion: -16, pod: [62, 18], stow: 1.2, slew: 0.9, seams: 'cans' },
   };
+  const BUILD = {};
+  for (const type of Object.keys(DESIGN)) {
+    const d = DESIGN[type];
+    BUILD[type] = { ...d, ring: [sci(d.ring[0]), sc(d.ring[1])], post: sc(d.post), trunnion: sc(d.trunnion), pod: [sc(d.pod[0]), sc(d.pod[1])] };
+  }
   const ART_TURN = 0.6;         // s its turntable takes to turn it round to the other side
-  const GROUND_GAP = 8;         // cells under its turntable the ground may lie, set down with no plate
+  const GROUND_GAP = sci(8);    // cells under its turntable the ground may lie, set down with no plate
   function artStep(world, u, dt) {
     const B = BUILD[u.type];
     // (spent, its crew load it again)
@@ -444,15 +462,16 @@
     artPose(u);
   }
   // Its drawing in its pose - cell by cell, kept until the pose changes (turretPixel reads it, the
-  // rounds strike it by it, it falls as it).
+  // rounds strike it by it, it falls as it). Drawn by its DESIGN, in the design's cells: each world
+  // cell's point times k (x itself at k = 1).
   function artPose(u) {
-    const B = BUILD[u.type], [L, Th] = B.pod, [rw, rh] = B.ring, ps = B.trunnion, ph = rh + B.post;
+    const B = BUILD[u.type], D = DESIGN[u.type], [L, Th] = D.pod, [rw, rh] = D.ring, ps = D.trunnion, ph = rh + D.post;
     const k = u.turnT > 0 ? Math.max(0.3, Math.abs(Math.cos(Math.PI * (1 - u.turnT / ART_TURN)))) : 1;
     const f = u.headF, a = u.el, c = Math.cos(a), s = Math.sin(a);
-    u.pivot = { x: u.x + ps * f * k, y: u.y - ph };
+    u.pivot = { x: u.x + B.trunnion * f * k, y: u.y - (B.ring[1] + B.post) };
     const key = `${u.x},${u.y},${f},${Math.round(a * 90)},${Math.round(k * 20)},${u.style}`;
     if (u.ras && u.ras.key === key) return;
-    const reach = Math.ceil(Math.abs(ps) + L + Th + 2), up = Math.ceil(ph + L + Th + 2);
+    const reach = Math.ceil(sc(Math.abs(ps) + L + Th + 2)), up = Math.ceil(sc(ph + L + Th + 2));
     const x0 = u.x - reach, y0 = u.y - up, w = 2 * reach + 1, h = up + 1, px32 = new Uint32Array(w * h);
     const st = STYLES[u.style] || STYLES.modern;
     const rgb = (q, m = 1) => PW.abgr(Math.min(255, q[0] * m) | 0, Math.min(255, q[1] * m) | 0, Math.min(255, q[2] * m) | 0);
@@ -461,7 +480,7 @@
     // (the ram, from the ring ahead of the cradle to the box's underside a third along it)
     const ax = ps + 18, ay = rh, bx = ps + L * 0.3 * c, by = ph + L * 0.3 * s, lx = bx - ax, ly = by - ay, ll = lx * lx + ly * ly || 1;
     for (let j = 0; j < h; j += 1) for (let i = 0; i < w; i += 1) {
-      const S = (x0 + i - u.x) * f / k, H = u.y - (y0 + j) + 0.5;
+      const S = (x0 + i - u.x) * f / k * K, H = (u.y - (y0 + j) + 0.5) * K;
       let col = 0;
       const al = (S - ps) * c + (H - ph) * s, ac = -(S - ps) * s + (H - ph) * c;
       if (al >= 0 && al <= L && ac >= 0 && ac <= Th) {
@@ -510,8 +529,11 @@
   const SLEW = 2.2;             // rad/s its gun swings at
   const TURN_HEAD = 0.5;        // s its head turns round to the other side (a floor's, a ceiling's)
   const LAID = 0.035;           // rad: laid on its mark - it fires
-  const BARREL = 18;            // cells of autocannon barrel from its trunnion
-  const REACH_HEAD = 36;        // cells round its mount the head and gun can reach
+  const BARREL = sc(18);        // cells of autocannon barrel from its trunnion
+  const REACH_HEAD = sci(36);   // cells round its mount the head and gun can reach
+  // (cells: its barrel's half-width and its muzzle brake's, never under half a cell - at the game's
+  // scale still an unbroken line of cells - and its trunnion's radius squared, an area's: over k^2)
+  const GUN_HALF = Math.max(0.5, sc(1.05)), BRAKE_HALF = Math.max(0.5, sc(1.6)), BRAKE_LEN = sc(3), TRUNNION_R2 = 7 / (K * K);
   const WEIGHT = { trooper: 1, mech: 1.4, jet: 1.6, defence: 1.8, tank: 3 };   // (how far off a kind of target counts as)
   const BASE_HOLDS = 0.4;       // share of its base's cells that must stand for it to stay on
   function mountTurret(u, spec) {
@@ -525,7 +547,7 @@
     // a few cells back from where it was put if that was open air)
     if (!u.base && current) {
       const w = current, open = (x, y) => x < 0 || y < 0 || x >= w.width || y >= w.height || PW.mat.phase[w.mat[y * w.width + x] & ID_MASK] !== PW.PHASE.SOLID;
-      for (let k = 0; k < 4 && open(u.x, u.y); k += 1) { u.x -= u.N[0]; u.y -= u.N[1]; }
+      for (let k = 0; k < sci(4) && open(u.x, u.y); k += 1) { u.x -= u.N[0]; u.y -= u.N[1]; }
     }
     // (it sees both ways from its head - its arc is its mount's: see aimable)
     u.facing = 0;
@@ -549,10 +571,11 @@
   // REACH_HEAD round its mount, kept until the pose changes).
   function turretPose(u) {
     const { U, S } = frameOf(u), k = u.turnT > 0 ? Math.max(0.3, Math.abs(Math.cos(Math.PI * (1 - u.turnT / TURN_HEAD)))) : 1;
+    // (s, h in the world's cells; its trunnion and its sensor where its design - k = 1's cells - has them)
     const at = (s, h) => [u.x + 0.5 + s * k * S[0] + h * U[0], u.y + 0.5 + s * k * S[1] + h * U[1]];
-    const [ts, th] = u.face === 'wall' ? [0, 17] : [4, 13];
+    const [ts, th] = u.face === 'wall' ? [0, sc(17)] : [sc(4), sc(13)];
     const [px, py] = at(ts, th), a = angleOf(u.headF, u.e), dx = Math.cos(a), dy = -Math.sin(a);
-    u.pivot = { x: px, y: py }; u.eye = { x: at(-6, 21)[0], y: at(-6, 21)[1] };
+    u.pivot = { x: px, y: py }; u.eye = { x: at(sc(-6), sc(21))[0], y: at(sc(-6), sc(21))[1] };
     u.muzzle = { x: px + dx * BARREL, y: py + dy * BARREL, dx, dy };
     u.aimA = a;
     const key = `${u.x},${u.y},${u.headF},${Math.round(u.e * 60)},${Math.round(k * 20)},${u.off ? 1 : 0},${u.style}`;
@@ -563,13 +586,15 @@
       brake: PW.abgr(30, 32, 34), lens: PW.abgr(36, 70, 84), glint: PW.abgr(150, 210, 220), ring: PW.abgr(70, 72, 70) };
     for (let j = 0; j < w; j += 1) for (let i = 0; i < w; i += 1) {
       const rx = i - R, ry = j - R, wx = u.x + rx + 0.5, wy = u.y + ry + 0.5;
-      // (the head's own cells, in its frame: s along it, h out of its mount)
-      const s = (rx * S[0] + ry * S[1]) / k, h = rx * U[0] + ry * U[1];
+      // (the head's own cells, in its frame: s along it, h out of its mount - the design's cells, the
+      // world cell's times k)
+      const rxd = rx * K, ryd = ry * K;
+      const s = (rxd * S[0] + ryd * S[1]) / k, h = rxd * U[0] + ryd * U[1];
       let c = 0;
-      // the barrel and its muzzle brake, the cradle at its trunnion
+      // the barrel and its muzzle brake, the cradle at its trunnion (in the world's cells)
       const qx = wx - px, qy = wy - py, along = qx * dx + qy * dy, across = Math.abs(-qx * dy + qy * dx);
-      if (along >= 0 && along <= BARREL && across <= (along > BARREL - 3 ? 1.6 : 1.05)) c = along > BARREL - 3 ? C.brake : C.gun;
-      else if (qx * qx + qy * qy <= 7) c = C.steel;
+      if (along >= 0 && along <= BARREL && across <= (along > BARREL - BRAKE_LEN ? BRAKE_HALF : GUN_HALF)) c = along > BARREL - BRAKE_LEN ? C.brake : C.gun;
+      else if (qx * qx + qy * qy <= TRUNNION_R2) c = C.steel;
       else if (h >= 1 && h <= 4 && Math.abs(s) <= 6) c = C.ring;                                  // its ring
       else if (h > 4 && h <= 18 && s >= -11 && s <= 11 && !(h > 14 && Math.abs(s) > 11 - (h - 14))) {
         // its armoured body: the plate over its front, the ammunition box at its side, lit along its top
@@ -597,7 +622,7 @@
     const solid = (x, y) => x >= 0 && y >= 0 && x < world.width && y < world.height && PW.mat.phase[world.mat[y * world.width + x] & ID_MASK] === PW.PHASE.SOLID;
     let n = 0, all = 0;
     if (u.base) {
-      const b = u.base, y0 = b.y0 ?? b.y, y1 = b.y1 ?? (u.face === 'wall' ? b.y + 6 : b.y), ya = u.face === 'wall' && b.y0 === undefined ? b.y - 6 : y0;
+      const b = u.base, y0 = b.y0 ?? b.y, y1 = b.y1 ?? (u.face === 'wall' ? b.y + sci(6) : b.y), ya = u.face === 'wall' && b.y0 === undefined ? b.y - sci(6) : y0;
       for (let y = ya; y <= y1; y += 1) for (let x = b.x0; x <= b.x1; x += 1) { all += 1; if (solid(x, y)) n += 1; }
     } else if (u.type !== 'turret') {
       // (artillery set down on the ground, with no plate: the ground under its turntable - on a slope,
@@ -608,8 +633,8 @@
         for (let d = 1; d <= GROUND_GAP; d += 1) if (blocks(world, u.x + s, u.y + d)) { n += 1; break; }
       }
     } else {
-      const { S } = frameOf(u);
-      for (let s = -5; s <= 5; s += 1) { all += 1; if (solid(Math.round(u.x + s * Math.abs(S[0])), Math.round(u.y + s * Math.abs(S[1])))) n += 1; }
+      const { S } = frameOf(u), half = sci(5);
+      for (let s = -half; s <= half; s += 1) { all += 1; if (solid(Math.round(u.x + s * Math.abs(S[0])), Math.round(u.y + s * Math.abs(S[1])))) n += 1; }
     }
     return n >= all * BASE_HOLDS;
   }
@@ -627,7 +652,7 @@
       xs.push(x); ys.push(y); cs.push(burnt ? PW.abgr((c & 255) * k | 0, (c >>> 8 & 255) * k | 0, (c >>> 16 & 255) * k | 0) : c);
     }
     if (xs.length) fr.spawn({ data: { x: Int32Array.from(xs), y: Int32Array.from(ys), color: Uint32Array.from(cs), byte: new Uint8Array(xs.length).fill(M.STEEL), solid: new Uint8Array(xs.length).fill(1) },
-      vx: u.N ? u.N[0] * 20 : 0, vy: -10, omega: (PW.hash2(u.x, u.y) & 1 ? 1 : -1) * 0.6, wreck: true });
+      vx: u.N ? u.N[0] * sc(20) : 0, vy: -sc(10), omega: (PW.hash2(u.x, u.y) & 1 ? 1 : -1) * 0.6, wreck: true });
     stats.cameOff = (stats.cameOff || 0) + (burnt ? 0 : 1);
   }
   // (what it looks for: the hostile unit it sees that counts nearest - see WEIGHT - its gun can be
@@ -652,8 +677,8 @@
     for (const v of PW.units ? PW.units.all(world) : []) {
       if (v === u || !v.side || v.side !== u.side) continue;
       const p = PW.units.body(v), t = ((p.x - m.x) * lx + (p.y - m.y) * ly) / L;
-      if (t <= 0 || t >= L - 4) continue;
-      if (Math.abs(-(p.x - m.x) * ly + (p.y - m.y) * lx) / L < (v.kind === 'tank' ? 18 : 10)) return true;
+      if (t <= 0 || t >= L - sc(4)) continue;
+      if (Math.abs(-(p.x - m.x) * ly + (p.y - m.y) * lx) / L < (v.kind === 'tank' ? sc(18) : sc(10))) return true;
     }
     return false;
   }
@@ -789,23 +814,25 @@
   function tool(world, x, y, type = 'launcher', side = null) {
     const list = world.defence || [];
     if (held && (held.dead || !list.includes(held))) held = null;
-    const hit = list.find((u) => !u.dead && x >= boxOf(u).x0 && x <= boxOf(u).x1 && y >= boxOf(u).y0 - 20 && y <= boxOf(u).y1 + 2);
+    const hit = list.find((u) => !u.dead && x >= boxOf(u).x0 && x <= boxOf(u).x1 && y >= boxOf(u).y0 - sc(20) && y <= boxOf(u).y1 + sc(2));
     if (hit) { held = hit === held ? null : hit; return held; }
     if (held) { held.aim = { x, y }; click(world, x, y, 0); return held; }   // (N102: a click aims and fires)
     const gx = Math.round(x);
-    if (gx < 80 || gx > world.width - 80) return null;
+    if (gx < sc(80) || gx > world.width - sc(80)) return null;
     // (a turret set down by hand: on the face of a wall beside the click, if one is nearer than the
     // ground under it - a cliff, a building's side - else on the ground)
     if (type === 'turret') {
       const gy = Math.round(y), solid = (xx, yy) => blocks(world, xx, yy);
       const down = groundUnder(world, gx, Math.max(0, gy));
       let wall = null;
-      for (let d = 1; d <= 30 && !wall; d += 1) for (const s of [-1, 1]) {
+      // (a wall: within WALL_NEAR cells, its face standing WALL_TALL of the 2 x WALL_SPAN + 1 cells round the click's height)
+      const WALL_NEAR = sci(30), WALL_SPAN = sci(8), WALL_TALL = sci(13);
+      for (let d = 1; d <= WALL_NEAR && !wall; d += 1) for (const s of [-1, 1]) {
         const xx = gx + s * d;
         if (!solid(xx, gy) || solid(xx - s, gy)) continue;
         let tall = 0;
-        for (let yy = gy - 8; yy <= gy + 8; yy += 1) if (solid(xx, yy) && !solid(xx - s, yy)) tall += 1;
-        if (tall >= 13) { wall = { x: xx, normal: [-s, 0], d }; break; }
+        for (let yy = gy - WALL_SPAN; yy <= gy + WALL_SPAN; yy += 1) if (solid(xx, yy) && !solid(xx - s, yy)) tall += 1;
+        if (tall >= WALL_TALL) { wall = { x: xx, normal: [-s, 0], d }; break; }
       }
       const spec = wall && wall.d < down - gy
         ? { type, x: wall.x, y: gy, normal: wall.normal, side }
@@ -813,7 +840,7 @@
       held = create(world, spec);
       return held;
     }
-    const gy = groundUnder(world, gx, Math.max(0, Math.round(y) - 40));
+    const gy = groundUnder(world, gx, Math.max(0, Math.round(y) - sci(40)));
     held = create(world, { type, x: gx, y: gy, side, facing: gx < world.width / 2 ? 1 : -1 });
     return held;
   }
