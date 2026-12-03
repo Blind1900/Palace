@@ -819,7 +819,7 @@
       status.textContent = `seed ${seed} | ${fps.toFixed(0)} fps | zoom ${s.zoom.toFixed(3)} | sim ${sim.stats.ms.toFixed(1)}ms ` +
         `(p95 ${p95.toFixed(1)}) active ${sim.stats.active} moves ${sim.stats.moves} | particles ${particles.count} | ` +
         `tunnels ${tunnelSummary()}${lastDig ? ` (${lastDig})` : ''} | ` +
-        `wind ${(world.wind / 14).toFixed(1)} m/s fire ${heat.stats.burning} heat ${heat.stats.chunks}ch ${heat.stats.ms.toFixed(1)}ms | ` +
+        `wind ${(world.wind * PW.SCALE.k / 14).toFixed(1)} m/s fire ${heat.stats.burning} heat ${heat.stats.chunks}ch ${heat.stats.ms.toFixed(1)}ms | ` +
         `gen ${Object.entries(timings).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(' ')}`;
     }
     requestAnimationFrame(frame);
