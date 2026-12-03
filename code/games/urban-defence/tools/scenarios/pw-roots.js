@@ -115,5 +115,53 @@ if (cutAt) {
   await view('roots-4-regrown', cutAt[0], cutAt[1], 4);
 } else check(false, 'a root cell some way out to cut');
 await view('roots-5-overview', sys.ox, sys.oy + sc(80), 2);
+
+// 5. A farm's water roots (the user's (D), 2026-12-02): a farm with no water in reach - WGM's
+// stepWells found it none - grows its own roots to a lake, 17 cells a second as the capital's, and
+// is watered once one drinks; it drinks a cell at the miners' pace (k^2 of today's water a cell), the
+// lake the lower by every cell drunk; the farm gone, its roots die back and it is watered no more.
+{
+  // (the farm on open ground away from the capital and its ore, a lake 500 off it - laid for the test:
+  // a bowl dug in the ground and filled, as the generator's are)
+  const room = (x) => x > sci(300) && x < W - sci(800);
+  const dir = room(sys.ox - sci(1200)) ? -1 : 1, fx = sys.ox + dir * sci(1000), lx = fx + dir * sci(500);
+  // (its water's top under the ground all about it, so its banks hold it: two under the lowest of it)
+  const half = sci(100), depth = sci(36);
+  let low = -Infinity;
+  for (let x = lx - half - sci(8); x <= lx + half + sci(8); x += 1) low = Math.max(low, world.groundTop[x]);
+  const g = low + sci(2);
+  for (let x = lx - half; x <= lx + half; x += 1) {
+    const t = (x - lx) / half, d = Math.max(sci(2), Math.round(depth * (1 - t * t))), top = world.groundTop[x];
+    for (let y = top; y < g; y += 1) PW.set(world, x, y, M.AIR, { quiet: true });
+    for (let y = g; y < g + d; y += 1) PW.set(world, x, y, M.WATER, { quiet: true });
+    for (let y = g + d; y < g + d + sci(4); y += 1) PW.set(world, x, y, M.SAND, { quiet: true });
+  }
+  PW.rebuildGroundTop(world);
+  const lake = { x: lx, half, depth, level: g, left: lx - half, right: lx + half, form: 'test lake' };
+  world.layout = world.layout || {};
+  world.layout.lakes = [...(world.layout.lakes || []), lake];
+  const lakeWater = () => { let n = 0; for (let y = g - sci(10); y < g + depth + sci(6); y += 1) for (let x = lx - half - sci(10); x <= lx + half + sci(10); x += 1) if ((PW.get(world, x, y) & 63) === M.WATER) n += 1; return n; };
+  // (the farm: a record of its own, as a farm's lot stands - no water by it: its well record 'none')
+  const fg = world.groundTop[fx], id = world.buildings.length + 1;
+  const farm = { id, type: 'farm', faction: city.faction || 'modern', side: city.faction || 'modern', body: { left: fx - sci(30), right: fx + sci(30), top: fg - sci(20), bottom: fg - 1 }, ground: fg, cores: [] };
+  world.buildings.push(farm);
+  (world.wells || (world.wells = new Map())).set(id, { by: 'none' });
+  const w0 = lakeWater(), d0 = R.stats.drunk || 0, t1 = world.tick;
+  let wateredAt = -1;
+  for (let s = 0; s < 120 * 60 && wateredAt < 0; s += 1) { pwLab.stepWorld(1); if (PW.roots.watered(world, id)) wateredAt = (world.tick - t1) / 60; }
+  const farmSys = R.systems.find((q) => q.farm === farm);
+  check(!!farmSys && wateredAt > 0, `a farm with no water in reach grows water roots to a lake ${sci(500)} cells off and is watered once one drinks (${farmSys ? `its roots from ${farmSys.ox},${farmSys.oy}, ${farmSys.cells.size} cells` : 'no roots'}; ${wateredAt > 0 ? `watered after ${wateredAt.toFixed(1)} s` : 'never watered in 120 s'})`);
+  if (farmSys) await view('roots-6-water-roots', (fx + lx) / 2, fg + sc(40), 3);
+  // (the drinking: over 20 s, a cell each DRINK_TIME a tip at most; the lake the lower by them all)
+  const d1 = R.stats.drunk || 0, w1 = lakeWater();
+  for (let s = 0; s < 20 * 60; s += 1) pwLab.stepWorld(1);
+  const drunk = (R.stats.drunk || 0) - d1, lost = w1 - lakeWater(), tipsDrinking = farmSys ? farmSys.tips.filter((t) => t.grip).length || 1 : 1;
+  check(drunk > 0 && drunk <= tipsDrinking * 20 / R.DRINK_TIME + 1 && Math.abs(lost - drunk) <= Math.max(2, drunk * 0.1) && (R.stats.water || 0) >= (drunk + d1 - d0) * K * K,
+    `it drinks the lake through its bed: ${drunk} cells in 20 s by ${tipsDrinking} tip(s) - no faster than ${(1 / R.DRINK_TIME).toFixed(2)} a tip - and the lake is ${lost} cells the lower (${w0} at first); ${R.stats.water} water handed in`);
+  // (the farm gone: its roots die back, and it is watered no more)
+  farm.ruined = true;
+  for (let s = 0; s < 8 * 60; s += 1) pwLab.stepWorld(1);
+  check(!PW.roots.watered(world, id) && (!farmSys || farmSys.cells.size === 0), `its farm gone, the water roots die back and it is watered no more (${farmSys ? farmSys.cells.size : 0} cells left)`);
+}
 info(`stats ${JSON.stringify(R.stats)}`);
 return { checks, shots };

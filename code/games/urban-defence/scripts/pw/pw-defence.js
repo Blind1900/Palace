@@ -101,8 +101,9 @@
   // a roof, a tower, a mast? It does not fire into one. Looked at again every CLEAR_EVERY s, the
   // world changing round it)
   const CLEAR_RUN = sc(360), CLEAR_EVERY = 2;
-  // (looked along from CLEAR_FROM cells out, every CLEAR_STEP cells)
-  const CLEAR_FROM = sc(4), CLEAR_STEP = sc(2);
+  // (looked along from CLEAR_FROM cells out, every CLEAR_STEP cells - each row it crosses: an eave a
+  // row thick lies between two points two cells apart)
+  const CLEAR_FROM = sc(4), CLEAR_STEP = 1;
   // (a tree's wood over it is in the way too: a round flying up into a trunk or a bough bursts in it -
   // pw-shots' brush, the user's 2026-12-02 rule - and a Dome under one spent its interceptors on it,
   // seed 3 at ?scale=2: five of them burst in the boughs over it)
@@ -111,12 +112,16 @@
     const f = PW.getFlags(world, x, y), owner = PW.getOwner(world, x, y);
     return (f & PW.FLAG.FLORA) && (f & PW.FLAG.WOOD) && !(owner > 0 && owner < 50000) && !!PW.getLayer(world, 'deco', x, y);
   };
+  // (the cells a round flying the line goes through, as pw-shots steps it - a cell is [x, x + 1), and
+  // between two rows it crosses into the next column: the line's own cell and the one beside it each
+  // way. Looked at by rounding, one point a step, a Dome by an overhang at ?scale=2 - the line 0.4 of
+  // a cell clear of a steel eave's corner - fired every interceptor into it)
   function skyClear(world, u, facing = u.facing) {
     const t = tubeOf(u, facing), dx = Math.cos(t.up) * facing, dy = -Math.sin(t.up);
     for (let d = CLEAR_FROM; d < CLEAR_RUN; d += CLEAR_STEP) {
-      const x = Math.round(t.x + dx * d), y = Math.round(t.y + dy * d);
+      const px = t.x + dx * d, y = Math.floor(t.y + dy * d);
       if (y < 0) return true;
-      if (blocks(world, x, y) || treeWood(world, x, y)) return false;
+      for (const x of [Math.floor(px - 0.5), Math.floor(px + 0.5)]) if (blocks(world, x, y) || treeWood(world, x, y)) return false;
     }
     return true;
   }

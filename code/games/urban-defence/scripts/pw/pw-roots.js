@@ -8,6 +8,9 @@
 // ground there (no enemy unit within ENEMY_NEAR - the user's, 2026-12-01). Our own code: a tip feels
 // its way through the ground, a flood from the core tells what still joins it, a small Life of its
 // own runs on the casing.
+// A farm with no water in reach (the user's (D), 2026-12-02: "farms spawn water roots like the main
+// core does, for water") grows the same roots to a lake instead, drinks through its bed and is
+// watered while it does - its Life a pale blue.
 // They run where the mines are retired (WGM's PW.RETIRED: at the flip, the roots being here) - the
 // HM's one source then - or, beside the miners, where PW.ROOTS is on (the page's ?roots=1);
 // and hand their ore to their side's stock at the core, as a pipe's delivery does; WGM's
@@ -42,6 +45,16 @@
   const DIE = sci(6);           // cells of a cut-off part dying back a tick (as many metres a second)
   const ENEMY_NEAR = sc(200);   // a cut grows again only while no enemy unit is this near it
   const HM_PER = [1, 2, 3, 3].map((h) => h * K * K);   // HM an ore cell is worth, by its variant (pw-mining's; k^2 the ore at k)
+  // (the farms' water roots - the user's (D), 2026-12-02: farms spawn water roots as the main core
+  // does, for water. A farm with no water in reach - no lake by it, no aquifer under it: WGM's
+  // stepWells, world.wells 'none' - grows its own to a lake, stays COVER rows under the lake's bed and
+  // drinks through it, a cell at the miners' pace, k^2 of today's water a cell; while one of its tips
+  // drinks, the farm is watered - WGM's stepWells asks PW.roots.watered)
+  const WATER_SENSE = sc(2400); // cells: how far a farm's tip feels for a lake (WGM's WELL_REACH)
+  const WATER_REACH = COVER + REACH;   // cells: a tip this near water grips it - through the bed's COVER
+  const DRINK_TIME = 0.55 * K * K;     // s a gripping tip takes to drink a cell of water
+  const WATER_PER = K * K;      // water a cell is worth (k^2 of today's at k)
+  const LAKE_GRIP = 6;          // tips drinking from one lake at once
   const LIFE_EVERY = 8;         // ticks a generation of the casing's Life
   const ANCHOR = sc(80);        // cells: root cells this near the core's place join it (the core moves as its city grows)
   const RELINK = 1800;          // ticks a core moved away from its roots may take to grow back to them before they are cut off
@@ -51,9 +64,9 @@
     const { mat, width: W, height: H } = world;
     const { hardness, terrain } = PW.mat;
     const CLEAR_RT = (PW.roadTunnels && PW.roadTunnels.CLEAR) || sci(96);
-    const systems = [];              // one a capital: its core, its cells, its tips
-    const grips = new Map();         // ore body -> tips gripping it
-    const stats = { systems: 0, cells: 0, tips: 0, gripping: 0, harvested: 0, hm: 0, died: 0, cuts: 0, regrown: 0, waiting: 0, relinks: 0, steps: 0 };
+    const systems = [];              // one a capital (ore) or a dry farm (water): its core, its cells, its tips
+    const grips = new Map();         // ore body or lake -> tips gripping it
+    const stats = { systems: 0, cells: 0, tips: 0, gripping: 0, harvested: 0, hm: 0, died: 0, cuts: 0, regrown: 0, waiting: 0, relinks: 0, steps: 0, farms: 0, watered: 0, drunk: 0, water: 0 };
     let gen = 0;
     // (ground a root may grow into: the land's own - nobody's, not a tunnel, a bore, a road or a
     // pipe, not bedrock, ore or another root - under COVER rows of it)
@@ -92,7 +105,49 @@
     }
     // (the ore bodies of the map, as the generator laid them: what is left of each)
     const nodes = () => (world.layout && world.layout.nodes) || [];
-    const leftOf = (n) => (n.rootLeft === undefined ? (n.amount || 0) : n.rootLeft);
+    // (what is left of a mark: an ore body's ore; a lake, 1 while it holds water over its middle)
+    const leftOf = (n) => (n.lake ? (wet(n.lake) ? 1 : 0) : n.rootLeft === undefined ? (n.amount || 0) : n.rootLeft);
+    // (the lakes of the map, as the generator laid them - a water tip's marks: the point under its
+    // middle, COVER rows under its bed; one mark a lake, kept, its point read again as the bed moves)
+    const lakes = () => (world.layout && world.layout.lakes) || [];
+    const midOf = (l) => Math.max(0, Math.min(W - 1, Math.round(l.x)));
+    const wet = (l) => { const x = midOf(l), y = world.groundTop[x] - 1; return y > 0 && (mat[y * W + x] & ID_MASK) === M.WATER; };
+    const lakeMarks = new Map();
+    const markOf = (l) => {
+      let t = lakeMarks.get(l);
+      if (!t) lakeMarks.set(l, (t = { lake: l, x: 0, y: 0 }));
+      t.x = midOf(l); t.y = world.groundTop[t.x] + COVER + 1;
+      return t;
+    };
+    // (the nearest lake holding water for a tip at (x, y), within WATER_SENSE, not drunk from by
+    // LAKE_GRIP tips already)
+    function lakeFor(x, y) {
+      let best = null, bd = Infinity;
+      for (const l of lakes()) {
+        if (!wet(l)) continue;
+        const t = markOf(l);
+        if ((grips.get(t) || 0) >= LAKE_GRIP) continue;
+        const d = Math.hypot(t.x - x, t.y - y);
+        if (d <= WATER_SENSE && d < bd) { bd = d; best = t; }
+      }
+      return best;
+    }
+    // (a water cell within r of (x, y), nearest first - or null)
+    function waterNear(x, y, r) {
+      let best = null, bd = Infinity;
+      for (let dy = -r; dy <= r; dy += 1) for (let dx = -r; dx <= r; dx += 1) {
+        const wx = x + dx, wy = y + dy;
+        if (wx < 1 || wy < 1 || wx >= W - 1 || wy >= H - 1 || (mat[wy * W + wx] & ID_MASK) !== M.WATER) continue;
+        const d = dx * dx + dy * dy;
+        if (d < bd) { bd = d; best = [wx, wy]; }
+      }
+      return best;
+    }
+    // (by the system's kind: its next mark from (x, y); what of the mark a tip at (x, y) may grip; how
+    // many tips may grip one)
+    const aimFor = (sys, x, y) => (sys.kind === 'water' ? lakeFor(x, y) : targetFor(x, y));
+    const inReach = (sys, n, x, y) => (sys.kind === 'water' ? waterNear(x, y, WATER_REACH) : oreNear(n, x, y, REACH));
+    const gripMax = (n) => (n.lake ? LAKE_GRIP : GRIP_MAX);
     // (the best body for a tip at (x, y) to go for: the most ore for the way to it, within SENSE,
     // not gripped by GRIP_MAX tips already)
     function targetFor(x, y) {
@@ -137,10 +192,16 @@
     // re-seats its main on an age-up - WGM's seatChain)
     function originOf(city) {
       const rec = city.main && world.buildings ? world.buildings[city.main.owner - 1] : null;
-      if (!rec || rec.underConstruction || !rec.cores || !rec.cores.length) return null;
-      const core = rec.cores.find((k) => k.vault) || rec.cores[0];
-      const ox = Math.round(core.vault ? (core.vault.x0 + core.vault.x1) / 2 : core.x);
-      let oy = Math.round(core.vault ? core.vault.bottom + 1 : core.y + DROP);
+      if (!rec || !rec.cores || !rec.cores.length) return null;
+      return originUnder(rec);
+    }
+    // (under a building: its core's, or - a farm with none recorded - its body's middle)
+    function originUnder(rec) {
+      if (!rec || rec.underConstruction) return null;
+      const core = rec.cores && rec.cores.length ? rec.cores.find((k) => k.vault) || rec.cores[0] : null;
+      if (!core && !rec.body) return null;
+      const ox = Math.round(core ? (core.vault ? (core.vault.x0 + core.vault.x1) / 2 : core.x) : (rec.body.left + rec.body.right) / 2);
+      let oy = Math.round(core ? (core.vault ? core.vault.bottom + 1 : core.y + DROP) : (rec.ground ?? rec.body.bottom) + 1);
       // (below the supply lines under it - a bundle under the street, the casing round its core - and
       // below its building's footings: a pocket of ground between the vault and a bundle, or between
       // the vault's slab and a grade beam under it (?scale=2: one row of soil between them, the piles
@@ -166,13 +227,35 @@
         const o = originOf(city);
         if (!o) continue;
         const [ox, oy] = o;
-        const sys = { city, side: city.faction || 'neutral', ox, oy, cells: new Set(), tips: [], budget: 0, dying: [], life: new Map(), lastCheck: world.tick || 0, linkSince: -1 };
+        const sys = { kind: 'ore', city, side: city.faction || 'neutral', ox, oy, cells: new Set(), tips: [], budget: 0, dying: [], life: new Map(), lastCheck: world.tick || 0, linkSince: -1 };
         systems.push(sys);
         lay(sys, ox, oy);
         const tip = newTip(sys, ox, oy, null);
         tip.neck = NECK;
       }
     }
+    // (the farms with no water in reach - WGM's stepWells found none: no lake by it, no aquifer under it
+    // - one system of water roots each, from under its core)
+    function adoptFarms() {
+      const wells = world.wells;
+      if (!wells) return;
+      for (const b of world.buildings || []) {
+        if (!b || b.type !== 'farm' || !b.body || b.dismantled || b.ruined) continue;
+        const w = wells.get(b.id);
+        if (!w || w.by !== 'none' || systems.some((s) => s.farm === b)) continue;
+        const o = originUnder(b);
+        if (!o) continue;
+        const [ox, oy] = o;
+        const sys = { kind: 'water', farm: b, city: null, side: b.faction ?? b.side ?? 'neutral', ox, oy, cells: new Set(), tips: [], budget: 0, dying: [], life: new Map(), lastCheck: world.tick || 0, linkSince: -1, watered: false };
+        systems.push(sys);
+        lay(sys, ox, oy);
+        const tip = newTip(sys, ox, oy, null);
+        tip.neck = NECK;
+      }
+    }
+    // (a system's home gone: its capital fallen; its farm ruined, taken down or no longer the map's)
+    const fallen = (sys) => (sys.kind === 'water' ? !sys.farm.body || sys.farm.dismantled || sys.farm.ruined || (world.buildings || [])[sys.farm.id - 1] !== sys.farm : sys.city.fallen);
+    const originOfSys = (sys) => (sys.kind === 'water' ? originUnder(sys.farm) : originOf(sys.city));
     // One step of a growing tip: down its neck first, then to its body's ore - the way that comes
     // nearest, the way it was going on a tie; held up (STUCK steps no nearer), it feels its way round
     // what is in its way, never back over its own path; GIVE_UP steps without nearing, it stops.
@@ -182,7 +265,7 @@
         const y = tip.y + 1;
         if (!stepOK(sys, tip.x, y)) { tip.neck = 0; return 0; }
         const c = lay(sys, tip.x, y); tip.y = y; tip.neck -= 1;
-        if (tip.neck === 0) { tip.target = targetFor(tip.x, tip.y); if (!tip.target) tip.done = true; else tip.best = Math.hypot(tip.target.x - tip.x, tip.target.y - tip.y); }
+        if (tip.neck === 0) { tip.target = aimFor(sys, tip.x, tip.y); if (!tip.target) tip.done = true; else tip.best = Math.hypot(tip.target.x - tip.x, tip.target.y - tip.y); }
         return c;
       }
       // (a link: back to its roots from the core's new place - joined once it lies beside them)
@@ -193,10 +276,10 @@
         }
       }
       const n = tip.target;
-      if (!tip.link && (!n || leftOf(n) <= 0)) { tip.target = targetFor(tip.x, tip.y); if (!tip.target) { tip.done = true; return 0; } tip.best = Math.hypot(tip.target.x - tip.x, tip.target.y - tip.y); tip.since = 0; return 0; }
-      // (near enough its ore: it grips the body, if the body has room for another tip)
-      if (!tip.link && oreNear(n, tip.x, tip.y, REACH)) {
-        if ((grips.get(n) || 0) < GRIP_MAX) { tip.grip = n; grips.set(n, (grips.get(n) || 0) + 1); tip.timer = 0; return 0; }
+      if (!tip.link && (!n || leftOf(n) <= 0)) { tip.target = aimFor(sys, tip.x, tip.y); if (!tip.target) { tip.done = true; return 0; } tip.best = Math.hypot(tip.target.x - tip.x, tip.target.y - tip.y); tip.since = 0; return 0; }
+      // (near enough its ore - or its lake's water: it grips the body, if the body has room for another tip)
+      if (!tip.link && inReach(sys, n, tip.x, tip.y)) {
+        if ((grips.get(n) || 0) < gripMax(n)) { tip.grip = n; grips.set(n, (grips.get(n) || 0) + 1); tip.timer = 0; return 0; }
         tip.target = null; return 0;
       }
       const tx = n.x, ty = n.y, wander = tip.since >= STUCK;
@@ -220,6 +303,7 @@
     // A gripping tip harvests: every DRILL_TIME the ore cell of its body nearest it is taken - the root
     // grows into it, closing over the hole, and its HM goes home to the core.
     function harvest(sys, tip, dt) {
+      if (sys.kind === 'water') { drink(sys, tip, dt); return; }
       const n = tip.grip;
       tip.timer += dt;
       while (tip.timer >= DRILL_TIME) {
@@ -240,6 +324,26 @@
         stats.harvested += 1;
         if (n.rootLeft <= 0) { release(tip); tip.target = null; return; }
       }
+    }
+    // A water tip drinks: every DRINK_TIME the water cell nearest it - through the bed over it - is
+    // taken, the lake the lower for it (the water over the cell runs down into it), and the farm is
+    // watered while it does; the lake gone from over it, it lets go and feels for another.
+    function drink(sys, tip, dt) {
+      tip.timer += dt;
+      while (tip.timer >= DRINK_TIME) {
+        tip.timer -= DRINK_TIME;
+        const at = waterNear(tip.x, tip.y, WATER_REACH + 1);
+        if (!at) { release(tip); tip.target = null; return; }
+        PW.set(world, at[0], at[1], M.AIR);
+        stats.drunk += 1;
+        deliverWater(sys, WATER_PER);
+      }
+    }
+    // (the water at the farm: its side's stock, as the lake pump's delivery is)
+    function deliverWater(sys, n) {
+      stats.water += n;
+      const st = world.stock && world.stock[sys.side];
+      if (st) st.water = (st.water || 0) + n;
     }
     function release(tip) {
       if (!tip.grip) return;
@@ -263,7 +367,7 @@
     // dies back, nearest the cut first. Its tips go with it.
     function check(sys, tick) {
       for (const i of sys.cells) if ((mat[i] & ID_MASK) !== M.ROOT) sys.cells.delete(i);
-      const o = originOf(sys.city);
+      const o = originOfSys(sys);
       if (o) { sys.ox = o[0]; sys.oy = o[1]; }
       // (what joins the core: its root cells near the core's place, ANCHOR at most - the core
       // re-seated away from them, a link grows from it back to the nearest, and till it joins -
@@ -311,18 +415,18 @@
         stats.died += 1;
       }
     }
-    // (a new tip, as the city's level allows: from the joined root nearest the best body still to be
-    // had - if its side holds the ground there; the core itself, if nothing of it is left)
+    // (a new tip, as the city's level allows - a farm's, one: from the joined root nearest the best body
+    // still to be had - if its side holds the ground there; the core itself, if nothing of it is left)
     function sprout(sys) {
-      const want = Math.min(6, 1 + (sys.city.level || 1));
+      const want = sys.kind === 'water' ? 1 : Math.min(6, 1 + (sys.city.level || 1));
       const live = sys.tips.filter((t) => !t.done);
       if (live.length >= want) return;
       if (live.some((t) => t.neck > 0)) return;
       let from = null, bd = Infinity, target = null;
-      if (!sys.cells.size) { from = [sys.ox, sys.oy]; target = targetFor(sys.ox, sys.oy); }
+      if (!sys.cells.size) { from = [sys.ox, sys.oy]; target = aimFor(sys, sys.ox, sys.oy); }
       else {
         // (the best body for the whole of it: from the core's place, then its nearest root cell)
-        target = targetFor(sys.ox, sys.oy + FAR);
+        target = aimFor(sys, sys.ox, sys.oy + FAR);
         if (!target) return;
         for (const i of sys.cells) {
           const x = i % W, y = (i / W) | 0, d = Math.hypot(target.x - x, target.y - y);
@@ -357,10 +461,10 @@
     function step(dt) {
       if (!on()) return;
       const tick = world.tick || 0;
-      if (tick % 30 === 0) adopt();
-      let cells = 0, tips = 0, gripping = 0;
+      if (tick % 30 === 0) { adopt(); adoptFarms(); }
+      let cells = 0, tips = 0, gripping = 0, farms = 0, watered = 0;
       for (const sys of systems) {
-        if (sys.city.fallen) { if (sys.cells.size) { for (const i of sys.cells) sys.dying.push(i); sys.cells.clear(); for (const t of sys.tips) { release(t); t.done = true; } } dieBack(sys); continue; }
+        if (fallen(sys)) { sys.watered = false; if (sys.cells.size) { for (const i of sys.cells) sys.dying.push(i); sys.cells.clear(); for (const t of sys.tips) { release(t); t.done = true; } } dieBack(sys); continue; }
         // (its growth this tick, shared by its growing tips, round and round)
         sys.budget = Math.min(sys.budget + GROW * dt, GROW);
         const growing = sys.tips.filter((t) => !t.done && !t.grip);
@@ -376,29 +480,40 @@
         for (const tip of sys.tips) if (tip.grip && !tip.done) harvest(sys, tip, dt);
         sys.tips = sys.tips.filter((t) => !t.done || t.grip);
         if (tick - sys.lastCheck >= CHECK) { sys.lastCheck = tick; check(sys, tick); sprout(sys); }
+        // (a farm is watered while a tip of its, still joined to it, drinks)
+        if (sys.kind === 'water') { sys.watered = sys.tips.some((t) => t.grip && !t.done); farms += 1; if (sys.watered) watered += 1; }
         dieBack(sys);
         if (tick % LIFE_EVERY === 0) life(sys);
         cells += sys.cells.size; tips += sys.tips.length; gripping += sys.tips.filter((t) => t.grip).length;
       }
       if (tick % LIFE_EVERY === 0) gen += 1;
-      stats.systems = systems.length; stats.cells = cells; stats.tips = tips; stats.gripping = gripping;
+      stats.systems = systems.length; stats.cells = cells; stats.tips = tips; stats.gripping = gripping; stats.farms = farms; stats.watered = watered;
     }
-    // The Life on the casings: white over the black metal, where the camera looks.
+    // The Life on the casings: white over the black metal, where the camera looks - a farm's water
+    // roots' a pale blue, so the two kinds read apart.
+    const LIFE_TONES = { ore: 'rgba(236, 238, 244, 0.92)', water: 'rgba(150, 196, 240, 0.92)' };
     function draw(renderer) {
       if (!on() || !systems.length) return;
       const { ctx, camera, view } = renderer;
       const z = camera.zoom, size = Math.max(1, Math.round(z));
       const x0 = camera.x - 2, y0 = camera.y - 2, x1 = camera.x + view.width / z + 2, y1 = camera.y + view.height / z + 2;
-      ctx.fillStyle = 'rgba(236, 238, 244, 0.92)';
-      ctx.beginPath();
-      for (const sys of systems) for (const i of sys.life.keys()) {
-        const x = i % W, y = (i / W) | 0;
-        if (x < x0 || x > x1 || y < y0 || y > y1) continue;
-        ctx.rect(Math.round((x - camera.x) * z), Math.round((y - camera.y) * z), size, size);
+      for (const kind of ['ore', 'water']) {
+        ctx.fillStyle = LIFE_TONES[kind];
+        ctx.beginPath();
+        for (const sys of systems) {
+          if (sys.kind !== kind) continue;
+          for (const i of sys.life.keys()) {
+            const x = i % W, y = (i / W) | 0;
+            if (x < x0 || x > x1 || y < y0 || y > y1) continue;
+            ctx.rect(Math.round((x - camera.x) * z), Math.round((y - camera.y) * z), size, size);
+          }
+        }
+        ctx.fill();
       }
-      ctx.fill();
     }
-    const api = { step, draw, stats, systems, GROW, DRILL_TIME };
+    // (is this farm watered by its roots? - WGM's stepWells asks, for a farm with no other water)
+    const watered = (id) => systems.some((s) => s.kind === 'water' && s.farm.id === id && s.watered);
+    const api = { step, draw, stats, systems, watered, GROW, DRILL_TIME, DRINK_TIME };
     world.roots = api;
     return api;
   }
@@ -410,5 +525,7 @@
     create: (world) => world.roots || createRoots(world),
     step: (world, dt) => (world.roots || createRoots(world)).step(dt),
     draw: (renderer, world) => { if (world && world.roots) world.roots.draw(renderer); },
+    // (a farm watered by its water roots - WGM's stepWells, for a farm with no lake or well)
+    watered: (world, id) => !!(world && world.roots && world.roots.watered(id)),
   };
 })();

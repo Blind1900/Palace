@@ -45,6 +45,9 @@ function site(len) {
     return { x0: x, g };
   };
   // (from a whole column: at the game's scale a stretch's ends may fall between columns)
+  // (at ?scale=2 the wilds are a third of today's in metres, and the flat stretches run out before the
+  // last courses: then one less flat, its dips filled with the stone laid under it - then rougher yet)
+  for (const rough of K === 1 ? [sc(60)] : [sc(60), sc(160), sc(400)])
   for (const zone of layout.wilds) for (let x = Math.ceil(zone.x0) + sci(60); x + len < zone.x1 - sci(60); x += sci(40)) {
     if (used.some(([a, b]) => x < b + sci(60) && x + len > a - sci(60))) continue;
     // (clear of buildings - an outpost, a bunker in the wilds: the cells cleared and laid over one are
@@ -52,7 +55,7 @@ function site(len) {
     if ((world.buildings || []).some((bd) => bd.body && x < bd.body.right + sci(60) && x + len > bd.body.left - sci(60))) continue;
     const tops = Array.from({ length: len + 1 }, (_, d) => world.groundTop[x + d]);
     const g = Math.min(...tops);
-    if (Math.max(...tops) - g > sc(60)) continue;
+    if (Math.max(...tops) - g > rough) continue;
     used.push([x, x + len, g]);
     return lay(x, g, tops);
   }
@@ -60,11 +63,12 @@ function site(len) {
   // a stretch long enough of one done with, laid afresh as the bumps' courses are - all of its course
   // cleared away, stone 60 deep under it, nothing owned on it - the one used longest ago first, never
   // the first stretch: the costs' tank is put on it last. Never at k = 1, where the wilds have room)
+  // (not the stretch just handed out, while there is another: two asked for together - the road
+  // tunnel's and the barricades' - would be one, the tunnel's blocks laid over the barricades' road)
+  for (const avoid of [lastGiven, null])
   for (let n = 1; n < used.length; n += 1) {
     const i = 1 + (relaid + n - 1) % (used.length - 1), [x, x1, g] = used[i];
-    // (never the stretch just handed out: two asked for together - the road tunnel's and the
-    // barricades' - would be one, the tunnel's blocks laid over the barricades' road)
-    if (x1 - x < len || x === lastGiven) continue;
+    if (x1 - x < len || x === avoid) continue;
     relaid = i; len = x1 - x;
     // (and no tunnel: the road tunnel's course marks its cells so - a tank on it after would stop at it)
     for (let xx = x; xx <= x + len; xx += 1) for (let y = g - sci(170); y <= g + sci(60); y += 1) { PW.setOwner(world, xx, y, 0); PW.setFlag(world, xx, y, PW.FLAG.TUNNEL, false); }
