@@ -32,6 +32,7 @@
   const COVER = sci(6);         // rows of ground a root keeps over it (it never breaks the surface)
   const HALF = (sci(3) - 1) >> 1;   // (cells either side of a root's middle: 1 today, none at k = 4)
   const NEAR = sci(2), BOX_PAD = sci(2), DROP = sci(4), DOWN = sci(60), FAR = sc(200);   // (lengths, over k)
+  const LINES = sci(90);        // (rows under a core the supply lines are looked for: the deepest bundle's, and more)
   const HARD = 0.5;             // ground this hard or harder (stone)...
   const HARD_COST = 2.5;        // ...costs this many cells' growth a cell: soil one, stone 2.5 (the proposal's 0.4)
   const STUCK = sci(30);        // steps without coming nearer, then a tip feels its way round (a step is a cell: a length)
@@ -139,21 +140,30 @@
       const core = rec.cores.find((k) => k.vault) || rec.cores[0];
       const ox = Math.round(core.vault ? (core.vault.x0 + core.vault.x1) / 2 : core.x);
       let oy = Math.round(core.vault ? core.vault.bottom + 1 : core.y + DROP);
+      // (below the supply lines under it - a bundle under the street, the casing round its core: a
+      // pocket of ground between the vault and a bundle would fence the roots in for good, as a root
+      // never breaks a pipe. The deepest line within LINES rows, and the ground under it)
+      for (let k = 0, top = oy; k < LINES; k += 1) {
+        const y = top + k;
+        if (y >= H - 2) break;
+        if ((mat[y * W + ox] & ID_MASK) === M.PIPE || (PW.getFlags(world, ox, y) & (PW.FLAG.HOLLOW || 0)) || PW.getOwner(world, ox, y) >= 60000) oy = y + 1;
+      }
       for (let k = 0; k < DOWN && !growable(ox, oy); k += 1) oy += 1;
       return growable(ox, oy) ? [ox, oy] : null;
     }
-    // (the capitals with a side, standing - a match's left and right, the lab's own - one system of
-    // roots each, from its main core; neutral towns grow none)
+    // (the capitals standing - a match's left and right, the lab's own, and the neutral towns' (the
+    // user's, 2026-12-03: "neutrals' main buildings have their own roots") - one system of roots each,
+    // from its main core; a neutral's HM goes to the neutral side's stock where there is one)
     function adopt() {
       const G = world.capitalGrowth;
       if (!G || !G.cities) return;
       for (const city of G.cities) {
-        if (city.fallen || city.kind !== 'capital' || !city.faction || city.faction === 'neutral') continue;
+        if (city.fallen || city.kind !== 'capital') continue;
         if (systems.some((s) => s.city === city)) continue;
         const o = originOf(city);
         if (!o) continue;
         const [ox, oy] = o;
-        const sys = { city, side: city.faction, ox, oy, cells: new Set(), tips: [], budget: 0, dying: [], life: new Map(), lastCheck: world.tick || 0, linkSince: -1 };
+        const sys = { city, side: city.faction || 'neutral', ox, oy, cells: new Set(), tips: [], budget: 0, dying: [], life: new Map(), lastCheck: world.tick || 0, linkSince: -1 };
         systems.push(sys);
         lay(sys, ox, oy);
         const tip = newTip(sys, ox, oy, null);
