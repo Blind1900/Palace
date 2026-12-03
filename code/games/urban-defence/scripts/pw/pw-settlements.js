@@ -123,7 +123,7 @@
   }
   // The deepest cut or fill a pad laid out on the land may take (about 1.4 m): deeper than that,
   // the pad does not belong there.
-  const PAD_DEPTH = 20;
+  const PAD_DEPTH = Math.max(1, Math.round(20 / ((PW.SCALE && PW.SCALE.k) || 1)));
   // How far the ground over [x0, x1] strays from the level padY (the deepest cut or fill a pad
   // there would need).
   function padDepth(world, x0, x1, padY) {
@@ -436,7 +436,7 @@
   // perforated end set flush in the floor, the pipe straight down from it to the depth the water
   // main runs at. No chamber, no machine, no core of its own; the water is metered as before (no
   // cell is taken out of the lake).
-  const INTAKE_DOWN = 16;   // rows of pipe from the bed down to where the main's riser takes it
+  const INTAKE_DOWN = Li(16);   // rows of pipe from the bed down to where the main's riser takes it
   function lakePump(world, lake, towardX, style, owner, taken = () => false) {
     const site = pumpSite(world, lake, towardX, taken);
     if (!site) return null;
@@ -1057,21 +1057,21 @@
         const canvas = make(lot, style, facing, neutral ? 0 : dir, index);
         // (a farm keeps open ground beside it for its yard and field to grow into; the machine
         // rows of the old per-resource lines are gone - the bundle connects through the cores)
-        const plantW = lot.type === 'farm' ? 110 : 0;
+        const plantW = lot.type === 'farm' ? Li(110) : 0;
         return { ...lot, facing, canvas, plantW, bodyWidth: canvas.body.right - canvas.body.left + 1 };
       });
-      const gapFor = () => neutral ? random.int(8, 44) : random.int(24, 120);
+      const gapFor = () => Li(neutral ? random.int(8, 44) : random.int(24, 120));
       // A building's machines stand in the gap after it, in the order the lots are laid; the last
       // lot's (the front, with the runway beyond it) in the gap before it.
       const plantSpan = (edge, side, width) => ({ edge, side, x0: side > 0 ? edge + 1 : edge - width, x1: side > 0 ? edge + width : edge - 1 });
       // Place from the rear (bases) or centred (neutrals), dropping optional lots that don't fit.
-      const runwayLength = 380;
-      let total = lots.reduce((sum, lot) => sum + lot.bodyWidth + lot.plantW, 0) + 60 * (lots.length - 1);
+      const runwayLength = Li(380);
+      let total = lots.reduce((sum, lot) => sum + lot.bodyWidth + lot.plantW, 0) + Li(60) * (lots.length - 1);
       // (a base's runway lies on its own site, short of the wild land's mountains and lakes)
-      const room = site.x1 - site.x0 - (neutral ? 40 : runwayLength + 60);
+      const room = site.x1 - site.x0 - (neutral ? Li(40) : runwayLength + Li(60));
       while (total > room && lots.some((lot) => lot.optional)) {
         const index = lots.findIndex((lot) => lot.optional);
-        total -= lots[index].bodyWidth + lots[index].plantW + 60;
+        total -= lots[index].bodyWidth + lots[index].plantW + Li(60);
         lots.splice(index, 1);
       }
       const placed = [];
@@ -1083,7 +1083,7 @@
       const relief = !!PW.foundations;
       if (relief) {
         const step = neutral ? 1 : dir;
-        const gaps = lots.map(() => (neutral ? random.int(4, 16) : random.int(20, 80)));
+        const gaps = lots.map(() => Li(neutral ? random.int(4, 16) : random.int(20, 80)));
         const lay = (start) => {
           const row = [];
           let cursor = start;
@@ -1559,7 +1559,7 @@
   // A HESCO gabion on a terrace tread: a wire basket of ballast, drawn as a sand-coloured block
   // with the mesh as a dark grid over its face and a folded steel lip along the top. (Solid as a
   // foundation: the mesh is what keeps a basket of sand standing.)
-  const HESCO_W = 12, HESCO_H = 12;
+  const HESCO_W = Li(12), HESCO_H = Li(12);
   function hesco(world, tread, style, random) {
     const x0 = tread.side > 0 ? tread.x - HESCO_W + 1 : tread.x;
     const sandy = [172 - random.int(0, 14), 152 - random.int(0, 12), 110 - random.int(0, 10)];
