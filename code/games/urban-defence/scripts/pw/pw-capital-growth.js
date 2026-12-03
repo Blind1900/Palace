@@ -12,6 +12,11 @@
   const PW = window.PW;
   const { M, FLAG } = PW;
   const Q = { quiet: true };
+  // (the rescale, PW.SCALE: a length in today's cells at this scale - L(n) as a distance, Li(n) in
+  // whole cells (never under 1) for a stride, an offset or a count of rows; both are n at the default)
+  const SCALE_K = (PW.SCALE && PW.SCALE.k) || 1;
+  const L = (n) => n / SCALE_K;
+  const Li = (n) => (SCALE_K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / SCALE_K)));
 
   const GROW_EVERY = 3.2;        // growth-seconds between a city's actions
   const MAX_LEVEL = 7;
@@ -20,19 +25,19 @@
   const TUNNEL_MAX = 560;        // N3: longest drive the crews bore through a mountain
   const TUNNEL_CLEAR = 38;       // ...headroom over its floor: the tallest hull and its margin
   const FARM_BRIDGE_LEVEL = 3;   // N46: farms bridge small water from this level...
-  const FARM_BRIDGE_MAX = 72;    // ...and only this narrow (a lesser bridge)
-  const CAPITAL_BRIDGE_MAX = 1400;
-  const TIGHTEN = 3, GAP_MIN = 7;    // N43: gaps tighten toward the centre as the city levels
-  const SPREAD_RING = 12;            // N94: each ring out stands this much further from the last
-  const GAP0 = 12, GAP_RING = 9;     // (fallback only: lots carry their own gap now - N51)
+  const FARM_BRIDGE_MAX = L(72);    // ...and only this narrow (a lesser bridge)
+  const CAPITAL_BRIDGE_MAX = L(1400);
+  const TIGHTEN = L(3), GAP_MIN = L(7);    // N43: gaps tighten toward the centre as the city levels
+  const SPREAD_RING = L(12);            // N94: each ring out stands this much further from the last
+  const GAP0 = L(12), GAP_RING = L(9);     // (fallback only: lots carry their own gap now - N51)
   const APPEND_EVERY = 110;      // growth-seconds before a side's edge creeps out another ring
   const INFILL_EVERY = 160;      // growth-seconds between looks for a gap worth filling in (N51)
   const AGE_PER_LEVEL = 140;     // N48: a building levels up as it stands - one level per this much age
   // N54: growth shapes the ground. A spreading town or farm regrades the span ahead into one
   // straight slope - built along the original shape - but only while the work is modest.
-  const GRADE = { maxSlope: 0.5, maxMove: 26 };         // a town's earthworks (streets take a 1-in-2)
-  const FARM_GRADE = { maxSlope: 0.4, maxMove: 20 };    // a farm's lighter ones
-  const CLAIM = 46;              // land a city claims beyond its built edge (where merges happen)
+  const GRADE = { maxSlope: 0.5, maxMove: L(26) };         // a town's earthworks (streets take a 1-in-2)
+  const FARM_GRADE = { maxSlope: 0.4, maxMove: L(20) };    // a farm's lighter ones
+  const CLAIM = L(46);              // land a city claims beyond its built edge (where merges happen)
   const RIPEN = 1 / 260;         // crop growth per growth-second: a field ripens in ~4 lab minutes
 
   function createCapitalGrowth(world, opts = {}) {
@@ -112,7 +117,7 @@
     const wetAt = (x) => (PW.get(world, x, world.groundTop[x]) & 63) === M.WATER;
     // Water bodies and mountain flanks, judged once on the natural ground: the barriers growth
     // stops at (N44). Steepness is judged over 16 columns, like ploughable land (about 1 in 1.8).
-    const HILL_RISE = 176;   // N144: a road tunnel's bore (96) and 80 rows of rock over it
+    const HILL_RISE = L(176);   // N144: a road tunnel's bore (96) and 80 rows of rock over it
     function computeBarriers() {
       const out = [], W = world.width;
       for (let x = 8; x < W - 8; x += 1) {
@@ -172,7 +177,7 @@
     const barriers = computeBarriers();
     // N104: the whole massif a mountain barrier belongs to - its flanks, the shelves and saddles
     // between them (pieces within RANGE_GAP of each other are one mountain to a road through it)
-    const RANGE_GAP = 260;
+    const RANGE_GAP = L(260);
     function mountainRange(b) {
       const ms = barriers.filter((q) => q.kind === 'mountain');
       let x0 = b.x0, x1 = b.x1, grew = true;
@@ -283,7 +288,7 @@
     // land's own grade until it meets the ground: it sits on the land, its floor met level, no flat
     // plinth stood up over a drop (the user's N127 rule too). The bank stops short of a neighbour's
     // works (their apron watch would read it as earthmoving), a road, water and the supply line.
-    const APRON = 160, APRON_GRADE = 0.45;
+    const APRON = Li(160), APRON_GRADE = 0.45;
     function apronFill(city, lot, ground) {
       const p = lot.placed;
       let filled = false;
@@ -464,7 +469,7 @@
       // (from the top of its canvas: a tower's crown stands well over its body's top - left behind,
       // it floated in the sky over the new tower, the seed-11 re-seat)
       const rec = world.buildings[lot.owner - 1];
-      const canvasTop = rec && Number.isFinite(rec.oy) ? rec.oy : p.y0 - 220;
+      const canvasTop = rec && Number.isFinite(rec.oy) ? rec.oy : p.y0 - Li(220);
       const y0 = Math.max(2, Math.min(p.y0 - 4, canvasTop - 2)), y1 = Math.min(world.height - 30, p.y1 + 150);
       let boreL = Infinity, boreR = -Infinity;
       for (let y = y0; y <= y1; y += 1) for (let x = x0; x <= x1; x += 1) {
@@ -601,7 +606,7 @@
         // (NARROW seams only: a run of at most SEAM wide between solid shoulders. The first cut
         // of this rule banked whole mountain-foot valleys before their tunnels were planned and
         // buried the portals - a wide fall is the land's own, a bridge's or a tunnel's job.)
-        const SEAM = 120;   // (wide enough for a portal-approach depression laneKeep hands over)
+        const SEAM = L(120);   // (wide enough for a portal-approach depression laneKeep hands over)
         // The gate is LOCATION, not material: the lane is the city's own span, so seams are
         // banked only strictly INSIDE its edges - never past them, where mountain notches and
         // future portals live. (Material couldn't tell: the city's own banking wears grass.)
@@ -627,7 +632,7 @@
           // a plateau's new cliff.)
           // (fixed, not read from PW.tanks: troopers walk these lanes too, and a raised tank climb
           // must not steepen every bank the city lays)
-          const TK = { MAX_SLOPE: 43, STEP: 22 };
+          const TK = { MAX_SLOPE: 43, STEP: L(22) };
           const MAXG = Math.tan((TK.MAX_SLOPE * Math.PI) / 180) * 0.72;
           const span = Math.max(1, rb - ra);
           // (the bank stays off what is not the LANE's: a FIELD keeps its crop - fields and
@@ -793,8 +798,8 @@
     // its mini cores while a town stands beside it - any town or seed next to it, of any side, with no
     // level asked when a bridge is already there. With both mini cores gone, a town beside it sets
     // new ones down.
-    const BRIDGE_COLS = 6, BRIDGE_NEAR = 500, MINI_W = 7, MINI_H = 10;
-    const PILE_MAX = 160;   // rows a pier's leg is driven on through a loose bed to firm ground
+    const BRIDGE_COLS = Li(6), BRIDGE_NEAR = L(500), MINI_W = Li(7), MINI_H = Li(10);
+    const PILE_MAX = Li(160);   // rows a pier's leg is driven on through a loose bed to firm ground
     const bridgeWorks = () => world.bridgeWorks || (world.bridgeWorks = []);
     const bridgeAt = (b) => bridgeWorks().find((br) => Math.abs(br.x0 - (b.x0 - 2)) < 8 && Math.abs(br.x1 - (b.x1 + 2)) < 8) || null;
     function bridge(city, b, strong) {
@@ -1511,14 +1516,14 @@
       // N54: the ground ahead is graded in strides into straight slopes while the work is
       // modest. The spread then reads the smoothed ground: a graded stretch packs close, and
       // ground the earthworks refuse still spreads the N51 way or blocks as a barrier.
-      regradeRun(city.edge[side], city.edge[side] + dir * (GAP_MIN + 21 + w + 36), GRADE);
+      regradeRun(city.edge[side], city.edge[side] + dir * (GAP_MIN + L(21) + w + L(36)), GRADE);
       // N51: the town spreads out - gaps start loose and varied, with the odd plaza-sized hole
       // left open (one lot in six), and the infill fills them in as it grows (the tightening
       // on level-up pulls the centre in besides).
       // N94 (the user's): and the further out a ring, the further apart - the capital's middle
       // the densest
-      lot.gapWant = GAP_MIN + rand.int(8, 34) + (rand.int(0, 5) === 0 ? 110 + rand.int(0, 50) : 0)
-        + terrainGap(city.edge[side], city.edge[side] + dir * (w + 36)) + (PW.NO_RING_SPREAD ? 0 : ring * SPREAD_RING);
+      lot.gapWant = GAP_MIN + L(rand.int(8, 34)) + (rand.int(0, 5) === 0 ? L(110 + rand.int(0, 50)) : 0)
+        + terrainGap(city.edge[side], city.edge[side] + dir * (w + L(36))) + (PW.NO_RING_SPREAD ? 0 : ring * SPREAD_RING);
       let cursor = city.edge[side] + dir * lot.gapWant;
       let far = cursor + dir * (w + 6);
       if (far < 80 || far > world.width - 80) { city.blocked[side] = 'edge'; return false; }
@@ -1965,7 +1970,7 @@
           if (dir > 0 ? outer <= inner : outer >= inner) continue;
           const lo = Math.min(inner, outer), hi = Math.max(inner, outer);
           if (x < lo + 20 || x > hi - 20) continue;            // the drop must point into this gap
-          if (hi - lo < 116 + 2 * GAP_MIN) continue;           // the tower needs its slot
+          if (hi - lo < L(116) + 2 * GAP_MIN) continue;           // the tower needs its slot
           const lot = { type: 'military', level: Math.max(1, city.level - 2), age: 0, ring: i, side, bornLevel: city.level,
             variant: 'tower', seedN: seedN += 17, owner: 0, gapWant: GAP_MIN + rand.int(2, 8) };
           lot.canvas = canvasFor(city, lot);
@@ -2031,7 +2036,7 @@
         if (!armoured(a) || !armoured(b2)) continue;
         const [L, R] = a.placed.worksR < b2.placed.worksR ? [a, b2] : [b2, a];
         const x0 = L.placed.worksR + 1, x1 = R.placed.worksL - 1;
-        if (x1 - x0 < 2 || x1 - x0 > 160) continue;
+        if (x1 - x0 < Li(2) || x1 - x0 > L(160)) continue;
         for (let x = x0; x <= x1; x += 1) {
           const g = world.groundTop[x];
           // the apron is FLUSH with the grade - the grass row becomes plate, no step to climb
@@ -2055,7 +2060,7 @@
     function layRunway(city) {
       const rec = world.buildings[city.main.owner - 1];
       if (!rec || !rec.runway || !ST.paveRunway) return;
-      const len = Math.min(rec.runway.length || 380, 380);
+      const len = Math.min(rec.runway.length || Li(380), Li(380));
       const from = rec.runway.from, dir = rec.runway.direction, end = from + dir * len;
       if (Math.min(from, end) < 60 || Math.max(from, end) > world.width - 60) return;
       if (barrierIn(Math.min(from, end), Math.max(from, end))) return;   // never over water or a flank
@@ -2078,9 +2083,9 @@
       const from = dir > 0 ? lot.placed.worksR + 2 : lot.placed.worksL - 2;
       const lots = city.rings[lot.side];
       const next = lots[lot.ring + 1];
-      const open = next && next.placed ? Math.abs((dir > 0 ? next.placed.worksL : next.placed.worksR) - from) - 4 : 150;
-      let padLen = Math.max(24, Math.min(170, open));
-      let paveLen = Math.min(200, padLen + (next && next.placed ? 26 : 0));
+      const open = next && next.placed ? Math.abs((dir > 0 ? next.placed.worksL : next.placed.worksR) - from) - Li(4) : Li(150);
+      let padLen = Math.max(Li(24), Math.min(Li(170), open));
+      let paveLen = Math.min(Li(200), padLen + (next && next.placed ? Li(26) : 0));
       let end = from + dir * paveLen;
       if (Math.min(from, end) < 60 || Math.max(from, end) > world.width - 60) { city.runwayNote = 'edge'; return; }
       // a pond or a flank in the way shortens the strip - the runway stops at the shore.
@@ -2129,7 +2134,9 @@
     // doorway cut into the neighbour at every floor with a room behind the wall. The weld
     // belongs to the wing's owner; a dismantled wing takes it up (eraseLot wipes weldSpan),
     // and a re-seated neighbour gets it laid afresh (the signature goes stale).
-    const S = PW.buildingKit.S;   // (KIT is declared further down; the kit global is loaded first)
+    // (KIT is declared further down; the kit global is loaded first. The weld works in world space
+    // against reduced buildings: the kit's storey, slab and door at this scale)
+    const S = SCALE_K === 1 ? PW.buildingKit.S : { FLOOR: Li(PW.buildingKit.S.FLOOR), SLAB: Li(PW.buildingKit.S.SLAB), DOOR_H: Li(PW.buildingKit.S.DOOR_H) };
     function clearWeld(l, key) {
       const w = l[key];
       if (!w) { l[key] = null; return; }
@@ -2155,7 +2162,7 @@
       const b = dir > 0 ? n.placed.worksL - 1 : l.placed.worksL - 1;
       const gapW = b - a + 1;
       // (N94 stands the outer rings further apart: a wing still meets its neighbour across it)
-      if (gapW < 1 || gapW > 66) return false;
+      if (gapW < 1 || gapW > L(66)) return false;
       // N97: the faces are met as they STAND - so the weld waits until both buildings have risen
       // (N73, as the joints do), and is laid once more when both are whole: a weld laid round a
       // blueprint met no face and carried nothing across (the user's gaps).
@@ -2240,15 +2247,15 @@
       // face stands at that row
       for (const f of wing) {
         const face = faceAt.get(f.y - 2);
-        const wallX0 = face !== undefined ? (dir > 0 ? face : face - 7) : (dir > 0 ? n.placed.worksL : n.placed.worksR - 7);
-        const probeX = dir > 0 ? wallX0 + 9 : wallX0 - 2;
+        const wallX0 = face !== undefined ? (dir > 0 ? face : face - Li(7)) : (dir > 0 ? n.placed.worksL : n.placed.worksR - Li(7));
+        const probeX = dir > 0 ? wallX0 + Li(9) : wallX0 - Li(2);
         let roomRows = 0;
         for (let yy = f.y - S.DOOR_H; yy < f.y; yy += 1) {
           if ((PW.get(world, probeX, yy) & 63) === M.AIR && PW.getLayer(world, 'back', probeX, yy)) roomRows += 1;
         }
         if (roomRows < S.DOOR_H * 0.6) continue;
         for (let yy = f.y - S.DOOR_H; yy < f.y; yy += 1) {
-          for (let d = 0; d < 8; d += 1) {
+          for (let d = 0; d < Li(8); d += 1) {
             const x = wallX0 + d;
             if (PW.getOwner(world, x, yy) !== n.owner) continue;
             const id = PW.get(world, x, yy) & 63;
@@ -2394,7 +2401,7 @@
     // over them). They are the main building's works, marked as its gate piers (record.gates), so
     // the base's own men pass them as they pass its halls; another side's are stopped.
     const POST_KINDS = ['watchtower', 'barracks', 'bunker'];
-    const FENCE_H = 13;
+    const FENCE_H = Li(13);
     function basePerimeter(city) {
       const rec = city.main && world.buildings[city.main.owner - 1];
       if (!rec || !rec.body) return;
@@ -2533,7 +2540,7 @@
     // park in its ground hall - whichever suits the pair - and at its middle a NEW PRIMAL
     // CORE in its own vault. When either neighbour re-seats, the joint is taken down first
     // and the pair may merge again once they stand still.
-    const JOINT_EVERY = 200, JOINT_MIN = 10, JOINT_MAX = 110;   // N70: a tight slot is the divided wall - it joints too
+    const JOINT_EVERY = 200, JOINT_MIN = L(10), JOINT_MAX = L(110);   // N70: a tight slot is the divided wall - it joints too
     const KIT = PW.buildingKit;
     const tone = KIT.tone;
     function jointDecorKind(a, b) {
@@ -2701,7 +2708,8 @@
           const decorKind = jointDecorKind(A.type, B.type);
           // N70: the spine climbs to the SHORTER tower's roofline, tying floors and roofs.
           const rise = riseFor(A.owner, B.owner);
-          const canvas = buildJoint(city.style, w, decorKind, rise);
+          // (drawn at today's detail - w cells at this scale are w x k of today's - then reduced)
+          const canvas = PW.scaleCanvas ? PW.scaleCanvas(buildJoint(city.style, Math.round(w * SCALE_K), decorKind, rise)) : buildJoint(city.style, w, decorKind, rise);
           const owner = allotOwner();
           // N73: the joint too - its core lands first, and the spine climbs out of it.
           const growJ = !!(world.repair && !PW.INSTANT_BUILDS);
@@ -2717,19 +2725,20 @@
           // N70: doorways through both towers' walls at every arm row with a room behind it,
           // so the floors genuinely run through the spine (the N66 weld's probe rule).
           {
-            const S3 = KIT.S;
+            // (the kit's storey and door at this scale: the towers stand reduced)
+            const S3 = { FLOOR: KIT.S.FLOOR / SCALE_K, DOOR_H: Li(KIT.S.DOOR_H) };
             const groundW = world.buildings[owner - 1].ground;
-            const arms = Math.floor((rise - 8) / S3.FLOOR);
+            const arms = Math.floor((rise - 8) / KIT.S.FLOOR);
             for (let j = 1; j <= arms + 3; j += 1) {
-              const fy = groundW - j * S3.FLOOR;
-              for (const [wallX0, probeX, into] of [[placed.worksL, placed.worksL + 9, L2], [placed.worksR - 7, placed.worksR - 9, R2]]) {
+              const fy = Math.round(groundW - j * S3.FLOOR);
+              for (const [wallX0, probeX, into] of [[placed.worksL, placed.worksL + Li(9), L2], [placed.worksR - Li(7), placed.worksR - Li(9), R2]]) {
                 let roomRows = 0;
                 for (let yy = fy - S3.DOOR_H; yy < fy; yy += 1) {
-                  if ((PW.get(world, probeX + (into === L2 ? -14 : 14), yy) & 63) === M.AIR && PW.getLayer(world, 'back', probeX + (into === L2 ? -14 : 14), yy)) roomRows += 1;
+                  if ((PW.get(world, probeX + (into === L2 ? -Li(14) : Li(14)), yy) & 63) === M.AIR && PW.getLayer(world, 'back', probeX + (into === L2 ? -Li(14) : Li(14)), yy)) roomRows += 1;
                 }
                 if (roomRows < S3.DOOR_H * 0.6) continue;
                 for (let yy = fy - S3.DOOR_H; yy < fy; yy += 1) {
-                  for (let d = 0; d < 8; d += 1) {
+                  for (let d = 0; d < Li(8); d += 1) {
                     const x = wallX0 + d;
                     if (PW.getOwner(world, x, yy) !== into.owner) continue;
                     const id = PW.get(world, x, yy) & 63;
@@ -2772,8 +2781,8 @@
     // piers: one holds while either leg runs unbroken from the deck to the bed. The longest
     // unheld run sags the deck a little further each check; past the limit the deck snaps at
     // the sag's centre and the freed span falls as rigid pieces for the fragments to break.
-    const SAG_SPAN = { strong: 120, plank: 70 };
-    const SNAP_SAG = 5;
+    const SAG_SPAN = { strong: L(120), plank: L(70) };
+    const SNAP_SAG = L(5);
     function legHolds(br, px) {
       for (let y = br.y + br.rows; y < world.height - 28; y += 1) {
         const id = PW.get(world, px, y) & 63;
@@ -2798,7 +2807,7 @@
     // seed 7's base and town farms all dry)
     // (DRILL_STEP: a well is down in about ten seconds - at 14 rows a step its farm stood dry most of
     // a match's first two minutes, and its town's fields gave nothing)
-    const WELL_REACH = 2400, LAKE_REACH = 700, DRILL_STEP = 40, DRILL_EVERY = 0.6;
+    const WELL_REACH = L(2400), LAKE_REACH = L(700), DRILL_STEP = Li(40), DRILL_EVERY = 0.6;
     function stepWells() {
       const wells = world.wells || (world.wells = new Map());
       const P = world.pipes, aquifers = (world.layout && world.layout.aquifers) || [], lakes = (world.layout && world.layout.lakes) || [];

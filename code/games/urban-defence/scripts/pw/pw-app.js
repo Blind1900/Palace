@@ -345,21 +345,24 @@
   // Every unit kind the selection knows (PS's modules, one API each): its list on the world,
   // its module, the box a click finds it by and the box its bracket frames. The small ones
   // come first - a trooper beside a tank is the one picked.
+  // (the click boxes round each unit, at the game's scale - PW.SCALE: today's numbers over k, a
+  // mech's over its own factor; identical at the default)
+  const us = (n) => (PW.sc ? PW.sc(n) : n), ms = (n) => (PW.SCALE ? n / PW.SCALE.mech : n);
   const defenceBox = (u) => {
-    const half = ((PW.defence && PW.defence.TYPES[u.type]) || { length: 100 }).length / 2;
-    return [u.x - half, u.y - 30, u.x + half, u.y];
+    const half = ((PW.defence && PW.defence.TYPES[u.type]) || { length: us(100) }).length / 2;
+    return [u.x - half, u.y - us(30), u.x + half, u.y];
   };
   const UNITS = [
     { kind: 'troop', list: () => world.troops, mod: () => PW.troops,
-      box: (t) => [t.x - 6, t.y - (t.crouch ? 19 : 27), t.x + 6, t.y + 3] },
+      box: (t) => [t.x - us(6), t.y - us(t.crouch ? 19 : 27), t.x + us(6), t.y + us(3)] },
     { kind: 'mech', list: () => world.mechs, mod: () => PW.mechs,
-      box: (m) => [m.x - 18, m.y - ((PW.mechs && PW.mechs.HEIGHT) || 74) - (m.lift || 0), m.x + 18, m.y + 3] },
+      box: (m) => [m.x - ms(18), m.y - ((PW.mechs && PW.mechs.HEIGHT) || ms(74)) - (m.lift || 0), m.x + ms(18), m.y + ms(3)] },
     { kind: 'jet', list: () => world.jets, mod: () => PW.jets,
-      box: (j) => { const half = ((PW.jets && PW.jets.LENGTH) || 150) / 2 + 3; return [j.x - half, j.y - 22, j.x + half, j.y + 20]; } },
+      box: (j) => { const half = ((PW.jets && PW.jets.LENGTH) || us(150)) / 2 + us(3); return [j.x - half, j.y - us(22), j.x + half, j.y + us(20)]; } },
     { kind: 'defence', list: () => world.defence, mod: () => PW.defence,
-      box: (u) => { const [x0, y0, x1, y1] = defenceBox(u); return [x0 - 2, y0 - 20, x1 + 2, y1 + 3]; } },
+      box: (u) => { const [x0, y0, x1, y1] = defenceBox(u); return [x0 - us(2), y0 - us(20), x1 + us(2), y1 + us(3)]; } },
     { kind: 'tank', list: () => world.tanks, mod: () => PW.tanks,
-      box: (t) => [t.x - 64, t.y - 50, t.x + 64, t.y + 8] },
+      box: (t) => [t.x - us(64), t.y - us(50), t.x + us(64), t.y + us(8)] },
   ];
   const unitAt = (x, y) => {
     for (const U of UNITS) {
