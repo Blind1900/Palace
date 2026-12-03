@@ -23,7 +23,7 @@
   // holds k^2 of today's ore, so it is worth k^2 the HM and takes k^2 the time to harvest - a body
   // gives the HM it gave, as fast. A root is a cell across at k = 4, three today)
   const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
-  const GROW = sc(24);          // cells/s a core's roots grow, shared by its growing tips (the user's)
+  const GROW = sc(17);          // cells/s a core's roots grow, shared by its growing tips (the user's: 24 proposed, 17 ruled 2026-12-03 on the test's screenshots)
   const DRILL_TIME = 0.55 * K * K;   // s a gripping tip takes over an ore cell - the miners' rate (the user's)
   const GRIP_MAX = 2;           // tips harvesting one ore body at once - as the miners' two
   const SENSE = sc(1600);       // cells: how far a tip feels for ore

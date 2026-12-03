@@ -1,5 +1,5 @@
 // DMG roots (the user's mining redesign, 2026-11-30; PLAY.md 2026-12-02), on the capital lab with
-// ?roots=1&det=1&seed=N: a capital grows its main core, and from under it its roots grow - 24 cells
+// ?roots=1&det=1&seed=N: a capital grows its main core, and from under it its roots grow - 17 cells
 // a second, shared by its tips (the user's, shown here with screenshots before the constant is kept)
 // - to the ore, grip it, harvest it at the miners' rate (0.55 s a cell, two tips a body at most)
 // and hand its HM home; a blast cutting a root kills the part beyond the cut back into the ground,
@@ -37,7 +37,8 @@ check(!!sys, `its roots start under its main core (${sys ? `at ${sys.ox},${sys.o
 if (!sys) return { checks, shots };
 await view('roots-0-start', sys.ox, sys.oy - sc(40), 5);
 
-// 2. Growth: 24 cells a second, shared by its tips - the length the tips grew over 20 s.
+// 2. Growth: 17 cells a second (the user's, 2026-12-03), shared by its tips - the length the tips grew
+// over 20 s: in soil a cell a cell, in stone 2.5, so somewhat under it over the two
 const steps0 = R.stats.steps;
 const t0 = world.tick;
 let firstGrip = -1;
@@ -65,7 +66,7 @@ for (let s = 0; s < 20 * 60; s += 1) {
 }
 const grew = R.stats.steps - steps0;
 const rate = grew / 20;
-check(rate >= sc(10) && rate <= sc(26), `its roots grow about ${R.GROW} cells a second (24 today's - ${(R.GROW * K * 0.07).toFixed(2)} m), shared by their tips (${rate.toFixed(1)} cells/s of root over 20 s, ${sys.tips.length} tips, ${sys.cells.size} cells of root)`);
+check(rate >= R.GROW * 0.4 && rate <= R.GROW * 1.1, `its roots grow about ${R.GROW} cells a second (${R.GROW * K} today's - ${(R.GROW * K * 0.07).toFixed(2)} m), shared by their tips (${rate.toFixed(1)} cells/s of root over 20 s, ${sys.tips.length} tips, ${sys.cells.size} cells of root)`);
 await view('roots-1-after-20s', sys.ox, sys.oy + sc(60), 3);
 
 // 3. Ore gripped and harvested at the miners' rate; HM handed home.
