@@ -181,7 +181,15 @@
           const dx = ax * sx, x = icx + dx;
           if (x < x0 || x > x1) break;
           const n = ax > ay ? ax : ay;
-          if (n < 2) continue;
+          if (n < 2) {
+            // (at the scale the middle cell is k of today's across: the half of it past the blast's
+            // own cell of today's - (k - 1) / 2 of today's cells - shields the ring round it, and so
+            // all beyond it; the other half each cell's own, in its break below. Without them every
+            // cell came k - 1 of today's cells short: a blast took out a third more rock than today's,
+            // in metres)
+            if (K > 1 && n === 1) shield[(y - y0) * bw + (x - x0)] = resist[mat[icy * W + icx] & ID_MASK] * (K - 1) / 2;
+            continue;
+          }
           const px = ax >= ay ? x - sx : icx + Math.round(dx * (n - 1) / n), py = ax >= ay ? icy + Math.round(dy * (n - 1) / n) : y - sy;
           shield[(y - y0) * bw + (x - x0)] = shield[(py - y0) * bw + (px - x0)] + resist[mat[py * W + px] & ID_MASK] * K;   // (a cell k times thicker shields k times as much: the same metres of rock stop the same blast)
         }
@@ -266,7 +274,9 @@
           }
         }
         if (id === M.AIR) continue;
-        if (id !== M.WATER && strength < hardness[id]) continue;
+        // (a cell k times thicker breaks where its middle would: half of the rest of it stands in
+        // front of that)
+        if (id !== M.WATER && strength - resist[id] * (K - 1) / 2 < hardness[id]) continue;
         const paint = layer(PAINT, x, y);
         // (the owner read above: only an open cell's is cleared with its back wall)
         const ownerId = backOwner;

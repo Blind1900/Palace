@@ -62,7 +62,10 @@
   // (a unit's eyes, and the middle of its body - where it is aimed at)
   // (offsets in cells: a trooper's, a tank's, a turret's over k; a mech's over SCALE.mech)
   const EYE = { man: sc(2), manUp: sc(4), tank: sc(30), mech: mc(14), mechLift: mc(30), mechUp: mc(2), turret: sc(4), battery: sc(30) };
-  const MID = { crouched: sc(10), man: sc(16), tank: sc(14), turret: sc(4), battery: sc(16) };
+  // (a man's middle: 11 and 17 cells over the ground he stands on at k = 1, a height, over k - less
+  // the row his feet are in. Counted from that row, at k = 4 it was most of a cell high, and a man
+  // crouched behind a bump as high as him was shot over it)
+  const MID = { crouched: sc(11) - 1, man: sc(17) - 1, tank: sc(14), turret: sc(4), battery: sc(16) };
   function eyes(u) {
     switch (u.kind) {
       case 'trooper': return { x: u.x + u.facing * EYE.man, y: u.y - (u.crouch ? PW.troops.CROUCH : PW.troops.HEIGHT) + EYE.manUp };

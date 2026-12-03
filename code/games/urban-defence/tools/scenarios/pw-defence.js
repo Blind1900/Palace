@@ -4,6 +4,8 @@
 // open ground fall; a Patriot battery brings down a jet of the other side. The world runs.
 const { world, layout } = pwApp;
 const { M } = PW;
+// (the game's scale - PW.SCALE: lengths in cells are today's over k; k = 1 as before)
+const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
 const shots = [];
@@ -25,6 +27,22 @@ const placeClear = (spec, xs) => {
   return null;
 };
 const along = (x0, step, n) => Array.from({ length: n }, (_, k) => x0 + step * k);
+// (a launcher in the open at the game's scale: the trees standing over it, within r, cleared - a
+// rocket fired through a tree's crown may burst in it, the user's 2026-12-02 rule, and the smaller
+// world sets some of these launchers down in a wood. Today's courses, k = 1, are left as they were)
+const clearTrees = (x, r = sc(120)) => {
+  if (K === 1) return;
+  for (const p of world.flora || []) {
+    if (p.kind !== 'tree' || p.felled || p.x >= x + r || p.x + p.width <= x - r) continue;
+    for (let y = p.y; y < p.y + p.height; y += 1) for (let xx = p.x; xx < p.x + p.width; xx += 1) {
+      if (!(PW.getFlags(world, xx, y) & PW.FLAG.FLORA)) continue;
+      PW.setLayer(world, 'deco', xx, y, 0);
+      PW.setFlag(world, xx, y, PW.FLAG.FLORA | PW.FLAG.WOOD | PW.FLAG.CHARRED, false);
+    }
+    p.felled = true;
+    world.floraIndex = null;
+  }
+};
 
 // 1 and 2. A town of one side with a Dome battery beside it; a launcher of the other side 2400 cells
 // off. Its first salvo, at the town, goes up on the high arc - and coming down the battery destroys
@@ -38,9 +56,10 @@ const along = (x0, step, n) => Array.from({ length: n }, (_, k) => x0 + step * k
     fresh();
     const side = sideOf(town), mid = Math.round((town.body.left + town.body.right) / 2);
     // (the launcher 3000 off, the way there is more world)
-    const dir = mid < world.width / 2 ? 1 : -1, lx = mid + dir * 3000;
+    const dir = mid < world.width / 2 ? 1 : -1, lx = mid + dir * sci(3000);
     const L = D.create(world, { type: 'launcher', x: lx, side: 'raiders', facing: -dir, style: 'gothic' });
-    const B = placeClear({ type: 'dome', side, facing: dir }, along(mid - dir * 160, -dir * 40, 40));
+    clearTrees(L.x);
+    let B = placeClear({ type: 'dome', side, facing: dir }, along(mid - dir * sci(160), -dir * sci(40), 40));
     // (the salvo's rockets: where each came down, those not destroyed)
     const live = new Set();
     const follow = (fell) => {
@@ -55,29 +74,32 @@ const along = (x0, step, n) => Array.from({ length: n }, (_, k) => x0 + step * k
       pwApp.stepWorld(1);
       for (const s of world.shots || []) if (s.kind === 'rocket') apex = Math.min(apex, s.y);
       follow(onTown);
-      if (!seen && (S.stats.intercepted || 0) > i0 + 2) { seen = true; await view('dome-intercepting', mid, town.ground - 700, 1); }
+      if (!seen && (S.stats.intercepted || 0) > i0 + 2) { seen = true; await view('dome-intercepting', mid, town.ground - sc(700), 1); }
     }
     const killed = (S.stats.intercepted || 0) - i0, fired = D.stats.launched - launched0;
+    // (a Dome set down again if the rockets that got through brought it down - it, or the roof it
+    // stood on)
+    if (B.dead) B = placeClear({ type: 'dome', side, facing: dir }, along(mid - dir * sci(160), -dir * sci(40), 40));
     // (the second salvo: at open ground between the two - nothing of the town's for 300 cells round
     // it - beyond the launcher's least reach, 1300 cells; or else beyond the launcher)
-    const clear = (x) => { for (let d = -300; d <= 300; d += 50) if (D.ownGround(world, side, x + d)) return false; return true; };
-    let open = lx - dir * 1300;
-    while (!clear(open) && Math.abs(open - mid) > 300) open -= dir * 80;
-    if (!clear(open)) open = lx + dir * 1400;
+    const clear = (x) => { for (let d = -sci(300); d <= sci(300); d += sci(50)) if (D.ownGround(world, side, x + d)) return false; return true; };
+    let open = lx - dir * sci(1300);
+    while (!clear(open) && Math.abs(open - mid) > sc(300)) open -= dir * sci(80);
+    if (!clear(open)) open = lx + dir * sci(1400);
     L.aim = { x: open, y: world.groundTop[open] };
     L.ammo = 12; B.ammo = D.TYPES.dome.ammo;
     const ignored0 = D.stats.ignored, launched1 = D.stats.launched, fell = [];
     D.fire(world, L);
     steps(14, () => follow(fell));
-    await view('salvo-on-open-ground', open, world.groundTop[open] - 60, 3);
+    await view('salvo-on-open-ground', open, world.groundTop[open] - sc(60), 3);
     const ignored = D.stats.ignored - ignored0, firedOpen = D.stats.launched - launched1;
     const off = fell.map((x) => Math.abs(x - open)), meanOff = off.reduce((a, b) => a + b, 0) / Math.max(1, off.length);
     const bias = fell.reduce((a, x) => a + (x - open) * Math.sign(open - lx), 0) / Math.max(1, fell.length);
     // (two interceptors to a rocket: a battery's load of 20 meets 10 of a salvo of 12 - the rest get
     // through; each burst destroys its rocket 85 times in 100, so now and then both of a pair miss)
-    check(killed >= 8 && fired <= D.TYPES.dome.ammo && (town.ground - apex) > 600 && !D.ownGround(world, side, open),
+    check(killed >= 8 && fired <= D.TYPES.dome.ammo && (town.ground - apex) > sc(600) && !D.ownGround(world, side, open),
       `a launcher's salvo goes up on its high arc (${(town.ground - apex).toFixed(0)} cells over the town at its highest) and comes down on a town - its Dome battery fires its ${fired} interceptors at it, two to a rocket, and destroys ${killed} of the 12 (${onTown.length} got through, its load spent)`);
-    check(ignored >= 10 && firedOpen === 0 && fell.length >= 10 && meanOff < 120 && Math.max(...off) < 320,
+    check(ignored >= 10 && firedOpen === 0 && fell.length >= 10 && meanOff < sc(120) && Math.max(...off) < sc(320),
       `a salvo coming down on open ground (${Math.abs(open - mid)} cells out from the town) the battery lets fall - ${ignored} rockets seen and let go, ${firedOpen} interceptors fired - and it comes down where it was aimed (${fell.length} rockets, ${meanOff.toFixed(0)} cells off on average, ${bias.toFixed(0)} long, ${off.length ? Math.max(...off).toFixed(0) : '-'} at most)`);
   }
 }
@@ -86,12 +108,12 @@ const along = (x0, step, n) => Array.from({ length: n }, (_, k) => x0 + step * k
 // ground on its way.
 {
   fresh();
-  const z = layout.wilds[0], P = placeClear({ type: 'patriot', side: 'left' }, along(z.x0 + 2700, 60, 40));
+  const z = layout.wilds[0], P = placeClear({ type: 'patriot', side: 'left' }, along(Math.round(z.x0 + sc(2700)), sci(60), 40));
   if (!P) check(false, 'an open place in the wilds for the Patriot battery');
   else {
     let top = Infinity;
-    for (let x = P.x - 2200; x <= P.x + 2200; x += 4) top = Math.min(top, world.groundTop[Math.max(0, x)]);
-    const j = PW.jets.create(world, { x: P.x - 2200, y: top - 500, facing: 1, side: 'right', style: 'gothic' });
+    for (let x = P.x - sci(2200); x <= P.x + sci(2200); x += sci(4)) top = Math.min(top, world.groundTop[Math.max(0, x)]);
+    const j = PW.jets.create(world, { x: P.x - sci(2200), y: top - sc(500), facing: 1, side: 'right', style: 'gothic' });
     let downAt = -1;
     steps(10, (k) => { if (j.down && downAt < 0) downAt = k; });
     check(downAt >= 0 && (j.hurtBy === 'blast' || j.hurtBy === 'patriot'),
@@ -105,15 +127,15 @@ const along = (x0, step, n) => Array.from({ length: n }, (_, k) => x0 + step * k
   fresh();
   const zone = layout.wilds[0], x = Math.round((zone.x0 + zone.x1) / 2), gy = world.groundTop[x] - 1;
   const L = D.create(world, { type: 'launcher', x, y: gy, side: 'left', facing: 1 });
-  const Tu = D.create(world, { type: 'turret', x: x + 200, y: world.groundTop[x + 200] - 1, side: 'left', facing: 1 });
+  const Tu = D.create(world, { type: 'turret', x: x + sci(200), y: world.groundTop[x + sci(200)] - 1, side: 'left', facing: 1 });
   const salvos = D.stats.salvos, fired = [], fireWas = S.fire;
   S.fire = function (w, spec) { if (spec.from === Tu) fired.push(spec); return fireWas.call(this, w, spec); };
   D.hold(L);
-  const right = D.click(world, x + 1500, gy, 2);
-  const left = D.click(world, x + 1500, gy, 0);
+  const right = D.click(world, x + sci(1500), gy, 2);
+  const left = D.click(world, x + sci(1500), gy, 0);
   D.hold(Tu);
   // (within its gun's swing: a floor turret lays no lower than a little below level)
-  const spot = { x: x + 500, y: Math.min(world.groundTop[x + 500] - 30, Tu.pivot.y - 10) };
+  const spot = { x: x + sci(500), y: Math.min(world.groundTop[x + sci(500)] - sc(30), Tu.pivot.y - sc(10)) };
   D.click(world, spot.x, spot.y, 0);
   steps(1.5);
   S.fire = fireWas;
@@ -138,21 +160,23 @@ const along = (x0, step, n) => Array.from({ length: n }, (_, k) => x0 + step * k
   if (!PW.game) PW.game = {};
   PW.game.current = () => ({ world });
   const A = 'n114a', Z = 'n114z';
-  const z = layout.wilds[0], x = Math.round(z.x0 + 900), g = world.groundTop[x];
-  for (let xx = x - 24; xx <= x + 24; xx += 1) for (let y = g - 6; y < g; y += 1) PW.set(world, xx, y, M.STEEL, { quiet: true });
-  const base = { x0: x - 24, x1: x + 24, y: g - 6 };
-  const L = D.create(world, { type: 'launcher', x, y: g - 6, base, side: A, facing: 1, style: 'modern' });
+  const z = layout.wilds[0], x = Math.round(z.x0 + sc(900)), g = world.groundTop[x];
+  // (the plate: 24 either side of it, 6 deep)
+  const half = sci(24), top = g - sci(6);
+  for (let xx = x - half; xx <= x + half; xx += 1) for (let y = top; y < g; y += 1) PW.set(world, xx, y, M.STEEL, { quiet: true });
+  const base = { x0: x - half, x1: x + half, y: top };
+  const L = D.create(world, { type: 'launcher', x, y: top, base, side: A, facing: 1, style: 'modern' });
   let low = -1;
   for (let j = 0; j < L.ras.h; j += 1) for (let i = 0; i < L.ras.w; i += 1) if (L.ras.px[j * L.ras.w + i]) low = Math.max(low, L.ras.y0 + j);
-  const stands = L.y === g - 7 && low === g - 7;
+  const stands = L.y === top - 1 && low === top - 1;
   world.stock = { [A]: { hm: 100 }, [Z]: { hm: 999 } };
-  L.aim = { x: x + 1600, y: world.groundTop[x + 1600] };
+  L.aim = { x: x + sci(1600), y: world.groundTop[x + sci(1600)] };
   const r0 = D.stats.rockets;
   D.fire(world, L);
   let raised = 0;
   steps(5, () => { raised = Math.max(raised, L.el); });
   const fired = D.stats.rockets - r0, paid = 100 - world.stock[A].hm;
-  await view('n114-launcher-on-base', x + 20, g - 50, 5);
+  await view('n114-launcher-on-base', x + sc(20), g - sc(50), 5);
   L.ammo = 12; L.reloadT = 0; world.stock[A].hm = 9;
   const r1 = D.stats.rockets;
   D.fire(world, L);
@@ -160,14 +184,22 @@ const along = (x0, step, n) => Array.from({ length: n }, (_, k) => x0 + step * k
   const short = D.stats.rockets - r1;
   // (the plate cut away from under the launcher)
   const off0 = D.stats.cameOff || 0;
-  for (let xx = x - 24; xx <= x + 24; xx += 1) for (let y = g - 6; y < g; y += 1) PW.set(world, xx, y, M.AIR, { quiet: true });
+  for (let xx = x - half; xx <= x + half; xx += 1) for (let y = top; y < g; y += 1) PW.set(world, xx, y, M.AIR, { quiet: true });
   steps(0.5);
   const fell = L.dead && (D.stats.cameOff || 0) > off0;
   // (a Dome - its side's ground, itself on it - and the other side's launcher 2600 off, firing at
   // it: first with HM on its side, then - a Dome set down again if that salvo got through to it -
   // with none)
-  const R = D.create(world, { type: 'launcher', x: x + 2700, side: Z, facing: -1 });
-  let B = placeClear({ type: 'dome', side: A, facing: 1 }, along(x + 160, 40, 20));
+  // (the rockets of the tests before still in the air - 3b's salvo - that would come down on this
+  // course taken out of the sky: on the game's smaller world they come down on it)
+  world.shots = (world.shots || []).filter((s) => {
+    if (s.kind !== 'rocket' || s.from === L || s.done) return true;
+    const at = D.impactOf(world, s);
+    return at === null || at < x - sc(200) || at > x + sci(2700) + sc(200);
+  });
+  const R = D.create(world, { type: 'launcher', x: x + sci(2700), side: Z, facing: -1 });
+  clearTrees(R.x);
+  let B = placeClear({ type: 'dome', side: A, facing: 1 }, along(x + sci(160), sci(40), 20));
   world.stock[A].hm = 400;
   R.aim = { x: B ? B.x : x, y: g };
   const l1 = D.stats.launched;
@@ -175,7 +207,7 @@ const along = (x0, step, n) => Array.from({ length: n }, (_, k) => x0 + step * k
   steps(14);
   const firedPaid = D.stats.launched - l1, paidDome = 400 - world.stock[A].hm;
   world.shots = [];
-  if (!B || B.dead) B = placeClear({ type: 'dome', side: A, facing: 1 }, along(x + 160, 40, 20));
+  if (!B || B.dead) B = placeClear({ type: 'dome', side: A, facing: 1 }, along(x + sci(160), sci(40), 20));
   R.ammo = 12; R.reloadT = 0; world.stock[A].hm = 0;
   R.aim = { x: B ? B.x : x, y: g };
   const l0 = D.stats.launched, n0 = D.stats.noHm || 0;
@@ -186,7 +218,7 @@ const along = (x0, step, n) => Array.from({ length: n }, (_, k) => x0 + step * k
   world.stock = stock0;
   if (game0) PW.game.current = current0; else delete PW.game;
   check(stands && raised > 0.8 && fired === 12 && paid === 24 && short === 4,
-    `a launcher on a steel plate stands on it, no wheels (its lowest cells ${low === g - 7 ? 'on the plate' : `at ${g - low} over the ground`}); it raises its pod (to ${(raised * 57.3).toFixed(0)} deg) and fires its salvo (${fired} rockets), its side paying ${paid} HM for it; a side with 9 HM fires ${short} of the 12`);
+    `a launcher on a steel plate stands on it, no wheels (its lowest cells ${low === top - 1 ? 'on the plate' : `at ${g - low} over the ground`}); it raises its pod (to ${(raised * 57.3).toFixed(0)} deg) and fires its salvo (${fired} rockets), its side paying ${paid} HM for it; a side with 9 HM fires ${short} of the 12`);
   check(!!B && firedBroke === 0 && refused > 0 && firedPaid >= 2 && paidDome === firedPaid * D.PRICE.interceptor && fell,
     `a Dome whose side has no HM fires no interceptor at a salvo coming down on it (${firedBroke} fired, ${refused} times it had none to pay with); with HM it does (${firedPaid}, ${paidDome} HM paid); the plate cut away under the launcher, it falls off it (${fell})`);
   fresh();
@@ -196,9 +228,10 @@ const along = (x0, step, n) => Array.from({ length: n }, (_, k) => x0 + step * k
 // three units.
 {
   fresh();
-  const z = layout.wilds[0], x = z.x0 + 500, g = world.groundTop[x];
-  const B = D.create(world, { type: 'dome', x, side: 'left' }), P = D.create(world, { type: 'patriot', x: x + 300, side: 'left' });
-  const L = D.create(world, { type: 'launcher', x: x + 2600, side: 'right', facing: -1 });
+  const z = layout.wilds[0], x = Math.round(z.x0 + sc(500)), g = world.groundTop[x];
+  const B = D.create(world, { type: 'dome', x, side: 'left' }), P = D.create(world, { type: 'patriot', x: x + sci(300), side: 'left' });
+  const L = D.create(world, { type: 'launcher', x: x + sci(2600), side: 'right', facing: -1 });
+  clearTrees(L.x);
   L.aim = { x, y: g };
   D.fire(world, L);
   // (the salvo up, and coming down, the batteries holding their fire: the units and rounds stepped,
@@ -210,7 +243,7 @@ const along = (x0, step, n) => Array.from({ length: n }, (_, k) => x0 + step * k
   const inFlight = (world.shots || []).filter((s) => s.kind === 'rocket').length;
   let ms = 0;
   { const t0 = performance.now(); for (let q = 0; q < 60; q += 1) D.step(world, 1 / 60); ms = (performance.now() - t0) / 60; }
-  const r = { ctx: document.createElement('canvas').getContext('2d'), world, camera: { x: x - 200, y: g - 300, zoom: 2 }, view: { width: 1600, height: 900 } };
+  const r = { ctx: document.createElement('canvas').getContext('2d'), world, camera: { x: x - sc(200), y: g - sc(300), zoom: 2 }, view: { width: 1600, height: 900 } };
   const drawMs = best(5, 10, () => D.draw(r));
   check(inFlight >= 10 && ms < 0.3 && drawMs < 1, `they cost little: two batteries watching ${inFlight} rockets coming down, ${ms.toFixed(3)} ms a tick; ${drawMs.toFixed(2)} ms to draw the three`);
   world.shots = [];

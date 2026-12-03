@@ -65,6 +65,7 @@
   const GLANCE_KEEP = 0.55;     // of its speed a glancing round keeps
   const GLASS_KEEP = 0.9;       // ... and one through a pane of glass
   const BREAK_COST = 0.02;      // punch a broken cell costs beyond its hardness
+  const CHIP = 1 / (K * K);     // chance a round stopped in a cell breaks it out, past k = 1 (an area's: see bore)
 
   const stats = { fired: 0, flying: 0, struck: 0, units: 0, broke: 0, glanced: 0, splashed: 0, glass: 0, burst: 0, sank: 0, gone: 0 };
   // (deterministic: no two rounds fly quite alike, the same in every run)
@@ -328,12 +329,15 @@
     const sp = Math.hypot(s.vx, s.vy) || 1;
     // (bedrock and the god's metal take anything; a building going up shrugs off all but a blast)
     const proof = h >= 0.95 || id === M.CORE || (PW.growing && PW.growing(world, x, y));
-    if (!proof && s.e >= h * (0.6 + rnd() * 0.8)) {
+    // (what a cell costs it is by its length: a cell k times longer, k times the cost - the same
+    // metres bored at any scale. A round without the punch left for the whole of the cell stops in
+    // it, breaking it out - at k = 1 always; at the game's scale, a cell k^2 times the area, one time
+    // in k^2 (CHIP): the same area chipped out a round, not a 28 cm cell each time)
+    const cost = (h + BREAK_COST) * K;
+    if (!proof && s.e >= h * (0.6 + rnd() * 0.8) && !(K > 1 && s.e < cost && rnd() >= CHIP)) {
       breakOut(world, s, x, y, id, 0.12);
       const e0 = s.e;
-      // (what a cell costs it is by its length: a cell k times longer, k times the cost - the same
-      // metres bored at any scale)
-      s.e -= (h + BREAK_COST) * K;
+      s.e -= cost;
       const keep = Math.sqrt(Math.max(0, s.e) / e0);
       s.vx *= keep; s.vy *= keep;
       // (a dart's hole is ragged: now and then the cell beside its path goes too)
@@ -407,6 +411,9 @@
   const WOOD_COST = WOOD_COST_BASE * K, WOOD_BURST = sci(3);
   const LEAF_STOP = K === 1 ? LEAF_STOP_BASE : 1 - (1 - LEAF_STOP_BASE) ** K;
   const DECO_STOP = K === 1 ? DECO_STOP_BASE : 1 - (1 - DECO_STOP_BASE) ** K;
+  // (the chance the leaf or ornament cell that stopped a round is knocked off: a cell k^2 times the
+  // area at the game's scale, k^2 times less likely - the same area of it knocked off a round)
+  const KNOCK_OFF = 0.5 / (K * K);
   // (each round its own: by its number among all fired - two fired alike still fare apart)
   const chance = (s, x, y, salt) => (PW.hash3(s.id * 7 + salt, x, y) & 0xffff) / 65536;
   function brush(world, s, x, y, lx, ly) {
@@ -439,7 +446,7 @@
     // (a chip of what stopped it, flying back; a leaf or an ornament's cell now and then knocked off)
     const particles = world.particles, colour = PW.getLayer(world, 'deco', x, y);
     if (particles && colour) particles.spawn(x + 0.5, y + 0.5, -s.vx * 0.02 + (rnd() - 0.5) * sc(50), -sc(20) - rnd() * sc(40), 0, colour, (f & fl.WOOD) ? 0 : F().LEAF, (f & fl.WOOD) ? 0.6 : 1.5);
-    if (!(f & fl.WOOD) && chance(s, x, y, 3) < 0.5) PW.setLayer(world, 'deco', x, y, 0);
+    if (!(f & fl.WOOD) && chance(s, x, y, 3) < KNOCK_OFF) PW.setLayer(world, 'deco', x, y, 0);
     s.done = true; s.x = lx + 0.5; s.y = ly + 0.5;
     return true;
   }

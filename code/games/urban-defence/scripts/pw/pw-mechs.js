@@ -709,12 +709,23 @@
   // (at KM > 1: each cell it is drawn in the paint of its pixel of the drawing - a thin part's cell,
   // its block's commonest paint's pixel - lit as the cells lie; its lens and its marker light on the
   // cell drawn nearest where their pixels fall, the lens over the marker if they share one)
+  // (the stripe along its pod - two of the drawing's rows, under a cell at KM > 1, the cells' middles
+  // passing over it: a cell whose KM x KM block of the drawing holds a pixel of it takes that pixel,
+  // as a thin part is kept (see sampled) - or -1. Its pixels as tint's stripe)
+  function stripeAt(P, c, r) {
+    const y0 = Math.max(P.pod[1], Math.floor(r * KM - KM / 2) + 1), y1 = Math.min(P.pod[1] + 1, Math.ceil(r * KM + KM / 2) - 1);
+    for (let y = y0; y <= y1; y += 1) for (let x = Math.floor(c * KM - KM / 2) + 1; x <= Math.ceil(c * KM + KM / 2) - 1; x += 1) {
+      const q = (R + y) * RW + R + x;
+      if (R + x >= 0 && R + x < RW && P.grid[q] && Math.abs(-P.f * x - P.pod[0]) <= 5) return q;
+    }
+    return -1;
+  }
   function paintCells(P, st) {
     const { grid, out, dcol } = P, f = P.f, col = P.col || (P.col = new Uint32Array(OW * OW)), [c0, r0, c1, r1] = P.ob;
     for (let r = r0; r <= r1; r += 1) for (let c = c0; c <= c1; c += 1) {
       const i = (r + OR) * OW + c + OR;
       if (out[i] < 0) continue;
-      const k = sampled(grid, c, r, dcol);
+      const s = stripeAt(P, c, r), k = s >= 0 ? s : sampled(grid, c, r, dcol);
       col[i] = tint(P, st, -f * (k % RW - R), ((k / RW) | 0) - R, out[i - OW] >= 0, out[i + OW] >= 0);
     }
     for (const [g, colour] of [[P.marker, MARKER], [P.lens, LENS]]) {

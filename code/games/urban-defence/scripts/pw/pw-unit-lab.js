@@ -23,8 +23,13 @@
     const [name, v] = f.split(':');
     PW[name] = v === undefined ? true : v !== '0';
   }
+  // (the game's scale - pw-core's PW.SCALE: the lab's land and course, every length in cells, today's
+  // over k - sc a float, sci whole cells never under 1; the world's size up to whole chunks. k = 1 as
+  // before)
+  const sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
+  const chunked = (n) => Math.ceil(sci(n) / (1 << PW.CHUNK_SHIFT)) << PW.CHUNK_SHIFT;
 
-  const world = PW.createWorld(6144, 2048);
+  const world = PW.createWorld(chunked(6144), chunked(2048));
   world.random = PW.createRandom(seed + 31);
   world.effects = [];
   world.buildings = [];
@@ -32,31 +37,31 @@
 
   // ---- The land: a plain, a broad hill, a plain; a cave in the hill -------------------------------------
   // (the hill's flanks are cliffs no man climbs: the way across is under it - a mech leaps them)
-  const CONTROLS = [[0, 900], [1500, 900], [1520, 640], [2300, 610], [3300, 625], [4050, 640], [4070, 900], [6143, 900]];
+  const CONTROLS = [[0, 900], [1500, 900], [1520, 640], [2300, 610], [3300, 625], [4050, 640], [4070, 900], [6143, 900]].map(([x, y]) => [sc(x), sc(y)]);
   function surfaceAt(x) {
     let a = CONTROLS[0], b = CONTROLS[CONTROLS.length - 1];
     for (let i = 1; i < CONTROLS.length; i += 1) if (CONTROLS[i][0] >= x) { a = CONTROLS[i - 1]; b = CONTROLS[i]; break; }
     const t = b[0] === a[0] ? 0 : (x - a[0]) / (b[0] - a[0]);
     return a[1] + (b[1] - a[1]) * t * t * (3 - 2 * t);
   }
-  const CAVE = { x: 3350, y: 1085, a: 200, b: 65 };
+  const CAVE = { x: sci(3350), y: sci(1085), a: sci(200), b: sci(65) };
   function labTerrain() {
     const { mat, width: W, height: H } = world;
     for (let x = 0; x < W; x += 1) {
-      const s = Math.round(surfaceAt(x) + ((PW.hash2(x >> 2, seed) & 7) - 3.5) * 0.4);
+      const s = Math.round(surfaceAt(x) + ((PW.hash2(x >> 2, seed) & 7) - 3.5) * sc(0.4));
       for (let y = 0; y < H; y += 1) {
         let id;
         if (y < s) id = M.AIR;
-        else if (y >= H - 26) id = M.BEDROCK;
-        else if (y < s + 3) id = M.GRASS;
-        else if (y < s + 16) id = M.TOPSOIL;
-        else if (y < s + 240) id = M.SOIL;
+        else if (y >= H - sci(26)) id = M.BEDROCK;
+        else if (y < s + sci(3)) id = M.GRASS;
+        else if (y < s + sci(16)) id = M.TOPSOIL;
+        else if (y < s + sci(240)) id = M.SOIL;
         else id = M.STONE;
         mat[y * W + x] = id | (PW.hash2(x >> 3, y >> 3) & 3) << 6;
       }
     }
     // (the cave: a rough-walled hollow, as the ground left it)
-    for (let y = CAVE.y - CAVE.b - 6; y <= CAVE.y + CAVE.b + 6; y += 1) for (let x = CAVE.x - CAVE.a - 8; x <= CAVE.x + CAVE.a + 8; x += 1) {
+    for (let y = CAVE.y - CAVE.b - sci(6); y <= CAVE.y + CAVE.b + sci(6); y += 1) for (let x = CAVE.x - CAVE.a - sci(8); x <= CAVE.x + CAVE.a + sci(8); x += 1) {
       const ang = Math.atan2((y - CAVE.y) / CAVE.b, (x - CAVE.x) / CAVE.a), rough = 1 + 0.04 * Math.sin(ang * 7 + seed) + 0.025 * Math.sin(ang * 13 + 2 * seed);
       const d = ((x - CAVE.x) / CAVE.a) ** 2 + ((y - CAVE.y) / CAVE.b) ** 2;
       if (d < rough * rough) mat[y * W + x] = M.AIR;
@@ -86,16 +91,20 @@
 
   // ---- The course: every dig in order, a strip at a time ---------------------------------------------------
   // (y: the row a trooper's feet stand on - the last open row over the floor; a hallway is 32 rows)
-  const HALL = 32;
-  const net = PW.tunnels.createNetwork(world, { side: 'left', style: params.get('style') || 'modern', x: 1500, y: 899, use: 'military' });
+  // (at the scale: every place and length over k, in whole cells - a row over a level's floor its
+  // level over k, less 1; the stairs' 2 rows in 3 an angle, as they were)
+  const HALL = sci(32);
+  const PLAIN = sci(900) - 1, A = sci(1000) - 1, B = sci(1160) - 1, B2 = sci(1120) - 1;
+  const net = PW.tunnels.createNetwork(world, { side: 'left', style: params.get('style') || 'modern', x: sci(1500), y: PLAIN, use: 'military' });
   const steps = [], marks = {};
   const box = (x0, y0, x1, y1, kind = 'drift') => steps.push({ box: [x0, y0, x1, y1, kind] });
   const mark = (name, x, y) => { marks[name] = { x, y }; };
   // (a hallway from x0 to x1, h tall, in strips - at the hill's face, a column at a time from the
   // surface down: the sky is not dug)
+  const STRIP = sci(8);
   const hall = (x0, x1, floor, h = HALL) => {
-    for (let x = x0; x <= x1; x += 8) {
-      const xe = Math.min(x1, x + 7), top = floor - h + 1;
+    for (let x = x0; x <= x1; x += STRIP) {
+      const xe = Math.min(x1, x + STRIP - 1), top = floor - h + 1;
       let open = false;
       for (let q = x; q <= xe; q += 1) if (world.groundTop[q] > top) open = true;
       if (!open) { box(x, top, xe, floor); continue; }
@@ -116,51 +125,52 @@
     return x;
   };
   // (a strip-by-strip floor: f(x) the floor row at x, h(x) how tall)
-  const shaped = (x0, x1, f, h, w = 4) => { for (let x = x0; x <= x1; x += w) { const xe = Math.min(x1, x + w - 1); let fl = -Infinity, hh = 0; for (let q = x; q <= xe; q += 1) { fl = Math.max(fl, f(q)); hh = Math.max(hh, h(q)); } box(x, fl - hh + 1, xe, fl, 'room'); } };
-  const PLAIN = 899, A = 999, B = 1159, B2 = 1119;
+  const shaped = (x0, x1, f, h, w = sci(4)) => { for (let x = x0; x <= x1; x += w) { const xe = Math.min(x1, x + w - 1); let fl = -Infinity, hh = 0; for (let q = x; q <= xe; q += 1) { fl = Math.max(fl, f(q)); hh = Math.max(hh, h(q)); } box(x, fl - hh + 1, xe, fl, 'room'); } };
   // 1. The portal: an adit into the foot of the hill's cliff, then stairs down inside the hill.
-  mark('start', 1000, PLAIN);
-  hall(1490, 1560, PLAIN);
-  const down = stairs(1560, PLAIN, A, 1);
+  mark('start', sci(1000), PLAIN);
+  hall(sci(1490), sci(1560), PLAIN);
+  const down = stairs(sci(1560), PLAIN, A, 1);
   // 2. A hallway, then a room - longer, its floor dipping to its middle, its roof higher.
-  hall(down, 1760, A);
-  const dip = (x) => Math.round(12 * Math.sin(Math.PI * (x - 1760) / 250));
-  shaped(1760, 2010, (x) => A + dip(x), (x) => 60 + dip(x));
-  mark('room', 1885, A + 12);
+  hall(down, sci(1760), A);
+  const dip = (x) => Math.round(sc(12) * Math.sin(Math.PI * (x - sci(1760)) / sc(250)));
+  shaped(sci(1760), sci(2010), (x) => A + dip(x), (x) => sci(60) + dip(x));
+  mark('room', sci(1885), A + sci(12));
   // 3. A hallway with bumps of sandbags along its floor: cover for a man crouched behind them.
-  hall(2010, 2300, A);
-  for (const x of [2080, 2160, 2240]) steps.push({ cover: [x, A] });
-  mark('cover', 2160, A);
+  hall(sci(2010), sci(2300), A);
+  for (const x of [2080, 2160, 2240]) steps.push({ cover: [sci(x), A] });
+  mark('cover', sci(2160), A);
   // 4. A crawl under a low roof: 21 rows - a man crouched (17) gets through, standing (25) does not.
-  hall(2300, 2420, A, 21);
-  mark('crawl', 2360, A);
+  hall(sci(2300), sci(2420), A, sci(21));
+  mark('crawl', sci(2360), A);
   // 5. A hallway to a ladder shaft down to the lower level.
-  hall(2420, 2551, A);
-  box(2552, A - HALL + 1, 2567, B, 'shaft');
-  steps.push({ ladder: [2554, A + 1, B] });
-  mark('shaftDown', 2560, A);
+  // (a shaft 16 across, its ladder 2 in from its near wall - lengths from the wall, so at k > 1 the
+  // ladder still meets the far wall: no gap beside it a man's narrower body would fall into)
+  hall(sci(2420), sci(2551), A);
+  box(sci(2552), A - HALL + 1, sci(2552) + sci(16) - 1, B, 'shaft');
+  steps.push({ ladder: [sci(2552) + sci(2), A + 1, B] });
+  mark('shaftDown', sci(2560), A);
   // 6. The lower level: off to the left, a flooded sump with a room beyond it (no way through);
   // to the right, a hallway, a slope up, a short hallway into the cave.
-  hall(2500, 2551, B);
-  const sumpF = (x) => B + Math.round(40 * Math.sin(Math.PI * (2500 - x) / 120));
-  shaped(2380, 2499, sumpF, () => HALL);
-  hall(2300, 2379, B, 40);
-  steps.push({ water: [2380, 2499, B + 1, sumpF] });
-  mark('beyondSump', 2330, B);
-  hall(2568, 2900, B);
-  shaped(2900, 3099, (x) => B - Math.round(40 * (x - 2900) / 200), () => HALL);
-  hall(3100, 3192, B2);
+  hall(sci(2500), sci(2551), B);
+  const sumpF = (x) => B + Math.round(sc(40) * Math.sin(Math.PI * (sci(2500) - x) / sc(120)));
+  shaped(sci(2380), sci(2499), sumpF, () => HALL);
+  hall(sci(2300), sci(2379), B, sci(40));
+  steps.push({ water: [sci(2380), sci(2499), B + 1, sumpF] });
+  mark('beyondSump', sci(2330), B);
+  hall(sci(2568), sci(2900), B);
+  shaped(sci(2900), sci(3099), (x) => B - Math.round(sc(40) * (x - sci(2900)) / sc(200)), () => HALL);
+  hall(sci(3100), sci(3192), B2);
   mark('cave', CAVE.x, CAVE.y + CAVE.b);
   // 7. Out of the cave's far side, a hallway to a ladder shaft up to the first level.
-  hall(3508, 3699, B2);
-  box(3700, A - HALL + 1, 3715, B2, 'shaft');
-  steps.push({ ladder: [3702, A + 1, B2] });
-  mark('shaftUp', 3708, B2);
+  hall(sci(3508), sci(3699), B2);
+  box(sci(3700), A - HALL + 1, sci(3700) + sci(16) - 1, B2, 'shaft');
+  steps.push({ ladder: [sci(3700) + sci(2), A + 1, B2] });
+  mark('shaftUp', sci(3708), B2);
   // 8. A hallway, stairs up inside the hill, and an adit out through the foot of its far cliff.
-  hall(3716, 3840, A);
-  stairs(3990, PLAIN, A, -1, true);
-  hall(3990, 4100, PLAIN);
-  mark('exit', 4500, PLAIN);
+  hall(sci(3716), sci(3840), A);
+  stairs(sci(3990), PLAIN, A, -1, true);
+  hall(sci(3990), sci(4100), PLAIN);
+  mark('exit', sci(4500), PLAIN);
   let dug = 0, digClock = 0;
   const DIG_RATE = 40;          // strips a second (at x1), as the miners go
   function digNext() {
@@ -170,7 +180,7 @@
       // (sandbags: 6 across, 16 high - a man crouched behind them is hidden; standing, his chest
       // shows over them)
       const [x, floor] = s.cover;
-      for (let y = floor - 15; y <= floor; y += 1) for (let dx = -3; dx <= 2; dx += 1) {
+      for (let y = floor - sci(16) + 1; y <= floor; y += 1) for (let dx = -sci(3); dx < sci(3); dx += 1) {
         const c = ((x + dx + (y >> 1)) % 6 === 0 || y % 3 === 0) ? PW.abgr(150, 132, 92) : PW.abgr(176, 156, 112);
         PW.set(world, x + dx, y, M.COVER_SAND);
         PW.setLayer(world, 'paint', x + dx, y, c);
@@ -185,7 +195,7 @@
 
   // ---- The squad ---------------------------------------------------------------------------------------------
   const squad = [];
-  for (let k = 0; k < 4; k += 1) squad.push(PW.troops.create(world, { x: marks.start.x - k * 14 + 0.5, side: 'left', style: ['modern', 'asian', 'gothic', 'modern'][k], facing: 1 }));
+  for (let k = 0; k < 4; k += 1) squad.push(PW.troops.create(world, { x: marks.start.x - k * sci(14) + 0.5, side: 'left', style: ['modern', 'asian', 'gothic', 'modern'][k], facing: 1 }));
   let sentAt = -1;
   function send(x, y, who = squad) {
     let n = 0;
@@ -204,8 +214,8 @@
   function skirmish(n = 4) {
     const made = { ours: [], theirs: [] };
     for (let k = 0; k < n; k += 1) {
-      const a = PW.troops.create(world, { x: marks.cover.x - 120 - k * 12 + 0.5, y: marks.cover.y, side: 'left', style: 'modern', facing: 1, order: { type: 'auto', at: 0 } });
-      const b = PW.troops.create(world, { x: marks.cover.x + 110 + k * 12 + 0.5, y: marks.cover.y, side: 'right', style: 'gothic', facing: -1, order: { type: 'auto', at: 0 } });
+      const a = PW.troops.create(world, { x: marks.cover.x - sci(120) - k * sci(12) + 0.5, y: marks.cover.y, side: 'left', style: 'modern', facing: 1, order: { type: 'auto', at: 0 } });
+      const b = PW.troops.create(world, { x: marks.cover.x + sci(110) + k * sci(12) + 0.5, y: marks.cover.y, side: 'right', style: 'gothic', facing: -1, order: { type: 'auto', at: 0 } });
       made.ours.push(a); made.theirs.push(b);
     }
     return made;
@@ -246,7 +256,7 @@
     const inHand = PW.troops.held();
     if (inHand && tool !== 'pan' && (event.button === 0 || event.button === 2)) {
       const p = toWorld(event);
-      const on = (world.troops || []).some((t) => !t.dead && Math.abs(p.x - t.x) <= PW.troops.HALF + 2 && p.y >= t.y - PW.troops.HEIGHT && p.y <= t.y + 2);
+      const on = (world.troops || []).some((t) => !t.dead && Math.abs(p.x - t.x) <= PW.troops.HALF + sc(2) && p.y >= t.y - PW.troops.HEIGHT && p.y <= t.y + sc(2));
       if (event.button === 0 && on) PW.troops.tool(world, p.x, p.y, false);
       else PW.troops.click(world, p.x, p.y, event.button);
       return;
@@ -264,8 +274,8 @@
     // (a sentry of theirs: holding where it stands, firing at ours it sees - see PW.units)
     else if (tool === 'enemy') { const t = PW.troops.tool(world, p.x, p.y, true); if (t) { t.side = 'right'; t.facing = -1; t.style = 'gothic'; PW.troops.hold(null); PW.units.order(world, t, { type: 'hold' }); } }
     else if (tool === 'miner') { const t = PW.troops.tool(world, p.x, p.y, true); if (t) { t.unit = 'miner'; t.look = 'miner'; t.drill = 1; t.grenades = 0; t.slot = 'drill'; t.side = 'left'; } }
-    else if (tool === 'water') { for (let y = Math.round(p.y) - 10; y <= Math.round(p.y) + 10; y += 1) for (let x = Math.round(p.x) - 10; x <= Math.round(p.x) + 10; x += 1) if ((PW.get(world, x, y) & PW.ID_MASK) === M.AIR) PW.set(world, x, y, M.WATER); }
-    else if (tool === 'blast') explode(p.x, p.y, 12, 0.9);
+    else if (tool === 'water') { const r = sci(10); for (let y = Math.round(p.y) - r; y <= Math.round(p.y) + r; y += 1) for (let x = Math.round(p.x) - r; x <= Math.round(p.x) + r; x += 1) if ((PW.get(world, x, y) & PW.ID_MASK) === M.AIR) PW.set(world, x, y, M.WATER); }
+    else if (tool === 'blast') explode(p.x, p.y, sc(12), 0.9);
   });
   canvas.addEventListener('pointermove', (event) => {
     if (!drag.active) return;
@@ -350,7 +360,7 @@
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-  renderer.focus(marks.start.x + 400, 880, 2);
+  renderer.focus(marks.start.x + sc(400), sc(880), 2);
 
   window.pwLab = { world, renderer, sim, particles, seed, timings, ready: true, net, steps, marks, squad, CAVE,
     stepWorld, explode, send, skirmish, sentAt: () => sentAt, dug: () => dug, digAll: () => { while (dug < steps.length) digNext(); },

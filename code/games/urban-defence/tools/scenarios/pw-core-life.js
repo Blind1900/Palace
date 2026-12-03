@@ -6,6 +6,10 @@
 const { world, cores, life } = pwApp;
 const { M } = PW;
 const CL = PW.coreLife;
+// (the game's scale - pw-core's PW.SCALE: lengths in cells are today's over k, sc a float, sci whole
+// cells never under 1; a count of cells over an area over k^2. k = 1 as before. The disc goes with
+// the core's body - PW.coreLife's IN, OUT)
+const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
 const shots = [];
@@ -16,8 +20,8 @@ const cells = (core) => { const out = []; for (let dy = -11; dy <= 11; dy += 1) 
 const tickWith = (n, ...list) => { for (let t = 0; t < n; t += 1) { for (const c of list) CL.step(world, c, c.vigor ?? 1); life.step(); } };
 // (a core of the test's own in the open air: a disc of sky over the wilds)
 const zone = pwApp.layout.wilds[0];
-const fx = Math.round((zone.x0 + zone.x1) / 2), fy = world.groundTop[fx] - 60;
-const sky = () => { for (let y = fy - 14; y <= fy + 14; y += 1) for (let x = fx - 14; x <= fx + 14; x += 1) { PW.set(world, x, y, M.AIR, { quiet: true }); PW.setLayer(world, 'deco', x, y, 0); } life.clear(fx - 14, fy - 14, fx + 14, fy + 14); };
+const fx = Math.round((zone.x0 + zone.x1) / 2), fy = world.groundTop[fx] - sci(60);
+const sky = () => { for (let y = fy - sci(14); y <= fy + sci(14); y += 1) for (let x = fx - sci(14); x <= fx + sci(14); x += 1) { PW.set(world, x, y, M.AIR, { quiet: true }); PW.setLayer(world, 'deco', x, y, 0); } life.clear(fx - sci(14), fy - sci(14), fx + sci(14), fy + sci(14)); };
 sky();
 
 // 1. The rule is the world's Life's own: a blinker blinks, a block stands - and a blinker at the
@@ -36,7 +40,7 @@ sky();
   const two = cells(fake);
   check(white && one === '-5,-1 -5,0 -6,-1 -6,0 0,-7 0,-8 4,0 5,0 6,0' && two === '-5,-1 -5,0 -6,-1 -6,0 5,-1 5,0 5,1',
     `the core's energy is the world's Life itself (pw-life's generation, its white cells): on the ring a blinker blinks and a block stands (${one} | ${two}); the blinker at the rim is never born past it and dies there`);
-  life.clear(fx - 14, fy - 14, fx + 14, fy + 14);
+  life.clear(fx - sci(14), fy - sci(14), fx + sci(14), fy + sci(14));
 }
 
 // 2. While its building is being built or mended it keeps alive, sparked from the heart, most at
@@ -58,13 +62,14 @@ if (home) home.growing = true;
     g0 = life.stats.generations;
     gens += 1;
     const now = new Set();
-    for (let dy = -9; dy <= 9; dy += 1) for (let dx = -9; dx <= 9; dx += 1) if (life.at(cx + dx, cy + dy)) now.add(dy * 64 + dx);
+    for (let dy = -sci(9); dy <= sci(9); dy += 1) for (let dx = -sci(9); dx <= sci(9); dx += 1) if (life.at(cx + dx, cy + dy)) now.add(dy * 64 + dx);
     if (now.size) alive += 1;
     for (const k of now) if (!prev.has(k)) { const dy = Math.round(k / 64), dx = k - dy * 64; if (Math.abs(dy) > Math.abs(dx)) polar += 1; else equator += 1; }
     prev = now;
   }
-  // (most at the poles: a fifth more there at least - 1.25 to 1.5 over the seeds' first cores)
-  check(core && gens >= 85 && alive >= gens * 0.85 && polar > equator * 1.2 && polar + equator > gens * 2,
+  // (most at the poles: a fifth more there at least - 1.25 to 1.5 over the seeds' first cores; the
+  // births an area's, k^2 fewer)
+  check(core && gens >= 85 && alive >= gens * 0.85 && polar > equator * 1.2 && polar + equator > gens * 2 / (K * K),
     `while its building is being mended a core's Life keeps going in its own body, stepped by the cores as the game steps them - ${gens} generations in 12 s, alive in ${alive} of them, ${polar + equator} births - sparked from its heart, most at the poles (${polar} births polar, ${equator} round its equator)`);
   // (its building done: the flicker goes)
   if (home) { home.growing = false; home.grewAt = -1e9; home.site = false; home.siteWanted = false; }
@@ -81,11 +86,11 @@ if (home) home.growing = true;
 {
   sky();
   const fake = { x: fx, y: fy, vigor: 1 };
-  for (let y = fy - 12; y <= fy + 12; y += 1) for (let x = fx - 12; x < fx; x += 1) PW.set(world, x, y, M.SAND, { quiet: true });
+  for (let y = fy - sci(12); y <= fy + sci(12); y += 1) for (let x = fx - sci(12); x < fx; x += 1) PW.set(world, x, y, M.SAND, { quiet: true });
   tickWith(60 * 4, fake);
   let left = 0, right = 0;
-  for (let dy = -9; dy <= 9; dy += 1) for (let dx = -9; dx <= 9; dx += 1) if (at(fake, dx, dy)) { if (dx < 0) left += 1; else right += 1; }
-  for (let y = fy - 12; y <= fy + 12; y += 1) for (let x = fx - 12; x < fx; x += 1) PW.set(world, x, y, M.AIR, { quiet: true });
+  for (let dy = -sci(9); dy <= sci(9); dy += 1) for (let dx = -sci(9); dx <= sci(9); dx += 1) if (at(fake, dx, dy)) { if (dx < 0) left += 1; else right += 1; }
+  for (let y = fy - sci(12); y <= fy + sci(12); y += 1) for (let x = fx - sci(12); x < fx; x += 1) PW.set(world, x, y, M.AIR, { quiet: true });
   const before = life.coreCells(fake);
   fake.vigor = 0;
   tickWith(20, fake);
@@ -103,18 +108,18 @@ if (home) home.growing = true;
   const blast0 = CL.blast;
   CL.blast = (...a) => { told += 1; return blast0(...a); };
   // (a block on the side it will strike)
-  [[6, 0], [7, 0], [6, 1], [7, 1]].forEach(([dx, dy]) => life.put(fx + dx, fy + dy, life.WHITE));
+  [[6, 0], [7, 0], [6, 1], [7, 1]].forEach(([dx, dy]) => life.put(fx + sci(dx), fy + Math.round(sc(dy)), life.WHITE));
   const pop0 = life.coreCells(fake);
-  const side = () => { let n = 0; for (let dy = -9; dy <= 9; dy += 1) for (let dx = 5; dx <= 9; dx += 1) if (at(fake, dx, dy)) n += 1; return n; };
+  const side = () => { let n = 0; for (let dy = -sci(9); dy <= sci(9); dy += 1) for (let dx = sci(5); dx <= sci(9); dx += 1) if (at(fake, dx, dy)) n += 1; return n; };
   const near0 = side();
-  pwApp.explode(fx + 12, fy, 5, 0.9);
+  pwApp.explode(fx + sci(12), fy, sc(5), 0.9);
   CL.blast = blast0;
   const near = side();
   const e = life.coreEntry(fake), shock = e ? e.shock : 0, gen0 = life.stats.generations || 0;
   const pop1 = life.coreCells(fake);
   let t = 0;
   while ((life.stats.generations || 0) === gen0 && t < 20) { tickWith(1, fake); t += 1; }
-  check(told === 1 && near0 >= 4 && near === 0 && shock > 0.3 && e.stirred > 0,
+  check(told === 1 && near0 >= 4 / (K * K) && near === 0 && shock > 0.3 && e.stirred > 0,
     `a blast blows a core's Life away as it blows any (${pop0} live cells before, ${pop1} after: ${near0} -> ${near} on the side it struck) and shakes it - struck at ${shock.toFixed(2)}, a burst of sparks thrown in (${life.coreCells(fake)} live the next generation), stirred for a while (${e && e.stirred} generations)`);
   sky();
 }
@@ -124,9 +129,9 @@ if (home) home.growing = true;
   const fake = { x: fx, y: fy, vigor: 1 };
   tickWith(60, fake);
   let lx = 0, ly = 0;
-  for (let dy = -9; dy <= 9 && !lx; dy += 1) for (let dx = -9; dx <= 9; dx += 1) if (at(fake, dx, dy)) { lx = fx + dx; ly = fy + dy; break; }
+  for (let dy = -sci(9); dy <= sci(9) && !lx; dy += 1) for (let dx = -sci(9); dx <= sci(9); dx += 1) if (at(fake, dx, dy)) { lx = fx + dx; ly = fy + dy; break; }
   const cv = document.createElement('canvas'); cv.width = 200; cv.height = 200;
-  const r = { ctx: cv.getContext('2d'), camera: { x: fx - 12, y: fy - 12, zoom: 8 }, view: { width: 200, height: 200 } };
+  const r = { ctx: cv.getContext('2d'), camera: { x: fx - sci(12), y: fy - sci(12), zoom: 8 }, view: { width: 200, height: 200 } };
   life.draw(r);
   CL.draw(r, fake);
   const px = r.ctx.getImageData(Math.round((lx - r.camera.x) * 8) + 3, Math.round((ly - r.camera.y) * 8) + 3, 1, 1).data;
@@ -134,13 +139,13 @@ if (home) home.growing = true;
   // (and a cell the LIFE tool paints in the open sky by it, out of the core's reach - not before a
   // backdrop, where the world's white has no room)
   let tx = 0, ty = 0;
-  for (const [dx, dy] of [[-13, 13], [13, 13], [-13, -13], [13, -13], [0, -13], [0, 13]]) { life.put(fx + dx, fy + dy, life.WHITE); if (life.at(fx + dx, fy + dy)) { tx = fx + dx; ty = fy + dy; break; } }
+  for (const [dx, dy] of [[-13, 13], [13, 13], [-13, -13], [13, -13], [0, -13], [0, 13]].map(([a, c]) => [Math.round(sc(a)), Math.round(sc(c))])) { life.put(fx + dx, fy + dy, life.WHITE); if (life.at(fx + dx, fy + dy)) { tx = fx + dx; ty = fy + dy; break; } }
   const r2 = { ctx: ref, camera: { x: tx - 1, y: ty - 1, zoom: 8 }, view: { width: 24, height: 24 } };
   life.draw(r2);
   const tool = ref.getImageData(11, 11, 1, 1).data;
   check(lx && tx && px[0] === tool[0] && px[1] === tool[1] && px[2] === tool[2] && px[3] === 255,
     `a core's live cell looks as the LIFE tool's white looks, drawn by the world's Life (rgb ${px[0]},${px[1]},${px[2]} on the core, ${tool[0]},${tool[1]},${tool[2]} painted by the tool)`);
-  life.clear(fx - 40, fy - 14, fx + 14, fy + 14);
+  life.clear(fx - sci(40), fy - sci(14), fx + sci(14), fy + sci(14));
 }
 
 // 7. What it costs: a core's tick, and the sparks of every core a generation.

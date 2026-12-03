@@ -1512,7 +1512,7 @@
           const gaining = p.age < 1 && p.gain > GAIN_V;
           // (a plant floating on the water comes to rest there once it has stopped bobbing)
           const held = p.age - p.touched < 0.25 || (p.floatedAt !== undefined && p.age - p.floatedAt < 0.25);
-          if (now > REST_SPEED * 2 || gaining) p.still = 0;
+          if (now > RESET_SPEED || gaining) p.still = 0;
           else if (now < REST_SPEED && held && p.age > 0.3) p.still += dt;
           if (p.py > H + FELL_OUT) { done = true; stats.fellOut = (stats.fellOut || 0) + 1; }
           else if (p.still > (p.floatedAt !== undefined && p.age - p.floatedAt < 0.25 ? 1.2 : 0.3) || p.age > MAX_AGE || (p.age > 10 && now < OLD_SLOW)) { finish(p); done = true; }
@@ -2139,6 +2139,9 @@
     const FRICTION = 0.7;
     // (the speeds here, cells/s: over k)
     const REST_SPEED = sc(16);    // cells/s: slower than this, and touching, it is coming to rest
+    // (a piece settling down a cell - the grid's own step - drops at sqrt(2 G) cells/s: at k = 1 under
+    // REST_SPEED * 2, at k over it, as that drop shrinks only by the root of k. It is not moving on for it)
+    const RESET_SPEED = Math.max(REST_SPEED * 2, K === 1 ? 0 : Math.sqrt(2 * G) * 1.4);
     const CRUMBLE_SPEED = sc(45); // a blow harder than this breaks the corner that took it...
     const SPLIT_SPEED = sc(80);   // ...and harder than this (and more for each time it broke before)
     const SPLIT_MORE = sc(45);    // (that more)

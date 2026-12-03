@@ -30,7 +30,7 @@
   const SPREAD = 4;              // cells a pushed water front advances along a floor per tick
   const MOMENTUM = 6;            // cells sliding water travels per tick
   const DISPERSE = 8;            // cells pressurised water squirts sideways per tick
-  const PUSH_REACH = sci(48);    // how far a surge carries through standing water
+  const PUSH_REACH = 48;         // how far a surge carries through standing water (cells a step: as it is)
   const HOLE_WAKE = sci(16);     // (cells either side a hole left by water wakes: half its search)
   const COLUMN_MAX = sci(1024), AIR_RUN = sci(8);   // (a column followed up this far; an air gap down to a lower surface)
   const COMPACT_TICKS = 600;     // 10 s at 60 Hz
@@ -142,9 +142,10 @@
     // The head is followed through flooded passages: where the water column ends at a ceiling,
     // the scan runs along the water layer under the ceiling to the nearest opening upward (a
     // shaft, a breach) and carries on up it, so a whole flooded section feels the lake above it.
-    // (OUTFLOW_MAX cells a step; the head looked for HEAD_SCAN cells up, the surface SURFACE_REACH
-    // along, a way up CEILING_REACH along the ceiling - lengths, over k)
-    const OUTFLOW_MAX = 6, HEAD_SCAN = sci(400), SURFACE_REACH = sci(64), CEILING_REACH = sci(320), CEILING_HOPS = 3;
+    // (OUTFLOW_MAX cells a step, and the surface SURFACE_REACH along that a cell goes from to refill it
+    // - cells a step, as they are; the head looked for HEAD_SCAN cells up, a way up CEILING_REACH
+    // along the ceiling - lengths, over k)
+    const OUTFLOW_MAX = 6, HEAD_SCAN = sci(400), SURFACE_REACH = 64, CEILING_REACH = sci(320), CEILING_HOPS = 3;
     let lastHead = 0, lastTopX = 0, lastTopY = 0;
     function opening(cx, row) {
       // Walk both ways along `row` (all water) for a column whose cell above is water too.
@@ -254,7 +255,10 @@
     const SURGE_HEAD = RUN_SPEED * RUN_SPEED / (2 * WATER_G);
     const GIVES = 0.15;              // chance a tick that a push enough for it breaks a structure cell (more, the more it is over)
     const WALL_HOLD = 5 * K;         // head (cells) a wall a cell thick holds, per unit of its stuff's hardness
-    const WALL_MAX = sci(6);         // cells of a wall's thickness that count
+    // cells of a wall's thickness that count: whole cells looked along, and the thickness they make
+    // no more than today's in metres (a hold goes by its square: sci(6), 2 at k = 4, made the thickest
+    // wall hold 1.8 times today's head)
+    const WALL_MAX = sci(6), WALL_THICK = sc(6);
     const WATER_LOOK = 30;           // ticks between telling a building water presses on it...
     const WATER_NOTICE = sc(12);     // ...this deep at least (no building is swept by less)
     const WATER_FRESH = 600;         // ticks without water against a building before water is new to it again
@@ -295,8 +299,8 @@
       // (the wall: as thick as the run of structure from here on, and the water on its far side)
       let t = 1;
       while (t < WALL_MAX && x + d * t > 0 && x + d * t < W - 1 && breakable(mat[j + d * t] & ID_MASK)) t += 1;
-      const far = j + d * t, back = !pier && isWater(mat[far]) ? headAt(x + d * t, y) + 1 : 0;
-      const over = (head - back) / (WALL_HOLD * HARDNESS[id] * t * t * (0.8 + (PW.hash2(x, y) & 255) / 640));
+      const far = j + d * t, back = !pier && isWater(mat[far]) ? headAt(x + d * t, y) + 1 : 0, tt = t < WALL_THICK ? t : WALL_THICK;
+      const over = (head - back) / (WALL_HOLD * HARDNESS[id] * tt * tt * (0.8 + (PW.hash2(x, y) & 255) / 640));
       if (over < 1 || rnd(x, y) >= GIVES * Math.min(4, over) || PW.growing(world, x, y)) return false;
       const v = Math.sqrt(2 * WATER_G * Math.max(1, head)), paint = PW.getLayer(world, 'paint', x, y);
       PW.set(world, x, y, M.AIR);
@@ -561,7 +565,9 @@
     // basin fills level from wherever the water comes into it, and water left on a ledge runs off.
     // (In the body of the water, the pressure that levels it moves it all a little; here the top
     // cell goes the whole way - the same water, the same level.)
-    const LEVEL_REACH = sci(128), LEVEL_DROP = sci(8), LEVEL_BUDGET = 120000;   // columns looked along a tick, at most (reaches: over k)
+    // (the top cell goes the whole way it looked, in one step: LEVEL_REACH is cells a step, as it is;
+    // the edge it pours over, LEVEL_DROP deep, a length over k)
+    const LEVEL_REACH = 128, LEVEL_DROP = sci(8), LEVEL_BUDGET = 120000;   // columns looked along a tick, at most
     let levelBudget = 0;
     function level(i, x, y, dir) {
       if (y < 1 || !airAt(i - W)) return false;
@@ -929,7 +935,10 @@
     // duct, VENT_THROUGH rows at most - into the open over it; and while the building is being worked
     // on (PW.isGrowing) its fans draw the gas inside it - dust too, which would settle - up and over to
     // the nearest vent (DRAFT: the share of its steps it is drawn).
-    const VENT_THROUGH = sci(10), DRAFT = 0.7;   // (a roof's duct: whole cells, over k)
+    // (a roof's duct: its cells - today's 9 at most - and the open cell over it; whole cells over k,
+    // rounded up as the buildings' own layers are: at k = 4 a roof today 4 to 8 thick is 2 or 3, and
+    // sci(10) - 3 with the open cell - let none of 3 vent)
+    const VENT_THROUGH = Math.ceil(9 / K) + 1, DRAFT = 0.7;
     let ventsOn = false, ventN = -1;
     const ventCols = new Set();   // (the columns with a vent in them - world.vents' keys - kept as they change)
     const ventCol = new Uint8Array(W);   // (and the same as a flag a column, asked of every cell of gas)

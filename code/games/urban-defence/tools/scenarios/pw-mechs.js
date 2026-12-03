@@ -10,6 +10,10 @@
 // where it matters).
 const { world, layout } = pwApp;
 const { M } = PW;
+// (the game's scale, PW.SCALE: the courses' lengths, speeds and ranges today's over k; the mech's own
+// sizes - its hops, its leap, its stride - over PW.SCALE.mech)
+const sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n), mci = PW.mci || ((n) => n);
+const KM = (PW.SCALE && PW.SCALE.mech) || 1;
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
 const shots = [];
@@ -20,16 +24,17 @@ pwApp.setPaused(true);
 const X = PW.mechs, T = PW.tanks, DT = 1 / 60;
 const fill = (a, b, c, d, m) => { for (let y = b; y <= d; y += 1) for (let x = a; x <= c; x += 1) { PW.set(world, x, y, m, { quiet: true }); PW.setLayer(world, 'deco', x, y, 0); PW.setLayer(world, 'back', x, y, 0); } };
 const used = [];
-// (a stretch of the wilds len long: cleared to `sky` cells over its lowest ground, laid flat in stone)
-function site(len, sky = 700) {
-  for (const zone of layout.wilds) for (let x = zone.x0 + 60; x + len < zone.x1 - 60; x += 40) {
-    if (used.some(([a, b]) => x < b + 60 && x + len > a - 60)) continue;
+// (a stretch of the wilds len long: cleared to `sky` cells over its lowest ground, laid flat in stone -
+// from a whole cell: at the game's scale the wilds' bounds may fall between cells)
+function site(len, sky = sci(700)) {
+  for (const zone of layout.wilds) for (let x = Math.ceil(zone.x0) + sci(60); x + len < zone.x1 - sci(60); x += sci(40)) {
+    if (used.some(([a, b]) => x < b + sci(60) && x + len > a - sci(60))) continue;
     const tops = Array.from({ length: len + 1 }, (_, d) => world.groundTop[x + d]);
     const g = Math.min(...tops);
-    if (Math.max(...tops) - g > 80 || g - sky < 20) continue;
+    if (Math.max(...tops) - g > sc(80) || g - sky < sc(20)) continue;
     used.push([x, x + len]);
     fill(x, Math.max(1, g - sky), x + len, g - 1, M.AIR);
-    for (let xx = x; xx <= x + len; xx += 1) for (let y = g; y <= tops[xx - x] + 3 || y <= g + 30; y += 1) PW.set(world, xx, y, M.STONE, { quiet: true });
+    for (let xx = x; xx <= x + len; xx += 1) for (let y = g; y <= tops[xx - x] + sci(3) || y <= g + sci(30); y += 1) PW.set(world, xx, y, M.STONE, { quiet: true });
     return { x0: x, g };
   }
   return null;
@@ -39,76 +44,98 @@ const run = (secs, each) => { for (let k = 0; k < Math.round(secs / DT); k += 1)
 const fresh = () => { world.mechs = []; world.tanks = []; world.troops = []; world.jets = []; world.shots = []; };
 // (the cells of it drawn this tick, about its body point, as the drawing faces - left)
 const drawnCells = (m) => { const P = m.P, out = new Set(); for (let y = P.box.y0; y < P.box.y1; y += 1) for (let x = P.box.x0; x < P.box.x1; x += 1) if (X.pixel(m, x + 0.5, y + 0.5)) out.add(`${(x - P.hx) * -m.facing},${y - P.hy}`); return out; };
+// (the cells of one of the user's drawings as the game draws it: its own pixels - or, the mech KM times
+// smaller, cell (c, r) its pixel at (c KM, r KM), rounded away from 0, or, that one not drawn, a quarter
+// of its KM x KM block drawn - the user's drawing cell for cell at that scale; see pw-mechs' shrink)
+const asDrawn = (F) => {
+  const px = new Set(); for (let i = 0; i < F.n; i += 1) px.add(`${F.xs[i]},${F.ys[i]}`);
+  if (KM === 1) return px;
+  const rnd = (v) => (v < 0 ? -Math.round(-v) : Math.round(v)), out = new Set();
+  const x0 = Math.min(...F.xs), x1 = Math.max(...F.xs), y0 = Math.min(...F.ys), y1 = Math.max(...F.ys);
+  for (let r = Math.floor(y0 / KM) - 1; r <= Math.ceil(y1 / KM) + 1; r += 1) for (let c = Math.floor(x0 / KM) - 1; c <= Math.ceil(x1 / KM) + 1; c += 1) {
+    const middle = px.has(`${rnd(c * KM)},${rnd(r * KM)}`);
+    let n = 0;
+    if (!middle) for (let y = Math.floor(r * KM - KM / 2) + 1; y <= Math.ceil(r * KM + KM / 2) - 1; y += 1) for (let x = Math.floor(c * KM - KM / 2) + 1; x <= Math.ceil(c * KM + KM / 2) - 1; x += 1) if (px.has(`${x},${y}`)) n += 1;
+    if (middle || n * 4 >= KM * KM) out.add(`${c},${r}`);
+  }
+  return out;
+};
 
 // 1. As drawn: standing, it is the user's idle pose (the idle clip's first frame), cell for cell -
 // facing right as left, mirrored - and stays so, where it stands, for as long as it stands.
 {
-  const S = site(400);
+  const S = site(sci(400));
   if (!S) check(false, 'a stretch of the wilds to stand it in');
   else {
     const { x0 } = S;
     fresh();
     const frames = X.frames(), crouch = frames[X.clips().idle[0]];
-    const want = new Set(); for (let i = 0; i < crouch.n; i += 1) want.add(`${crouch.xs[i]},${crouch.ys[i]}`);
-    const a = X.create(world, { x: x0 + 120, side: 'left', facing: -1 }), b = X.create(world, { x: x0 + 280, side: 'left', facing: 1, style: 'asian' });
+    const want = asDrawn(crouch);
+    const a = X.create(world, { x: x0 + sci(120), side: 'left', facing: -1 }), b = X.create(world, { x: x0 + sci(280), side: 'left', facing: 1, style: 'asian' });
     const same = (m) => { const got = drawnCells(m); let both = 0; for (const k of got) if (want.has(k)) both += 1; return both / (got.size + want.size - both); };
     const ax = a.x, bx = b.x;
     let least = 1;
     run(4, () => { least = Math.min(least, same(a), same(b)); });
     const ja = same(a), jb = same(b);
-    await view('mech-as-drawn', x0 + 200, a.y - 30, 7);
+    await view('mech-as-drawn', x0 + sc(200), a.y - sc(30), 7);
     check(ja === 1 && jb === 1 && least === 1 && a.x === ax && b.x === bx && crouch.n > 400,
-      `standing, the hopper is the user's idle pose cell for cell (${crouch.n} cells; facing left ${(ja * 100).toFixed(1)}% the same, facing right, mirrored, ${(jb * 100).toFixed(1)}%) - and stays so, where it stands, 4 s (${(least * 100).toFixed(1)}% at the least)`);
+      `standing, the hopper is the user's idle pose cell for cell (${want.size} cells; facing left ${(ja * 100).toFixed(1)}% the same, facing right, mirrored, ${(jb * 100).toFixed(1)}%) - and stays so, where it stands, 4 s (${(least * 100).toFixed(1)}% at the least)`);
   }
 }
 
 // 2. Hopping: up a 14-cell step, hop after hop; a 60-cell wall stops it - it leaps it, landing beyond.
 {
-  const S = site(900);
+  const S = site(sci(900));
   if (!S) check(false, 'a stretch of the wilds for the hops');
   else {
     const { x0, g } = S;
-    fill(x0 + 300, g - 14, x0 + 899, g - 1, M.STONE);              // a step up, 14 cells
-    fill(x0 + 560, g - 14 - 60, x0 + 570, g - 15, M.STONE);         // a wall on it, 60 tall
+    // (the step and the wall its body's measures - what it hops up, what it must leap; along the
+    // course, the world's)
+    const STEP = mci(14), WALL = mci(60), W0 = x0 + sci(560), W1 = W0 + sci(10);
+    fill(x0 + sci(300), g - STEP, x0 + sci(900) - 1, g - 1, M.STONE);   // a step up, 14 cells
+    fill(W0, g - STEP - WALL, W1, g - STEP - 1, M.STONE);              // a wall on it, 60 tall
     fresh();
-    const m = X.create(world, { x: x0 + 120, side: 'left', facing: 1, style: 'gothic' });
+    const m = X.create(world, { x: x0 + sci(120), side: 'left', facing: 1, style: 'gothic' });
     X.walk(m, 1);
     let stepped = false, stopAt = null;
     const hops0 = X.stats.hops, seen = new Set();
     run(1);
-    await view('mech-hopping', m.x, m.y - 30, 6);
-    run(6, () => { seen.add(m.an.a); if (m.y <= g - 15) stepped = true; if (stopAt === null && m.x > x0 + 500 && Math.abs(m.vx) < 1 && m.onGround) stopAt = m.x; });
+    await view('mech-hopping', m.x, m.y - sc(30), 6);
+    run(6, () => { seen.add(m.an.a); if (m.y <= g - STEP - 1) stepped = true; if (stopAt === null && m.x > x0 + sci(500) && Math.abs(m.vx) < sc(1) && m.onGround) stopAt = m.x; });
     const atWall = m.x, hops = X.stats.hops - hops0;
     X.leap(m);
     let top = m.y;
     run(5, () => { top = Math.min(top, m.y); });
-    await view('mech-leapt', m.x, m.y - 40, 5);
+    // (hopping on past the course's end - the wilds' own ground beyond it - it may be coming down off a
+    // ledge just then: it lands)
+    if (!m.onGround) run(2, () => (m.onGround ? false : undefined));
+    await view('mech-leapt', m.x, m.y - sc(40), 5);
     const idle = X.clips().idle;
-    check(stepped && hops >= 3 && idle.every((f) => seen.has(f)) && stopAt !== null && atWall < x0 + 560 - X.HALF + 2 && m.x > x0 + 571 + X.HALF && m.onGround && m.hp === X.ARMOUR,
-      `a mech hops along (${hops} hops, every one of the idle clip's ${idle.length} drawings in each), up a 14-cell step (${stepped}); a 60-cell wall stops it (${stopAt !== null ? `${(x0 + 560 - atWall).toFixed(0)} cells off it` : 'not stopped'}) - it leaps it (${(g - 15 - top).toFixed(0)} cells up) and lands beyond it unhurt (${(m.x - x0 - 571).toFixed(0)} past it, armour ${m.hp.toFixed(0)})`);
+    check(stepped && hops >= 3 && idle.every((f) => seen.has(f)) && stopAt !== null && atWall < W0 - X.HALF + 2 && m.x > W1 + 1 + X.HALF && m.onGround && m.hp === X.ARMOUR,
+      `a mech hops along (${hops} hops, every one of the idle clip's ${idle.length} drawings in each), up a ${STEP}-cell step (${stepped}); a ${WALL}-cell wall stops it (${stopAt !== null ? `${(W0 - atWall).toFixed(0)} cells off it` : 'not stopped'}) - it leaps it (${(g - STEP - 1 - top).toFixed(0)} cells up) and lands beyond it unhurt (${(m.x - W1 - 1).toFixed(0)} past it, armour ${m.hp.toFixed(0)})`);
   }
 }
 
 // 3. Jets: at the foot of a cliff higher than it leaps, a leap and its jets carry it up on to the
 // top; its fuel spent, it fills again on the ground.
 {
-  const S = site(700, 900);
+  const S = site(sci(700), sci(900));
   if (!S) check(false, 'a stretch of the wilds for the cliff');
   else {
     const { x0, g } = S;
-    const H = 300;
-    fill(x0 + 320, g - H, x0 + 699, g - 1, M.STONE);               // a cliff, 300 cells
+    const H = mci(300), C0 = x0 + sci(320);   // (higher than it leaps: its body's measure)
+    fill(C0, g - H, x0 + sci(700) - 1, g - 1, M.STONE);               // a cliff, 300 cells
     fresh();
-    const m = X.create(world, { x: x0 + 280, side: 'left', facing: 1, style: 'modern' });
+    const m = X.create(world, { x: x0 + sci(280), side: 'left', facing: 1, style: 'modern' });
     X.walk(m, 1);
     run(0.3);
     X.leap(m);
     let boosted = false, low = Infinity;
     // (over the top, it stops going on: it comes down on it)
-    run(7, () => { if (!boosted && !m.onGround && m.vy > -80) { X.boost(m); boosted = true; } low = Math.min(low, m.fuel); if (m.y <= g - H + 1 && m.x > x0 + 320 + X.HALF + 30) X.walk(m, 0); });
-    const onTop = m.onGround && m.y <= g - H - 1 + 2 && m.x > x0 + 320 + X.HALF;
+    run(7, () => { if (!boosted && !m.onGround && m.vy > -sc(80)) { X.boost(m); boosted = true; } low = Math.min(low, m.fuel); if (m.y <= g - H + 1 && m.x > C0 + X.HALF + sci(30)) X.walk(m, 0); });
+    const onTop = m.onGround && m.y <= g - H - 1 + 2 && m.x > C0 + X.HALF;
     run(3);
-    await view('mech-on-cliff', m.x, m.y - 40, 4);
+    await view('mech-on-cliff', m.x, m.y - sc(40), 4);
     check(onTop && low < 0.3 && m.fuel > low + 1,
       `a leap and its jets carry it up a ${H}-cell cliff, higher than it leaps (${onTop ? 'on top' : `at ${(g - m.y).toFixed(0)} cells up, ${m.onGround ? 'on the ground' : 'in the air'}`}); its fuel spent (${low.toFixed(2)} s left at the least), it fills again on the ground (${m.fuel.toFixed(2)} s)`);
   }
@@ -117,13 +144,14 @@ const drawnCells = (m) => { const P = m.P, out = new Set(); for (let y = P.box.y
 // 4. Gliding: dropped from 600 cells it spreads its wings - the glide clip - and comes down slowly,
 // landing unhurt; its wings torn to tatters (its armour low) it drops, and lands hurt.
 {
-  const S = site(500, 800);
+  const S = site(sci(500), sci(800));
   if (!S) check(false, 'a stretch of the wilds for the drop');
   else {
     const { x0, g } = S;
+    const DROP = sci(600);
     fresh();
-    const a = X.create(world, { x: x0 + 120, y: g - 1 - 600, side: 'left' });
-    const b = X.create(world, { x: x0 + 380, y: g - 1 - 600, side: 'left' });
+    const a = X.create(world, { x: x0 + sci(120), y: g - 1 - DROP, side: 'left' });
+    const b = X.create(world, { x: x0 + sci(380), y: g - 1 - DROP, side: 'left' });
     b.hp = X.ARMOUR * X.TATTERS - 10;
     a.onGround = false; b.onGround = false;
     const glide = new Set(X.clips().glide);
@@ -134,9 +162,9 @@ const drawnCells = (m) => { const P = m.P, out = new Set(); for (let y = P.box.y
       if (!shown && k === 90) shown = true;
       if (a.onGround && b.onGround) return false;
     });
-    await view('mech-glided', x0 + 250, g - 40, 4);
+    await view('mech-glided', x0 + sc(250), g - sc(40), 4);
     check(a.onGround && a.hp === X.ARMOUR && va < X.FALL_SAFE && inGlide > ticks * 0.6 && b.onGround && b.hp < X.ARMOUR * X.TATTERS - 10 && vb > X.FALL_SAFE,
-      `dropped from 600 cells it glides down on its wings (the glide clip ${(inGlide / Math.max(1, ticks) * 100).toFixed(0)}% of its fall), landing at ${va.toFixed(0)} cells/s unhurt (armour ${a.hp.toFixed(0)}); its wings in tatters, another drops, landing at ${vb.toFixed(0)} cells/s, hurt (armour ${(X.ARMOUR * X.TATTERS - 10).toFixed(0)} -> ${b.hp.toFixed(0)})`);
+      `dropped from ${DROP} cells it glides down on its wings (the glide clip ${(inGlide / Math.max(1, ticks) * 100).toFixed(0)}% of its fall), landing at ${va.toFixed(0)} cells/s unhurt (armour ${a.hp.toFixed(0)}); its wings in tatters, another drops, landing at ${vb.toFixed(0)} cells/s, hurt (armour ${(X.ARMOUR * X.TATTERS - 10).toFixed(0)} -> ${b.hp.toFixed(0)})`);
   }
 }
 
@@ -144,12 +172,12 @@ const drawnCells = (m) => { const P = m.P, out = new Set(); for (let y = P.box.y
 // tick - many more drawings shown than the user drew, each a short way on from the one before,
 // where going straight from one of the user's drawings to the next jumps far.
 {
-  const S = site(900, 700);
+  const S = site(sci(900), sci(700));
   if (!S) check(false, 'a stretch of the wilds for the smoothness');
   else {
     const { x0 } = S;
     fresh();
-    const m = X.create(world, { x: x0 + 150, side: 'left', facing: 1 });
+    const m = X.create(world, { x: x0 + sci(150), side: 'left', facing: 1 });
     // (how far, on the whole, the cells of one drawing are from the nearest of another's)
     const far = (A, B) => {
       if (!A.size || !B.size) return 0;
@@ -158,7 +186,7 @@ const drawnCells = (m) => { const P = m.P, out = new Set(); for (let y = P.box.y
       for (const k of A) { const [x, y] = k.split(',').map(Number); let best = Infinity; for (const [u, v] of pts) { const d = Math.abs(u - x) + Math.abs(v - y); if (d < best) { best = d; if (!d) break; } } sum += best; }
       return sum / A.size;
     };
-    const frames = X.frames(), cellsOf = (f) => { const F = frames[f], s = new Set(); for (let i = 0; i < F.n; i += 1) s.add(`${F.xs[i]},${F.ys[i]}`); return s; };
+    const frames = X.frames(), cellsOf = (f) => asDrawn(frames[f]);
     let prev = null, worstTick = 0, shown = new Set(), keys = new Set(), worstKey = 0;
     X.walk(m, 1);
     run(3, (k) => {
@@ -181,12 +209,12 @@ const drawnCells = (m) => { const P = m.P, out = new Set(); for (let y = P.box.y
 // leaps it on its jets, alight at its ankles and under its wing, and its guns fire back the other
 // way; a second straight after, its dodge not ready again, strikes it; one from behind it does not see.
 {
-  const S = site(1400);
+  const S = site(sci(1400));
   if (!S) check(false, 'a stretch of the wilds for the dodging');
   else {
     const { x0 } = S;
     fresh();
-    const m = X.create(world, { x: x0 + 300, side: 'left', facing: 1, style: 'asian' });
+    const m = X.create(world, { x: x0 + sci(300), side: 'left', facing: 1, style: 'asian' });
     run(0.2);
     const at = (u) => [u.x, u.y - X.HEIGHT / 2];
     const shoot = (u, from) => { const [tx, ty] = at(u); return PW.shots.fire(world, { kind: 'ap', x: tx + from, y: ty, dx: -Math.sign(from), dy: 0, side: 'right' }); };
@@ -194,24 +222,25 @@ const drawnCells = (m) => { const P = m.P, out = new Set(); for (let y = P.box.y
     const spawn = world.particles.spawn, flames = [];
     world.particles.spawn = function (x, y, vx, vy, mat, col, flags, ...rest) { if (flags & PW.PARTICLE.GLOW) flames.push([x, y, vx, vy]); return spawn.call(this, x, y, vx, vy, mat, col, flags, ...rest); };
     const d0 = X.stats.dodged, r0 = X.stats.returned, fired0 = PW.shots.stats.fired;
-    shoot(m, 900);
+    shoot(m, sc(900));
     let P = null, back = null;
     run(0.5, () => { if (!P && m.jetT > 0) P = { ankles: m.P.ankles.map((a) => a.slice()), jet: m.P.jet.slice(), gun: m.P.gun.slice() }; if (!back) back = (world.shots || []).find((s) => s.from === m) || null; });
     world.particles.spawn = spawn;
+    // (its flames about its ankles and its pod: a body measure)
     const near = (pts, [x, y], r) => pts.some(([u, v]) => Math.hypot(u - x, v - y) <= r);
-    const fromAnkles = P && P.ankles.every((a) => near(flames, a, 4)), fromWing = P && near(flames, P.jet, 4);
-    const jetsBack = P && flames.filter(([x, y]) => Math.hypot(x - P.jet[0], y - P.jet[1]) <= 4).some(([, , vx]) => Math.sign(vx) === -m.facing);
+    const fromAnkles = P && P.ankles.every((a) => near(flames, a, mci(4))), fromWing = P && near(flames, P.jet, mci(4));
+    const jetsBack = P && flames.filter(([x, y]) => Math.hypot(x - P.jet[0], y - P.jet[1]) <= mci(4)).some(([, , vx]) => Math.sign(vx) === -m.facing);
     const hp1 = m.hp, dodged = X.stats.dodged - d0;
-    await view('mech-dodging', m.x, m.y - 40, 5);
-    shoot(m, 600);
+    await view('mech-dodging', m.x, m.y - sc(40), 5);
+    shoot(m, sc(600));
     run(0.4);
     const hp2 = m.hp;
     run(3);
     // (one from behind - the first mech gone, nothing between)
     world.mechs = []; world.shots = [];
-    const b = X.create(world, { x: x0 + 1100, side: 'left', facing: 1, style: 'asian' });
+    const b = X.create(world, { x: x0 + sci(1100), side: 'left', facing: 1, style: 'asian' });
     run(0.2);
-    shoot(b, -900);
+    shoot(b, -sc(900));
     run(0.5);
     check(dodged === 1 && hp1 === X.ARMOUR && hp2 < hp1 && b.hp < X.ARMOUR && X.stats.dodged - d0 === 1 && fromAnkles && fromWing && jetsBack && X.stats.returned - r0 === 1 && back && Math.sign(back.vx) === 1 && back.look === 'hopper',
       `it sees a round coming at it from in front and leaps it (${dodged} dodge, armour ${hp1.toFixed(0)}) on its jets - flames from its ankles (${fromAnkles}) and from under its wing (${fromWing}), that one blowing back (${jetsBack}) - its guns firing back at the shooter the other way (${X.stats.returned - r0} burst, ${PW.shots.stats.fired - fired0} rounds); a second straight after strikes it (${(hp1 - hp2).toFixed(0)} off its armour), its dodge not ready again; one from behind it does not see (${(X.ARMOUR - b.hp).toFixed(0)} off another's)`);
@@ -221,26 +250,26 @@ const drawnCells = (m) => { const P = m.P, out = new Set(); for (let y = P.box.y
 // 7. Fighting: its cannon under its wing - the user's bullet - strikes a tank 400 cells off, its
 // rounds bursting as drawn where they strike; its missile, from under its wing too, strikes another.
 {
-  const S = site(1400);
+  const S = site(sci(1400));
   if (!S) check(false, 'a stretch of the wilds for the fighting');
   else {
     const { x0, g } = S;
     fresh();
-    const m = X.create(world, { x: x0 + 200, side: 'left', facing: 1, style: 'gothic' });
-    const a = T.create(world, { style: 'asian', side: 'right', x: x0 + 600, y: g, facing: -1 });
-    const b = T.create(world, { style: 'modern', side: 'right', x: x0 + 1100, y: g, facing: -1 });
+    const m = X.create(world, { x: x0 + sci(200), side: 'left', facing: 1, style: 'gothic' });
+    const a = T.create(world, { style: 'asian', side: 'right', x: x0 + sci(600), y: g, facing: -1 });
+    const b = T.create(world, { style: 'modern', side: 'right', x: x0 + sci(1100), y: g, facing: -1 });
     run(0.2);
-    m.aim = { x: a.x, y: a.y - 14 };
+    m.aim = { x: a.x, y: a.y - sc(14) };
     const gun = m.P.gun.slice(), body = [m.P.hx, m.P.hy];
     X.fire(world, m);
     let first = null, bursts = 0;
     run(1.5, () => { if (!first) first = (world.shots || []).find((s) => s.from === m) || null; bursts = Math.max(bursts, (world.shotHits || []).length); });
-    m.aim = { x: b.x, y: b.y - 14 };
+    m.aim = { x: b.x, y: b.y - sc(14) };
     const missile = X.launch(world, m);
     run(4);
-    await view('mech-fighting', x0 + 600, g - 80, 2);
-    check(a.hp < 100 && b.hp < 100 && X.stats.fired >= 8 && first && first.look === 'hopper' && Math.hypot(first.x0 - gun[0], first.y0 - gun[1]) < 3 && gun[1] > body[1] && bursts >= 1 && missile,
-      `its cannon, under its wing (${(gun[1] - body[1]).toFixed(0)} cells under its body), fires the user's bullet: a burst strikes a tank 400 cells off (${(100 - a.hp).toFixed(0)} off its armour), bursting as drawn where it strikes (${bursts}); its missile strikes another 900 off (${(100 - b.hp).toFixed(0)})`);
+    await view('mech-fighting', x0 + sc(600), g - sc(80), 2);
+    check(a.hp < 100 && b.hp < 100 && X.stats.fired >= 8 && first && first.look === 'hopper' && Math.hypot(first.x0 - gun[0], first.y0 - gun[1]) < mci(3) && gun[1] > body[1] && bursts >= 1 && missile,
+      `its cannon, under its wing (${(gun[1] - body[1]).toFixed(0)} cells under its body), fires the user's bullet: a burst strikes a tank ${sci(400)} cells off (${(100 - a.hp).toFixed(0)} off its armour), bursting as drawn where it strikes (${bursts}); its missile strikes another ${sci(900)} off (${(100 - b.hp).toFixed(0)})`);
     fresh();
   }
 }
@@ -249,12 +278,12 @@ const drawnCells = (m) => { const P = m.P, out = new Set(); for (let y = P.box.y
 // when it is let go; Space leaps it, and held in the air lights its jets - let go, they go out; a
 // left click fires its cannon, a right click a missile from under its wing.
 {
-  const S = site(900, 900);
+  const S = site(sci(900), sci(900));
   if (!S) check(false, 'a stretch of the wilds for the controls');
   else {
     const { x0 } = S;
     fresh();
-    const m = X.create(world, { x: x0 + 150, side: 'left', facing: 1 });
+    const m = X.create(world, { x: x0 + sci(150), side: 'left', facing: 1 });
     X.hold(m);
     run(0.3);
     const mx0 = m.x;
@@ -276,15 +305,16 @@ const drawnCells = (m) => { const P = m.P, out = new Set(); for (let y = P.box.y
     run(6);
     const f0 = X.stats.fired, m0 = m.missiles;
     // (a second click while its first burst is still going is not lost: its burst follows - N102)
-    X.click(world, m.x + 300, m.y - 30, 0);
+    X.click(world, m.x + sc(300), m.y - sc(30), 0);
     run(0.3);
-    X.click(world, m.x + 300, m.y - 30, 0);
+    X.click(world, m.x + sc(300), m.y - sc(30), 0);
     run(1.7);
-    X.click(world, m.x + 600, m.y - 30, 2);
+    X.click(world, m.x + sc(600), m.y - sc(30), 2);
     run(0.2);
     const fired = X.stats.fired - f0, missiles = m0 - m.missiles;
     X.hold(null);
-    check(hopped > 100 && stood && m.y - top > 100 && lit && out && fired >= 16 && missiles === 1,
+    // (its hops and its leap its body's measures)
+    check(hopped > mci(100) && stood && m.y - top > mci(100) && lit && out && fired >= 16 && missiles === 1,
       `by hand: it hops along while D is held (${hopped.toFixed(0)} cells in 1.5 s) and stands in its idle pose, still, when it is let go (${stood}); Space leaps it (${(m.y - top).toFixed(0)} cells up) and held lights its jets (${lit}) - let go, they go out (${out}); two left clicks, the second mid-burst, fire two bursts of its cannon (${fired} rounds), a right click a missile (${missiles})`);
     fresh();
   }
@@ -294,57 +324,63 @@ const drawnCells = (m) => { const P = m.P, out = new Set(); for (let y = P.box.y
 // another side's does not step over it - lower than its stride as it is - but breaks through it,
 // slowed. (A jersey block and a hedgehog, a tunnel network's cells, as WGM lays them.)
 {
-  const S = site(700, 200);
+  const S = site(sci(700), sci(200));
   if (!S) check(false, 'a stretch of the wilds for the barricade');
   else {
-    const { x0, g } = S, at = x0 + 300;
-    const bar = { id: 'mech-course', side: 'left', x0: at, x1: at + 25, y0: g - 12, y1: g - 1, cells: [] };
-    const put = (x, y, mt) => { PW.set(world, x, y, mt, { quiet: true }); PW.setOwner(world, x, y, 50990); bar.cells.push(y * world.width + x); };
-    for (let h = 0; h < 12; h += 1) for (let dx = h < 4 ? 0 : 2; dx < (h < 4 ? 12 : 10); dx += 1) put(at + dx, g - 1 - h, M.CONCRETE);
-    for (let k = 0; k < 12; k += 1) { put(at + 14 + k, g - 1 - k, M.STEEL); put(at + 25 - k, g - 1 - k, M.STEEL); }
+    const { x0, g } = S, at = x0 + sci(300);
+    // (the block and the hedgehog 12 cells high and wide, the hedgehog 14 on from the block's foot; the
+    // block's foot 4 rows, its top 2 in from either side)
+    const H = sci(12), HOG = sci(14), FOOT = sci(4), IN = sci(2), end = at + HOG + H;
+    const bar = { id: 'mech-course', side: 'left', x0: at, x1: end - 1, y0: g - H, y1: g - 1, cells: [] };
+    // (each cell once, as WGM lays them - the hedgehog's beams cross on a cell at this scale)
+    const put = (x, y, mt) => { if (bar.cells.includes(y * world.width + x)) return; PW.set(world, x, y, mt, { quiet: true }); PW.setOwner(world, x, y, 50990); bar.cells.push(y * world.width + x); };
+    for (let h = 0; h < H; h += 1) for (let dx = h < FOOT ? 0 : IN; dx < (h < FOOT ? H : H - IN); dx += 1) put(at + dx, g - 1 - h, M.CONCRETE);
+    for (let k = 0; k < H; k += 1) { put(at + HOG + k, g - 1 - k, M.STEEL); put(end - 1 - k, g - 1 - k, M.STEEL); }
     const bars0 = world.barricades;
     world.barricades = [...(bars0 || []), bar];
     const standing = () => bar.cells.filter((i) => { const id = world.mat[i] & 63; return id === M.CONCRETE || id === M.STEEL; }).length;
     const n0 = standing();
     fresh();
-    const own = X.create(world, { x: x0 + 150.5, y: g - 1, side: 'left', facing: 1 });
+    const own = X.create(world, { x: x0 + sci(150) + 0.5, y: g - 1, side: 'left', facing: 1 });
     X.walk(own, 1);
-    run(6, () => (own.x > at + 120 ? false : undefined));
-    const ownPast = own.x > at + 26, n1 = standing();
+    run(6, () => (own.x > at + sci(120) ? false : undefined));
+    const ownPast = own.x > end, n1 = standing();
     fresh();
-    const foe = X.create(world, { x: x0 + 150.5, y: g - 1, side: 'right', facing: 1 });
+    const foe = X.create(world, { x: x0 + sci(150) + 0.5, y: g - 1, side: 'right', facing: 1 });
     X.walk(foe, 1);
     let highest = g, slowest = Infinity;
     run(12, (k) => {
-      if (foe.x + X.HALF > at && foe.x - X.HALF < at + 26) { highest = Math.min(highest, foe.y); if (k > 30) slowest = Math.min(slowest, Math.abs(foe.vx)); }
-      return foe.x > at + 120 ? false : undefined;
+      if (foe.x + X.HALF > at && foe.x - X.HALF < end) { highest = Math.min(highest, foe.y); if (k > 30) slowest = Math.min(slowest, Math.abs(foe.vx)); }
+      return foe.x > at + sci(120) ? false : undefined;
     });
     const n2 = standing();
-    await view('mech-barricade', at + 13, g - 30, 6);
+    await view('mech-barricade', at + sc(13), g - sc(30), 6);
     world.barricades = bars0;
     fresh();
     // (what it breaks lies where it broke: it may climb the rubble, never the barricade standing)
-    check(ownPast && n1 === n0 && foe.x > at + 26 && n2 < n0 * 0.3 && slowest < X.WALK * 0.7,
-      `a road tunnel's barricade: its own side's mech walks through it (${ownPast ? 'past it' : 'stopped'}, ${n1} of its ${n0} cells standing); another side's breaks through it rather than stepping over (${n0 - n2} of its cells crushed - over their rubble ${g - 1 - highest} cells up at most - slowed to ${slowest === Infinity ? '-' : slowest.toFixed(0)} cells/s; ${foe.x > at + 26 ? 'through' : 'stopped short'})`);
+    // (at most 30% of it left standing: its hedgehog's beams a cell thick - lines, k times fewer cells
+    // at the game's scale where the block's are k^2 - are half its cells there)
+    check(ownPast && n1 === n0 && foe.x > end && n2 <= n0 * 0.3 && slowest < X.WALK * 0.7,
+      `a road tunnel's barricade: its own side's mech walks through it (${ownPast ? 'past it' : 'stopped'}, ${n1} of its ${n0} cells standing); another side's breaks through it rather than stepping over (${n0 - n2} of its cells crushed - over their rubble ${g - 1 - highest} cells up at most - slowed to ${slowest === Infinity ? '-' : slowest.toFixed(0)} cells/s; ${foe.x > end ? 'through' : 'stopped short'})`);
   }
 }
 
 // 8. Destroyed: its armour gone it falls apart where it stands, burning - its wreck's pieces thrown
 // down, flames, a wreck's fire left - and no blast: not a cell of the ground round it broken.
 {
-  const S = site(500);
+  const S = site(sci(500));
   if (!S) check(false, 'a stretch of the wilds for the wreck');
   else {
     const { x0, g } = S;
     fresh();
-    const m = X.create(world, { x: x0 + 250, side: 'left', style: 'modern' });
+    const m = X.create(world, { x: x0 + sci(250), side: 'left', style: 'modern' });
     run(0.2);
-    const solid = () => { let n = 0; for (let y = g - 80; y <= g + 20; y += 1) for (let x = x0 + 170; x <= x0 + 330; x += 1) if (!PW.mat.open[PW.get(world, x, y) & PW.ID_MASK]) n += 1; return n; };
+    const solid = () => { let n = 0; for (let y = g - sci(80); y <= g + sci(20); y += 1) for (let x = x0 + sci(170); x <= x0 + sci(330); x += 1) if (!PW.mat.open[PW.get(world, x, y) & PW.ID_MASK]) n += 1; return n; };
     const s0 = solid(), frags0 = world.fragments ? world.fragments.list.length : 0, w0 = (world.wrecks || []).length;
     X.hurt(world, m, 500, 'test');
     const frags = world.fragments ? world.fragments.list.length - frags0 : 0, wrecks = (world.wrecks || []).length - w0;
     for (let k = 0; k < 60; k += 1) pwApp.stepWorld(1);
-    await view('mech-wreck', x0 + 250, g - 40, 4);
+    await view('mech-wreck', x0 + sc(250), g - sc(40), 4);
     const s1 = solid();
     check(m.dead && frags > 0 && wrecks === 1 && s1 >= s0 && !(world.mechs || []).includes(m),
       `destroyed, it falls apart where it stands (${frags} wreck pieces), its wreck burning (${wrecks}), and no blast: the ground round it whole (${s0} solid cells before, ${s1} after - its wreck's pieces among them)`);
@@ -354,13 +390,13 @@ const drawnCells = (m) => { const P = m.P, out = new Set(); for (let y = P.box.y
 // 9. What they cost: four mechs hopping, a tick; and drawing them.
 {
   fresh();
-  const S = site(1200);
+  const S = site(sci(1200));
   if (S) {
     const { x0, g } = S;
-    for (let k = 0; k < 4; k += 1) X.walk(X.create(world, { x: x0 + 150 + k * 250, side: 'left', facing: 1, style: ['modern', 'asian', 'gothic'][k % 3] }), 1);
+    for (let k = 0; k < 4; k += 1) X.walk(X.create(world, { x: x0 + sci(150) + k * sci(250), side: 'left', facing: 1, style: ['modern', 'asian', 'gothic'][k % 3] }), 1);
     run(0.5);
     const best = (n, m, work) => { let min = Infinity; for (let b = 0; b < n; b += 1) { const t0 = performance.now(); for (let q = 0; q < m; q += 1) work(); min = Math.min(min, (performance.now() - t0) / m); } return min; };
-    const r = { ctx: document.createElement('canvas').getContext('2d'), world, camera: { x: x0, y: g - 300, zoom: 2 }, view: { width: 1600, height: 900 } };
+    const r = { ctx: document.createElement('canvas').getContext('2d'), world, camera: { x: x0, y: g - sc(300), zoom: 2 }, view: { width: 1600, height: 900 } };
     const drawMs = best(5, 8, () => X.draw(r));
     const ms = best(5, 30, () => X.step(world, DT));
     // (the hopper stands 1.25 times as large since 9d6ab74 - its footing looked over that much more: 0.5 ms
@@ -375,13 +411,17 @@ const drawnCells = (m) => { const P = m.P, out = new Set(); for (let y = P.box.y
 // dusted toward its feet, a stripe in the side's dark shade along its pod, one lit lens at its head and
 // one amber marker on its back; and (N165) the detail carried all through its wings and legs in every pose.
 {
-  const S = site(500);
+  const S = site(sci(500));
   if (!S) check(false, 'a stretch of the wilds for the paint');
   else {
     fresh();
     const frames = X.frames(), lum = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11, far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
     const LENS = PW.abgr(...X.LENS) >>> 0, MARKER = PW.abgr(...X.MARKER) >>> 0;
-    const m = X.create(world, { x: S.x0 + 250, side: 'left', facing: -1 });
+    // (the mech KM times smaller, a cell of it KM of the drawing's pixels across: where its middle is in
+    // the drawing - the drawing's parts, its pod and its feet in its rows - and a band of the drawing's
+    // rows the cells over any of them, HB of the drawing's pixels either side)
+    const HB = (KM - 1) / 2;
+    const m = X.create(world, { x: S.x0 + sci(250), side: 'left', facing: -1 });
     let poses = 0, exact = 0, lights = 0, striped = 0, worst = '';
     const detail = { least: Infinity, at: '', parts: 0 };
     const looks = {};
@@ -393,31 +433,32 @@ const drawnCells = (m) => { const P = m.P, out = new Set(); for (let y = P.box.y
         for (const facing of [-1, 1]) {
           m.facing = facing; m.an = { a: i, b: i, t: 0, mode: 'idle' };
           const P = X.pose(m);
-          const want = new Set(); for (let j = 0; j < F.n; j += 1) want.add(`${F.xs[j]},${F.ys[j]}`);
+          const want = asDrawn(F);
           let got = 0, both = 0, lens = 0, marker = 0, band = { s: [0, 0, 0, 0] };
           // (N165: its detail, part by part - of the pairs of its cells side by side or one over the
           // other in its wings, its body, its legs, the share told apart by their colour)
-          const part = (dy) => (dy < X.WINGS ? 0 : dy < X.LEGS ? 1 : 2), pairs = [0, 0, 0], apart = [0, 0, 0];
+          const part = (dy) => (dy * KM < X.WINGS ? 0 : dy * KM < X.LEGS ? 1 : 2), pairs = [0, 0, 0], apart = [0, 0, 0];
           for (let y = P.box.y0; y < P.box.y1; y += 1) for (let x = P.box.x0; x < P.box.x1; x += 1) {
             const c = X.pixel(m, x + 0.5, y + 0.5);
             if (!c) continue;
-            const dx = (x - P.hx) * -facing, dy = y - P.hy, p = part(dy);
+            const dx = (x - P.hx) * -facing, dy = y - P.hy, p = part(dy), ux = dx * KM, uy = dy * KM;
             for (const [nx, ny] of [[x + 1, y], [x, y + 1]]) { const n = X.pixel(m, nx + 0.5, ny + 0.5); if (n && part(ny - P.hy) === p) { pairs[p] += 1; if (n !== c) apart[p] += 1; } }
             got += 1; if (want.has(`${dx},${dy}`)) both += 1;
             if (c === LENS) { lens += 1; continue; }
             if (c === MARKER) { marker += 1; continue; }
-            if (Math.abs(dx - P.pod[0]) <= 5 && dy >= P.pod[1] && dy <= P.pod[1] + 1) { add(sum.stripe, c); add(band.s, c); continue; }
-            if (dy < X.LEGS) add(sum.plate, c);
-            else add(dy > P.foot - X.DUSTED ? sum.legLo : sum.legHi, c);   // (about its feet, dusted; over them)
+            if (Math.abs(ux - P.pod[0]) <= 5 + HB && uy >= P.pod[1] - HB && uy <= P.pod[1] + 1 + HB) { add(sum.stripe, c); add(band.s, c); continue; }
+            if (uy < X.LEGS) add(sum.plate, c);
+            else add(uy > P.foot - X.DUSTED ? sum.legLo : sum.legHi, c);   // (about its feet, dusted; over them)
           }
           poses += 1;
-          if (got === F.n && both === F.n) exact += 1; else if (!worst) worst = `${style} ${F.label} facing ${facing}: ${got} drawn, ${both} of ${F.n} the drawing's`;
+          if (got === want.size && both === want.size) exact += 1; else if (!worst) worst = `${style} ${F.label} facing ${facing}: ${got} drawn, ${both} of ${want.size} the drawing's`;
           if (lens === 1 && marker === 1) lights += 1;
-          if (band.s[3] >= 3) striped += 1;
+          // (a count of its cells: over KM^2)
+          if (band.s[3] >= 3 / (KM * KM)) striped += 1;
           // (its wings and legs as detailed as its body, wherever there is much of them)
           const body = apart[1] / Math.max(1, pairs[1]);
           for (const p of [0, 2]) {
-            if (pairs[p] < 60) continue;
+            if (pairs[p] < 60 / (KM * KM)) continue;
             const r = apart[p] / pairs[p] / Math.max(0.01, body);
             if (r < detail.least) detail.least = r, detail.at = `${style} ${F.label} ${p ? 'legs' : 'wings'} ${(apart[p] / pairs[p] * 100).toFixed(0)}% against its body's ${(body * 100).toFixed(0)}%`;
             detail.parts += 1;
@@ -442,9 +483,9 @@ const drawnCells = (m) => { const P = m.P, out = new Set(); for (let y = P.box.y
       `its detail carried through its wings and legs in every pose, as much as on its body (N165): ${detail.parts} wings and legs looked at, the least detailed ${(detail.least * 100).toFixed(0)}% of its body's (${detail.at})`);
     // (the three sides' mechs side by side, for the eye)
     fresh();
-    X.STYLES.forEach((style, k) => X.create(world, { x: S.x0 + 100 + k * 140, side: k ? 'right' : 'left', facing: k ? -1 : 1, style }));
+    X.STYLES.forEach((style, k) => X.create(world, { x: S.x0 + sci(100) + k * sci(140), side: k ? 'right' : 'left', facing: k ? -1 : 1, style }));
     run(0.5);
-    await view('mech-paint', S.x0 + 240, S.g - 40, 7);
+    await view('mech-paint', S.x0 + sc(240), S.g - sc(40), 7);
   }
 }
 

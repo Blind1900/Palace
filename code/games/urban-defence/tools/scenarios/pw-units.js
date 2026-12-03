@@ -7,6 +7,9 @@
 // tunnels; a lake not crossed (N124) and a man in it swimming out; a man sent quietly past a guard;
 // and what the sentries cost.
 const L = pwLab, { world } = L, U = PW.troops, N = PW.units;
+// (the game's scale - PW.SCALE: lengths and speeds in cells over k, the lab's course with them; k = 1
+// as before)
+const sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
 const shots = [];
@@ -24,7 +27,7 @@ const id = (x, y) => PW.get(world, x, y) & PW.ID_MASK;
   run(0.2);
   const k = (code) => { U.hold(t); U.key({ code, repeat: false }); };
   const noDrill = !U.select(t, 'drill');
-  k('Digit2'); const g0 = t.grenades; t.aim = { x: t.x + 80, y: t.y - 10 }; k('KeyF');
+  k('Digit2'); const g0 = t.grenades; t.aim = { x: t.x + sc(80), y: t.y - sc(10) }; k('KeyF');
   const threw = g0 - t.grenades;
   k('Digit1'); const m0 = t.mag; k('KeyF');
   run(4);
@@ -36,12 +39,12 @@ const id = (x, y) => PW.get(world, x, y) & PW.ID_MASK;
 
 // 2. A drill lying in a tunnel: a trooper walking over it picks it up.
 {
-  const DR = PW.pickups.DRILL, x = M.cover.x - 60, floor = M.cover.y, top = floor - DR.length + 1, cells = [];
+  const DR = PW.pickups.DRILL, x = M.cover.x - sci(60), floor = M.cover.y, top = floor - DR.length + 1, cells = [];
   for (let r = 0; r < DR.length; r += 1) for (let c = 0; c < DR[0].length; c += 1) if (DR[r][c] !== '.') { PW.setLayer(world, 'deco', x + c, top + r, PW.abgr(222, 168, 38)); cells.push((top + r) * world.width + x + c); }
   const p = { kind: 'drill', x, y: top, w: DR[0].length, h: DR.length, facing: 1, cells };
   (world.pickups || (world.pickups = [])).push(p);
-  const t = U.create(world, { x: x - 40.5, y: floor, side: 'left' });
-  U.goTo(world, t, x + 40, floor);
+  const t = U.create(world, { x: x - sci(40) - 0.5, y: floor, side: 'left' });
+  U.goTo(world, t, x + sci(40), floor);
   run(6);
   check(t.drill === 1 && !world.pickups.includes(p) && !PW.getLayer(world, 'deco', x + 4, floor - 1),
     `a trooper walking over a drill lying in a tunnel picks it up (has a drill: ${!!t.drill}; the drill gone from the floor: ${!world.pickups.includes(p)})`);
@@ -59,20 +62,20 @@ const rate = (t, way, secs) => {
 };
 // (a pocket cut in the ground - 25 across, 30 high, floor at row `floor` - a miner put in it)
 const pocket = (x, floor) => {
-  for (let y = floor - 29; y <= floor; y += 1) for (let xx = x - 12; xx <= x + 12; xx += 1) PW.set(world, xx, y, PW.M.AIR, { quiet: true });
+  for (let y = floor - sci(30) + 1; y <= floor; y += 1) for (let xx = x - sci(12); xx <= x + sci(12); xx += 1) PW.set(world, xx, y, PW.M.AIR, { quiet: true });
   return U.create(world, { x: x + 0.5, y: floor, side: 'left', unit: 'miner' });
 };
 {
   // (soil: under the right plain; stone: deep under it; ore: a vein across the way, in soil)
-  const m = pocket(4600, 990), s = pocket(5200, 1330), o = pocket(5700, 990);
-  for (let y = 950; y <= 990; y += 1) for (let x = 5720; x <= 5724; x += 1) PW.set(world, x, y, PW.M.ORE, { quiet: true });
+  const m = pocket(sci(4600), sci(990)), s = pocket(sci(5200), sci(1330)), o = pocket(sci(5700), sci(990));
+  for (let y = sci(950); y <= sci(990); y += 1) for (let x = sci(5720); x <= sci(5724); x += 1) PW.set(world, x, y, PW.M.ORE, { quiet: true });
   run(0.5);
   const soil = rate(m, [1, 0], 3);
-  await view('drill-soil', m.x - 30, m.y - 14, 5);
+  await view('drill-soil', m.x - sc(30), m.y - sc(14), 5);
   const stone = rate(s, [1, 0], 4);
   U.drill(world, o, [1, 0]);
   run(3);
-  check(soil > 14 && soil < 30 && stone > 2.5 && stone < 7 && !o.drilling && o.drillStopped === 'hard',
+  check(soil > sc(14) && soil < sc(30) && stone > sc(2.5) && stone < sc(7) && !o.drilling && o.drillStopped === 'hard',
     `drilling along: ${soil.toFixed(1)} cells/s through soil (about 1.5 m/s), ${stone.toFixed(1)} through stone (0.3 m/s); a seam of ore stops it (${o.drillStopped || 'still drilling'})`);
   kill(m, s, o);
 }
@@ -80,7 +83,7 @@ const pocket = (x, floor) => {
 // 4. A shaft: drilled straight down from the plain, its ladder fixed in it as it goes; the trooper
 // climbs back out by it.
 {
-  const px = 4900, gy = world.groundTop[px] - 1;
+  const px = sci(4900), gy = world.groundTop[px] - 1;
   const t = U.create(world, { x: px + 0.5, y: gy, side: 'left', unit: 'miner' });
   run(0.3);
   const yStart = t.y;
@@ -88,11 +91,11 @@ const pocket = (x, floor) => {
   run(4);
   const why = `${t.drillStopped || (t.drilling ? 'drilling' : 'stopped')}, from ${yStart} (ground ${gy}), dead ${t.dead}`;
   U.stopDrill(t);
-  const deep = t.y - gy, ladder = (PW.getFlags(world, px, gy + deep - 4) & PW.FLAG.LADDER) !== 0;
+  const deep = t.y - gy, ladder = (PW.getFlags(world, px, gy + deep - sci(4)) & PW.FLAG.LADDER) !== 0;
   await view('drill-shaft', px, gy + deep / 2, 4);
-  U.goTo(world, t, px + 40, gy);
+  U.goTo(world, t, px + sci(40), gy);
   run(12);
-  check(deep > 40 && ladder && Math.abs(t.y - gy) < 4 && !t.dead,
+  check(deep > sc(40) && ladder && Math.abs(t.y - gy) < sc(4) && !t.dead,
     `a shaft drilled straight down ${deep} cells with its ladder fixed in it (${ladder}); the trooper climbs back out by it (${t.y - gy} cells from the surface) [${why}]`);
   kill(t);
 }
@@ -101,7 +104,7 @@ const pocket = (x, floor) => {
 // tunnels, lined like the rest - no secret now. One drilled out of the open plain, meeting no
 // tunnel, stays a secret.
 {
-  const ax = 4062, t = U.create(world, { x: ax + 0.5, y: M.exit.y, side: 'left', unit: 'miner' });
+  const ax = sci(4062), t = U.create(world, { x: ax + 0.5, y: M.exit.y, side: 'left', unit: 'miner' });
   run(0.3);
   const joined0 = U.stats.boresJoined || 0;
   U.drill(world, t, [0, -1]);
@@ -109,9 +112,9 @@ const pocket = (x, floor) => {
   const joined = (U.stats.boresJoined || 0) - joined0;
   // (a cell of the shaft over the tunnel's roof, under the ground it broke out through - the cliff
   // beside it, in the shaft's width, it drills on through)
-  const cell = { x: ax, y: M.exit.y - 40 }, net = PW.tunnels.netAt(world, cell.x, cell.y), secret = (PW.getFlags(world, cell.x, cell.y) & PW.FLAG.BORE) !== 0;
+  const cell = { x: ax, y: M.exit.y - sci(40) }, net = PW.tunnels.netAt(world, cell.x, cell.y), secret = (PW.getFlags(world, cell.x, cell.y) & PW.FLAG.BORE) !== 0;
   run(10);
-  await view('bore-joined', ax, M.exit.y - 60, 4);
+  await view('bore-joined', ax, M.exit.y - sc(60), 4);
   const plain = (world.bores || []).filter((b) => !b.joined && b.cells.length);
   check(joined === 1 && net === L.net.id && !secret && t.drillStopped === 'open' && plain.length >= 1,
     `a bore drilled up from the lab's tunnels breaks out into the open (${t.drillStopped}) and is taken into its side's tunnels (network ${net}, a secret no longer: ${!secret}); ${plain.length} bores dug from the open plain meeting no tunnel stay secret`);
@@ -122,13 +125,13 @@ const pocket = (x, floor) => {
 // not at 200.
 {
   // (a long bore drilled along through the soil from a pocket under the plain)
-  const m = pocket(5000, 990), x0 = m.x;
+  const m = pocket(sci(5000), sci(990)), x0 = m.x;
   U.drill(world, m, [1, 0]);
   run(16);
   U.stopDrill(m);
-  const a = U.create(world, { x: x0 + 40.5, y: 990, side: 'left', facing: 1 });
-  const near = U.create(world, { x: x0 + 140.5, y: 990, side: 'right', facing: -1 });
-  const far = U.create(world, { x: x0 + 260.5, y: 990, side: 'right', facing: -1 });
+  const a = U.create(world, { x: x0 + sci(40) + 0.5, y: sci(990), side: 'left', facing: 1 });
+  const near = U.create(world, { x: x0 + sci(140) + 0.5, y: sci(990), side: 'right', facing: -1 });
+  const far = U.create(world, { x: x0 + sci(260) + 0.5, y: sci(990), side: 'right', facing: -1 });
   kill(m);
   run(0.3);
   const seenNear = N.sees(world, near, a), seenFar = N.sees(world, far, a), inBore = U.inBore(world, a);
@@ -140,23 +143,24 @@ const pocket = (x, floor) => {
 // 7. A guard holds its post and fires at the enemy it sees; a man crouched creeps up on it unseen -
 // till he fires.
 {
-  const gx = M.cover.x + 40;
+  const gx = M.cover.x + sci(40);
   const g = U.create(world, { x: gx + 0.5, y: M.cover.y, side: 'right', unit: 'guard', facing: -1 });
-  const walker = U.create(world, { x: gx - 240.5, y: M.cover.y, side: 'left', facing: 1 });
+  const walker = U.create(world, { x: gx - sci(240) - 0.5, y: M.cover.y, side: 'left', facing: 1 });
   U.walk(walker, 1);
   run(5);
   const hitWalker = U.HP - walker.hp;
   kill(walker);
-  const creep = U.create(world, { x: gx - 240.5, y: M.cover.y, side: 'left', facing: 1 });
+  const creep = U.create(world, { x: gx - sci(240) - 0.5, y: M.cover.y, side: 'left', facing: 1 });
   creep.crouch = true; U.walk(creep, 1);
   let seenCreep = false;
-  run(8, () => { if (N.sees(world, g, creep)) seenCreep = true; if (creep.x > gx - 60) U.walk(creep, 0); });
+  run(8, () => { if (N.sees(world, g, creep)) seenCreep = true; if (creep.x > gx - sc(60)) U.walk(creep, 0); });
   const hpCreep = creep.hp;
-  creep.aim = { x: g.x, y: g.y - 16 }; U.fire(world, creep);
+  // (at its chest: 17 over the ground under its feet - the row under them)
+  creep.aim = { x: g.x, y: g.y + 1 - sc(17) }; U.fire(world, creep);
   run(2);
   const seenAfterFiring = N.sees(world, g, creep);
-  await view('guard', gx - 100, M.cover.y - 10, 4);
-  check(g.look === 'guard' && hitWalker > 30 && !seenCreep && hpCreep === U.HP && seenAfterFiring && Math.abs(g.x - gx) < 20,
+  await view('guard', gx - sc(100), M.cover.y - sc(10), 4);
+  check(g.look === 'guard' && hitWalker > 30 && !seenCreep && hpCreep === U.HP && seenAfterFiring && Math.abs(g.x - gx) < sc(20),
     `a guard (in lavender) holds its post (${Math.abs(g.x - gx).toFixed(0)} cells off it) and fires at a man walking up (${hitWalker.toFixed(0)} of his armour); one crouched creeps up to ${(gx - creep.x).toFixed(0)} cells unseen (${!seenCreep}, unhurt) - till he fires, and is seen (${seenAfterFiring})`);
   kill(g, creep);
 }
@@ -164,19 +168,19 @@ const pocket = (x, floor) => {
 // 8. A turret on its mount fires at the enemy in its arc - not at one behind it; put out of action
 // (a hack), it is silent a while, then fires again.
 {
-  const tx = 4700, ty = world.groundTop[tx] - 1, D = PW.defence;
+  const tx = sci(4700), ty = world.groundTop[tx] - 1, D = PW.defence;
   const tu = D.create(world, { type: 'turret', x: tx, y: ty, facing: -1, side: 'right' });
-  const ahead = U.create(world, { x: tx - 260.5, side: 'left', facing: 1 }), behind = U.create(world, { x: tx + 200.5, side: 'left', facing: -1 });
+  const ahead = U.create(world, { x: tx - sci(260) - 0.5, side: 'left', facing: 1 }), behind = U.create(world, { x: tx + sci(200) + 0.5, side: 'left', facing: -1 });
   run(4);
   const hitAhead = U.HP - ahead.hp, hitBehind = U.HP - behind.hp;
   kill(ahead);
-  const next = U.create(world, { x: tx - 260.5, side: 'left', facing: 1 });
+  const next = U.create(world, { x: tx - sci(260) - 0.5, side: 'left', facing: 1 });
   D.disable(tu, 5);
   run(4.5);
   const whileOff = U.HP - next.hp;
   run(4);
   const after = U.HP - next.hp;
-  await view('turret', tx - 120, ty - 20, 4);
+  await view('turret', tx - sc(120), ty - sc(20), 4);
   check(hitAhead > 30 && hitBehind === 0 && whileOff === 0 && after > 0,
     `a turret fires at a man in its arc (${hitAhead.toFixed(0)} of his armour) and not at one behind it (${hitBehind}); put out of action for 5 s it is silent (${whileOff}), then fires again (${after.toFixed(0)})`);
   kill(behind, next); tu.dead = true;
@@ -186,16 +190,16 @@ const pocket = (x, floor) => {
 // told to cross the cliff leaps and boosts up it.
 {
   // (on the left plain and over the hill's near cliff)
-  const t = U.create(world, { x: M.start.x - 60 + 0.5, side: 'left' });
-  const tank = PW.tanks.create(world, { style: 'modern', side: 'left', x: 200, y: world.groundTop[200], facing: 1 });
-  const mech = PW.mechs.create(world, { x: 1250.5, side: 'left', facing: 1 });
+  const t = U.create(world, { x: M.start.x - sci(60) + 0.5, side: 'left' });
+  const tank = PW.tanks.create(world, { style: 'modern', side: 'left', x: sci(200), y: world.groundTop[sci(200)], facing: 1 });
+  const mech = PW.mechs.create(world, { x: sci(1250) + 0.5, side: 'left', facing: 1 });
   N.order(world, t, { type: 'move', x: M.room.x, y: M.room.y });
-  N.order(world, tank, { type: 'move', x: 700 });
-  N.order(world, mech, { type: 'move', x: 1800 });
+  N.order(world, tank, { type: 'move', x: sci(700) });
+  N.order(world, mech, { type: 'move', x: sci(1800) });
   run(60);
-  await view('orders-mech', mech.x, mech.y - 60, 3);
-  check(Math.abs(t.x - M.room.x) < 40 && Math.abs(tank.x - 700) < 40 && Math.abs(tank.v) < 5 && mech.x > 1530 && mech.y < 700,
-    `orders: a trooper told to the room finds its way there (${Math.abs(t.x - M.room.x).toFixed(0)} cells off); a tank driven to a place stops there (${Math.abs(tank.x - 700).toFixed(0)} off); a mech told over the cliff leaps and boosts up it (at ${mech.x.toFixed(0)},${mech.y})`);
+  await view('orders-mech', mech.x, mech.y - sc(60), 3);
+  check(Math.abs(t.x - M.room.x) < sc(40) && Math.abs(tank.x - sci(700)) < sc(40) && Math.abs(tank.v) < sc(5) && mech.x > sc(1530) && mech.y < sc(700),
+    `orders: a trooper told to the room finds its way there (${Math.abs(t.x - M.room.x).toFixed(0)} cells off); a tank driven to a place stops there (${Math.abs(tank.x - sci(700)).toFixed(0)} off); a mech told over the cliff leaps and boosts up it (at ${mech.x.toFixed(0)},${mech.y})`);
   kill(t); tank.dead = true; mech.dead = true;
 }
 
@@ -230,29 +234,29 @@ const pocket = (x, floor) => {
 // nearest it can get on dry feet, and stops there - never in the water; and one thrown into the
 // lake swims out of it.
 {
-  const xa = 5760, xb = 6060;
+  const xa = sci(5760), xb = sci(6060);
   let sL = 0;
-  for (let x = xa - 5; x <= xb + 5; x += 1) sL = Math.max(sL, world.groundTop[x]);
+  for (let x = xa - sci(5); x <= xb + sci(5); x += 1) sL = Math.max(sL, world.groundTop[x]);
   for (let x = xa; x <= xb; x += 1) {
-    const d = Math.min(50, x - xa, xb - x);
+    const d = Math.min(sc(50), x - xa, xb - x);
     for (let y = world.groundTop[x]; y < sL + d; y += 1) PW.set(world, x, y, y < sL ? PW.M.AIR : PW.M.WATER, { quiet: true });
   }
   PW.rebuildGroundTop(world);
-  const t = U.create(world, { x: xa - 80 + 0.5, side: 'left' });
+  const t = U.create(world, { x: xa - sci(80) + 0.5, side: 'left' });
   run(0.5);
-  const r = U.goTo(world, t, xb + 40, world.groundTop[xb + 40] - 1);
+  const r = U.goTo(world, t, xb + sci(40), world.groundTop[xb + sci(40)] - 1);
   let swam = false, wettest = 0;
   run(20, () => { swam = swam || t.swim; wettest = Math.max(wettest, t.wet); });
-  await view('lake-shore', (xa + xb) / 2, sL - 20, 5);
+  await view('lake-shore', (xa + xb) / 2, sL - sc(20), 5);
   // (thrown in the middle of it and told to the far shore: in the water already, it swims there and
   // walks out)
-  const s = U.create(world, { x: (xa + xb) / 2 + 0.5, y: sL + 10, side: 'left' });
+  const s = U.create(world, { x: (xa + xb) / 2 + 0.5, y: sL + sci(10), side: 'left' });
   run(0.3);
-  U.goTo(world, s, xb + 40, world.groundTop[xb + 40] - 1);
+  U.goTo(world, s, xb + sci(40), world.groundTop[xb + sci(40)] - 1);
   let swum = false, out = -1;
   run(40, (k) => { swum = swum || s.swim; if (out < 0 && swum && !s.swim && s.onGround && !(s.wet > 0.3)) out = k; });
   // (it may wade in its shallows - to its thighs - as near as it can get)
-  check(r && !r.reached && !swam && wettest < 0.6 && !t.dead && t.x < xa + 20 && t.onGround && swum && out >= 0 && !s.dead,
+  check(r && !r.reached && !swam && wettest < 0.6 && !t.dead && t.x < xa + sc(20) && t.onGround && swum && out >= 0 && !s.dead,
     `a lake 300 across with no way round: told to the far shore, no way is found (${r ? `reached ${r.reached}` : 'no route'}), and the trooper goes to the near shore and stops (${(t.x - xa).toFixed(0)} cells into its shallows, ${(wettest * 100).toFixed(0)}% under at the most, swam ${swam}); one thrown into the middle of it swims (${swum}) and walks out (${out >= 0 ? `in ${(out / 60).toFixed(1)} s` : 'never'})`);
   kill(t, s);
 }
@@ -261,14 +265,14 @@ const pocket = (x, floor) => {
 // his own - no aim at it, no round fired - his aim where the person puts it; let go, holding his
 // post, he fires on it.
 {
-  const ours = U.create(world, { x: 4400.5, side: 'left', facing: 1, order: { type: 'hold', at: 0 } });
-  const theirs = U.create(world, { x: 4560.5, side: 'right', facing: -1 });
+  const ours = U.create(world, { x: sci(4400) + 0.5, side: 'left', facing: 1, order: { type: 'hold', at: 0 } });
+  const theirs = U.create(world, { x: sci(4560) + 0.5, side: 'right', facing: -1 });
   run(0.3);
   U.hold(ours);
-  ours.aim = { x: ours.x - 200, y: ours.y - 40 };
+  ours.aim = { x: ours.x - sc(200), y: ours.y - sc(40) };
   const mag0 = ours.mag;
   run(3);
-  const quiet = ours.mag === mag0 && ours.aim.x === 4400.5 - 200;
+  const quiet = ours.mag === mag0 && ours.aim.x === sci(4400) + 0.5 - sc(200);
   U.hold(null);
   run(3);
   const fought = ours.mag < mag0 || ours.reload > 0;
@@ -282,20 +286,20 @@ const pocket = (x, floor) => {
 // on a plain order fires on the guard.
 {
   // (he starts down, out of the guard's sight - crouched where he stands)
-  const ours = U.create(world, { x: 4400.5, side: 'left' });
+  const ours = U.create(world, { x: sci(4400) + 0.5, side: 'left' });
   ours.crouch = true;
-  const guard = U.create(world, { x: 4620.5, side: 'right', unit: 'guard', facing: -1, order: { type: 'hold', at: 0 } });
-  const mag0 = ours.mag;
-  N.order(world, ours, { type: 'move', x: 4800, y: world.groundTop[4800] - 1, quiet: true });
+  const guard = U.create(world, { x: sci(4620) + 0.5, side: 'right', unit: 'guard', facing: -1, order: { type: 'hold', at: 0 } });
+  const mag0 = ours.mag, gx = sci(4800);
+  N.order(world, ours, { type: 'move', x: gx, y: world.groundTop[gx] - 1, quiet: true });
   let crouched = 0, walked = 0, seen = false;
-  run(50, () => { if (ours.walk) { walked += 1; if (ours.crouch) crouched += 1; } if (guard.foe === ours) seen = true; if (!ours.route && ours.x > 4790) return false; });
-  const quietOk = ours.mag === mag0 && !ours.dead && Math.abs(ours.x - 4800) < 10 && walked > 0 && crouched >= walked * 0.95 && !seen;
-  const went = Math.abs(ours.x - 4800).toFixed(0), share = walked ? (100 * crouched / walked).toFixed(0) : '-', alive = !ours.dead;
+  run(50, () => { if (ours.walk) { walked += 1; if (ours.crouch) crouched += 1; } if (guard.foe === ours) seen = true; if (!ours.route && ours.x > gx - sc(10)) return false; });
+  const quietOk = ours.mag === mag0 && !ours.dead && Math.abs(ours.x - gx) < sc(10) && walked > 0 && crouched >= walked * 0.95 && !seen;
+  const went = Math.abs(ours.x - gx).toFixed(0), share = walked ? (100 * crouched / walked).toFixed(0) : '-', alive = !ours.dead;
   kill(ours);
   // (and on a plain order, the same way: he fights)
-  const loud = U.create(world, { x: 4400.5, side: 'left' });
+  const loud = U.create(world, { x: sci(4400) + 0.5, side: 'left' });
   const mag1 = loud.mag;
-  N.order(world, loud, { type: 'move', x: 4800, y: world.groundTop[4800] - 1 });
+  N.order(world, loud, { type: 'move', x: gx, y: world.groundTop[gx] - 1 });
   run(10);
   const fought = loud.mag < mag1 || loud.reload > 0;
   check(quietOk && fought,
@@ -306,7 +310,7 @@ const pocket = (x, floor) => {
 // 14. What the sentries cost: forty troopers on their own, a tick.
 {
   const crowd = [];
-  for (let k = 0; k < 40; k += 1) crowd.push(U.create(world, { x: 4400 + k * 30 + 0.5, side: k & 1 ? 'left' : 'right', order: { type: 'hold', at: 0 } }));
+  for (let k = 0; k < 40; k += 1) crowd.push(U.create(world, { x: sci(4400) + k * sci(30) + 0.5, side: k & 1 ? 'left' : 'right', order: { type: 'hold', at: 0 } }));
   run(0.5);
   let ms = Infinity;
   for (let b = 0; b < 5; b += 1) { const t0 = performance.now(); for (let q = 0; q < 20; q += 1) N.step(world, 1 / 60); ms = Math.min(ms, (performance.now() - t0) / 20); }

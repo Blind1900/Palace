@@ -211,8 +211,10 @@
     if (t.wantUp && t.onGround && !t.swim) { t.vy = -JUMP; t.onGround = false; }
     t.wantUp = 0;
     if (t.swim) {
-      // (its head kept over the surface: it rises when under, sinks a little when out)
-      const headWet = isWater(world, Math.floor(t.x), t.y - h + sci(3));
+      // (its head kept over the surface: it rises when under, sinks a little when out - the row
+      // under its head, sci(2) + 1, the 3rd from its top at k = 1: at k = 4 sci(3) is its top row,
+      // its head itself, and its head went under every time it bobbed)
+      const headWet = isWater(world, Math.floor(t.x), t.y - h + sci(2) + 1);
       t.vy += (headWet ? -g * 0.6 : g * 0.25) * dt;
       t.vy *= Math.max(0, 1 - 3 * dt);
       t.vy = Math.max(-sc(40), Math.min(sc(40), t.vy));
@@ -235,6 +237,11 @@
         if (bears(world, t, t.x, t.y + k)) { t.y += k; t.onGround = true; t.vy = 0; break; }
       }
     }
+    // (come down on to the ground this tick with less than a cell left to fall - land never called
+    // in the loop above: at k > 1 a long fall moves about a cell a tick, and a fall of 10 m left a
+    // man unhurt nine times in ten. K > 1 only: at k = 1, four cells a tick, about one hard landing
+    // in five is missed the same way, kept as it was till the game is at the scale)
+    if (K > 1 && t.onGround && !wasGround && t.vy > 0) land(world, t);
     if (t.onGround) { if (t.vy > 0) t.vy = 0; t.accY = 0; t.fallFrom = t.y; t.dropping = false; }
   }
   function land(world, t) {
@@ -569,7 +576,11 @@
   // in it only close to - see PW.units); once it reaches the open - the surface, a cave - and its
   // side's tunnels both, it is taken into them, and lined in its turn like the rest.
   const DRILL_H = sci(28);      // cells: a bore a man walks upright in
-  const SHAFT_W = sci(14);      // cells: a shaft, a ladder's width and a cell either side
+  // (a shaft: a ladder's width - pw-settlements' ladder, 12 at k = 1 - and a cell either side; at
+  // k = 4 a cell of k = 1 is under half a cell, none: the ladder fills the shaft - a cell's gap
+  // beside it was a hole a man's body, 2 cells across, dropped into stepping off the ladder's top)
+  const SHAFT_EDGE = Math.round(sc(1));
+  const SHAFT_W = sci(12) + 2 * SHAFT_EDGE;
   const DRILL_FAST = sc(50.7), DRILL_K = 3.52;   // cells/s along, by what it cuts: about 21 (at k = 1) through soil (1.5 m/s), 4.3 through stone (0.3 m/s)
   const BORE_TONES = [[46, 37, 29], [38, 31, 24], [54, 43, 33]];
   const DIRS8 = [[1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1], [0, 1], [1, 1]];
@@ -622,7 +633,7 @@
       // (down: the first row from its head down with anything in it to cut - a lip of the ground it
       // stands half on, the row under it, or, that cut, the next it is still dropping onto; up:
       // the first over its head. Nothing near enough, and it has drilled out into the open)
-      const band = (row) => { for (let x = cx - (SHAFT_W >> 1); x < cx + (SHAFT_W >> 1); x += 1) if (blocks(world, x, row)) out.push(x, row); return out.length > 0; };
+      const band = (row) => { for (let x = cx - (SHAFT_W >> 1); x < cx - (SHAFT_W >> 1) + SHAFT_W; x += 1) if (blocks(world, x, row)) out.push(x, row); return out.length > 0; };
       if (d.dy > 0) for (let row = t.y - heightOf(t) + 1; row < t.y + 1 + DRILL_H && row < world.height - 1 && !band(row); row += 1);
       else for (let row = t.y - heightOf(t); row > t.y - heightOf(t) - DRILL_H && row > 1 && !band(row); row -= 1);
     }
@@ -671,7 +682,7 @@
     if (!d.dx && d.dy < 0) d.top = Math.min(d.top ?? Infinity, f[1]);
     if (!d.dx && PW.settlementTools) {
       const cx = Math.floor(t.x), row = f[1];
-      PW.settlementTools.ladder(world, cx - sci(6), Math.min(row, t.y), Math.max(row, t.y));
+      PW.settlementTools.ladder(world, cx - (SHAFT_W >> 1) + SHAFT_EDGE, Math.min(row, t.y), Math.max(row, t.y));
       if (d.dy > 0) t.climbing = false;
     }
     stats.drilled = (stats.drilled || 0) + f.length / 2;
@@ -847,10 +858,12 @@
   };
 
   // ---- Firing -----------------------------------------------------------------------------------------
-  // (its rifle's muzzle: at its chest, out in front of it)
+  // (its rifle's muzzle: at its chest, out in front of it - 17 cells over the ground it stands on,
+  // 11 crouched, at k = 1: a height, over k. Counted down from its top row in whole cells, at k = 4
+  // it was most of a cell too high, and its rounds went over a bump as high as a man crouched
+  // behind it, into him)
   function muzzle(t) {
-    const h = heightOf(t);
-    return { x: t.x + t.facing * (HALF + sci(3)), y: t.y - h + (t.crouch ? sci(7) : sci(9)) };
+    return { x: t.x + t.facing * (HALF + sci(3)), y: t.y + 1 - (t.crouch ? sc(11) : sc(17)) };
   }
   function fire(world, t) {
     if (!t || t.dead || t.buried || t.climbing || t.reload > 0 || t.cooldown > 0 || !PW.shots) return null;
