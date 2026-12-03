@@ -47,11 +47,11 @@
   const HM_PER = [1, 2, 3, 3].map((h) => h * K * K);   // HM an ore cell is worth, by its variant (pw-mining's; k^2 the ore at k)
   // (the farms' water roots - the user's (D), 2026-12-02: farms spawn water roots as the main core
   // does, for water. A farm with no water in reach - no lake by it, no aquifer under it: WGM's
-  // stepWells, world.wells 'none' - grows its own to a lake, stays COVER rows under the lake's bed and
-  // drinks through it, a cell at the miners' pace, k^2 of today's water a cell; while one of its tips
-  // drinks, the farm is watered - WGM's stepWells asks PW.roots.watered)
+  // stepWells, world.wells 'none' - grows its own to a lake, comes up under its bed and drinks through
+  // it, a cell at the miners' pace, k^2 of today's water a cell; while one of its tips drinks, the
+  // farm is watered - WGM's stepWells asks PW.roots.watered)
   const WATER_SENSE = sc(2400); // cells: how far a farm's tip feels for a lake (WGM's WELL_REACH)
-  const WATER_REACH = COVER + REACH;   // cells: a tip this near water grips it - through the bed's COVER
+  const WATER_REACH = COVER + REACH;   // cells: a tip this near water grips it - through the bed, or a bank's COVER
   const DRINK_TIME = 0.55 * K * K;     // s a gripping tip takes to drink a cell of water
   const WATER_PER = K * K;      // water a cell is worth (k^2 of today's at k)
   const LAKE_GRIP = 6;          // tips drinking from one lake at once
@@ -108,15 +108,19 @@
     // (what is left of a mark: an ore body's ore; a lake, 1 while it holds water over its middle)
     const leftOf = (n) => (n.lake ? (wet(n.lake) ? 1 : 0) : n.rootLeft === undefined ? (n.amount || 0) : n.rootLeft);
     // (the lakes of the map, as the generator laid them - a water tip's marks: the point under its
-    // middle, COVER rows under its bed; one mark a lake, kept, its point read again as the bed moves)
+    // middle, under its bed; one mark a lake, kept, its point read again as the water falls. Water
+    // ends the sky - pw-core's skyline - so a lake's ground line is its water's top)
     const lakes = () => (world.layout && world.layout.lakes) || [];
     const midOf = (l) => Math.max(0, Math.min(W - 1, Math.round(l.x)));
-    const wet = (l) => { const x = midOf(l), y = world.groundTop[x] - 1; return y > 0 && (mat[y * W + x] & ID_MASK) === M.WATER; };
+    const wet = (l) => { const x = midOf(l), y = world.groundTop[x]; return y > 0 && y < H && (mat[y * W + x] & ID_MASK) === M.WATER; };
     const lakeMarks = new Map();
     const markOf = (l) => {
       let t = lakeMarks.get(l);
       if (!t) lakeMarks.set(l, (t = { lake: l, x: 0, y: 0 }));
-      t.x = midOf(l); t.y = world.groundTop[t.x] + COVER + 1;
+      t.x = midOf(l);
+      let bed = world.groundTop[t.x];
+      while (bed < H - 2 && (mat[bed * W + t.x] & ID_MASK) === M.WATER) bed += 1;
+      t.y = Math.max(bed + 1, world.groundTop[t.x] + COVER);
       return t;
     };
     // (the nearest lake holding water for a tip at (x, y), within WATER_SENSE, not drunk from by

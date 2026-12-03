@@ -234,12 +234,14 @@ const man = (x, y, side, facing = 1) => { const t = U.create(world, { x: x + 0.5
 
 // 8. What it costs.
 {
-  const S = site(1200);
+  // (at the scale the twenty a little closer - the wilds' last free stretch is shorter than 1200 of
+  // today's cells: 42 apart, not 55)
+  const S = site(K === 1 ? 1200 : 900), apart = K === 1 ? 55 : 42;
   if (S) {
     const { x0, g } = S;
     fresh();
     const list = [];
-    for (let k = 0; k < 20; k += 1) list.push(D.create(world, { type: 'turret', x: x0 + Math.round(sc(60 + k * 55)), y: g, normal: [0, -1], side: k & 1 ? 'left' : 'right', facing: 1 }));
+    for (let k = 0; k < 20; k += 1) list.push(D.create(world, { type: 'turret', x: x0 + Math.round(sc(60 + k * apart)), y: g, normal: [0, -1], side: k & 1 ? 'left' : 'right', facing: 1 }));
     run(0.5);
     let ms = Infinity;
     for (let b = 0; b < 5; b += 1) { const t0 = performance.now(); for (let q = 0; q < 20; q += 1) D.step(world, DT); ms = Math.min(ms, (performance.now() - t0) / 20); }

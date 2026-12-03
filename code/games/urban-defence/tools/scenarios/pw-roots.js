@@ -124,7 +124,8 @@ await view('roots-5-overview', sys.ox, sys.oy + sc(80), 2);
   // (the farm on open ground away from the capital and its ore, a lake 500 off it - laid for the test:
   // a bowl dug in the ground and filled, as the generator's are)
   const room = (x) => x > sci(300) && x < W - sci(800);
-  const dir = room(sys.ox - sci(1200)) ? -1 : 1, fx = sys.ox + dir * sci(1000), lx = fx + dir * sci(500);
+  // (past the town's own rings and lots: 1600 out)
+  const dir = room(sys.ox - sci(2200)) ? -1 : 1, fx = sys.ox + dir * sci(1600), lx = fx + dir * sci(500);
   // (its water's top under the ground all about it, so its banks hold it: two under the lowest of it)
   const half = sci(100), depth = sci(36);
   let low = -Infinity;
@@ -140,7 +141,9 @@ await view('roots-5-overview', sys.ox, sys.oy + sc(80), 2);
   const lake = { x: lx, half, depth, level: g, left: lx - half, right: lx + half, form: 'test lake' };
   world.layout = world.layout || {};
   world.layout.lakes = [...(world.layout.lakes || []), lake];
-  const lakeWater = () => { let n = 0; for (let y = g - sci(10); y < g + depth + sci(6); y += 1) for (let x = lx - half - sci(10); x <= lx + half + sci(10); x += 1) if ((PW.get(world, x, y) & 63) === M.WATER) n += 1; return n; };
+  // (the water of a lake: every water cell in the columns about it - the one the tip drinks from, the
+  // lab's own lakes too)
+  const lakeWater = (l = lake) => { let n = 0; const x0 = Math.max(1, Math.round(l.x - l.half * 1.3)), x1 = Math.min(W - 2, Math.round(l.x + l.half * 1.3)); for (let y = 1; y < world.height - 1; y += 1) for (let x = x0; x <= x1; x += 1) if ((PW.get(world, x, y) & 63) === M.WATER) n += 1; return n; };
   // (the farm: a record of its own, as a farm's lot stands - no water by it: its well record 'none')
   const fg = world.groundTop[fx], id = world.buildings.length + 1;
   const farm = { id, type: 'farm', faction: city.faction || 'modern', side: city.faction || 'modern', body: { left: fx - sci(30), right: fx + sci(30), top: fg - sci(20), bottom: fg - 1 }, ground: fg, cores: [] };
@@ -153,9 +156,10 @@ await view('roots-5-overview', sys.ox, sys.oy + sc(80), 2);
   check(!!farmSys && wateredAt > 0, `a farm with no water in reach grows water roots to a lake ${sci(500)} cells off and is watered once one drinks (${farmSys ? `its roots from ${farmSys.ox},${farmSys.oy}, ${farmSys.cells.size} cells` : 'no roots'}; ${wateredAt > 0 ? `watered after ${wateredAt.toFixed(1)} s` : 'never watered in 120 s'})`);
   if (farmSys) await view('roots-6-water-roots', (fx + lx) / 2, fg + sc(40), 3);
   // (the drinking: over 20 s, a cell each DRINK_TIME a tip at most; the lake the lower by them all)
-  const d1 = R.stats.drunk || 0, w1 = lakeWater();
+  const drinking = farmSys && farmSys.tips.find((t) => t.grip), from = drinking && drinking.grip.lake ? drinking.grip.lake : lake;
+  const d1 = R.stats.drunk || 0, w1 = lakeWater(from);
   for (let s = 0; s < 20 * 60; s += 1) pwLab.stepWorld(1);
-  const drunk = (R.stats.drunk || 0) - d1, lost = w1 - lakeWater(), tipsDrinking = farmSys ? farmSys.tips.filter((t) => t.grip).length || 1 : 1;
+  const drunk = (R.stats.drunk || 0) - d1, lost = w1 - lakeWater(from), tipsDrinking = farmSys ? farmSys.tips.filter((t) => t.grip).length || 1 : 1;
   check(drunk > 0 && drunk <= tipsDrinking * 20 / R.DRINK_TIME + 1 && Math.abs(lost - drunk) <= Math.max(2, drunk * 0.1) && (R.stats.water || 0) >= (drunk + d1 - d0) * K * K,
     `it drinks the lake through its bed: ${drunk} cells in 20 s by ${tipsDrinking} tip(s) - no faster than ${(1 / R.DRINK_TIME).toFixed(2)} a tip - and the lake is ${lost} cells the lower (${w0} at first); ${R.stats.water} water handed in`);
   // (the farm gone: its roots die back, and it is watered no more)
