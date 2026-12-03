@@ -24,10 +24,11 @@ check(added.length >= want - 1 && added.length <= want, `${added.length} more la
 for (const l of added.slice(0, 1)) await view('n136-added-lake', l.x, world.groundTop[Math.round(l.x)] - sci(40), 2);
 
 // 2. Underground lakes: water to a flat surface under a rock roof, three or more.
-// (retired: no underground lakes and no wells - the farms' water is the roots' work)
+// (the aquifers and the wells outlive the mines' retirement: they go only when the farms' water
+// roots land - flags=DRY_AQUIFERS)
 const aq = layout.aquifers || [];
-if (PW.RETIRED) {
-  check(aq.length === 0, `retired: no underground lakes (${aq.length})`);
+if (PW.DRY_AQUIFERS) {
+  check(aq.length === 0, `dry: no underground lakes (${aq.length})`);
 } else {
 const sound = aq.filter((a) => {
   let water = 0, loose = 0;
@@ -60,7 +61,8 @@ if (w && w.done) {
   // (where the casing is out in the ground between them - under a building's floor it sleeves
   // through the works, and a blast there may not reach it)
   const span = [];
-  for (let x = Math.min(w.x, line.coreX) + sci(20); x <= Math.max(w.x, line.coreX) - sci(20); x += sci(4)) if ((PW.get(world, x, line.ys[x - line.x0] + sci(2)) & 63) === M.PIPE) span.push(x);
+  // (today row +2 is a solid divider; the rescale's bore has none - its casing is the solid to find)
+  for (let x = Math.min(w.x, line.coreX) + sci(20); x <= Math.max(w.x, line.coreX) - sci(20); x += sci(4)) if ((PW.get(world, x, line.ys[x - line.x0] + (K === 1 ? 2 : 0)) & 63) === M.PIPE) span.push(x);
   // (and well clear of the cores' beds, where the bundle runs through their vaults' steel)
   const clearOf = (x) => Math.min(...line.cores.map((c) => Math.abs(c.x - x)));
   span.sort((a, b) => clearOf(b) - clearOf(a));

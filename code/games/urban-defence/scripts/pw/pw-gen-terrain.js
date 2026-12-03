@@ -1376,7 +1376,9 @@
     mark('caves');
     layout.nodes = placeOreNodes(world, layout, top, random);
     mark('ore');
-    layout.aquifers = PW.RETIRED ? [] : carveAquifers(world, layout, top, seed);   // (the retirement: the farms' water comes from the roots)
+    // (the retirement keeps the aquifers for now: the farms' wells still drill to them - PS's water
+    // roots come after the ore roots, and the aquifers retire only then; flags=DRY_AQUIFERS forces it)
+    layout.aquifers = PW.DRY_AQUIFERS ? [] : carveAquifers(world, layout, top, seed);
     fillLakes(world, layout, surface);
     layout.surface = surface;
     // Depth shading is measured from a broadly smoothed ground line, so mountains keep the bright
@@ -1409,7 +1411,7 @@
     'width', 'w', 'h', 'top', 'bottom', 'level', 'baseY', 'shoulder', 'length', 'thick', 'halfW', 'halfH', 'flatEnd', 'foot', 'roof']);
   const AREA_KEYS = new Set(['amount', 'cells']);
   // (a span's ends are columns and rows: whole cells - a suite read groundTop at 2137.75)
-  const EDGE_KEYS = new Set(['x0', 'x1', 'y0', 'y1', 'left', 'right', 'top', 'bottom']);
+  const EDGE_KEYS = new Set(['x0', 'x1', 'y0', 'y1', 'left', 'right', 'top', 'bottom', 'roof', 'level', 'foot']);
   const ROW_LINES = new Set(['surface', 'massifBottom']);
   function scaleLayout(value, k, bigW, key, unknown) {
     if (typeof value === 'number') {
