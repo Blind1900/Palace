@@ -24,14 +24,24 @@
   const PW = window.PW;
   const { M, ID_MASK, CHUNK_SHIFT, CHUNK_MASK } = PW;
   const { phase, structural, breaksTo, hardness } = PW.mat;
+  // (the game's scale - pw-core's PW.SCALE: every length and rate in cells is today's over k, sc a
+  // float, sci whole cells never under 1; k = 1 as before. A building stands by a ratio - each row's
+  // load per support against what it carried as built, FAIL_RATIO - and that is the same at any
+  // scale: only its lengths go over k, and its areas - a load, a part's size, the cells worked
+  // through a tick - over k^2. What other modules hand in - PW.mat, PW.GRAVITY, the water's head, a
+  // tank's ram, a style's deck - is theirs, at the scale already)
+  const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
   const CLEAR_SOON = 600;       // ticks between looks over a building told of, at most (see clearOut)
   const groundMat = PW.mat.ground;
 
-  const FAIL_RATIO = 1.8;     // a row gives way when each support carries 1.8 times its built load
-  const TOPPLE_MARGIN = 3;    // cells the centre of the load may overhang its supports
-  const MIN_LOAD = 80;        // rows carrying less than this are not checked (roof ornaments...)
-  const CRUMBLE_ONLY = 40;    // parts smaller than this crumble instead of falling whole
-  const SPAN = 60;            // cells (about 4 m) a floor spans unsupported before it sags in
+  const FAIL_RATIO = 1.8;     // a row gives way when each support carries 1.8 times its built load (a ratio: any scale)
+  const TOPPLE_MARGIN = sc(3);    // cells the centre of the load may overhang its supports
+  const MIN_LOAD = 80 / (K * K);  // rows carrying less than this are not checked (roof ornaments...) - frame cells: an area
+  const CRUMBLE_ONLY = 40 / (K * K);   // parts smaller than this crumble instead of falling whole (cells: an area)
+  const SPAN = sc(60);            // cells (about 4 m) a floor spans unsupported before it sags in
+  // (a row's load per support is a height - frame cells over a column: as built it is counted as a
+  // cell of it at least)
+  const LEAST_LOAD = sc(1);
   const BASE_PRINTS = 4;      // raised bases printed a tick, at most (see baseCheck)
   const REPEAT = 15;          // ticks between analyses of a building still being damaged
   const SOLID = 1, BACK = 2, FIT = 4, FRAME = SOLID | BACK;
@@ -39,7 +49,8 @@
   // of its frame from the most it had (light blows do not break into it: only something heavy
   // takes it away); its works hold its loose parts up while it was worked within SITE_IDLE ticks;
   // it is a building like any other again once SITE_DONE of it stands and the work has stopped.
-  const GROW_LOSS = 60, SITE_IDLE = 1800, SITE_DONE = 0.9;
+  // (GROW_LOSS frame cells: an area)
+  const GROW_LOSS = 60 / (K * K), SITE_IDLE = 1800, SITE_DONE = 0.9;
   // (N99: a storey of a site left standing on less than this share of the most it stood on was
   // struck, not built - it is judged: see analyse)
   const SITE_GIVE = 0.35;
@@ -53,18 +64,35 @@
   // some 6 m deep against one side, a cottage under 2-3 m, a concrete bunker hardly at all; and
   // what gives way is shoved off the way the water pushes, as fast as the push over what it
   // holds, over its weight, gives it while the water falls on it.
-  const SHEAR = 55;             // head (cells) a frame cell across a storey takes, per unit of hardness
+  // (at the scale: the push on a storey is a head over its rows - a length times a length - and what
+  // it holds a head over the frame cells across it, so SHEAR, a head, goes over k with the rest)
+  const SHEAR = sc(55);         // head (cells) a frame cell across a storey takes, per unit of hardness
   const BACK_HARD = 0.4;        // a back wall's hardness (brick)
-  const SURGE_HEAD = 13;        // cells: water running at it at a surge's speed (60 cells/s: see pw-sim)
-  const WATER_HEAD_MAX = 400;
-  const FACE_REACH = 40;        // cells out from its face the water's depth is looked for (past its eaves, a canopy)
+  const SURGE_HEAD = sc(13);    // cells: water running at it at a surge's speed (60 cells/s at k = 1: see pw-sim)
+  const WATER_HEAD_MAX = sc(400);
+  const FACE_REACH = sc(40);    // cells out from its face the water's depth is looked for (past its eaves, a canopy)
   const WET_FOR = 300;          // ticks after water last pressed on a building that it is looked for
   const WATER_QUICK = 48, WATER_REPEAT = 6;   // ticks, from when water first comes against it, it is looked at this often
   const FRAME_WEIGHT = 0.35;    // a frame cell weighs about a third of a cell of water (for the same depth)
   const SWEEP_TIME = 0.5;       // s: about how long the push lasts on what gives way
-  const SWEEP_MAX = 120;        // cells/s
+  const SWEEP_MAX = sc(120);    // cells/s
   const RAM_FOR = 30;           // ticks a tank's ram goes on pushing on a building after it last struck it
+  // (a ratio per frame cell: the load over the row, cells, and the push it is set against, summed
+  // over cells too, go over k^2 alike - the same at any scale)
   const RAM_GRIP = 0.2;         // what a ram must overcome per frame cell over the row it shoves (its weight's friction)
+  // (reaches and margins, at the scale)
+  const AREA_PAD = sci(4), BASE_BELOW = sci(190), FOOT_BELOW = sci(40);   // cells round and under it a building's area takes in (see areaOf)
+  const BODY_PAD = sci(2);      // columns past its body a row's own columns are counted (see analyse)
+  const GAP_SLACK = sc(12);     // cells wider than half again its widest gap as built a row's gap must be to bring it down
+  const BIG_PART = 300 / (K * K);   // cells (an area): a part cut loose this big drops into its footprint, a smaller one tumbles
+  const JAG = sci(2), JAG_RUN = sc(2);          // the ragged break: cells it wanders up or down, at most, and how wide a step of it
+  const BAND_UP = sc(1), BAND_DOWN = sc(2);     // the band that crumbles at the break: rows over its line and under it
+  const PUFF_RX = sc(4), PUFF_RY = sc(2);       // cells the dust puffed from the band spreads
+  const LEAN_REACH = sc(60);    // cells round a collapse its neighbours are told of it
+  const PANEL_SIDE = sci(48), PANEL_UP = sci(120);   // cells round a damaged building its ruins' panels are looked at (pw-stability's)
+  const FIT_FLING = sc(60), FIT_HOP = sc(10);   // cells/s a fitting coming down is flung sideways (at most) and up
+  const DECK = sci(4);          // cells: a raised base's deck, its style not saying
+  const LADDER_PAD = sci(3);    // columns either side of a gate hall's ladder its hatch takes
 
   function createStructure(world, fragments) {
     const { mat, width: W, height: H } = world;
@@ -127,8 +155,8 @@
       if (b.area && b.area.oy === b.oy && b.area.ground === b.ground) return b.area;
       // (below its floor: its cores, and the stage, piers and walls of a base on a slope)
       const works = b.works || [b.body.left, b.body.right];
-      b.area = { x0: Math.max(0, Math.min(b.ox, works[0]) - 4), x1: Math.min(W - 1, Math.max(b.ox + b.canvas.width, works[1]) + 4),
-        y0: Math.max(0, b.oy - 4), y1: Math.min(H - 1, b.ground + (b.base ? 190 : 40)), oy: b.oy, ground: b.ground };
+      b.area = { x0: Math.max(0, Math.min(b.ox, works[0]) - AREA_PAD), x1: Math.min(W - 1, Math.max(b.ox + b.canvas.width, works[1]) + AREA_PAD),
+        y0: Math.max(0, b.oy - AREA_PAD), y1: Math.min(H - 1, b.ground + (b.base ? BASE_BELOW : FOOT_BELOW)), oy: b.oy, ground: b.ground };
       return b.area;
     }
     // (the grids an analysis works on, building-sized, kept and cleared for the next one: one
@@ -217,7 +245,8 @@
       b.blueprint = { load, support, supportX, maxGap, left, right, balanced, total: J.total };
       return b.blueprint;
     }
-    const BLUEPRINT_CELLS = 12000;   // canvas cells a tick worked through ahead of need
+    // (a budget of work, cells: the same building at the scale is k^2 fewer)
+    const BLUEPRINT_CELLS = 12000 / (K * K);   // canvas cells a tick worked through ahead of need
     // (the chunks over a building's area as they stand: their versions summed - see PW.markDirty;
     // any change in them but gas drifting through moves it on)
     function versionOf(b) {
@@ -402,7 +431,8 @@
     // is ground to the rest, stand only on what they stand on. Searched down first, so a standing
     // building finds its ground at once; each part found is remembered for the rest of the
     // analysis - all of it stands, or none of it.)
-    const GROUND_SEARCH = 300000;
+    // (cells searched, at most - an area: the same structure at the scale is k^2 fewer)
+    const GROUND_SEARCH = 300000 / (K * K);
     let groundedOf = new Map();
     const owned = (i) => { const o = PW.getOwner(world, i % W, (i / W) | 0); return o > 0 && o < 50000; };
     function grounded(i0) {
@@ -445,7 +475,7 @@
     //   - its floor reaches further than a floor spans (SPAN) past the last that bears, as built it did
     //     not: that end sags and it goes over that way; or it spans twice that between them: it drops.
     const raised = (b) => !!(b && b.base && b.base.under && b.body && b.canvas) && !b.floating;
-    const deckOf = (b) => ((PW.foundations && PW.foundations.STYLE && PW.foundations.STYLE[b.style]) || {}).deck || 4;
+    const deckOf = (b) => ((PW.foundations && PW.foundations.STYLE && PW.foundations.STYLE[b.style]) || {}).deck || DECK;
     // (which columns of b's floor bear it: `floorAt(x)` its floor is over column x, `own(x, y)` its
     // standing structure is at (x, y), `firm(i)` what is at world cell i bears it - how many, their x
     // summed, the first and last, the floor's ends, the widest run of its floor between two that bear
@@ -494,7 +524,7 @@
       });
       const built = bp.total / P.n, centre = loadX / load;
       const failed = (reason, dir, more) => ({ y: G + deckOf(b), dir, reason, load, support: now.n, built, builtSupport: P.n, under: true, base: P.deep, ...more });
-      if (!now.n || load / now.n > FAIL_RATIO * Math.max(1, built)) {
+      if (!now.n || load / now.n > FAIL_RATIO * Math.max(LEAST_LOAD, built)) {
         // (which side lost more: how far what still bears it has moved from where it bore as built)
         const shift = now.n ? (now.sum / now.n - P.sum / P.n) / (P.hi - P.lo + 1) : 0;
         const even = now.n < P.n * 0.08 || Math.abs(shift) < 0.1;
@@ -567,7 +597,7 @@
           report.detached += part.length;
           if (part.length < CRUMBLE_ONLY) { crumble(part); stats.crumbled += part.length; continue; }
           // A big part drops into the footprint under it, grinding down; a small one tumbles.
-          const big = part.length >= 300;
+          const big = part.length >= BIG_PART;
           spawnLater({ cells: part.concat(fittingsOn(S, part)), owner: b.id, drop: big, floor: b.ground, base: b.ground,
             omega: big ? 0 : ((PW.hash2(x, y) % 7) - 3) * 0.05 });
           if (big) (b.failures || (b.failures = [])).push('drop');
@@ -586,7 +616,7 @@
       const judge = !site || lost;
       const ref = site ? b.asBuilt : bp;
       const rows = bp.load.length, rowLoad = new Float32Array(rows), rowSup = new Int32Array(rows);
-      const cx0 = Math.max(S.fx0, b.body.left - 2), cx1 = Math.min(S.fx1, b.body.right + 2);
+      const cx0 = Math.max(S.fx0, b.body.left - BODY_PAD), cx1 = Math.min(S.fx1, b.body.right + BODY_PAD);
       let load = 0, loadX = 0, fail = null, pushed = 0;
       // (only a building water has pressed on lately - see pw-sim's pushOn - or a tank has rammed:
       // its push, the way it drives, on the storeys it struck - see PW.tanks' ram)
@@ -617,7 +647,7 @@
         if ((judge || gave) && r >= 0 && r < rows && load >= MIN_LOAD && against.support[r] > 0 && bp.support[r] > 0) {
           const built = against.load[r] / against.support[r];
           const centreX = loadX / load;
-          if (!support || load / support > FAIL_RATIO * Math.max(1, built)) {
+          if (!support || load / support > FAIL_RATIO * Math.max(LEAST_LOAD, built)) {
             // Crushed: the side that lost more of its support drops, pivoting about the far edge;
             // when it lost them evenly it comes straight down into its footprint. (Which side lost
             // more: how far what still carries it has moved from where its supports stood as
@@ -628,7 +658,7 @@
             const even = support < against.support[r] * 0.08 || Math.abs(shift) < 0.1;
             fail = { y, dir, pivotX: dir < 0 ? (support ? right + 1 : bp.right[r] + 1) : (support ? left : bp.left[r]),
               reason: even ? 'pancake' : 'crushed', load, support, built, shift, row: r, builtSupport: against.support[r] };
-          } else if (!site && gap > Math.max(SPAN, bp.maxGap[r] * 1.5 + 12) && state[at(gapAt, y - 1)]) {
+          } else if (!site && gap > Math.max(SPAN, bp.maxGap[r] * 1.5 + GAP_SLACK) && state[at(gapAt, y - 1)]) {
             // Its walls blown out from under it: what is left of the row above spans a gap far
             // wider than anything it spanned as built, and comes down into it.
             fail = { y, dir: 1, pivotX: gapAt, reason: 'pancake', load, support, built, gap };
@@ -713,7 +743,7 @@
     function loosePanels(b) {
       if (!world.stability || !world.stability.looseLater) return;
       const A = areaOf(b);
-      world.stability.looseLater(A.x0 - 48, A.y0 - 120, A.x1 + 48, A.y1);
+      world.stability.looseLater(A.x0 - PANEL_SIDE, A.y0 - PANEL_UP, A.x1 + PANEL_SIDE, A.y1);
     }
     // Fittings in front that hang on a falling part (a sign on its wall, a lamp on its corner) go
     // with it: those joined to it through other fittings.
@@ -762,7 +792,7 @@
         PW.setLayer(world, 'deco', x, y, 0);
         if (!isStructure(mat[y * W + x] & ID_MASK) && !PW.getLayer(world, 'back', x, y)) PW.setOwner(world, x, y, 0);
         removed += 1;
-        if (world.particles && (PW.hash2(x, y) & 7) === 0) world.particles.spawn(x + 0.5, y + 0.5, ((PW.hash3(x, y, 5) & 255) / 255 - 0.5) * 60, -10, M.DEBRIS, color, PW.PARTICLE.LAND, 6, 0);
+        if (world.particles && (PW.hash2(x, y) & 7) === 0) world.particles.spawn(x + 0.5, y + 0.5, ((PW.hash3(x, y, 5) & 255) / 255 - 0.5) * FIT_FLING, -FIT_HOP, M.DEBRIS, color, PW.PARTICLE.LAND, 6, 0);
       }
       stats.orphans += removed;
       return removed;
@@ -771,7 +801,7 @@
     // open air under it, in some column of it - the ground, or structure that itself stands on the
     // ground, or a heap on either (a prop goes down through the heap to what bears it); not another
     // part left hanging, nor a heap on one)
-    const SCAFFOLD_REACH = 48;
+    const SCAFFOLD_REACH = sc(48);
     function propped(part) {
       const low = new Map();
       for (const i of part) { const x = i % W, y = (i / W) | 0; if (!(low.get(x) >= y)) low.set(x, y); }
@@ -813,14 +843,14 @@
       const yf = fail.y;
       const piece = [], band = [];
       const jags = new Int8Array(S.fx1 - S.fx0 + 1);
-      for (let x = S.fx0; x <= S.fx1; x += 1) jags[x - S.fx0] = (PW.hash2(x >> 1, yf) % 5) - 2;    // the break is ragged
+      for (let x = S.fx0; x <= S.fx1; x += 1) jags[x - S.fx0] = (PW.hash2(Math.floor(x / JAG_RUN), yf) % (2 * JAG + 1)) - JAG;    // the break is ragged
       if (fail.under) {
         // (N151: given way under its deck, what comes down is the building and all joined to it over
         // the break - not a retaining wall or a flight of steps standing apart on its own footing -
         // and the band crumbles under it only)
         const { gw, gh } = S, NEAR = [-gw - 1, -gw, -gw + 1, -1, 1, gw - 1, gw, gw + 1];
         const queue = grid('queue', Int32Array, S.count + 1, false), seen = grid('under', Uint8Array, gw * gh);
-        const over = (k) => { const x = (k % gw) - 1 + S.x0, y = ((k / gw) | 0) - 1 + S.y0; return x >= S.fx0 && x <= S.fx1 && y < yf + jags[x - S.fx0] - 1; };
+        const over = (k) => { const x = (k % gw) - 1 + S.x0, y = ((k / gw) | 0) - 1 + S.y0; return x >= S.fx0 && x <= S.fx1 && y < yf + jags[x - S.fx0] - BAND_UP; };
         let top = 0, px0 = Infinity, px1 = -Infinity;
         for (let y = Math.max(S.fy0, b.body.top); y < b.ground; y += 1) {
           for (let x = Math.max(S.fx0, b.body.left), k = at(x, y); x <= Math.min(S.fx1, b.body.right); x += 1, k += 1) if (state[k] && !seen[k]) { seen[k] = 1; queue[top++] = k; }
@@ -835,21 +865,21 @@
         for (const i of piece) state[at(i % W, (i / W) | 0)] = 0;
         for (let x = Math.max(S.fx0, px0); x <= Math.min(S.fx1, px1); x += 1) {
           const jag = jags[x - S.fx0];
-          for (let y = yf + jag - 1, k = at(x, y); y <= yf + jag + 2; y += 1, k += gw) if (state[k]) { band.push(y * W + x); state[k] = 0; }
+          for (let y = Math.ceil(yf + jag - BAND_UP), k = at(x, y); y <= yf + jag + BAND_DOWN; y += 1, k += gw) if (state[k]) { band.push(y * W + x); state[k] = 0; }
         }
       } else {
         for (let y = S.fy0; y <= S.fy1; y += 1) {
           for (let x = S.fx0, k = at(x, y); x <= S.fx1; x += 1, k += 1) {
             if (!state[k]) continue;
             const jag = jags[x - S.fx0];
-            if (y < yf + jag - 1) { piece.push(y * W + x); state[k] = 0; }
-            else if (y <= yf + jag + 2) { band.push(y * W + x); state[k] = 0; }
+            if (y < yf + jag - BAND_UP) { piece.push(y * W + x); state[k] = 0; }
+            else if (y <= yf + jag + BAND_DOWN) { band.push(y * W + x); state[k] = 0; }
           }
         }
       }
       if (piece.length < CRUMBLE_ONLY) { crumble(piece.concat(band)); fail.cells = piece.length + band.length; return; }
       crumble(band);
-      for (const i of band) if ((PW.hash2(i, 3) & 7) === 0) fragments.puff(i % W, ((i / W) | 0) - 1, 2, 4, 2);
+      for (const i of band) if ((PW.hash2(i, 3) & 7) === 0) fragments.puff(i % W, ((i / W) | 0) - 1, 2, PUFF_RX, PUFF_RY);
       // (come down off its legs, it grinds its own stubs down to the ground they stood on)
       const base = fail.base ?? b.ground;
       if (fail.reason === 'pancake') spawnLater({ cells: piece, owner: b.id, drop: true, floor: yf, base, dir: fail.dir });
@@ -868,7 +898,7 @@
       due.set(b.id, tick + REPEAT);
       for (const other of world.buildings || []) {
         // (a lot cleared for building - see the capital lab - is a record with no body yet)
-        if (other === b || !other || !other.body || other.body.right < b.body.left - 60 || other.body.left > b.body.right + 60) continue;
+        if (other === b || !other || !other.body || other.body.right < b.body.left - LEAN_REACH || other.body.left > b.body.right + LEAN_REACH) continue;
         notify(other.id);
       }
     }
@@ -888,15 +918,18 @@
     // the carrying is the sim's (pw-sim's carried: a grain at rest goes on a cell by that way). Looked
     // over again every CLEAR_AGAIN ticks - every CLEAR_WAKE while it is being cleared, what is carried
     // having moved - and soon when the building is told of a blow.
-    const CLEAR_LOOK = 3000;      // cells of the buildings' boxes looked at a tick, all together
+    // (at the scale: the cells a tick are budgets of work - the same buildings are k^2 fewer cells, and
+    // a building passed over costs its share of them alike; the reaches whole cells, never under 1)
+    const CLEAR_LOOK = 3000 / (K * K);   // cells of the buildings' boxes looked at a tick, all together
+    const CLEAR_PASS = 8 / (K * K);      // ... a building being carried out of costs the round, passed over
     const CLEAR_AGAIN = 300;      // ticks before a building is looked over again
     const CLEAR_WAKE = 90;        // ticks from one look over a building being cleared to the next
-    const CLEAR_WAKES = 1500;     // cells of what was found woken a tick, at most
+    const CLEAR_WAKES = 1500 / (K * K);  // cells of what was found woken a tick, at most
     const CLEAR_GIVE = 8;         // looks over it with none of it gone out before it is left be (till CLEAR_AGAIN)
-    const CLEAR_GRATE = 16;       // cells of grate - a flight's steps - it is carried across, at most (pw-sim's GRATE_DEPTH)
-    const CLEAR_CLIMB = 5;        // cells: the face it is lifted up at most - a stair's tread is 4
-    const CLEAR_STEP = 8;         // cells: the step outside a way out it is set out over, at most (pw-sim's CARRY_STEP)
-    const CLEAR_FALL = 64;        // cells: how far it falls through a stairwell's opening onto the flight under it, at most
+    const CLEAR_GRATE = sci(16);  // cells of grate - a flight's steps - it is carried across, at most (pw-sim's GRATE_DEPTH)
+    const CLEAR_CLIMB = sci(5);   // cells: the face it is lifted up at most - a stair's tread is 4 (at k = 1)
+    const CLEAR_STEP = sci(8);    // cells: the step outside a way out it is set out over, at most (pw-sim's CARRY_STEP)
+    const CLEAR_FALL = sci(64);   // cells: how far it falls through a stairwell's opening onto the flight under it, at most
     const LOOSE = new Uint8Array(64);
     // (not earth that stands - a base let into a slope keeps the ground it is cut into)
     for (const m of [M.DEBRIS, M.RUBBLE, M.LOOSE_SOIL, M.LOOSE_STONE, M.SAND, M.ASH]) if (m !== undefined) LOOSE[m] = 1;
@@ -947,7 +980,7 @@
     const STAIR_ROLE = PW.buildingKit && PW.buildingKit.ROLE ? PW.buildingKit.ROLE.STAIR : -1;
     const treadAt = (b, x, y) => { const c = b.canvas, cx = x - b.ox, cy = y - b.oy; return !!c.role && cx >= 0 && cy >= 0 && cx < c.width && cy <= c.ground && c.role[cy * c.width + cx] === STAIR_ROLE; };
     // (column x under a ladder of building b's - a gate hall's, up through the hatch in its ceiling)
-    const ladderAt = (b, x) => (b.canvas.ladders || []).some((l) => x >= l.x0 + b.ox - 3 && x <= l.x1 + b.ox + 3);
+    const ladderAt = (b, x) => (b.canvas.ladders || []).some((l) => x >= l.x0 + b.ox - LADDER_PAD && x <= l.x1 + b.ox + LADDER_PAD);
     // What is carried goes through the stairs and the floors' openings as one carrying it walks (the
     // user's, 2026-11-25: over the stairs, not through them) - each cell of them in the look, a GRATE:
     // - HATCH_WAY: a roof's drain hatch, a gate hall's ladder hatch: carried down through it, as water
@@ -1003,7 +1036,7 @@
         if (!finished(b)) { if (b) b.clear = null; clearAt += 1; continue; }
         let c = b.clear;
         if (!c || c.canvas !== b.canvas || (c.phase === 'carry' && tick - c.at > CLEAR_AGAIN && !(world.clearing && world.clearing.has(b.id)))) c = b.clear = startClear(b);
-        if (c.phase === 'carry') { clearAt += 1; look -= 8; continue; }
+        if (c.phase === 'carry') { clearAt += 1; look -= CLEAR_PASS; continue; }
         look -= lookOver(b, c, look);
         if (c.phase !== 'carry') break;
         clearAt += 1;

@@ -247,7 +247,7 @@
   //   Heavier sinks through lighter: grains sink through water unless lighter than it (ash floats),
   //   a gas rises through water and through a heavier gas. Anything with a long way to fall flies
   //   (gravity, drag and the wind, as the table says), and lands back in the grid.
-  const weight = new Uint8Array(64), blastResist = new Float32Array(64), cohesion = new Uint8Array(64);
+  const weight = new Uint8Array(64), blastResist = new Float32Array(64), cohesion = new Float32Array(64);   // (cohesion a length: over the scale - see PW.SCALE)
   const advection = new Float32Array(64), shake = new Float32Array(64);
   const slide = new Float32Array(64), settlesTo = new Int16Array(64).fill(-1);
   const reposeRise = new Uint8Array(64).fill(1), reposeRun = new Uint8Array(64).fill(1);
@@ -983,6 +983,9 @@
     const k = asked > 1 ? asked : 1;
     const mech = k === 1 ? 1 : k * 3.3 / 4, world = k === 1 ? 1 : k * 5 / 4;
     PW.SCALE = Object.freeze({ k, mech, world });
+    // (a ground's cohesion is a length - the cells it holds out over a void: k times fewer of the
+    // bigger cells; 255, holding over any void, stays)
+    if (k > 1) for (let id = 0; id < 64; id += 1) if (cohesion[id] < 255) cohesion[id] /= k;
     PW.sc = (n) => n / k;
     PW.sci = (n) => Math.max(1, Math.round(n / k));
     PW.mci = (n) => Math.max(1, Math.round(n / mech));

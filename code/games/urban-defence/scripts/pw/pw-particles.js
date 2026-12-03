@@ -89,11 +89,14 @@
     const painted = new Uint8Array(capacity);   // carries its own colour (a piece of a building)
     const temp = new Float32Array(capacity);    // °C
     // Shock energy of strikes, gathered over 16x16-cell tiles until the vibration system takes it.
-    // (at the scale as it comes: a cell's weight times its speed in cells/s squared, over tiles of
-    // 16 cells - what pw-stability weighs it against is its own)
+    // (at the scale as it comes: a cell's weight times its speed in cells/s squared - what
+    // pw-stability weighs it against is its own - over tiles IMPACT_TILE cells a side: a length,
+    // over k, so as many strikes go into each shock as did)
+    const IMPACT_TILE = sci(16);
+    const impactKey = (cx, cy) => Math.floor(cy / IMPACT_TILE) * 4096 + Math.floor(cx / IMPACT_TILE);
     const impacts = new Map();
     function drainImpacts(fn) {
-      for (const [key, energy] of impacts) fn(((key % 4096) << 4) + 8, ((key / 4096 | 0) << 4) + 8, energy);
+      for (const [key, energy] of impacts) fn((key % 4096) * IMPACT_TILE + IMPACT_TILE / 2, (key / 4096 | 0) * IMPACT_TILE + IMPACT_TILE / 2, energy);
       impacts.clear();
     }
     let count = 0;
@@ -898,7 +901,7 @@
           const speed = Math.hypot(vx[i], vy[i]);
           // (a chunk's shock is its grains', struck as it shatters: it is not counted twice)
           if (fl & (F.LAND | F.DAMAGE) && speed > SHOCK_FROM && chunkOf[i] < 0) {
-            const key = (cy >> 4) * 4096 + (cx >> 4);
+            const key = impactKey(cx, cy);
             impacts.set(key, (impacts.get(key) || 0) + speed * speed * (PW.mat.weight[cell[i] & ID_MASK] / 80) / 40);
           }
           if ((fl & F.DAMAGE) && speed > CHIP_FROM && structural[id] && id !== M.CORE) chip(cx, cy, id, speed, i);   // (cores break only to blasts)
@@ -910,7 +913,7 @@
           if (chunkOf[i] >= 0) {
             const c = chunkOf[i], rule = BREAK[kindOf(chunkByte[c * CHUNK_CELLS])];
             const shock = () => {
-              const key = (cy >> 4) * 4096 + (cx >> 4);
+              const key = impactKey(cx, cy);
               impacts.set(key, (impacts.get(key) || 0) + speed * speed * (PW.mat.weight[chunkByte[c * CHUNK_CELLS] & ID_MASK] / 80) / 40 * chunkN[c]);
             };
             if (speed < rule.lands) { if (speed > SHOCK_FROM) shock(); if (land(i, x, y)) { kill(i); removed = true; break; } }

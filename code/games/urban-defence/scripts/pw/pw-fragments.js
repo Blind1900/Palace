@@ -15,27 +15,38 @@
   const PW = window.PW;
   const { M, ID_MASK } = PW;
   const { phase, structural, hardness, breaksTo, palettes } = PW.mat;
+  // (the game's scale - pw-core's PW.SCALE: every length and rate in cells is today's over k, sc a
+  // float, sci whole cells never under 1; k = 1 as before. A piece's weight is a count of its cells
+  // (by the weight table), so at k it is k^2 less for the same building: what is weighed against it
+  // is over k^2, a turning weight (inertia) over k^4, a blow (weight x cells/s) over k^3, an energy
+  // (weight x (cells/s)^2) over k^4; cells counted over an area over k^2, along an outline over k.
+  // A mech's own sizes are over SCALE.mech instead. What other modules hand in - PW.GRAVITY, a
+  // blast's radius, PW.mat's values, the units' sizes - is theirs, at the scale already)
+  const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
+  const KM = (PW.SCALE && PW.SCALE.mech) || 1, mc = (n) => n / KM;
+  const MASS_FLOOR = 1 / (K * K);           // (the least weight a piece is reckoned at: a cell's, at the scale)
+  const INERTIA_FLOOR = 1 / (K * K * K * K); // (the least turning weight: a weight x a length^2, over k^4)
 
   const RELEASE = 0.95;       // a hinging piece swings free after this much rotation (radians)
-  const SPLIT_MIN = 300;      // pieces at least this big can crack into chunks
-  const CHUNK_MIN = 36;       // chunks smaller than this turn straight into debris
+  const SPLIT_MIN = 300 / (K * K);   // pieces at least this big can crack into chunks (a weight: over k^2)
+  const CHUNK_MIN = 36 / (K * K);    // chunks smaller than this turn straight into debris (a weight: over k^2)
   const MAX_PIECES = 100;
-  const OUTLINE_MAX = 720;    // contact points tested per sub-step
+  const OUTLINE_MAX = sci(720);      // contact points tested per sub-step (along an outline: over k)
   const GHOSTS = 0.15;        // share of its outline over cells no longer there before it is made over,
   const RESHAPE_EVERY = 0.2;  // ...no oftener than this (s)
   const RESHAPE_LOST = 0.005; // share of its weight lost (any way) before it is made over, in case it hangs in parts now
-  const BIG_REMAKE = 2000;    // frame cells: pieces this big are made over one a tick at most
+  const BIG_REMAKE = 2000 / (K * K); // frame cells: pieces this big are made over one a tick at most (a weight: over k^2)
   const PARTS_EVERY = 0.25;   // s: how often a piece losing cells is looked at for hanging in parts
-  const PARTS_NOW = 20000;    // grid cells: a piece's box bigger than this is looked at the tick after it is made
+  const PARTS_NOW = 20000 / (K * K); // grid cells: a piece's box bigger than this is looked at the tick after it is made (an area: over k^2)
   // A piece (or a chunk of one) at least RUIN_MIN cells big comes to rest whole where it lands -
   // tilted, misplaced, cracked at its edges - as a ruin, part of the ground.
-  const RUIN_MIN = 60;
-  const RUIN_CRACK = 2500;    // a building's piece of more frame than this comes to rest cracked into several
+  const RUIN_MIN = 60 / (K * K);     // (a weight: over k^2)
+  const RUIN_CRACK = 2500 / (K * K); // a building's piece of more frame than this comes to rest cracked into several (over k^2)
   // (the hitbox debug view: a blow this hard, cells/s, shows red; it fades at HIT_FADE per second)
-  const HIT_FULL = 300, HIT_FADE = 1.2;
+  const HIT_FULL = sc(300), HIT_FADE = 1.2;
   const touched = new Int32Array(480);   // (the outline points touching in a contact test - debug view only)
   let nTouched = 0, lastFelt = 0;
-  const FLORA_MIN = 14;       // a piece of a plant with less wood than this comes apart as it falls
+  const FLORA_MIN = 14 / (K * K);    // a piece of a plant with less wood than this comes apart as it falls (a weight: over k^2)
   // A building is mostly air. Its weight and strength are in its frame - pillars, floors, outer
   // walls; a cell of back wall (marked THIN in a piece) is a light panel behind its rooms: it goes
   // along with the frame, weighing THIN_WEIGHT of a frame cell, strikes nothing, and broken up only
@@ -58,7 +69,7 @@
   }
   // A building going up (b.growing: being built or repaired) holds against falling pieces lighter
   // than this (frame cells) - rubble, a chunk of wall - but not against the top of a building.
-  const GROW_HEAVY = 3000;
+  const GROW_HEAVY = 3000 / (K * K);   // (a weight: over k^2)
 
   function createFragments(world, particles) {
     const { mat, width: W, height: H } = world;
@@ -86,11 +97,13 @@
     // (a cell of a piece broken up: does it leave rubble? Structure does; back wall comes away in
     // panels - whole patches of it, one in WALL_RUBBLE, breaking off as chunks with the building -
     // the rest goes up as a little dust)
-    const rubbleFrom = (solid, x, y) => solid === 1 || (solid === THIN && (PW.hash2(((x | 0) + (Math.imul(y >> 1, 0x9e3779b1) >>> 30)) / 5 | 0, (y | 0) / 5 | 0) % WALL_RUBBLE) === 0);
+    // (its panels WALL_PANEL cells across - whole cells, k = 1's 5)
+    const WALL_PANEL = sci(5);
+    const rubbleFrom = (solid, x, y) => solid === 1 || (solid === THIN && (PW.hash2(((x | 0) + (Math.imul(y >> 1, 0x9e3779b1) >>> 30)) / WALL_PANEL | 0, (y | 0) / WALL_PANEL | 0) % WALL_RUBBLE) === 0);
     // (of what is crushed or ground off, the half that bursts out as debris - rather than dropping
     // where it was, or going to dust - is a block at a time, BURST_W x BURST_H cells, so it holds
     // together as chunks)
-    const BURST_W = 8, BURST_H = 4;
+    const BURST_W = sci(8), BURST_H = sci(4);
     const bursts = (x, y, salt) => (PW.hash3(Math.floor(x / BURST_W), Math.floor(y / BURST_H), salt) & 3) < 2;
     const debrisOf = (byte) => {
       const id = byte & ID_MASK;
@@ -302,7 +315,7 @@
         piece.rx = dx * c + dy * s; piece.ry = -dx * s + dy * c;
       }
       // (its foot: the storeys at its bottom, crushed into the ground as it leans over)
-      piece.footBand = Math.max(10, Math.min(80, gh * 0.2));
+      piece.footBand = Math.max(sc(10), Math.min(sc(80), gh * 0.2));
       piece.footV = v0 + gh - piece.footBand;
       piece.eaten = 0;
       if (piece.flora) plantOf(piece);
@@ -471,8 +484,12 @@
     // and turns, the more the faster it turns and the harder it was struck, and goes on by itself
     // as rubble. So it crumbles a pixel at a time from the moment it breaks loose, and the faces it
     // is left with are worked at in their turn (its outline is made over as it goes: see contact).
-    const SHED = 2;               // per second: an edge cell held by one neighbour comes loose, falling still
-    const SHED_SPIN = 1.5;        // ...times more for each 10 cells/s its far edge swings about its middle
+    // (a share of the edge cells a second: the face wearing back cells/s - over k, as k times the
+    // stuff goes with each cell)
+    const SHED = 2 / K;           // per second: an edge cell held by one neighbour comes loose, falling still
+    const SHED_SPIN = 1.5;        // ...times more for each SHED_SPIN_V cells/s its far edge swings about its middle
+    const SHED_SPIN_V = sc(10), SHED_BLOW_V = sc(60);   // (speeds: over k) ...and for each SHED_BLOW_V of the last blow
+    const SHED_FLING = sc(24);    // cells/s: the spread of what comes loose (a speed: over k)
     const SHED_SHAKE = 8;         // ...at most this many times more
     const SHED_EVERY = 3;         // ticks between looks at a piece's edges (each for that long)
     function shed(p, dt) {
@@ -482,7 +499,7 @@
       const [c, s] = cosSin(p);
       const spin = Math.abs(p.omega) * Math.hypot(gw, gh) / 2;
       const blow = (p.feltV || 0) * Math.exp(-(p.age - (p.feltAt || 0)) * 3);
-      const shake = Math.min(SHED_SHAKE, 1 + spin / 10 * SHED_SPIN + blow / 60);
+      const shake = Math.min(SHED_SHAKE, 1 + spin / SHED_SPIN_V * SHED_SPIN + blow / SHED_BLOW_V);
       let lost = 0, n = 0;
       for (let j = 0; j < ptCell.length; j += 1) {
         const g = ptCell[j], k = grid[g] - 1;
@@ -497,13 +514,13 @@
         if (random() >= SHED * loose * loose * shake / (0.25 + hardness[data.byte[k] & ID_MASK]) * dt) continue;
         const [x, y] = toWorld(p, c, s, data.x[k] - p.ox0 + 0.5, data.y[k] - p.oy0 + 0.5);
         const [vx, vy] = velocityAt(p, x, y);
-        particles.spawn(x, y, vx + (random() - 0.5) * 24, vy + (random() - 0.5) * 24, debrisOf(data.byte[k]), data.color[k] || 0, F.LAND | F.DAMAGE, 6);
+        particles.spawn(x, y, vx + (random() - 0.5) * SHED_FLING, vy + (random() - 0.5) * SHED_FLING, debrisOf(data.byte[k]), data.color[k] || 0, F.LAND | F.DAMAGE, 6);
         lost += weightOf(data.solid[k]);
         grid[g] = 0; data.solid[k] = 0; data.color[k] = 0;
         n += 1;
       }
       if (!n) return;
-      p.mass = Math.max(1, p.mass - lost);
+      p.mass = Math.max(MASS_FLOOR, p.mass - lost);
       p.frame = Math.max(0, (p.frame ?? n) - n);
       stats.shed = (stats.shed || 0) + n;
     }
@@ -518,13 +535,16 @@
     // all of it, leaves and all (see airDrag).
     // Kept per outline point: its cell in the piece's grid and the girth of its stem; and the
     // plant's trunk girth, and its size and middle, all of it, for the air.
-    const RIGID = 0.65;           // wood this share of the plant's thickest (or 2 cells) never snaps
+    const RIGID = 0.65;           // wood this share of the plant's thickest (or RIGID_MIN cells) never snaps
+    const RIGID_MIN = sc(2);      // (a girth: a length, over k)
+    // (a blow over k^3 and girth^3 over k^3 too - the girth is in cells: these two stay as they are)
     const WOOD_BLOW = 1500;       // the blow (weight x cells/s) wood a cell thick takes, x girth^3,
     const WOOD_LOAD = 10000;      // ...and the weight (x cells/s^2) it bears
     const SNAPS_PER_TICK = 3;     // branches a plant breaks off at most a tick
     const WOOD_DEBRIS = M.DEBRIS | PW.DEBRIS_KIND.WOOD << 6;
-    const LEAF_REACH = 6;         // a branch that snaps off takes the leaves this near it,
-    const SNAP_REACH = 10, SNAP_REACH_GIRTH = 5;   // ...and its wood this far (+ per cell of girth)
+    const LEAF_REACH = sci(6);    // a branch that snaps off takes the leaves this near it (rings of cells: whole),
+    const SNAP_REACH = sc(10), SNAP_REACH_GIRTH = 5;   // ...and its wood this far (+ per cell of girth: cells per cell, as it is)
+    const SPLINTER_V = sc(80), SPLINTER_UP = sc(30), SPLINTER_UP_MORE = sc(60);   // cells/s splinters fly from a break at (speeds: over k)
     const FLORA_SPIN = 2.5;       // rad/s: a plant striking something turns no faster than this,
     const FLORA_DRAG = 1.5;       // ...and its turning slowed this much (per second) while it touches
     const FLORA_TUMBLE = 4 * Math.PI;   // rad/s: a bough flying free tumbles no faster than twice a second
@@ -541,7 +561,7 @@
         for (let k = 0; k < p.n; k += 1) if (data.solid[k]) { hist[Math.min(15, girth[k])] += 1; wood += 1; }
         for (let g = 15, sum = 0; g >= 1; g -= 1) { sum += hist[g]; if (sum >= wood * 0.05) { most = g; break; } }
       }
-      p.rigidGirth = Math.min(most, Math.max(2, Math.ceil(most * RIGID)));
+      p.rigidGirth = Math.min(most, Math.max(RIGID_MIN, Math.ceil(most * RIGID)));
       for (let j = 0; j < points.length; j += 2) {
         const gi = (Math.floor(points[j + 1]) - v0) * gw + (Math.floor(points[j]) - u0);
         p.ptCell[j >> 1] = gi;
@@ -611,11 +631,11 @@
       const [bx, by] = toWorld(p, c, s, p.points[k], p.points[k + 1]), [vx] = velocityAt(p, bx, by);
       for (let q = Math.min(6, 1 + (wood >> 3)); q > 0; q -= 1) {
         const j = ks[Math.floor(random() * Math.min(wood, ks.length))];
-        particles.spawn(bx, by - 1, vx * 0.3 + (random() - 0.5) * 80, -30 - random() * 60, WOOD_DEBRIS, data.color[j] || 0, F.LAND, 6);
+        particles.spawn(bx, by - 1, vx * 0.3 + (random() - 0.5) * SPLINTER_V, -SPLINTER_UP - random() * SPLINTER_UP_MORE, WOOD_DEBRIS, data.color[j] || 0, F.LAND, 6);
       }
       for (const gi of cells) { const q = grid[gi] - 1; data.solid[q] = 0; data.color[q] = 0; grid[gi] = 0; }
       for (const l of p.limbs || []) relimb(p, l);
-      p.mass = Math.max(1, p.mass - wood);
+      p.mass = Math.max(MASS_FLOOR, p.mass - wood);
       p.snaps += 1;
       p.reshape = true;
       stats.snapped = (stats.snapped || 0) + 1;
@@ -669,7 +689,7 @@
       const [c, s] = cosSin(p), [wx, wy] = toWorld(p, c, s, gx, gy), [vx, vy] = velocityAt(p, wx, wy);
       let inertia = 0;
       for (let k = 0; k < n; k += 1) { const w = wt[k]; if (w) inertia += w * ((data.x[k] - p.ox0 + 0.5 - gx) ** 2 + (data.y[k] - p.oy0 + 0.5 - gy) ** 2); }
-      Object.assign(p, { mass, gx, gy, vx, vy, inertia: Math.max(1, inertia), shapeMass: mass });
+      Object.assign(p, { mass, gx, gy, vx, vy, inertia: Math.max(INERTIA_FLOOR, inertia), shapeMass: mass });
       const rigid = p.rigidGirth;
       reoutline(p);
       plantOf(p);
@@ -688,11 +708,17 @@
     // rest of its wood - or, struck harder than its wood takes, it snaps (see snapBranch). Its cells
     // are moved in the piece's own grid to where it bends to (see bendLimb), so it is drawn and
     // strikes where it is, a cell at a time.
-    const LIMB_MIN = 8;           // wood cells: a limb smaller than this is too slight to bend apart from its branch,
-    const LIMB_CELLS = 400;       // ...and one bigger than this (a crown's twigs crossing into one another) too tangled
+    const LIMB_MIN = 8 / (K * K);      // wood cells: a limb smaller than this is too slight to bend apart from its branch,
+    const LIMB_CELLS = 400 / (K * K);  // ...and one bigger than this (a crown's twigs crossing into one another) too tangled (areas: over k^2)
     const LIMBS_MAX = 24;         // limbs of a piece that bend, at most
-    const LIMB_LEAVES = 6;        // a limb's leaves: those this near its wood
-    const LIMB_BEND = 0.35, LIMB_BEND_THIN = 0.6;  // radians its tip bends at most: LIMB_BEND + LIMB_BEND_THIN / girth
+    const LIMB_LEAVES = sci(6);   // a limb's leaves: those this near its wood (rings of cells: whole)
+    // (girth is in cells: LIMB_BEND_THIN is radians x cells, over k - the same limb bends as far)
+    const LIMB_BEND = 0.35, LIMB_BEND_THIN = sc(0.6);  // radians its tip bends at most: LIMB_BEND + LIMB_BEND_THIN / girth
+    const LIMB_LEN_MIN = sc(2);   // cells: a limb is reckoned at least this long (a length: over k)
+    const LEVER_MIN = sc(1);      // cells: struck nearer its joint than this (as a lever), it cannot bend away (over k)
+    // (how fast a limb rings, rad/s, by its girth in cells: k times as much a cell of girth now, so
+    // the same limb rings as fast - kept in step with PW.flora's bend)
+    const LIMB_RING_GIRTH = 2.5 * K;
     const LIMB_DAMP = 0.22;       // share of critical damping (a standing limb's: see PW.flora's bend)
     const LIMB_FREE = 0.1;        // s: bent all the way and pressed no longer for this long, it springs back
     const LIMB_DRAWS = 16;        // limbs moved to where they bend to in a tick, at most (the rest the tick after)
@@ -819,14 +845,14 @@
       }
       const id = limbs.length + 1, n = cells.length, kj = grid[joint] - 1, jx = data.x[kj], jy = data.y[kj];
       const ks = new Int32Array(n), up = new Int32Array(n).fill(-1), rx = new Float32Array(n), ry = new Float32Array(n), f = new Float32Array(n), qOf = new Map();
-      let L = 2, I = 0;
+      let L = LIMB_LEN_MIN, I = 0;
       for (let q = 0; q < n; q += 1) {
         const k = grid[cells[q]] - 1;
         ks[q] = k; rx[q] = data.x[k] - jx; ry[q] = data.y[k] - jy; of[k] = id; qOf.set(k, q);
         if (q < nWood) { up[q] = from[q]; const r2 = rx[q] * rx[q] + ry[q] * ry[q]; I += r2; L = Math.max(L, Math.sqrt(r2)); }
       }
       for (let q = 0; q < n; q += 1) f[q] = bendShare(Math.hypot(rx[q], ry[q]), L);
-      const l = { id, ks, up, qOf, rx, ry, f, jx, jy, L, g0, I: Math.max(1, I), ring: Math.max(5, Math.min(16, 3 + 2.5 * g0)), max: LIMB_BEND + LIMB_BEND_THIN / g0,
+      const l = { id, ks, up, qOf, rx, ry, f, jx, jy, L, g0, I: Math.max(INERTIA_FLOOR, I), ring: Math.max(5, Math.min(16, 3 + LIMB_RING_GIRTH * g0)), max: LIMB_BEND + LIMB_BEND_THIN / g0,
         theta: 0, omega: 0, drawn: 0, stiff: false, pressedAt: 0, hitAt: -1, n: 0, sx: 0, sy: 0, fx: 0, fy: 0, k: 0 };
       // (a twig taken in lies as it was bent when it was: it is this limb's wood now, and bends no more by itself)
       for (const o of taken) Object.assign(limbs[o - 1], { gone: true, theta: 0, omega: 0, drawn: 0, pts: new Int32Array(0), ptQ: new Int32Array(0) });
@@ -928,8 +954,9 @@
       p.touched = p.age;
       // (how far a radian more of bend takes it out of what it struck; struck by its joint, it
       // cannot bend away - it bears there as the plant's wood)
+      // (a lever under LEVER_MIN cells: a length, over k)
       const lever = share * (rx * ny - ry * nx);
-      if (Math.abs(lever) < 1) { l.stiff = true; l.pressedAt = time; return; }
+      if (Math.abs(lever) < LEVER_MIN) { l.stiff = true; l.pressedAt = time; return; }
       const into = -(vx * nx + vy * ny);
       if (into > 0) {
         // (the blow: its weight at its end times the speed stopped there)
@@ -938,13 +965,14 @@
       }
       let deep = 0;
       for (let q = 0; q < nLimbPts; q += 1) if (limbPt[q * 3 + 2] === l.id) deep = Math.max(deep, depthAt(limbPt[q * 3], limbPt[q * 3 + 1], nx, ny));
+      // (depth found half a cell at a time, a cell a sub-step out at most: the grid's own step, as it is)
       if (deep > REST_DEPTH) l.theta += Math.min(1, deep - REST_DEPTH) / lever;
       if (Math.abs(l.theta) >= l.max) { l.theta = Math.sign(l.theta) * l.max; l.omega = 0; l.stiff = true; l.pressedAt = time; }
       const push = l.I * l.ring * l.ring * l.theta / lever * h;
       if (push <= 0) return;
       const [cx, cy] = centre(p), ax = mx - cx, ay = my - cy;
       p.vx += push * nx / p.mass; p.vy += push * ny / p.mass;
-      p.omega += (ax * ny - ay * nx) * push / Math.max(1, p.inertia);
+      p.omega += (ax * ny - ay * nx) * push / Math.max(INERTIA_FLOOR, p.inertia);
       p.omega = Math.max(-FLORA_SPIN, Math.min(FLORA_SPIN, p.omega));
     }
     // (each limb's spring brings it back, ringing down - one bent all the way stays so while it is
@@ -1011,7 +1039,7 @@
       stats.limbBends = (stats.limbBends || 0) + 1;
     }
     function growGrid(p, X, Y) {
-      const m = 8, u = X - p.ox0, v = Y - p.oy0;
+      const m = sci(8), u = X - p.ox0, v = Y - p.oy0;   // (its margin: whole cells, over k)
       const u0 = Math.min(p.u0, u - m), v0 = Math.min(p.v0, v - m);
       const gw = Math.max(p.u0 + p.gw, u + m + 1) - u0, gh = Math.max(p.v0 + p.gh, v + m + 1) - v0;
       const grid = new Int32Array(gw * gh), du = p.u0 - u0, dv = p.v0 - v0;
@@ -1023,7 +1051,7 @@
     function drawLimbs(p) {
       for (const l of p.limbs) {
         if (limbDraws >= LIMB_DRAWS) return;
-        if (Math.abs(l.theta - l.drawn) * l.L < 0.5) continue;
+        if (Math.abs(l.theta - l.drawn) * l.L < 0.5) continue;   // (half a cell: the grid's own step, as it is)
         bendLimb(p, l);
         limbDraws += 1;
       }
@@ -1031,8 +1059,10 @@
     // The air tears leaves off a plant going through it fast - its drag on a leaf goes with the
     // square of the speed - from the edge of its crown in (a leaf with open air beside it): a tree
     // flung by a blast loses many on the way, one toppling over hardly any.
-    const LEAF_TEAR = 0.25;       // per second, a leaf at the crown's edge going 100 cells/s through still air
-    const LEAF_TEAR_SPEED = 70;   // cells/s: slower than this through the air, it loses none
+    // (the crown worn back so many cells/s: over k, as for SHED)
+    const LEAF_TEAR = 0.25 / K;   // per second, a leaf at the crown's edge going sc(100) cells/s through still air
+    const LEAF_TEAR_V2 = sc(100) ** 2;   // (that speed squared: over k^2)
+    const LEAF_TEAR_SPEED = sc(70);      // cells/s: slower than this through the air, it loses none (over k)
     function stripLeaves(p, dt) {
       const { grid, gw, gh, data } = p;
       const [c, s] = cosSin(p), [cx, cy] = centre(p);
@@ -1046,13 +1076,13 @@
         const [x, y] = toWorld(p, c, s, gu + p.u0 + 0.5, gv + p.v0 + 0.5);
         const vx = p.vx - p.omega * (y - cy), vy = p.vy + p.omega * (x - cx);
         const rx = vx - wind[0], ry = vy - wind[1];
-        if (random() >= LEAF_TEAR * (rx * rx + ry * ry) / 1e4 * dt) continue;
+        if (random() >= LEAF_TEAR * (rx * rx + ry * ry) / LEAF_TEAR_V2 * dt) continue;
         PW.flora.shed(particles, x, y, data.color[k], vx * 0.8, vy * 0.8, false, null);
         grid[g] = 0; data.color[k] = 0;
         n += 1;
       }
       if (!n) return;
-      p.area = Math.max(1, p.area - n);
+      p.area = Math.max(MASS_FLOOR, p.area - n);
       stats.stripped = (stats.stripped || 0) + n;
     }
     // The air on a falling plant drags on all of it against the way it goes through the air (the
@@ -1063,6 +1093,7 @@
     const SPIN_DRAG = 0.3;        // per second (spinning about its middle, which the drag on its
                                   // middle does not slow)
     const NO_WIND = [0, 0];
+    const ARM_MIN = sc(1), ARM2_MIN = 1 / (K * K);   // (the least lever it is turned by - a cell, at the scale - and the least of a length^2: over k, k^2)
     function airDrag(p, h) {
       const [c, s] = cosSin(p);
       const [ax, ay] = toWorld(p, c, s, p.au, p.av);
@@ -1082,8 +1113,8 @@
           // (turned by it no faster than brings the point it acts on to the air's speed: a twig
           // whose weight is all in a cell of wood under a crown of leaves was spun up by it, step
           // on step, without end - and thrown on its spin through the ground)
-          const lx = ax - cx, ly = ay - cy, most = 0.5 * rel / Math.max(1, Math.hypot(lx, ly));
-          p.omega += Math.max(-most, Math.min(most, (lx * fy - ly * fx) / Math.max(1, p.inertia / p.mass) * h));
+          const lx = ax - cx, ly = ay - cy, most = 0.5 * rel / Math.max(ARM_MIN, Math.hypot(lx, ly));
+          p.omega += Math.max(-most, Math.min(most, (lx * fy - ly * fx) / Math.max(ARM2_MIN, p.inertia / p.mass) * h));
         }
       }
       p.omega *= Math.max(0, 1 - SPIN_DRAG * h);
@@ -1097,11 +1128,12 @@
     // hardly stirred). A piece hinging on what is left of its foot is tipped over faster if the
     // blast is on the side it is not falling to - it can only go over the way its pivot lets it.
     // (The strongest of the blasts near it is what pushes it; `only`: just that blast, now.)
-    const PUSH = 150;             // cells/s given to a light piece at the edge of a blast of power 1
-    const PUSH_MASS = 1500;       // a piece of more frame (or wood) than this is pushed the less, as its weight
+    const PUSH = sc(150);         // cells/s given to a light piece at the edge of a blast of power 1 (over k)
+    const PUSH_MASS = 1500 / (K * K);   // a piece of more frame (or wood) than this is pushed the less, as its weight (over k^2)
     const PUSH_TICKS = 90;        // a blast throws back what comes away up to this long after it
     const PUSH_REACH = 4;         // ...out to this many times its radius
     const PUSH_SPIN = 0.25;       // share of its push a building's piece is turned by, at its edge
+    const PUSH_ARM = sc(20), PUSH_ARM_FREE = sc(30);   // cells: the least lever a push turns it by (lengths: over k)
     function pushed(p, only = null) {
       const log = only ? [only] : world.blastLog;
       if (!log || !log.length) return;
@@ -1113,7 +1145,7 @@
         // (what lies within the blast's reach, from the near side of the piece)
         const near = Math.max(b.r, d - Math.hypot(p.gw, p.gh) * 0.35);
         if (near > b.r * PUSH_REACH) continue;
-        const v = PUSH * b.power * (b.r / near) * Math.min(1, PUSH_MASS / Math.max(1, p.mass));
+        const v = PUSH * b.power * (b.r / near) * Math.min(1, PUSH_MASS / Math.max(MASS_FLOOR, p.mass));
         if (v <= best) continue;
         best = v;
         // (it takes the blast wave over all its height: out from the blast, sideways, at least
@@ -1124,17 +1156,17 @@
       if (!best) return;
       if (p.mode === 'flex') {
         // (a bent limb is swung by the wave, either way)
-        p.omega += px / Math.max(20, Math.hypot(cx - p.hx, cy - p.hy));
+        p.omega += px / Math.max(PUSH_ARM, Math.hypot(cx - p.hx, cy - p.hy));
       } else if (p.mode === 'hinge') {
         // (a push sideways on a top standing over its pivot tips it on over, the way it falls)
         if (Math.sign(px) !== p.dir) return;
-        p.omega += px / Math.max(20, p.hy - cy);
+        p.omega += px / Math.max(PUSH_ARM, p.hy - cy);
       } else {
         // (free, it is thrown - and, pushed hardest high up where the wave meets the most of it,
         // turned over away from the blast: a plant, its crown taking the wave, end over end; a
         // building's piece, the wave on its face all but through its middle, by PUSH_SPIN of that)
         p.vx += px; p.vy += Math.min(py, 0) - Math.abs(px) * 0.15;
-        p.omega += (p.flora ? 1 : PUSH_SPIN) * px / Math.max(30, Math.hypot(p.gw, p.gh) * 0.5);
+        p.omega += (p.flora ? 1 : PUSH_SPIN) * px / Math.max(PUSH_ARM_FREE, Math.hypot(p.gw, p.gh) * 0.5);
       }
       stats.pushed = (stats.pushed || 0) + 1;
     }
@@ -1145,6 +1177,11 @@
     // piece crumbles where the blast meets it and cracks into chunks. Each part is thrown by the
     // blast as its own weight lets it (see pushed).
     const TEAR = 1.2;             // a blast tears into a piece within this many radii of it
+    // (what it tears off flies at TEAR_V at most, TEAR_FLING / (cells from it + TEAR_NEAR): a speed
+    // over k, a speed x a length over k^2, a length over k)
+    const TEAR_V = sc(240), TEAR_FLING = 9000 / (K * K), TEAR_NEAR = sc(40);
+    // (the chunks a blow or a blast cracks a piece into: CHUNK_S0..CHUNK_S1 cells across - lengths, over k)
+    const CHUNK_S0 = sc(14), CHUNK_S1 = sc(64);
     function blast(bx, by, r, power = 1) {
       const b = { x: bx, y: by, r, power };
       for (const p of list.slice()) {
@@ -1165,7 +1202,7 @@
         if (!data.solid[k] && !data.color[k]) continue;
         const [x, y] = toWorld(p, c, s, data.x[k] - ox0 + 0.5, data.y[k] - oy0 + 0.5);
         const e = Math.hypot(x - b.x, y - b.y), out = e || 1;
-        const v = Math.min(240, b.power * 9000 / (e + 40)), vx = (x - b.x) / out * v, vy = (y - b.y) / out * v * 0.6 - v * 0.2;
+        const v = Math.min(TEAR_V, b.power * TEAR_FLING / (e + TEAR_NEAR)), vx = (x - b.x) / out * v, vy = (y - b.y) / out * v * 0.6 - v * 0.2;
         if (p.flora) {
           // (most of the leaves it reaches, and its wood in the heart of it, as splinters)
           const leaf = !data.solid[k];
@@ -1195,7 +1232,7 @@
       } else {
         const ks = [];
         for (let k = 0; k < n; k += 1) if (!gone[k] && (data.solid[k] || data.color[k])) ks.push(k);
-        if (ks.length && split) breakUp(p, ks, Math.max(14, Math.min(64, Math.sqrt(p.mass) / 2.6)), 1.5);
+        if (ks.length && split) breakUp(p, ks, Math.max(CHUNK_S0, Math.min(CHUNK_S1, Math.sqrt(p.mass) / 2.6)), 1.5);
         else if (ks.length) spawn({ data: pick(data, ks), parent: p, inherit: true, owner: p.owner, from: p.from, generation: p.generation, h0: p.h0, floor: p.yf, base: p.base });
       }
       stats.torn = (stats.torn || 0) + 1;
@@ -1218,31 +1255,38 @@
     // its end, as it would off a car's roof. (Its outline, a point in every few, against each tank
     // near it.)
     const GLANCE_KEEP = 0.25;     // of its speed into the plate a piece keeps, thrown back off it
-    const SLIDE_OFF = 50;         // cells/s a piece too slow to bounce slides off a tank's back or nose at
+    const SLIDE_OFF = sc(50);     // cells/s a piece too slow to bounce slides off a tank's back or nose at (over k)
+    const GLANCE_V = sc(20);      // cells/s into a plate that strikes the tank (over k)
+    // (a tank's box about it - half its length, its height, below its middle - and its hull's middle
+    // over its track: lengths, over k; a trooper's and a mech's the same - a mech's over SCALE.mech)
+    const TANK_HALF = sc(64), TANK_TALL = sc(50), TANK_BELOW = sc(8), TANK_HULL = sc(18);
+    const UNIT_BELOW = sc(4), REACH_PAD = sc(4);
+    const UNIT_BOXES = [[sc(8), sc(30)], [mc(50), mc(96)]];
     function glance(p, h) {
       const T = PW.tanks, pts = p.points;
       if (!pts.length) return false;
-      const [c, s] = cosSin(p), [cx, cy] = centre(p), reach = Math.hypot(p.gw, p.gh) / 2 + 4;
+      const [c, s] = cosSin(p), [cx, cy] = centre(p), reach = Math.hypot(p.gw, p.gh) / 2 + REACH_PAD;
       const stride = Math.max(2, (pts.length >> 6) << 1);
       for (const t of (T && T.touches && world.tanks) || []) {
-        if (t.dead || Math.abs(t.x - cx) > 64 + reach || cy < t.y - 50 - reach || cy > t.y + 8 + reach) continue;
+        if (t.dead || Math.abs(t.x - cx) > TANK_HALF + reach || cy < t.y - TANK_TALL - reach || cy > t.y + TANK_BELOW + reach) continue;
         for (let k = 0; k < pts.length; k += stride) {
           const [wx, wy] = toWorld(p, c, s, pts[k], pts[k + 1]);
           const part = T.touches(t, wx, wy);
           if (!part) continue;
           // (its plate's face there: out from the middle of its hull)
-          let nx = wx - t.x, ny = wy - (t.y - 18);
+          let nx = wx - t.x, ny = wy - (t.y - TANK_HULL);
           const nl = Math.hypot(nx, ny) || 1;
           nx /= nl; ny /= nl;
           const [vx, vy] = velocityAt(p, wx, wy), vn = vx * nx + vy * ny;
           if (vn < 0) {
             // (the blow is what it drives into the plate - a plant's wood weighs a quarter of
             // masonry, cell for cell - and it is thrown back off it, most of that speed lost)
-            if (vn < -20) T.struck(world, t, wx, wy, part, p.mass * (p.flora ? 0.25 : 1), vn * nx, vn * ny);
+            if (vn < -GLANCE_V) T.struck(world, t, wx, wy, part, p.mass * (p.flora ? 0.25 : 1), vn * nx, vn * ny);
             p.vx -= (1 + GLANCE_KEEP) * vn * nx; p.vy -= (1 + GLANCE_KEEP) * vn * ny;
             p.omega *= 0.6;
           }
           // (out of its plate, a cell at a time; what it slides along it it keeps, a little rubbed off)
+          // (a cell a sub-step - the sub-steps are a cell's motion each: the grid's own step, as it is)
           p.px += nx; p.py += ny;
           p.vx *= 0.95; p.omega *= 0.95;
           // (come to rest on top of it, it slides off its nearer end)
@@ -1255,10 +1299,10 @@
       // A trooper in its way is struck by it, once - a man does not turn a falling piece of a
       // building aside: it comes on down through where he stood (see PW.troops.struck). A mech the
       // same - it staggers under it, dented if it was heavy or fast (PW.mechs.struck).
-      for (const [U, list, half, tall] of [[PW.troops, world.troops, 8, 30], [PW.mechs, world.mechs, 50, 96]]) {
+      for (const [U, list, half, tall] of [[PW.troops, world.troops, ...UNIT_BOXES[0]], [PW.mechs, world.mechs, ...UNIT_BOXES[1]]]) {
         if (!U || !list || !list.length) continue;
         for (const t of list) {
-          if (t.dead || (p.hitUnits && p.hitUnits.has(t)) || Math.abs(t.x - cx) > half + reach || cy < t.y - tall - reach || cy > t.y + 4 + reach) continue;
+          if (t.dead || (p.hitUnits && p.hitUnits.has(t)) || Math.abs(t.x - cx) > half + reach || cy < t.y - tall - reach || cy > t.y + UNIT_BELOW + reach) continue;
           for (let k = 0; k < pts.length; k += stride) {
             const [wx, wy] = toWorld(p, c, s, pts[k], pts[k + 1]);
             if (!U.touches(t, wx, wy)) continue;
@@ -1278,9 +1322,10 @@
       VA2[0] = p.vx - p.omega * (wy - cy); VA2[1] = p.vy + p.omega * (wx - cx);
       return VA2;
     }
+    const FLORA_REACH = sc(20);   // cells (a length: over k)
     const motion = (p) => {
       // (a plant's leaves reach far out round its wood: its turning is reckoned at its wood)
-      const reach = p.flora ? Math.min(20, Math.hypot(p.gw, p.gh) / 2) : Math.hypot(p.gw, p.gh) / 2;
+      const reach = p.flora ? Math.min(FLORA_REACH, Math.hypot(p.gw, p.gh) / 2) : Math.hypot(p.gw, p.gh) / 2;
       return pinned(p) ? Math.abs(p.omega) * (Math.hypot(p.rx, p.ry) + reach) : Math.hypot(p.vx, p.vy) + Math.abs(p.omega) * reach;
     };
     // (swinging about a pin: a hinging top, a bent limb)
@@ -1303,6 +1348,15 @@
     // waits stands still that tick and goes on as it was. Never in a deterministic run: there every
     // piece steps every tick, in the order it always has)
     const FRAG_BUDGET = 1.0;
+    // (the step's own: a piece heavier than SUB_HEAVY - a weight, over k^2 - takes up to 12 sub-steps
+    // a tick, a cell of its motion each (a cell a sub-step: the grid's own step, as it is); one
+    // faster than GUST_FROM drives the air (GUST_V at the middle of it) over GUST_R0 + its size,
+    // GUST_R1 at most; it leans on over its pivot as if LEAN cells over to the side it falls; one
+    // FELL_OUT below the map is gone; gaining GAIN_V cells/s a tick it is setting off; older than
+    // 10 s and slower than OLD_SLOW it is let rest - speeds and lengths, over k)
+    const SUB_HEAVY = 2000 / (K * K);
+    const GUST_FROM = sc(90), GUST_V = sc(60), GUST_R0 = sc(12), GUST_R1 = sc(80);
+    const LEAN = sc(3), FELL_OUT = sc(400), GAIN_V = sc(1.5), OLD_SLOW = sc(40);
     let fragStamp = 0;
     function step(dt) {
       const t0 = performance.now();
@@ -1330,12 +1384,12 @@
         }
         p.age += dt;
         const speed = motion(p);
-        const sub = Math.min(p.mass > 2000 ? 12 : 6, Math.max(1, Math.ceil(speed * dt)));
+        const sub = Math.min(p.mass > SUB_HEAVY ? 12 : 6, Math.max(1, Math.ceil(speed * dt)));
         const h = dt / sub;
         // (going through the air, it drives the air along with it: the dust about it goes its way)
-        if (!p.flora && speed > 90 && world.air && ((world.tick || 0) + k) % 4 === 0) {
+        if (!p.flora && speed > GUST_FROM && world.air && ((world.tick || 0) + k) % 4 === 0) {
           const [cx, cy] = centre(p), [vx, vy] = velocityAt(p, cx, cy);
-          if (Math.hypot(vx, vy) > 60) world.air.gust(cx, cy, Math.min(80, Math.hypot(p.gw, p.gh) * 0.4 + 12), vx * 0.6, vy * 0.6);
+          if (Math.hypot(vx, vy) > GUST_V) world.air.gust(cx, cy, Math.min(GUST_R1, Math.hypot(p.gw, p.gh) * 0.4 + GUST_R0), vx * 0.6, vy * 0.6);
         }
         let done = false;
         for (let s = 0; s < sub && !done; s += 1) {
@@ -1362,7 +1416,7 @@
             pancake(p, h);
             const [cx, cy] = centre(p);
             const dx = cx - p.hx, r2 = dx * dx + (cy - p.hy) ** 2;
-            const alpha = G * (dx + p.dir * 3) / (p.inertia / p.mass + r2);
+            const alpha = G * (dx + p.dir * LEAN) / (p.inertia / p.mass + r2);
             p.omega += alpha * h;
             p.angle += p.omega * h;
             const c = Math.cos(p.angle), sn = Math.sin(p.angle);
@@ -1455,13 +1509,13 @@
           const now = motion(p);
           p.gain = (p.gain || 0) * 0.7 + (now - (p.lastMotion ?? now)) * 0.3;
           p.lastMotion = now;
-          const gaining = p.age < 1 && p.gain > 1.5;
+          const gaining = p.age < 1 && p.gain > GAIN_V;
           // (a plant floating on the water comes to rest there once it has stopped bobbing)
           const held = p.age - p.touched < 0.25 || (p.floatedAt !== undefined && p.age - p.floatedAt < 0.25);
           if (now > REST_SPEED * 2 || gaining) p.still = 0;
           else if (now < REST_SPEED && held && p.age > 0.3) p.still += dt;
-          if (p.py > H + 400) { done = true; stats.fellOut = (stats.fellOut || 0) + 1; }
-          else if (p.still > (p.floatedAt !== undefined && p.age - p.floatedAt < 0.25 ? 1.2 : 0.3) || p.age > MAX_AGE || (p.age > 10 && now < 40)) { finish(p); done = true; }
+          if (p.py > H + FELL_OUT) { done = true; stats.fellOut = (stats.fellOut || 0) + 1; }
+          else if (p.still > (p.floatedAt !== undefined && p.age - p.floatedAt < 0.25 ? 1.2 : 0.3) || p.age > MAX_AGE || (p.age > 10 && now < OLD_SLOW)) { finish(p); done = true; }
         }
         if (done) list.splice(k, 1);
       }
@@ -1471,6 +1525,12 @@
     // crushed under it, bursting out as rubble and dust, so it goes on over rather than standing
     // propped on its corner. (Its cells are taken out of it where it is; it is made over when it
     // goes free - see rebuild.)
+    // (what bursts out of its foot comes up to FOOT_SURFACE cells over it, flying FOOT_V0 + up to
+    // FOOT_V1 out, FOOT_SPREAD either way, FOOT_UP0 + up to FOOT_UP1 up - lengths and speeds, over
+    // k; its swing slowed FOOT_SLOW a cell crushed - a cell's share of its weight, k^2 a cell now)
+    const FOOT_SURFACE = sc(24), FOOT_V0 = sc(30), FOOT_V1 = sc(140), FOOT_SPREAD = sc(60), FOOT_UP0 = sc(20), FOOT_UP1 = sc(60);
+    const FOOT_SLOW = 0.00004 * K * K;
+    const FOOT_PUFF_UP = sc(2), FOOT_PUFF_RX = sc(5), FOOT_PUFF_RY = sc(3);   // (its dust: lengths, over k)
     function eatFoot(p) {
       const [c, s] = cosSin(p);
       const { grid, gw, gh, u0, v0, data } = p;
@@ -1487,20 +1547,20 @@
           const k = g - 1;
           // (out at the surface above it, mostly the way it is going over, some the other way)
           let ty = y;
-          while (ty > 1 && blocking(x, ty) && y - ty < 24) ty -= 1;
+          while (ty > 1 && blocking(x, ty) && y - ty < FOOT_SURFACE) ty -= 1;
           const out = random() < 0.7 ? p.dir : -p.dir;
           // (each cell as far over the surface as it was pressed under it: what bursts out together
           // keeps its shape, and goes as chunks)
-          if (bursts(u, v, p.from) && rubbleFrom(data.solid[k], u, v)) particles.hold(x + 0.5, Math.max(1, ty - (y - ty)) + 0.5, out * (30 + random() * 140) * SPILL + (random() - 0.5) * 60, -(20 + random() * 60) * LOFT, debrisOf(data.byte[k]), data.color[k] || 0, F.LAND | F.DAMAGE, 6);
-          else if ((eaten & 3) === 1) puff(x, ty - 2, 2, 5, 3);
+          if (bursts(u, v, p.from) && rubbleFrom(data.solid[k], u, v)) particles.hold(x + 0.5, Math.max(1, ty - (y - ty)) + 0.5, out * (FOOT_V0 + random() * FOOT_V1) * SPILL + (random() - 0.5) * FOOT_SPREAD, -(FOOT_UP0 + random() * FOOT_UP1) * LOFT, debrisOf(data.byte[k]), data.color[k] || 0, F.LAND | F.DAMAGE, 6);
+          else if ((eaten & 3) === 1) puff(x, ty - FOOT_PUFF_UP, 2, FOOT_PUFF_RX, FOOT_PUFF_RY);
           lost += weightOf(data.solid[k]);
           grid[gi] = 0; data.solid[k] = 0; data.color[k] = 0;
           eaten += 1;
         }
       }
       if (!eaten) return;
-      p.mass = Math.max(1, p.mass - lost); p.eaten += eaten;
-      p.omega *= Math.max(0.98, 1 - eaten * 0.00004);
+      p.mass = Math.max(MASS_FLOOR, p.mass - lost); p.eaten += eaten;
+      p.omega *= Math.max(0.98, 1 - eaten * FOOT_SLOW);
       stats.footCrushed = (stats.footCrushed || 0) + eaten;
     }
     // A tipping top far heavier than what it stands on does not just swing over on its pivot: its
@@ -1511,17 +1571,19 @@
     // row resists by what in it carries load down - its walls and pillars, the frame that runs on
     // up or down from it (a floor slab is crushed, it carries nothing down) - against the weight on
     // it: a light top stalls on a stump that can hold it; a heavy one comes on down.
-    const PANCAKE_MIN = 1200;     // frame cells: lighter tops only hinge
+    const PANCAKE_MIN = 1200 / (K * K);   // frame cells: lighter tops only hinge (a weight: over k^2)
     // (its own building is its stump - what it grinds down through, pressing its foot, pancaking -
     // only under it: in the columns it stood over, FOOTPRINT either side. Swinging over onto the rest
     // of its building - a windmill's tower onto its house - it strikes it as it would another
     // building's: see the blow in step. It flattened the whole house, the house ground away as its
     // own stump)
-    const FOOTPRINT = 4;
+    const FOOTPRINT = sci(4);     // (whole cells, over k)
     const stump = (p, x) => x >= p.fx0 - FOOTPRINT && x <= p.fx1 + FOOTPRINT;
-    const CRUSH_RESIST = 1.3e5;   // how hard a row resists, per load-bearing cell in it, over the weight on it
-    const MEMBER = 6;             // a cell carries load down if the frame runs on this far beyond it
+    // (an acceleration x a weight over a row's count of cells: (1/k) x (1/k^2) / (1/k) - over k^2)
+    const CRUSH_RESIST = 1.3e5 / (K * K);   // how hard a row resists, per load-bearing cell in it, over the weight on it
+    const MEMBER = sci(6);        // a cell carries load down if the frame runs on this far beyond it (whole cells, over k)
     const SELF_MAX = 0.4;         // the share of its own height a piece crushes of itself, at most
+    const PIVOT_GROUND = sci(3), STUMP_SPAN = sci(8);   // cells: ground this near its pivot holds it; its stump looked at this far past it (whole cells, over k)
     function pancake(p, h) {
       if (p.flora || !p.owner || p.mass < PANCAKE_MIN || p.pancaked) return;
       p.vd = Math.max(0, p.vd + (G - (p.resist || 0)) * h);
@@ -1557,14 +1619,14 @@
         // (solid ground at the pivot that is not its building's; rubble lying on the stump is not
         // ground, it is ploughed aside)
         let ground = y >= p.base;
-        for (let x = Math.floor(p.hx) - 3; x <= p.hx + 3 && !ground; x += 1) {
+        for (let x = Math.floor(p.hx) - PIVOT_GROUND; x <= p.hx + PIVOT_GROUND && !ground; x += 1) {
           const id = mat[y * W + x] & ID_MASK;
           if (PW.mat.terrain[id] && phase[id] === PW.PHASE.SOLID && PW.getOwner(world, x, y) !== p.owner) ground = true;
         }
         if (!ground) {
           const xs = [];
           let weight = 0;
-          const span = p.gw + 8;
+          const span = p.gw + STUMP_SPAN;
           for (let x = Math.max(1, Math.floor(p.hx - span)); x <= Math.min(W - 2, p.hx + span); x += 1) {
             if (PW.getOwner(world, x, y) !== p.owner || !stump(p, x)) continue;
             const id = mat[y * W + x] & ID_MASK;
@@ -1598,6 +1660,13 @@
     // Crush the row it came down into: a row of its stump bursts into rubble and dust where it
     // stands; a row of its own is torn out of it, thrown out of its sides. Every few rows the air
     // and dust in the storey it crushed are blown out of both sides, low.
+    // (rubble out of a crushed row flies CRUSH_V0 + up to CRUSH_V1 out, CRUSH_UP0 + up to CRUSH_UP1
+    // up (a row of its stump - out of its own storeys, SELF_V0 + SELF_V1, SELF_SPREAD either way,
+    // SELF_UP1 up): speeds, over k. The storey's air blown out every BLOW_ROWS rows (whole cells,
+    // over k), at BLOW_V at least (over k))
+    const CRUSH_V0 = sc(20), CRUSH_V1 = sc(80), CRUSH_UP0 = sc(20), CRUSH_UP1 = sc(40);
+    const SELF_V0 = sc(40), SELF_V1 = sc(120), SELF_SPREAD = sc(40), SELF_UP1 = sc(50);
+    const BLOW_ROWS = sci(5), BLOW_V = sc(60);
     function crushRow(p, row) {
       let x0 = Infinity, x1 = -Infinity, y = 0, n = 0;
       if (row.xs) {
@@ -1609,7 +1678,7 @@
           else {
             const back = PW.getLayer(world, 'back', x, y);
             PW.setLayer(world, 'back', x, y, 0); PW.setLayer(world, 'deco', x, y, 0); PW.setOwner(world, x, y, 0);
-            if (back && rubbleFrom(THIN, x, y)) particles.spawn(x + 0.5, y + 0.5, (Math.sign(x + 0.5 - mid) || 1) * (20 + random() * 80) * SPILL, -(20 + random() * 40) * LOFT, M.DEBRIS, back, F.LAND, 5);
+            if (back && rubbleFrom(THIN, x, y)) particles.spawn(x + 0.5, y + 0.5, (Math.sign(x + 0.5 - mid) || 1) * (CRUSH_V0 + random() * CRUSH_V1) * SPILL, -(CRUSH_UP0 + random() * CRUSH_UP1) * LOFT, M.DEBRIS, back, F.LAND, 5);
           }
           if (x < x0) x0 = x; if (x > x1) x1 = x;
           n += 1;
@@ -1624,7 +1693,7 @@
           const [wx, wy] = toWorld(p, c, s, u + 0.5, v + 0.5);
           const side = (u - p.gx) * c - (v - p.gy) * s > 0 ? 1 : -1;
           if (p.data.solid[k] && (n & 1) === 0 && rubbleFrom(p.data.solid[k], u, v)) {
-            particles.spawn(wx, wy, side * (40 + random() * 120) * SPILL + (random() - 0.5) * 40, -(20 + random() * 50) * LOFT, debrisOf(p.data.byte[k]), p.data.color[k] || 0, F.LAND | F.DAMAGE, 6);
+            particles.spawn(wx, wy, side * (SELF_V0 + random() * SELF_V1) * SPILL + (random() - 0.5) * SELF_SPREAD, -(CRUSH_UP0 + random() * SELF_UP1) * LOFT, debrisOf(p.data.byte[k]), p.data.color[k] || 0, F.LAND | F.DAMAGE, 6);
           } else if ((n & 7) === 3) puff(wx, wy - 1, 1);
           lost += weightOf(p.data.solid[k]);
           p.grid[base + gu] = 0; p.data.solid[k] = 0; p.data.color[k] = 0;
@@ -1632,12 +1701,12 @@
           y = Math.max(y, wy);
           n += 1;
         }
-        p.mass = Math.max(1, p.mass - lost);
+        p.mass = Math.max(MASS_FLOOR, p.mass - lost);
         p.eaten += n;
       }
       if (!n) return;
       stats.pancaked = (stats.pancaked || 0) + n;
-      if ((p.crushedRows += 1) % 5 === 0) blowOut(x0, x1, Math.round(y), Math.max(60, p.vd * 1.5), 0.5);
+      if ((p.crushedRows += 1) % BLOW_ROWS === 0) blowOut(x0, x1, Math.round(y), Math.max(BLOW_V, p.vd * 1.5), 0.5);
     }
     // What is left of a piece, made over as a piece of its own going on just as it was (free).
     function rebuild(p) {
@@ -1650,6 +1719,7 @@
     // A piece come to rest: a big enough one lies where it is as a ruin, a small one heaps as
     // rubble; a tree lies as it fell; a spire of rock that toppled lies broken, as talus that runs
     // on down the slope and settles there.
+    const REST_S0 = sc(40), REST_S1 = sc(90);   // cells across the ruins a great piece rests cracked into (lengths: over k)
     function finish(p) {
       const [c, s] = cosSin(p);
       if (p.flora) { if (PW.flora) PW.flora.land(world, particles, place(p, p.data, c, s), p); stats.landedPlants = (stats.landedPlants || 0) + 1; return; }
@@ -1658,7 +1728,7 @@
       if (!p.flora && (p.owner || p.from) && p.mass >= RUIN_CRACK && p.generation < MAX_CRACKS && list.length < MAX_PIECES - 8) {
         const ks = [];
         for (let k = 0; k < p.data.x.length; k += 1) if (p.data.solid[k] || p.data.color[k]) ks.push(k);
-        breakUp(p, ks, Math.max(40, Math.min(90, Math.sqrt(p.mass) / 1.6)), 0.2);
+        breakUp(p, ks, Math.max(REST_S0, Math.min(REST_S1, Math.sqrt(p.mass) / 1.6)), 0.2);
         stats.restCracked = (stats.restCracked || 0) + 1;
         return;
       }
@@ -1692,6 +1762,19 @@
     }
     const biteAt = new Float32Array(OUTLINE_MAX * 4);
     let embedded = false;          // (this sub-step: it lies in what it struck, not just against it)
+    // (contact's own. What it sweeps away breaks stems up to SWEEP_POWER cells thick (a plant
+    // SWEEP_FLORA): a girth, over k. Rubble is ploughed aside by a piece faster than PLOUGH_FROM,
+    // thrown as below: speeds, over k. Its own floors it grinds down to FLOOR_GRIND cells under
+    // them, and it sits on its pivot within SEAT cells of it: lengths, over k. A structure gives
+    // under it if its hardness is under its speed over SMASH_V (over k) by its weight over
+    // SMASH_MASS (over k^2). Each cell of stump it crushes slows its swing CRUSH_SLOW, each of its
+    // floors its drop GRIND_SLOW - a cell's share, k^2 a cell now - and the air under it is blown
+    // out every DROP_BLOW_ROWS rows (whole cells, over k))
+    const SWEEP_POWER = sc(8), SWEEP_FLORA = sc(2), PLOUGH_FROM = sc(70);
+    const SQUEEZE_V0 = sc(50), SQUEEZE_V1 = sc(70), SQUEEZE_UP0 = sc(10), SQUEEZE_UP1 = sc(20);
+    const PLOUGH_SPREAD = sc(60), PLOUGH_UP0 = sc(20), PLOUGH_UP1 = sc(40);
+    const FLOOR_GRIND = sc(8), SEAT = sc(6), SMASH_V = sc(300), SMASH_MASS = 3000 / (K * K);
+    const CRUSH_SLOW = 0.001 * K * K, GRIND_SLOW = 0.0015 * K * K, DROP_BLOW_ROWS = sci(4);
     function contact(p, h) {
       const [c, s] = cosSin(p);
       const pts = p.points;
@@ -1724,7 +1807,7 @@
           // and thin branches only with its trunk and stoutest limbs.)
           // (the deco layer read from its chunk, as PW.getLayer reads it: x, y are inside the map here)
           const dc = world.deco[(y >> PW.CHUNK_SHIFT) * world.chunksX + (x >> PW.CHUNK_SHIFT)];
-          if (dc && dc[(y & PW.CHUNK_MASK) << PW.CHUNK_SHIFT | x & PW.CHUNK_MASK] && PW.getOwner(world, x, y) !== p.owner && (!p.flora || p.ptGirth[k >> 1] >= p.rigidGirth)) sweep(x, y, p.flora ? 2 : 8);
+          if (dc && dc[(y & PW.CHUNK_MASK) << PW.CHUNK_SHIFT | x & PW.CHUNK_MASK] && PW.getOwner(world, x, y) !== p.owner && (!p.flora || p.ptGirth[k >> 1] >= p.rigidGirth)) sweep(x, y, p.flora ? SWEEP_FLORA : SWEEP_POWER);
           continue;
         }
         // (something it was in already before this sub-step - rubble come to lie where the piece
@@ -1736,12 +1819,12 @@
         // what it throws aside takes its share of the piece's motion there (see plough). Rubble
         // that has come to lie where the piece is, is squeezed out from under it sideways, away
         // from its middle, clear of it (thrown up, it would only land back under it).
-        if (phase[mat[y * W + x] & ID_MASK] === PW.PHASE.POWDER && (inside || p.mode === 'hinge' || Math.hypot(...velocityAt(p, wx, wy)) > 70)) {
+        if (phase[mat[y * W + x] & ID_MASK] === PW.PHASE.POWDER && (inside || p.mode === 'hinge' || Math.hypot(...velocityAt(p, wx, wy)) > PLOUGH_FROM)) {
           const byte = mat[y * W + x];
           PW.set(world, x, y, M.AIR);
           const [vx, vy] = velocityAt(p, wx, wy);
-          if (inside) particles.spawn(x + 0.5, y + 0.5, vx * 0.6 + Math.sign(x + 0.5 - mid || random() - 0.5) * (50 + random() * 70), Math.min(vy, 0) * 0.4 - 10 - random() * 20, byte, 0, F.LAND | F.LOOSE, 5);
-          else particles.spawn(x + 0.5, y + 0.5, vx * 0.6 + (random() - 0.5) * 60, Math.min(vy, 0) * 0.4 - 20 - random() * 40, byte, 0, F.LAND | F.LOOSE, 5);
+          if (inside) particles.spawn(x + 0.5, y + 0.5, vx * 0.6 + Math.sign(x + 0.5 - mid || random() - 0.5) * (SQUEEZE_V0 + random() * SQUEEZE_V1), Math.min(vy, 0) * 0.4 - SQUEEZE_UP0 - random() * SQUEEZE_UP1, byte, 0, F.LAND | F.LOOSE, 5);
+          else particles.spawn(x + 0.5, y + 0.5, vx * 0.6 + (random() - 0.5) * PLOUGH_SPREAD, Math.min(vy, 0) * 0.4 - PLOUGH_UP0 - random() * PLOUGH_UP1, byte, 0, F.LAND | F.LOOSE, 5);
           if (!pinned(p)) plough(p, wx, wy, vx, vy);
           continue;
         }
@@ -1750,7 +1833,8 @@
         // (another building going up holds against all but a heavy piece: see GROW_HEAVY)
         const spared = !own && p.mass < GROW_HEAVY && PW.growing(world, x, y);
         const grinds = !p.flora && !spared && (p.mode === 'hinge' || p.mode === 'drop') && y < p.base && (mat[y * W + x] & ID_MASK) !== M.CORE;
-        if (grinds && (own || (y >= p.yf - 1 && y <= p.yf + 8 && !PW.mat.terrain[mat[y * W + x] & ID_MASK]))) {
+        // (a row's give over its floor - the grid's own step, as it is - and FLOOR_GRIND cells under it, over k)
+        if (grinds && (own || (y >= p.yf - 1 && y <= p.yf + FLOOR_GRIND && !PW.mat.terrain[mat[y * W + x] & ID_MASK]))) {
           crush(x, y, p.owner, mid);
           crushed += 1;
           continue;
@@ -1761,9 +1845,9 @@
         const id = mat[y * W + x] & ID_MASK;
         if (!p.flora && !spared && structural[id] && !PW.mat.terrain[id] && id !== M.CORE && !inside) {
           const [vx, vy] = velocityAt(p, wx, wy);
-          if (hardness[id] < Math.hypot(vx, vy) / 300 * Math.min(1, p.mass / 3000)) { crush(x, y, PW.getOwner(world, x, y), mid); smashed += 1; continue; }
+          if (hardness[id] < Math.hypot(vx, vy) / SMASH_V * Math.min(1, p.mass / SMASH_MASS)) { crush(x, y, PW.getOwner(world, x, y), mid); smashed += 1; continue; }
         }
-        if (p.mode === 'hinge' && PW.mat.terrain[mat[y * W + x] & ID_MASK] && y >= p.yf && Math.abs(x - p.hx) < 6) continue;   // seated on its pivot
+        if (p.mode === 'hinge' && PW.mat.terrain[mat[y * W + x] & ID_MASK] && y >= p.yf && Math.abs(x - p.hx) < SEAT) continue;   // seated on its pivot
         // (a building leaning over presses its foot into the ground: see eatFoot)
         if (p.mode === 'hinge' && !p.flora && pts[k + 1] > p.footV) { p.footTouch = true; continue; }
         // (bitten into it - already inside it, or deep in it - it grinds off there: see grind. A
@@ -1779,17 +1863,18 @@
       for (let q = 0; q < nBent; q += 1) flexOn(p, bent[q], c, s, h);
       // (its outline has many points over cells no longer there: it is made over from what is left)
       if (ghosts >= Math.max(3, (pts.length >> 1) * GHOSTS) && !p.flora) p.reshape = true;
-      if (crushed && p.mode === 'hinge') p.omega *= Math.max(0.9, 1 - crushed * 0.001);   // crushing the stump slows the swing
+      if (crushed && p.mode === 'hinge') p.omega *= Math.max(0.9, 1 - crushed * CRUSH_SLOW);   // crushing the stump slows the swing
+      // (cells smashed over its weight in cells: k^2 each way - as it is)
       if (smashed) { const f = Math.max(0.85, 1 - smashed * 3 / p.mass); p.vx *= f; p.vy *= f; p.omega *= f; stats.smashed = (stats.smashed || 0) + smashed; }
       if (crushed && p.mode === 'drop') {
         // Grinding down through its own floors: it slows a little at each, and the air and dust
         // under it blast out of its sides, low and wide.
-        p.vy *= Math.max(0.85, 1 - crushed * 0.0015);
+        p.vy *= Math.max(0.85, 1 - crushed * GRIND_SLOW);
         const [, by] = toWorld(p, c, s, 0, p.v0 + p.gh);
         const footY = Math.min(H - 2, Math.round(by));
-        if ((p.crushedRows += 1) % 4 === 0) {
+        if ((p.crushedRows += 1) % DROP_BLOW_ROWS === 0) {
           const [lx] = toWorld(p, c, s, p.u0, 0), [rx] = toWorld(p, c, s, p.u0 + p.gw, 0);
-          blowOut(Math.min(lx, rx), Math.max(lx, rx), footY, Math.max(60, p.vy), 0.4);
+          blowOut(Math.min(lx, rx), Math.max(lx, rx), footY, Math.max(BLOW_V, p.vy), 0.4);
         }
       }
       if (wet) {
@@ -1838,12 +1923,13 @@
     // (It grinds only where it is driving into what it bit - not sliding along it, nor resting on
     // it - and wears away no more than a share of itself: what is left comes to rest whole, as a
     // ruin.)
-    const GRIND = 1;              // cells round each point that bit in
-    const GRIND_SPEED = 12;       // cells/s into the surface: slower than this, it is only resting there
-    const GRIND_REMAKE = 24;      // cells ground off before a free piece is made over...
+    const GRIND = 1;              // cells round each point that bit in (the least there is: as it is)
+    const GRIND_SPEED = sc(12);   // cells/s into the surface: slower than this, it is only resting there (over k)
+    const GRIND_REMAKE = 24 / (K * K);   // cells ground off before a free piece is made over... (an area: over k^2)
     const GRIND_EVERY = 0.1;      // ...at most this often (s)
-    const GRIND_FLOOR = 400;      // frame cells: a smaller piece does not grind
+    const GRIND_FLOOR = 400 / (K * K);   // frame cells: a smaller piece does not grind (a weight: over k^2)
     const WEAR_MAX = 0.3;         // share of itself, at most, a piece wears away grinding
+    const GROUND_V0 = sc(20), GROUND_V1 = sc(70), GROUND_UP0 = sc(10), GROUND_UP1 = sc(40);   // cells/s what it grinds off flies at (over k)
     const bites = new Int32Array(OUTLINE_MAX);
     function grind(p, nb, c, s, mid) {
       const { grid, gw, gh, u0, v0, data, points } = p;
@@ -1865,7 +1951,7 @@
           const [x, y] = toWorld(p, c, s, u + 0.5, v + 0.5);
           if (data.solid[q] && bursts(u, v, p.from) && rubbleFrom(data.solid[q], u, v)) {
             const out = Math.sign(x - mid) || (random() < 0.5 ? -1 : 1);
-            particles.hold(x, y - 1, vx * 0.35 + out * (20 + random() * 70) * SPILL * 0.6, -(10 + random() * 40) * LOFT, debrisOf(data.byte[q]), data.color[q] || 0, F.LAND, 6);
+            particles.hold(x, y - 1, vx * 0.35 + out * (GROUND_V0 + random() * GROUND_V1) * SPILL * 0.6, -(GROUND_UP0 + random() * GROUND_UP1) * LOFT, debrisOf(data.byte[q]), data.color[q] || 0, F.LAND, 6);
           } else if ((n & 7) === 3) puff(x, y - 1, 1);
           lost += weightOf(data.solid[q]);
           grid[gi] = 0; data.solid[q] = 0; data.color[q] = 0;
@@ -1873,7 +1959,7 @@
         }
       }
       if (!n) return false;
-      p.mass = Math.max(1, p.mass - lost);
+      p.mass = Math.max(MASS_FLOOR, p.mass - lost);
       p.worn = (p.worn || 0) + lost;
       stats.ground = (stats.ground || 0) + n;
       { const [gx, gy] = toWorld(p, c, s, points[bites[0]], points[bites[0] + 1]); crushedAt(gx, gy, n, p.from || p.owner); }
@@ -1918,7 +2004,7 @@
       if (!pinned(p)) { [p.vx, p.vy] = velocityAt(p, wx, wy); }
       let inertia = 0;
       for (let q = 0; q < n; q += 1) { const k = ks ? ks[q] : q, w = weightOf(data.solid[k]); if (w) inertia += w * ((data.x[k] - ox0 + 0.5 - gx) ** 2 + (data.y[k] - oy0 + 0.5 - gy) ** 2); }
-      Object.assign(p, { mass, gx, gy, inertia: Math.max(1, inertia), shapeMass: mass });
+      Object.assign(p, { mass, gx, gy, inertia: Math.max(INERTIA_FLOOR, inertia), shapeMass: mass });
     }
     // Make a piece over from what is left of it (after it was ground, or shook cells loose - see
     // reshape): its parts that still hang together go on, each as a piece of its own, just as they
@@ -1945,11 +2031,15 @@
       const lift = G * share * WOOD_LIFT;
       const [cx] = centre(p);
       p.vy -= lift * h;
-      p.omega -= (bx - cx) * lift / Math.max(1, p.inertia / p.mass) * h;
+      p.omega -= (bx - cx) * lift / Math.max(ARM2_MIN, p.inertia / p.mass) * h;
       p.floatedAt = p.age;
     }
     // In water a piece is held back by the water it pushes aside - the more of it is in, the more
     // - and where it comes in fast the water splashes up and out round it.
+    // (it splashes coming in faster than SPLASH_FROM (a speed, over k), up to SPLASH_MAX drops (an
+    // area's: over k^2 - its count, speed x outline cells, goes so already), SPLASH_SPREAD cells
+    // about where it came in (a length, over k))
+    const SPLASH_FROM = sc(40), SPLASH_MAX = 400 / (K * K), SPLASH_SPREAD = sc(6);
     function soak(p, wet, outline, h) {
       const share = Math.min(1, wet / Math.max(1, outline));
       const k = Math.max(0, 1 - share * 5 * h);
@@ -1958,12 +2048,12 @@
       if (p.splashed) return;
       p.splashed = true;
       const speed = motion(p);
-      if (speed < 40) return;
+      if (speed < SPLASH_FROM) return;
       // (the water at the surface over where it came in is thrown up: it falls back as water)
-      const count = Math.min(400, Math.round(speed * Math.min(wet, WET_MAX) / 6));
+      const count = Math.min(SPLASH_MAX, Math.round(speed * Math.min(wet, WET_MAX) / 6));
       for (let q = 0; q < count; q += 1) {
         const w = Math.floor(random() * Math.min(wet, WET_MAX));
-        const x = wetAt[w * 2] + Math.round((random() - 0.5) * 6);
+        const x = wetAt[w * 2] + Math.round((random() - 0.5) * SPLASH_SPREAD);
         let y = wetAt[w * 2 + 1];
         if (x < 1 || x >= W - 1) continue;
         while (y > 1 && (mat[(y - 1) * W + x] & ID_MASK) === M.WATER) y -= 1;
@@ -1978,6 +2068,7 @@
     // on it - low and wide, in its own colours; the rest drops where it was. Which goes is decided
     // a block at a time - see bursts - and it is let go with the rows crushed next to it, so it
     // bursts out in chunks: slabs of its floors, lumps of its walls - see PW particles' hold.)
+    const CRUSHED_V0 = sc(40), CRUSHED_V1 = sc(110), CRUSHED_UP0 = sc(10), CRUSHED_UP1 = sc(60);   // cells/s it bursts out at (over k)
     function crush(x, y, owner, from = x) {
       const m = mat[y * W + x], paint = PW.getLayer(world, 'paint', x, y);
       PW.set(world, x, y, M.AIR);
@@ -1987,7 +2078,7 @@
       stats.crushed += 1;
       if (bursts(x, y, owner)) {
         const out = Math.sign(x + 0.5 - from) || (random() < 0.5 ? -1 : 1);
-        particles.hold(x + 0.5, y + 0.5, out * (40 + random() * 110) * SPILL, -(10 + random() * 60) * LOFT, debrisOf(m), paint, F.LAND, 5, owner);
+        particles.hold(x + 0.5, y + 0.5, out * (CRUSHED_V0 + random() * CRUSHED_V1) * SPILL, -(CRUSHED_UP0 + random() * CRUSHED_UP1) * LOFT, debrisOf(m), paint, F.LAND, 5, owner);
       } else if (y + 1 < H && !blocking(x, y + 1)) PW.set(world, x, y, debrisOf(m));
       if ((PW.hash3(x, y, 7) & 3) === 0) puff(x, y - 1, 1);
       // (crushed under a heavy piece: a hard blow - see PW structure's urgent)
@@ -1995,7 +2086,10 @@
       if (world.onDamage && owner) world.onDamage(owner, 1, x, y);
     }
 
-    function sweep(x, y, power = 8) {
+    // (power: the girth of stem it breaks, cells - a length, over k; what it knocks off flies
+    // SWEPT_V either way, SWEPT_UP0 + up to SWEPT_UP1 up: speeds, over k)
+    const SWEPT_V = sc(140), SWEPT_UP0 = sc(40), SWEPT_UP1 = sc(80);
+    function sweep(x, y, power = SWEEP_POWER) {
       // (a falling piece of a building is heavy: it breaks branches and trunks it passes through;
       // a falling tree only the twigs)
       if (PW.flora && PW.flora.strike(world, particles, x, y, power)) { stats.swept = (stats.swept || 0) + 1; return; }
@@ -2005,13 +2099,17 @@
       const color = PW.getLayer(world, 'deco', x, y);
       PW.setLayer(world, 'deco', x, y, 0);
       if (PW.streetProps) PW.streetProps.struck(world, x, y);
-      if ((PW.hash2(x, y) & 3) === 0) particles.spawn(x + 0.5, y + 0.5, (random() - 0.5) * 140, -40 - random() * 80, 0, color, F.LEAF, 1.5);
+      if ((PW.hash2(x, y) & 3) === 0) particles.spawn(x + 0.5, y + 0.5, (random() - 0.5) * SWEPT_V, -SWEPT_UP0 - random() * SWEPT_UP1, 0, color, F.LEAF, 1.5);
       stats.swept = (stats.swept || 0) + 1;
     }
     // A heavy landing on open ground: the ground gives way in a dent, thrown up as clods.
+    // (its radius: the root of the energy (over k^2) over DENT_E (over k) gives cells (over k), DENT_R
+    // at most, none under DENT_R_MIN: lengths, over k; its clods fly DENT_V + some, DENT_UP0 + some
+    // up: speeds, over k - the share by its radius, cells x 1/s, goes so already)
+    const DENT_E = sc(1500), DENT_R = sc(9), DENT_R_MIN = sc(1.5), DENT_V = sc(80), DENT_UP0 = sc(50), DENT_UP1 = sc(60);
     function dent(hx, hy, energy, vx) {
-      const r = Math.min(9, Math.sqrt(energy) / 1500);
-      if (r < 1.5) return;
+      const r = Math.min(DENT_R, Math.sqrt(energy) / DENT_E);
+      if (r < DENT_R_MIN) return;
       for (let y = Math.floor(hy - 1); y <= hy + r * 0.6; y += 1) for (let x = Math.floor(hx - r); x <= hx + r; x += 1) {
         if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) continue;
         const nx = (x - hx) / r, ny = (y - hy) / (r * 0.6);
@@ -2019,7 +2117,7 @@
         const m = mat[y * W + x], id = m & ID_MASK;
         if (!PW.mat.terrain[id] || hardness[id] > 0.5 || PW.getOwner(world, x, y)) continue;
         PW.set(world, x, y, M.AIR);
-        if (random() < 0.6) particles.spawn(x + 0.5, y - 0.5, vx * 0.3 + (random() - 0.5) * (80 + r * 20), -50 - random() * (60 + r * 15), breaksTo[id] || M.LOOSE_SOIL, 0, F.LAND, 5);
+        if (random() < 0.6) particles.spawn(x + 0.5, y - 0.5, vx * 0.3 + (random() - 0.5) * (DENT_V + r * 20), -DENT_UP0 - random() * (DENT_UP1 + r * 15), breaksTo[id] || M.LOOSE_SOIL, 0, F.LAND, 5);
         stats.dented = (stats.dented || 0) + 1;
       }
     }
@@ -2039,16 +2137,24 @@
     // landing most. (The blow is the speed it struck at times 0.55 + the struck ground's hardness.)
     const BOUNCE = 0.12;          // share of its speed into what it struck that it bounces back with
     const FRICTION = 0.7;
-    const REST_SPEED = 16;        // cells/s: slower than this, and touching, it is coming to rest
-    const CRUMBLE_SPEED = 45;     // a blow harder than this breaks the corner that took it...
-    const SPLIT_SPEED = 80;       // ...and harder than this (and more for each time it broke before)
+    // (the speeds here, cells/s: over k)
+    const REST_SPEED = sc(16);    // cells/s: slower than this, and touching, it is coming to rest
+    const CRUMBLE_SPEED = sc(45); // a blow harder than this breaks the corner that took it...
+    const SPLIT_SPEED = sc(80);   // ...and harder than this (and more for each time it broke before)
+    const SPLIT_MORE = sc(45);    // (that more)
                                   // cracks it right through,
     const MAX_CRACKS = 3;         // ...this many times at most: the last chunks stay whole, as ruins
-    const SNAP_SPEED = 30;        // a long piece landing across something narrow (a ridge, a rock, a
+    const SNAP_SPEED = sc(30);    // a long piece landing across something narrow (a ridge, a rock, a
     const SNAP_SLENDER = 2.2;     // building's corner) snaps over it, if it is this many times as
                                   // long as it is thick
     const BREAK_SPIN = 0.25;      // share of a blow's turn the parts of what it breaks take with them
     const MAX_AGE = 24;
+    // (a plant's wood bears its blow and its weight per point of it that touches: a point stands for
+    // k times the length of contact it did, so its share of either is k times more - see WOOD_BLOW)
+    const WOOD_PER_POINT = K;
+    // (out of what it is pressed into, JAM_OUT cells a sub-step at most (a cell's motion each: the
+    // grid's own step, as it is); held within JAM_NEAR cells (a length, over k) 240 sub-steps, wedged)
+    const JAM_OUT = 3, JAM_NEAR = sc(3);
     // (wx, wy): the middle of where it touches; (fx, fy): which way, all told, what it struck
     // pushes back on it there; hard: how hard that is (the element table's hardness); spread: how
     // far apart the places it touches are.
@@ -2066,8 +2172,8 @@
         const [nx, ny] = fl > 0.3 ? [fx / fl, fy / fl] : normalAt(hx, hy, vx, vy);
         const hit = -(vx * nx + vy * ny);
         const [cx, cy] = centre(p), rn = (wx - cx) * ny - (wy - cy) * nx;
-        const blow = hit / (1 / p.mass + rn * rn / Math.max(1, p.inertia)) / wentN, g3 = p.ptGirth[weakest >> 1] ** 3;
-        if (hit > 0 && (blow > WOOD_BLOW * g3 || p.mass * G / wentN > WOOD_LOAD * g3) && snapBranch(p, weakest)) return false;
+        const blow = hit / (1 / p.mass + rn * rn / Math.max(INERTIA_FLOOR, p.inertia)) / wentN, g3 = p.ptGirth[weakest >> 1] ** 3;
+        if (hit > 0 && (blow > WOOD_BLOW * g3 * WOOD_PER_POINT || p.mass * G / wentN > WOOD_LOAD * g3 * WOOD_PER_POINT) && snapBranch(p, weakest)) return false;
       }
       // From now on it moves free, about whatever it rests on or strikes (made over first if its
       // foot was crushed away).
@@ -2082,6 +2188,7 @@
       const hit = -(vx * nx + vy * ny);
       // (a lump too small to grind lying in what it struck - see contact - is worked back out of it,
       // a cell a tick; a greater piece grinds where it bites, and rests where it lies)
+      // (a cell a tick, and a cell a sub-step for a plant below: the grid's own step, as it is)
       if (embedded && p.mass < GRIND_FLOOR && p.embedTick !== world.tick) { p.embedTick = world.tick; p.px += nx; p.py += ny; }
       // (a plant pressed into what it struck - slid or turned in over it - is put back out of it the
       // way that faces, as deep as its wood that touches lies in it on the whole, a cell a sub-step
@@ -2106,17 +2213,17 @@
       // it went in this sub-step - going on turning and sliding as it was)
       let depth = 0;
       for (let q = 0; q < wentN; q += 1) depth = Math.max(depth, -(went[q * 2] * nx + went[q * 2 + 1] * ny));
-      p.px += nx * Math.min(depth, 3); p.py += ny * Math.min(depth, 3);
+      p.px += nx * Math.min(depth, JAM_OUT); p.py += ny * Math.min(depth, JAM_OUT);
       // (held fast where it is, sub-step after sub-step, getting nowhere - wedged: it stops there)
       const [cx, cy] = centre(p);
       p.jam = (p.jam || 0) + 1;
       if (p.jam === 1) { p.jamX = cx; p.jamY = cy; }
       else if (p.jam % 240 === 0) {
-        if (Math.hypot(cx - p.jamX, cy - p.jamY) < 3) { p.vx = 0; p.vy = 0; p.omega = 0; return false; }
+        if (Math.hypot(cx - p.jamX, cy - p.jamY) < JAM_NEAR) { p.vx = 0; p.vy = 0; p.omega = 0; return false; }
         p.jamX = cx; p.jamY = cy;
       }
       const rx = wx - cx, ry = wy - cy;
-      const invM = 1 / p.mass, invI = 1 / Math.max(1, p.inertia);
+      const invM = 1 / p.mass, invI = 1 / Math.max(INERTIA_FLOOR, p.inertia);
       const rn = rx * ny - ry * nx;
       const firm = 0.55 + hard, felt = hit * firm;
       lastFelt = felt;
@@ -2173,11 +2280,21 @@
     // (the harder, the more at once), never bouncing off whole like a block. (False when nothing
     // was there to fold.)
     const HOLLOW = 0.25;          // a piece at least this much room (back wall) to frame folds up,
-    const FOLD_SPEED = 30;        // under a blow harder than this - up to a storey at a time
+    const FOLD_SPEED = sc(30);    // under a blow harder than this - up to a storey at a time (a speed: over k)
+    // (the fold FOLD_MIN..FOLD_MAX cells deep, FOLD_SIDE more either side, its edge ragged by FOLD_RAG
+    // a FOLD_BLOCK cells' block (FOLD_OVER past it looked at): lengths, over k. Less than FOLD_LOST of
+    // its weight (over k^2) folded is no fold. What bursts out goes FOLD_V0 + its blow, FOLD_UP0 + up
+    // to FOLD_UP1 off it; its dust FOLD_DUST + up to FOLD_DUST_MORE grains (an area's: over k^2),
+    // FOLD_DUST_UP over it and FOLD_DUST_LIFT up; the air FOLD_GUST_OUT out, FOLD_GUST_UP up, over
+    // FOLD_GUST_R, FOLD_GUST_LIFT up - lengths and speeds, over k)
+    const FOLD_MIN = sc(4), FOLD_MAX = sc(40), FOLD_SIDE = sc(8), FOLD_OVER = sc(2.1), FOLD_RAG = sc(0.6), FOLD_BLOCK = sci(4);
+    const FOLD_LOST = 4 / (K * K), FOLD_V0 = sc(40), FOLD_UP0 = sc(15), FOLD_UP1 = sc(45);
+    const FOLD_DUST = 10 / (K * K), FOLD_DUST_MORE = 80 / (K * K), FOLD_DUST_UP = sc(2), FOLD_DUST_LIFT = sc(15);
+    const FOLD_GUST_OUT = sc(12), FOLD_GUST_UP = sc(6), FOLD_GUST_R = sc(24), FOLD_GUST_LIFT = sc(10);
     function crumple(p, wx, wy, nx, ny, felt, spread, vt) {
       const [c, s] = cosSin(p);
-      const band = Math.max(4, Math.min(40, felt / 6 * (0.3 + p.hollow)));
-      const lateral = spread / 2 + band * 2 + 8;
+      const band = Math.max(FOLD_MIN, Math.min(FOLD_MAX, felt / 6 * (0.3 + p.hollow)));
+      const lateral = spread / 2 + band * 2 + FOLD_SIDE;
       const tx = -ny, ty = nx;
       const d = p.data, n = d.x.length, X = d.x, Y = d.y;
       const folded = [], rest = [];
@@ -2189,27 +2306,27 @@
         const ex = px + u * c - v * s - wx, ey = py + u * s + v * c - wy;
         // (how high above what it struck, and how far along it; the fold is ragged)
         const h = ex * nx + ey * ny, a = ex * tx + ey * ty;
-        if (h >= band + 2.1 || Math.abs(a) >= lateral) { rest.push(k); continue; }
-        const edge = band + ((PW.hash2(X[k] >> 2, Y[k] >> 2) & 7) - 3.5) * 0.6;
+        if (h >= band + FOLD_OVER || Math.abs(a) >= lateral) { rest.push(k); continue; }
+        const edge = band + ((PW.hash2(Math.floor(X[k] / FOLD_BLOCK), Math.floor(Y[k] / FOLD_BLOCK)) & 7) - 3.5) * FOLD_RAG;
         if (h < edge) { folded.push(k); lost += weightOf(d.solid[k]); } else rest.push(k);
       }
-      if (lost < 4 || !rest.length) return false;
-      const go = (40 + felt * 0.8);
+      if (lost < FOLD_LOST || !rest.length) return false;
+      const go = (FOLD_V0 + felt * 0.8);
       for (const k of folded) {
         const [x, y] = toWorld(p, c, s, d.x[k] - p.ox0 + 0.5, d.y[k] - p.oy0 + 0.5);
         if (!d.solid[k]) { if ((k & 15) === 0) puff(x, y, 1); continue; }
         if (!rubbleFrom(d.solid[k], d.x[k], d.y[k])) { if ((k & 3) === 0) puff(x, y, 1); continue; }
         // (out of whichever side of the fold it is nearer, low along what it struck)
         const a = (x - wx) * tx + (y - wy) * ty, side = Math.sign(a) || (random() < 0.5 ? 1 : -1);
-        const out = side * go * (0.3 + random() * 0.9) * SPILL + vt * 0.5, up = (15 + random() * 45) * LOFT;
+        const out = side * go * (0.3 + random() * 0.9) * SPILL + vt * 0.5, up = (FOLD_UP0 + random() * FOLD_UP1) * LOFT;
         particles.spawn(x, y, tx * out + nx * up, ty * out + ny * up, debrisOf(d.byte[k]), d.color[k] || 0, F.LAND | F.DAMAGE, 6);
         stats.folded = (stats.folded || 0) + 1;
       }
       // The air in the rooms that folded is driven out of both sides, with their dust.
       for (const side of [-1, 1]) {
         const ex = wx + tx * side * lateral, ey = wy + ty * side * lateral;
-        jet(ex, ey - 2, Math.round(10 + Math.min(80, folded.length / 30)), tx * side * go, ty * side * go - 15, 0.4);
-        if (world.air) world.air.gust(ex + tx * side * 12, ey - 6, 24, tx * side * go * 0.8, ty * side * go * 0.8 - 10);
+        jet(ex, ey - FOLD_DUST_UP, Math.round(FOLD_DUST + Math.min(FOLD_DUST_MORE, folded.length / 30)), tx * side * go, ty * side * go - FOLD_DUST_LIFT, 0.4);
+        if (world.air) world.air.gust(ex + tx * side * FOLD_GUST_OUT, ey - FOLD_GUST_UP, FOLD_GUST_R, tx * side * go * 0.8, ty * side * go * 0.8 - FOLD_GUST_LIFT);
       }
       crushedAt(wx, wy, folded.length, p.from || p.owner);
       stats.crumples = (stats.crumples || 0) + 1;
@@ -2246,7 +2363,7 @@
       const v = Math.hypot(vx, vy);
       if (v < 1e-3) return;
       const [cx, cy] = centre(p), rx = wx - cx, ry = wy - cy, ux = vx / v, uy = vy / v;
-      const invM = 1 / p.mass, invI = 1 / Math.max(1, p.inertia), rn = rx * uy - ry * ux;
+      const invM = 1 / p.mass, invI = 1 / Math.max(INERTIA_FLOOR, p.inertia), rn = rx * uy - ry * ux;
       // (as the point strikes a lump that moves off with it: never more than stops the point)
       const m = PLOUGH_WEIGHT * PLOUGH_THROW, k = m / (1 + m * (invM + rn * rn * invI));
       const ix = -ux * v * k, iy = -uy * v * k;
@@ -2302,6 +2419,22 @@
     // piece was going (fx, fy, at `along`), and a big blow leaves the rubble smouldering. (`rock`:
     // the piece is of the ground itself - a column that toppled - and nothing topples for its blow.)
     // (`heavy`: a piece heavy enough to break into a building going up - see GROW_HEAVY)
+    // (`energy` is a weight x (cells/s)^2: over k^4. Stability takes a shock as a length cubed - over
+    // k^3 - so it is handed k times this. The ground it stirs: BLOW_LOOK_X either side, BLOW_LOOK_UP
+    // over, BLOW_LOOK_DOWN under; what it chips CHIP_R at most, CHIP_R0 + the root of the energy over
+    // CHIP_E, thrown CHIP_V either way, CHIP_UP up: lengths and speeds, over k. Its dust: a grain for
+    // each BLOW_DUST_E of it (over k^2: grains go as an area), BLOW_DUST_MAX at most, none under
+    // BLOW_DUST_MIN; puffed over BLOW_PUFF_R x BLOW_PUFF_RY (+ by its grains), BLOW_DUST_UP over it,
+    // driven BLOW_GO at least, BLOW_GO_UP up; the air BLOW_GUST_OUT on, BLOW_GUST_UP up, over
+    // BLOW_GUST_R (+), BLOW_GUST_LIFT up. Over BLOW_SMOULDER it smoulders for BLOW_BURN + its share,
+    // BLOW_BURN_E of it a second, BLOW_SMOKE_W + the root of it over BLOW_SMOKE_E wide)
+    const BLOW_LOOK_X = sci(40), BLOW_LOOK_UP = sci(60), BLOW_LOOK_DOWN = sci(30);
+    const CHIP_R = sc(10), CHIP_R0 = sc(1), CHIP_E = sc(900), CHIP_V = sc(80), CHIP_UP = sc(30);
+    const BLOW_DUST_E = 30000 / (K * K), BLOW_DUST_MAX = 1400 / (K * K), BLOW_DUST_MIN = 4 / (K * K);
+    const BLOW_PUFF_R = sc(10), BLOW_PUFF_RY = sc(4), BLOW_DUST_UP = sc(2), BLOW_GO = sc(50), BLOW_GO_UP = sc(20);
+    const BLOW_GUST_OUT = sc(20), BLOW_GUST_UP = sc(10), BLOW_GUST_R = sc(30), BLOW_GUST_LIFT = sc(15);
+    const E4 = K * K * K * K;
+    const BLOW_SMOULDER = 4e7 / E4, BLOW_BURN_E = 4e6 / E4, BLOW_SMOKE_W = sc(20), BLOW_SMOKE_E = sc(600);
     function blow(hx, hy, vx, vy, hit, energy, fx, fy, along, hard = 0.5, rock = false, heavy = true) {
       stats.shattered += 1;
       const speed = hit;
@@ -2311,36 +2444,41 @@
       // The shock of it shakes the ground around, and the ground it struck is looked at for what
       // lost its footing.
       if (world.stability) {
-        world.stability.shock(hx, hy, energy / 40);
-        world.stability.disturb(hx - 40, hy - 60, hx + 40, hy + 30, { noTopple: rock });
+        world.stability.shock(hx, hy, energy / 40 * K);
+        world.stability.disturb(hx - BLOW_LOOK_X, hy - BLOW_LOOK_UP, hx + BLOW_LOOK_X, hy + BLOW_LOOK_DOWN, { noTopple: rock });
       }
-      const rr = Math.min(10, 1 + Math.sqrt(energy) / 900);
+      const rr = Math.min(CHIP_R, CHIP_R0 + Math.sqrt(energy) / CHIP_E);
       for (let y = Math.floor(hy - rr); y <= hy + rr; y += 1) for (let x = Math.floor(hx - rr); x <= hx + rr; x += 1) {
         if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1 || (x - hx) ** 2 + (y - hy) ** 2 > rr * rr) continue;
         const m = mat[y * W + x], id = m & ID_MASK;
-        if (!structural[id] || id === M.CORE || hardness[id] > 0.2 + speed / 300) continue;
+        if (!structural[id] || id === M.CORE || hardness[id] > 0.2 + speed / SMASH_V) continue;
         if (!heavy && PW.growing(world, x, y)) continue;
         const owner = PW.getOwner(world, x, y);
         PW.set(world, x, y, M.AIR);
-        particles.spawn(x + 0.5, y + 0.5, vx * 0.3 + (random() - 0.5) * 80, -Math.abs(vy) * 0.2 - 30, debrisOf(m), 0, F.LAND, 5, owner);
+        particles.spawn(x + 0.5, y + 0.5, vx * 0.3 + (random() - 0.5) * CHIP_V, -Math.abs(vy) * 0.2 - CHIP_UP, debrisOf(m), 0, F.LAND, 5, owner);
         stats.chipped += 1;
         if (owner && world.structure && world.structure.urgent) world.structure.urgent(owner);
         if (owner && world.onDamage) world.onDamage(owner, 1, x, y);
       }
-      const dust = Math.min(1400, Math.round(energy / 30000));
-      if (dust > 4) {
-        puff(hx, hy - 2, Math.round(dust * 0.4), 10 + Math.sqrt(dust) * 1.5, 4 + Math.sqrt(dust) * 0.4);
-        const go = Math.max(50, along * 0.7 + hit * 0.3);
-        jet(hx, hy - 2, Math.round(dust * 0.5), fx * go, fy * go - 20, 0.6);
-        if (world.air) world.air.gust(hx + fx * 20, hy - 10, 30 + Math.sqrt(dust) * 2, fx * go, -15);
+      const dust = Math.min(BLOW_DUST_MAX, Math.round(energy / BLOW_DUST_E));
+      if (dust > BLOW_DUST_MIN) {
+        puff(hx, hy - BLOW_DUST_UP, Math.round(dust * 0.4), BLOW_PUFF_R + Math.sqrt(dust) * 1.5, BLOW_PUFF_RY + Math.sqrt(dust) * 0.4);
+        const go = Math.max(BLOW_GO, along * 0.7 + hit * 0.3);
+        jet(hx, hy - BLOW_DUST_UP, Math.round(dust * 0.5), fx * go, fy * go - BLOW_GO_UP, 0.6);
+        if (world.air) world.air.gust(hx + fx * BLOW_GUST_OUT, hy - BLOW_GUST_UP, BLOW_GUST_R + Math.sqrt(dust) * 2, fx * go, -BLOW_GUST_LIFT);
       }
-      if (energy > 4e7) smoulder(hx, hy, 24 + Math.min(36, energy / 4e6), 20 + Math.sqrt(energy) / 600);
+      if (energy > BLOW_SMOULDER) smoulder(hx, hy, 24 + Math.min(36, energy / BLOW_BURN_E), BLOW_SMOKE_W + Math.sqrt(energy) / BLOW_SMOKE_E);
     }
     // The piece took a blow at (wx, wy), going (vx, vy) into a surface facing (nx, ny), felt as
     // `felt` (see BOUNCE): the corner or edge there crumbles - its cells thrown off along the
     // surface the way the piece was going, and up off it, faster and farther off hard ground - and
     // a hard enough blow cracks the rest right through, along jagged lines, into chunks. A long
     // piece that lands across something narrow snaps over it. (False when nothing came of it.)
+    // (the corner crumbles CRUMBLE_R0 cells round + by the blow, CRUMBLE_R at most; its cells thrown
+    // CRUMBLE_V0 + CRUMBLE_V1 x hardness either way, up to CRUMBLE_UP more up; its dust CRUMBLE_DUST_UP
+    // over it, CRUMBLE_LIFT up: lengths and speeds, over k)
+    const CRUMBLE_R = sc(14), CRUMBLE_R0 = sc(2), CRUMBLE_V0 = sc(40), CRUMBLE_V1 = sc(120), CRUMBLE_UP = sc(20);
+    const CRUMBLE_DUST_UP = sc(1), CRUMBLE_LIFT = sc(10);
     function breaks(p, wx, wy, vx, vy, nx, ny, felt, hard = 0.5, spread = 0) {
       // (a vehicle's wreck is armour plate and steel castings: it lands whole, as it is)
       if (p.wreck) return false;
@@ -2353,7 +2491,7 @@
       let lost = 0;
       // (a hollow piece - thin walls round its rooms - gives way the more readily)
       if (felt >= CRUMBLE_SPEED) {
-        const r = Math.min(14, (2 + (felt - CRUMBLE_SPEED) / 22) * (1 + p.hollow * 0.6));
+        const r = Math.min(CRUMBLE_R, (CRUMBLE_R0 + (felt - CRUMBLE_SPEED) / 22) * (1 + p.hollow * 0.6));
         for (let v = Math.floor(lv - r); v <= lv + r; v += 1) for (let u = Math.floor(lu - r); u <= lu + r; u += 1) {
           if (u < u0 || v < v0 || u >= u0 + gw || v >= v0 + gh || (u + 0.5 - lu) ** 2 + (v + 0.5 - lv) ** 2 > r * r) continue;
           const g = grid[(v - v0) * gw + (u - u0)];
@@ -2362,7 +2500,7 @@
         }
       }
       const room = p.mass >= SPLIT_MIN && list.length < MAX_PIECES - 4;
-      const cracks = room && felt > (SPLIT_SPEED + p.generation * 45) * (1 - p.hollow * 0.35) && p.generation < MAX_CRACKS;
+      const cracks = room && felt > (SPLIT_SPEED + p.generation * SPLIT_MORE) * (1 - p.hollow * 0.35) && p.generation < MAX_CRACKS;
       // (snaps: long for its thickness, struck at one narrow place away from its ends)
       const long = gw >= gh ? gw : gh, thick = gw >= gh ? gh : gw;
       const along = gw >= gh ? (lu - u0) / gw : (lv - v0) / gh;
@@ -2377,15 +2515,15 @@
         const [x, y] = toWorld(p, c, s, data.x[k] - p.ox0 + 0.5, data.y[k] - p.oy0 + 0.5);
         if (!rubbleFrom(data.solid[k], data.x[k], data.y[k])) { if ((k & 3) === 0) puff(x, y, 1); continue; }
         const f = 0.4 + random() * 0.8, up = felt * kick * (0.1 + random() * 0.35) * LOFT;
-        const side = (random() - 0.5) * (40 + 120 * hard) * SPILL;
-        particles.spawn(x, y, tx * (vt * f + side) + nx * up, ty * (vt * f + side) + ny * up - random() * 20, debrisOf(data.byte[k]), data.color[k] || 0, F.LAND | F.DAMAGE, 6);
+        const side = (random() - 0.5) * (CRUMBLE_V0 + CRUMBLE_V1 * hard) * SPILL;
+        particles.spawn(x, y, tx * (vt * f + side) + nx * up, ty * (vt * f + side) + ny * up - random() * CRUMBLE_UP, debrisOf(data.byte[k]), data.color[k] || 0, F.LAND | F.DAMAGE, 6);
         stats.crumbled = (stats.crumbled || 0) + 1;
       }
       // (and dust with it, the same way)
-      if (lost) jet(wx, wy - 1, Math.round(lost / 2), tx * vt * 0.6 + nx * felt * 0.15, ty * vt * 0.6 + ny * felt * 0.15 - 10, 0.8);
+      if (lost) jet(wx, wy - CRUMBLE_DUST_UP, Math.round(lost / 2), tx * vt * 0.6 + nx * felt * 0.15, ty * vt * 0.6 + ny * felt * 0.15 - CRUMBLE_LIFT, 0.8);
       const ks = [];
       for (let k = 0; k < gone.length; k += 1) if (!gone[k]) ks.push(k);
-      if (cracks) breakUp(p, ks, Math.max(14, Math.min(64, Math.sqrt(p.mass) / 2.6)), 1);
+      if (cracks) breakUp(p, ks, Math.max(CHUNK_S0, Math.min(CHUNK_S1, Math.sqrt(p.mass) / 2.6)), 1);
       else if (snaps) snap(p, ks, gw >= gh, gw >= gh ? lu : lv);
       else spawn({ data: pick(data, ks), parent: p, inherit: true, owner: p.owner, from: p.from, generation: p.generation, h0: p.h0, floor: p.yf, base: p.base });
       return true;
@@ -2393,17 +2531,21 @@
     // A long piece snaps across where it struck (at `at` along its long side - its own u if `wide`,
     // else v): a jagged crack right across it, a band of it crumbling there, and the two halves go
     // on each with its own part of the motion - the one hanging over falls on round the break.
+    // (its crack jagged a JAG_BLOCK cells' block at a time, JAG_STEP a step, CRACK_BAND cells either
+    // side of it crumbling, thrown CRACK_V either way, CRACK_UP0 + up to CRACK_UP1 up: lengths and
+    // speeds, over k)
+    const JAG_BLOCK = sci(3), JAG_STEP = sc(1), CRACK_BAND = sc(1.5), CRACK_V = sc(60), CRACK_UP0 = sc(20), CRACK_UP1 = sc(40);
     function snap(p, ks, wide, at) {
       const d = p.data, [c, s] = cosSin(p);
       const a = [], b = [];
       for (const k of ks) {
         const u = d.x[k] - p.ox0, v = d.y[k] - p.oy0;
         const along = wide ? u : v, across = wide ? v : u;
-        const line = at + ((PW.hash2(Math.floor(across / 3), p.generation + 11) & 7) - 3.5);
-        if (Math.abs(along - line) < 1.5 && d.solid[k]) {
+        const line = at + ((PW.hash2(Math.floor(across / JAG_BLOCK), p.generation + 11) & 7) - 3.5) * JAG_STEP;
+        if (Math.abs(along - line) < CRACK_BAND && d.solid[k]) {
           // (the crack itself crumbles)
           const [x, y] = toWorld(p, c, s, u + 0.5, v + 0.5);
-          if ((k & 1) === 0 && rubbleFrom(d.solid[k], d.x[k], d.y[k])) particles.spawn(x, y, (random() - 0.5) * 60 * SPILL, -(20 + random() * 40) * LOFT, debrisOf(d.byte[k]), d.color[k] || 0, F.LAND, 6);
+          if ((k & 1) === 0 && rubbleFrom(d.solid[k], d.x[k], d.y[k])) particles.spawn(x, y, (random() - 0.5) * CRACK_V * SPILL, -(CRACK_UP0 + random() * CRACK_UP1) * LOFT, debrisOf(d.byte[k]), d.color[k] || 0, F.LAND, 6);
           else if ((k & 7) === 1) puff(x, y, 1);
           continue;
         }
@@ -2425,14 +2567,22 @@
     }
     // ('sunk': its bottom crushed, the rest of it coming on down, where it is; 'gone': come apart -
     // broken up at the last, or too little left to hold together)
+    // (slower than SINK_SLOW it breaks up at last, into chunks SINK_S0 + up to SINK_S1 across; it
+    // sinks SINK_BAND rows at least at a time, coming on at SINK_V at least; its burst goes harder
+    // by its speed over SINK_BURST_V; its dust - an area's grains: over k^2 - SINK_DUST_UP over it,
+    // SINK_PUFF_R (+ by its weight) x SINK_PUFF_RY: lengths and speeds, over k)
+    const SINK_SLOW = sc(50), SINK_S0 = sc(30), SINK_S1 = sc(14), SINK_BAND = sci(6), SINK_V = sc(30), SINK_BURST_V = sc(220);
+    const SINK_DUST_UP = sc(2), SINK_PUFF_R = sc(30), SINK_PUFF_RY = sc(12), SINK_RY = sc(10);
+    const SINK_DUST_MAX = 600 / (K * K), SINK_HEAP_MAX = 900 / (K * K);
     function sink(p, vx, vy, wx, wy, hx, hy) {
       const [c, s] = cosSin(p);
       const speed = Math.hypot(vx, vy), tall = p.ghLive ?? p.gh;
-      if (p.sunk >= 3 && (speed < 50 || tall < p.h0 * 0.45)) {
+      if (p.sunk >= 3 && (speed < SINK_SLOW || tall < p.h0 * 0.45)) {
         const all = [];
         for (let k = 0; k < p.data.x.length; k += 1) all.push(k);
-        breakUp(p, all, 30 + random() * 14, 0.4);
-        puff(hx, hy - 2, Math.min(600, Math.round(Math.sqrt(p.mass) * 4)), 30 + Math.sqrt(p.mass), 12);
+        breakUp(p, all, SINK_S0 + random() * SINK_S1, 0.4);
+        // (its grains: the root of its weight goes over k - an area's go over k^2)
+        puff(hx, hy - SINK_DUST_UP, Math.min(SINK_DUST_MAX, Math.round(Math.sqrt(p.mass) * 4 / K)), SINK_PUFF_R + Math.sqrt(p.mass), SINK_PUFF_RY);
         return 'gone';
       }
       const placed = place(p, p.data, c, s, true);
@@ -2440,11 +2590,11 @@
       for (let j = 0; j < placed.x.length; j += 1) if (placed.solid[j]) lowest = Math.max(lowest, placed.y[j]);
       // (a few rows at a time, each crushed band bursting out of its sides as it goes - the
       // harder it comes down, the harder)
-      const band = Math.max(6, Math.round(tall * 0.05));
+      const band = Math.max(SINK_BAND, Math.round(tall * 0.05));
       const crushedKs = [], restKs = [];
       for (let j = 0; j < placed.x.length; j += 1) (placed.y[j] >= lowest - band ? crushedKs : restKs).push(j);
       const [mid] = centre(p);
-      scatter(pick(placed, crushedKs, true), vx * 0.3, 0, 0, mid, wy, 0.6, undefined, undefined, undefined, Math.min(1.6, 0.6 + speed / 220));
+      scatter(pick(placed, crushedKs, true), vx * 0.3, 0, 0, mid, wy, 0.6, undefined, undefined, undefined, Math.min(1.6, 0.6 + speed / SINK_BURST_V));
       // (the width of what was crushed, before it goes: the air under it blasts out there - below)
       let x0 = Infinity, x1 = -Infinity;
       for (const k of crushedKs) if (placed.solid[k]) { if (placed.x[k] < x0) x0 = placed.x[k]; if (placed.x[k] > x1) x1 = placed.x[k]; }
@@ -2462,36 +2612,45 @@
         regather(p, null);
         reoutline(p);
         afresh(p);
-        p.vx = vx * 0.4; p.vy = Math.max(30, vy * 0.65); p.omega *= 0.5;
+        p.vx = vx * 0.4; p.vy = Math.max(SINK_V, vy * 0.65); p.omega *= 0.5;
         p.sunk += 1; p.ghLive = bottom - top + 1; p.partsDue = true; p.paused = world.tick; p.crumpled = undefined;
         stats.crushSteps = (stats.crushSteps || 0) + 1;
         left = 'sunk';
       } else if (restKs.length) settle(pick(placed, restKs, true), vx, vy);
       // The air under it is driven out of its sides: dust and grit blast out low and wide.
       if (x1 >= x0) blowOut(x0, x1, Math.round(wy), speed, 1);
-      puff(hx, hy - 2, Math.min(900, Math.round(band * Math.sqrt(mass0) / 2)), 30 + Math.sqrt(mass0) * 1.2, 10 + band);
-      if (world.stability) world.stability.shock(hx, hy, crushedKs.length * speed * speed / 40);
+      puff(hx, hy - SINK_DUST_UP, Math.min(SINK_HEAP_MAX, Math.round(band * Math.sqrt(mass0) / 2)), SINK_PUFF_R + Math.sqrt(mass0) * 1.2, SINK_RY + band);
+      // (cells x (cells/s)^2: over k^4 - a shock's length cubed is k times that, as in blow)
+      if (world.stability) world.stability.shock(hx, hy, crushedKs.length * speed * speed / 40 * K);
       // (the crushed storeys smoulder in the heap)
       crushedAt(hx, hy, crushedKs.length, p.from || p.owner);
       return left;
     }
     // A floor coming down drives the air out from under it: dust and grit blast out of both its
     // sides (x0..x1) at row y, low along the ground - the faster it comes down, the harder.
+    // (it goes OUT_V0 + by its speed, OUT_MAX at most, from OUT_SIDE cells past its sides, OUT_UP
+    // over the row; OUT_DUST + its speed over OUT_DUST_V grains (an area's: over k^2), puffed
+    // OUT_PUFF_ON on, OUT_PUFF_UP up, OUT_PUFF grains over OUT_PUFF_RX x OUT_PUFF_RY; the air
+    // OUT_GUST_ON on, OUT_GUST_UP up, over OUT_GUST_R: lengths and speeds, over k)
+    const OUT_V0 = sc(80), OUT_MAX = sc(420), OUT_SIDE = sc(3), OUT_UP = sc(3), OUT_DUST = 10 / (K * K), OUT_DUST_V = 8 * K;
+    const OUT_PUFF_ON = sc(6), OUT_PUFF_UP = sc(4), OUT_PUFF = 12 / (K * K), OUT_PUFF_RX = sc(10), OUT_PUFF_RY = sc(5);
+    const OUT_GUST_ON = sc(16), OUT_GUST_UP = sc(8), OUT_GUST_R = sc(24);
     function blowOut(x0, x1, y, speed, k) {
-      const go = Math.min(420, 80 + speed * 1.3);
-      for (const [ex, dir] of [[x0 - 3, -1], [x1 + 3, 1]]) {
-        jet(ex, y - 3, Math.round((10 + speed / 8) * k), dir * go, -go * 0.08, 0.35);
-        puff(ex + dir * 6, y - 4, Math.round(12 * k), 10, 5);
-        if (world.air) world.air.gust(ex + dir * 16, y - 8, 24, dir * go * 0.8, -go * 0.05);
+      const go = Math.min(OUT_MAX, OUT_V0 + speed * 1.3);
+      for (const [ex, dir] of [[x0 - OUT_SIDE, -1], [x1 + OUT_SIDE, 1]]) {
+        jet(ex, y - OUT_UP, Math.round((OUT_DUST + speed / OUT_DUST_V) * k), dir * go, -go * 0.08, 0.35);
+        puff(ex + dir * OUT_PUFF_ON, y - OUT_PUFF_UP, Math.round(OUT_PUFF * k), OUT_PUFF_RX, OUT_PUFF_RY);
+        if (world.air) world.air.gust(ex + dir * OUT_GUST_ON, y - OUT_GUST_UP, OUT_GUST_R, dir * go * 0.8, -go * 0.05);
       }
     }
     // Dust thrown out as grains going about (vx, vy) (give or take `spread` of that): they slow in
     // the air and settle into the cloud where they stop.
+    const JET_W = sc(6), JET_H = sc(4);   // (cells about (x, y) they set off from: lengths, over k)
     function jet(x, y, count, vx, vy, spread) {
       const v = Math.hypot(vx, vy);
       for (let k = 0; k < count; k += 1) {
         const f = 0.4 + random() * 0.8;
-        particles.spawn(x + (random() - 0.5) * 6, y - random() * 4, vx * f + (random() - 0.5) * v * spread, vy * f + (random() - 0.5) * v * spread * 0.4,
+        particles.spawn(x + (random() - 0.5) * JET_W, y - random() * JET_H, vx * f + (random() - 0.5) * v * spread, vy * f + (random() - 0.5) * v * spread * 0.4,
           M.DUST | (2 + (random() < 0.5 ? 1 : 0)) << 6, 0, F.LAND, 0.25 + random() * 0.6);
         stats.dust += 1;
       }
@@ -2500,10 +2659,13 @@
     // smoulders once enough of it has been crushed, however many pieces it came down in - one
     // great piece or a shower of small ones - the longer the more of it; see SMOULDER_CELLS)
     const crushedHeaps = new Map();
-    const SMOULDER_CELLS = 400;
+    // (cells crushed: an area's, over k^2 - and so the seconds it adds; its heaps HEAP_TILE cells
+    // a side, SMOKE_W0 (+ by its cells) wide, one patch for all within SMOULDER_NEAR: lengths, over k)
+    const SMOULDER_CELLS = 400 / (K * K), SMOULDER_PER_S = 200 / (K * K);
+    const HEAP_TILE = sci(64), SMOKE_W0 = sc(20), SMOULDER_NEAR = sc(60);
     function crushedAt(x, y, cells, from = 0) {
       if (cells <= 0) return;
-      const key = from ? -from : (Math.floor(y) >> 6) * 1024 + (Math.floor(x) >> 6);
+      const key = from ? -from : Math.floor(Math.floor(y) / HEAP_TILE) * 1024 + Math.floor(Math.floor(x) / HEAP_TILE);
       if (crushedHeaps.size > 4096 && !crushedHeaps.has(key)) crushedHeaps.clear();
       // (all that has been crushed there so far: the more, the longer and wider it smoulders - each
       // patch of its heap smouldering already as long as the whole of it calls for)
@@ -2512,8 +2674,8 @@
       h.n += cells;
       if (h.n < SMOULDER_CELLS) return;
       // (its plume hangs over the place a minute or more after a great collapse - see PW.addSmoulder)
-      const seconds = 30 + Math.min(60, h.n / 200);
-      const s = smoulder(x, y, seconds, 20 + Math.sqrt(h.n) * 0.6);
+      const seconds = 30 + Math.min(60, h.n / SMOULDER_PER_S);
+      const s = smoulder(x, y, seconds, SMOKE_W0 + Math.sqrt(h.n) * 0.6);
       if (s && !h.spots.includes(s)) h.spots.push(s);
       for (const t of h.spots) { t.left = Math.max(t.left, seconds - t.age); t.life = Math.max(t.life, seconds); }
     }
@@ -2521,7 +2683,7 @@
     function smoulder(x, y, seconds, width) {
       if (!PW.addSmoulder) return null;
       for (const s of world.smoulders || []) {
-        if (Math.abs(s.x - x) < 60 && Math.abs(s.y - y) < 60) { s.left = Math.max(s.left, seconds); s.life = Math.max(s.life, seconds); s.width = Math.max(s.width, width); return s; }
+        if (Math.abs(s.x - x) < SMOULDER_NEAR && Math.abs(s.y - y) < SMOULDER_NEAR) { s.left = Math.max(s.left, seconds); s.life = Math.max(s.life, seconds); s.width = Math.max(s.width, width); return s; }
       }
       PW.addSmoulder(world, x, y, seconds, width);
       return world.smoulders ? world.smoulders[world.smoulders.length - 1] : null;
@@ -2530,9 +2692,13 @@
     // along its own courses, as built - each going on from just where it was, turned as it was,
     // with the motion of its own part of the piece and a little more (`kick`). (Fewer, bigger
     // chunks when there are many pieces about already.)
+    // (each chunk given up to BREAK_VX x kick either way, BREAK_VY up or down: speeds, over k; dust
+    // from its cracks, a puff of 2 grains over BREAK_PUFF_RX x BREAK_PUFF_RY for each BREAK_DUST_PER
+    // of its cells, BREAK_DUST_MAX at most - grains an area's: over k^2 - its cracks jagged as snap's)
+    const BREAK_VX = sc(30), BREAK_VY = sc(20), BREAK_DUST_MAX = 60 / (K * K), BREAK_PUFF_RX = sc(3), BREAK_PUFF_RY = sc(2);
     function breakUp(p, ks, S, kick) {
       const d = p.data;
-      const jag = (a, b) => (PW.hash2(Math.floor(a / 3), b) & 7) - 3.5;
+      const jag = (a, b) => ((PW.hash2(Math.floor(a / JAG_BLOCK), b) & 7) - 3.5) * JAG_STEP;
       let groups = null;
       for (let tries = 0; tries < 4; tries += 1, S *= 1.5) {
         groups = new Map();
@@ -2546,15 +2712,15 @@
       }
       for (const g of groups.values()) {
         spawn({ data: pick(d, g), parent: p, inherit: true, owner: 0, from: p.from || p.owner, h0: p.h0, generation: p.generation + 1,
-          vx: (random() - 0.5) * 30 * kick, vy: (random() - 0.5) * 20 * kick, omega: (random() - 0.5) * 0.8 * kick });
+          vx: (random() - 0.5) * BREAK_VX * kick, vy: (random() - 0.5) * BREAK_VY * kick, omega: (random() - 0.5) * 0.8 * kick });
         stats.chunks += 1;
       }
       // (dust bursts from the cracks)
       const [c, s] = cosSin(p);
-      for (let q = 0; q < Math.min(60, ks.length / 40); q += 1) {
+      for (let q = 0; q < Math.min(BREAK_DUST_MAX, ks.length / 40); q += 1) {
         const k = ks[Math.floor(random() * ks.length)];
         const [x, y] = toWorld(p, c, s, d.x[k] - p.ox0 + 0.5, d.y[k] - p.oy0 + 0.5);
-        puff(x, y, 2, 3, 2);
+        puff(x, y, 2, BREAK_PUFF_RX, BREAK_PUFF_RY);
       }
     }
     // A piece come to rest whole: its structure and walls stay where they lie as ruin, keeping the
@@ -2565,6 +2731,9 @@
       const c = PW.unpack(color), k = 0.8 + (PW.hash2(x, y) & 15) / 100;
       return PW.abgr(c[0] * k + 10, c[1] * k + 9, c[2] * k + 8);
     };
+    // (rubble it lies in pushed out RUIN_PUSH_V either way, RUIN_PUSH_UP0 + up to RUIN_PUSH_UP1 up;
+    // its cracked edge thrown as snap's crack is: speeds, over k)
+    const RUIN_PUSH_V = sc(40), RUIN_PUSH_UP0 = sc(25), RUIN_PUSH_UP1 = sc(35);
     function ruin(p, c, s) {
       // (the world cells it covers as it lies: each takes the piece's cell found by turning back
       // through its rotation, as it is drawn - a tilted ruin has no gaps)
@@ -2601,12 +2770,12 @@
         if (!room && phase[mat[i] & ID_MASK] === PW.PHASE.POWDER && (byte & ID_MASK) !== M.GLASS) {
           const loose = mat[i], paint = PW.getLayer(world, 'paint', x, y);
           PW.set(world, x, y, M.AIR);
-          particles.spawn(x + 0.5, y - 0.5, (random() - 0.5) * 40, -25 - random() * 35, loose, paint, F.LAND | F.LOOSE, 5);
+          particles.spawn(x + 0.5, y - 0.5, (random() - 0.5) * RUIN_PUSH_V, -RUIN_PUSH_UP0 - random() * RUIN_PUSH_UP1, loose, paint, F.LAND | F.LOOSE, 5);
           room = true;
         }
         // (a building's ruin is cracked at its edges; a wreck's armour is not)
         if ((byte & ID_MASK) === M.GLASS || !room || (edge && !p.wreck && (PW.hash2(x, y) & 3) === 0)) {
-          if (rubbleFrom(data.solid[j], x, y)) particles.spawn(x + 0.5, y - 0.5, (random() - 0.5) * 60 * SPILL, -(20 + random() * 40) * LOFT, debrisOf(byte), data.color[j] || 0, F.LAND, 6);
+          if (rubbleFrom(data.solid[j], x, y)) particles.spawn(x + 0.5, y - 0.5, (random() - 0.5) * CRACK_V * SPILL, -(CRACK_UP0 + random() * CRACK_UP1) * LOFT, debrisOf(byte), data.color[j] || 0, F.LAND, 6);
           else if ((q & 7) === 0) puff(x, y, 1);
           continue;
         }
@@ -2622,10 +2791,11 @@
     }
     // (a cell of rubble or ruin put down where water is: the water is pushed up out of its way, to
     // the surface - never lost)
+    const PUT_UP = sc(30);   // (cells/s the water goes up at: over k)
     function put(x, y, byte) {
       // (steam there condenses on it: a drop of water as well)
       const there = mat[y * W + x] & ID_MASK;
-      if (there === M.WATER || there === M.STEAM) particles.spawn(x + 0.5, y + 0.5, 0, -30, M.WATER, 0, F.WATER, 6);
+      if (there === M.WATER || there === M.STEAM) particles.spawn(x + 0.5, y + 0.5, 0, -PUT_UP, M.WATER, 0, F.WATER, 6);
       PW.set(world, x, y, byte);
       PW.stir(world, x, y, x, y);   // (rubble just come down settles to its slope)
     }
@@ -2664,7 +2834,14 @@
     // A piece never stands as a block of debris in the air: only what lies on (or just above) what
     // holds it up heaps where it is; everything higher pours down in a rain of debris that piles
     // up on it, spreading a little as it falls.
-    const HEAP = 10;
+    // (HEAP cells over what holds it up heap where they are; what it lies on looked for SUPPORT_DEPTH
+    // down at most. Burst out SCATTER_V0 + up to SCATTER_V1 by its burst, SCATTER_UP0 + up to
+    // SCATTER_UP1 up; thrown SCATTER_SPREAD either way, SCATTER_UP up; rained SCATTER_RAIN + by its
+    // drop either way, RAIN_V0 + up to RAIN_V1 down; with no room, out FREE_V either way,
+    // FREE_UP0 + up to FREE_UP1 up: lengths and speeds, over k)
+    const HEAP = sc(10), SUPPORT_DEPTH = sc(400);
+    const SCATTER_V0 = sc(60), SCATTER_V1 = sc(180), SCATTER_UP0 = sc(10), SCATTER_UP1 = sc(45), SCATTER_SPREAD = sc(160), SCATTER_UP = sc(120);
+    const SCATTER_RAIN = sc(70), RAIN_V0 = sc(10), RAIN_V1 = sc(40), FREE_V = sc(60), FREE_UP0 = sc(30), FREE_UP1 = sc(40);
     // (a piece's colour as rubble: a little dulled with dust)
     const rubbleTone = (color, x, y) => {
       const c = PW.unpack(color), k = 0.78 + (PW.hash2(x, y) & 15) / 100;
@@ -2685,7 +2862,7 @@
       const support = new Map();
       for (const [x, low] of lowest) {
         let y = low + 1;
-        while (y < H - 1 && y < low + 400 && !blocking(x, y)) y += 1;
+        while (y < H - 1 && y < low + SUPPORT_DEPTH && !blocking(x, y)) y += 1;
         support.set(x, y);
       }
       for (let k = 0; k < n; k += 1) {
@@ -2695,25 +2872,26 @@
         const byte = debrisOf(data.byte[k]);
         if (random() < thrown) {
           const dx = x + 0.5 - cx, dy = y + 0.5 - cy;
-          if (burst) particles.spawn(x + 0.5, y - 0.5, Math.sign(dx || random() - 0.5) * (60 + random() * 180) * burst * SPILL + vx * 0.3, -(10 + random() * 45 * burst) * LOFT, byte, data.color[k] || 0, F.LAND | F.DAMAGE, 6);
-          else particles.spawn(x + 0.5, y - 0.5, vx * 0.5 - omega * dy * 0.5 + (random() - 0.5) * 160 * SPILL, -Math.abs(vy) * 0.3 - random() * 120 * LOFT + omega * dx * 0.2, byte, 0, F.LAND | F.DAMAGE, 6);
+          if (burst) particles.spawn(x + 0.5, y - 0.5, Math.sign(dx || random() - 0.5) * (SCATTER_V0 + random() * SCATTER_V1) * burst * SPILL + vx * 0.3, -(SCATTER_UP0 + random() * SCATTER_UP1 * burst) * LOFT, byte, data.color[k] || 0, F.LAND | F.DAMAGE, 6);
+          else particles.spawn(x + 0.5, y - 0.5, vx * 0.5 - omega * dy * 0.5 + (random() - 0.5) * SCATTER_SPREAD * SPILL, -Math.abs(vy) * 0.3 - random() * SCATTER_UP * LOFT + omega * dx * 0.2, byte, 0, F.LAND | F.DAMAGE, 6);
         } else if (x > 0 && y > 0 && x < W - 1 && y < H - 1 && !blocking(x, y) && !PW.boreAt(world, y * W + x) && support.get(x) - y <= HEAP) {
           put(x, y, byte);
           if (data.color[k] && (byte & ID_MASK) === M.DEBRIS) PW.setLayer(world, 'paint', x, y, rubbleTone(data.color[k], x, y));
           stats.debris += 1;
         } else if (x > 0 && y > 0 && x < W - 1 && y < H - 1 && !blocking(x, y) && !PW.boreAt(world, y * W + x)) {
           // (the higher it falls from, the wider it spreads)
-          const spread = (70 + (support.get(x) - y) * 0.45) * SPILL;
-          particles.spawn(x + 0.5, y + 0.5, vx * 0.2 + (random() - 0.5) * spread, 10 + random() * 40, byte, data.color[k] || 0, F.LAND, 6);
+          const spread = (SCATTER_RAIN + (support.get(x) - y) * 0.45) * SPILL;
+          particles.spawn(x + 0.5, y + 0.5, vx * 0.2 + (random() - 0.5) * spread, RAIN_V0 + random() * RAIN_V1, byte, data.color[k] || 0, F.LAND, 6);
           stats.rained = (stats.rained || 0) + 1;
         } else {
-          particles.spawn(x + 0.5, y - 1.5, (random() - 0.5) * 60, -30 - random() * 40, byte, 0, F.LAND, 6);
+          particles.spawn(x + 0.5, y - 1.5, (random() - 0.5) * FREE_V, -FREE_UP0 - random() * FREE_UP1, byte, 0, F.LAND, 6);
         }
       }
     }
     function settle(data, vx, vy, p) { scatter(data, vx, vy, 0, 0, 0, 0.05, p, ...(p ? cosSin(p) : [1, 0])); }
     // Dust: real gas cells in open air around (x, y), in a flat ellipse.
-    function puff(x, y, count = 1, rx = 3, ry = 2) {
+    const PUFF_RX = sc(3), PUFF_RY = sc(2);   // (lengths: over k)
+    function puff(x, y, count = 1, rx = PUFF_RX, ry = PUFF_RY) {
       for (let k = 0; k < count; k += 1) {
         const a = random() * Math.PI * 2, d = Math.sqrt(random());
         const dx = Math.round(Math.cos(a) * rx * d), dy = Math.round(Math.sin(a) * ry * d - ry * 0.3);
@@ -2796,6 +2974,7 @@
     });
     const hitLevel = (v, t) => (v > 0 ? Math.max(0, Math.min(8, Math.round(v * Math.exp(-(time - t) * HIT_FADE) / HIT_FULL * 8))) : 0);
     let hitDraws = 0;
+    const HIT_PAD = sci(6), HIT_BELOW = sci(60);   // (a building's frame looked for this far round it and under its ground: whole cells, over k)
     // (the outline of what an owner holds in a box - its frame, or a ruin's cells - as cell
     // indices, made again every so often while it is in view)
     function outline(rec, x0, y0, x1, y1, inside) {
@@ -2818,8 +2997,8 @@
       const put = (lev, x, y) => { if (x >= vx0 && x <= vx1 && y >= vy0 && y <= vy1) groups[lev].push(Math.round((x - camera.x) * z), Math.round((y - camera.y) * z)); };
       // Standing buildings: their frame.
       for (const b of world.buildings || []) {
-        if (b.body.right < vx0 || b.body.left > vx1 || b.body.top > vy1 || b.ground + 60 < vy0) continue;
-        const cells = outline(b, b.body.left - 6, b.body.top - 6, b.body.right + 6, b.ground + 60,
+        if (b.body.right < vx0 || b.body.left > vx1 || b.body.top > vy1 || b.ground + HIT_BELOW < vy0) continue;
+        const cells = outline(b, b.body.left - HIT_PAD, b.body.top - HIT_PAD, b.body.right + HIT_PAD, b.ground + HIT_BELOW,
           (x, y) => PW.getOwner(world, x, y) === b.id && structural[mat[y * W + x] & ID_MASK]);
         const h = world.hits && world.hits.get(b.id), lev = h ? hitLevel(h.v, h.t) : 0;
         for (const i of cells) put(lev, i % W, (i / W) | 0);

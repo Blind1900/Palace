@@ -11,6 +11,13 @@
   const PW = window.PW;
   const { M, ID_MASK } = PW;
   const { phase, terrain, breaksTo, cohesion, open } = PW.mat;
+  // (the game's scale - pw-core's PW.SCALE: every length and rate in cells is today's over k, sc a
+  // float, sci whole cells never under 1; k = 1 as before. The cells a look or a sag works through a
+  // tick are budgets over an area - k^2 fewer at the scale, as the same ground is; a shock's energy
+  // is a length cubed - its reach the cube root - so k^3 less. What other modules hand in - a
+  // blast's energy, PW.mat's cohesion and shake, PW.GRAVITY - is theirs, at the scale already.
+  // Not sc in look(), where `sc` is its scan: its reaches are named below)
+  const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
   // Solid made things - a building's frame and foundations, a core, a pipe, a tunnel's lining, a
   // ruin lying where it fell - and bedrock: never sheared with the ground as it sags (see sinkOne).
   const RIGID = new Uint8Array(64);
@@ -22,22 +29,31 @@
   const AGAIN = 20;          // and again this long after, while the slide goes on
   const ROUNDS = 40;         // at most this many looks at one disturbance
   const OVERTIME = 20;       // ...and this many more while its ground is still running off
-  const MAX_TALL = 1200;     // rows a look at the surface reaches up the face or slope above it
+  const MAX_TALL = sci(1200);   // rows a look at the surface reaches up the face or slope above it
   const QUIET = 3;           // it is let be after this many looks in a row that broke nothing (what
                              // the ground rested on may still be sliding away from under it)
-  const RAIN_DEPTH = 4;      // ground breaking over a void deeper than this falls as a particle
-  const CELLS_PER_TICK = 16000;   // cells of a look worked through per tick
-  const BREAKS_PER_TICK = 1200;   // cells broken loose per tick
-  const SAG_LOOKS_PER_TICK = 3000;   // cells about to break, and open cells under them, looked at for a
+  const RAIN_DEPTH = sc(4);  // ground breaking over a void deeper than this falls as a particle
+  // (cells a tick: budgets over an area, k^2 fewer at the scale - the same ground, worked through in
+  // as many ticks. A look's is whole: its passes go on from where it stopped, by cell)
+  const CELLS_PER_TICK = Math.max(1, Math.round(16000 / (K * K)));   // cells of a look worked through per tick
+  const BREAKS_PER_TICK = 1200 / (K * K);   // cells broken loose per tick
+  const SAG_LOOKS_PER_TICK = 3000 / (K * K);   // cells about to break, and open cells under them, looked at for a
                                      // hollow to sag into per tick (a great mountain's flank: ten
                                      // thousand of them, over a few ticks)
-  const GROW = 200;          // rows a look reaches higher when the slide goes on above its box
-  const GROW_SIDE = 160;     // columns it reaches further out when the slide goes on past its sides
+  const GROW = sci(200);     // rows a look reaches higher when the slide goes on above its box
+  const GROW_SIDE = sci(160);   // columns it reaches further out when the slide goes on past its sides
+  // (and how near the top of its box, or a side, the slide must reach for that - the side within so
+  // far of the surface; the box round what came away its trees and props are looked at in)
+  const GROW_NEAR = sc(6), SIDE_NEAR = sc(12), SURFACE_BAND = sc(40);
+  const AFTER_SIDE = sci(4), AFTER_UP = sci(400), AFTER_FLORA_UP = sci(40);
+  // (a strip of a road's paving this thick or less, with the open air under it, is a shelf: see shelf)
+  const SHELF_THICK = sci(2);
   // A cut face stands only so tall: a free face taller than FACE x the ground's cohesion (soil about
   // a metre, rock four or five) fails - a wedge of it comes away, thicker the higher the face
   // stood (WEDGE cells per cell of height over what it can hold), and pours down the slope; the face
   // goes on failing until what fell banks against its foot and buttresses it.
-  const FACE = 4, WEDGE = 0.4, MAX_WEDGE = 80;
+  // (FACE times the cohesion - a length, PW.mat's, at the scale - and WEDGE a cell per cell: ratios)
+  const FACE = 4, WEDGE = 0.4, MAX_WEDGE = sc(80);
   // A column of rock standing free - open air on both sides of it - stands only so tall for its
   // width: under four times as tall as it is wide (1 + its cohesion / SLENDER, its cohesion that
   // of the rock at its foot; bands of gravel or clay in it count in its height). A spire or a
@@ -45,15 +61,17 @@
   // foot and breaks up where it lands. (A column standing on earth is the cut faces' business - see
   // FACE. Not where a falling piece of rock landed, nor round what a topple left: one topple never
   // sets off another.)
-  const SLENDER = 6;
-  const SLENDER_MIN = 10;     // rows: a column lower than this stands
-  const TOPPLE_PIECE = 300;   // cells: a column smaller than this is left to the rest of the rules
-  const SPIRE_MAX = 15000;    // cells: (a "column" bigger than this is no column)
+  // (1 + cohesion / SLENDER is a column's height for its width: the cohesion a length - PW.mat's, at
+  // the scale - SLENDER goes over k with it, and the ratio stays)
+  const SLENDER = sc(6);
+  const SLENDER_MIN = sc(10);   // rows: a column lower than this stands
+  const TOPPLE_PIECE = 300 / (K * K);   // cells (an area): a column smaller than this is left to the rest of the rules
+  const SPIRE_MAX = 15000 / (K * K);    // cells (an area): (a "column" bigger than this is no column)
   const ROCK = new Uint8Array(64);
   ROCK[M.STONE] = 1; ROCK[M.ORE] = 1;
   const PAVING = new Uint8Array(64);
   PAVING[M.ASPHALT] = 1; PAVING[M.ROADBED] = 1;
-  const SLENDER_ABOVE = 300, SLENDER_SIDE = 40;   // how far round a disturbance columns are looked for
+  const SLENDER_ABOVE = sci(300), SLENDER_SIDE = sci(40);   // how far round a disturbance columns are looked for
   // Ground over a hollow - a cave or a blasted void shut in under a thick cover of ground - does not
   // cave in as a chimney: it sags. The ground over it sinks into it column by column, the most over
   // its middle, out to a bowl wider than the hollow by the angle of draw, with everything standing
@@ -62,29 +80,41 @@
   // hollow's volume less what its broken rock bulks up to (BULK), so a great hollow leaves a deep
   // bowl and a small one far down only fills with its own broken roof. A cover thinner than
   // ROOF_THIN caves in instead, opening a sinkhole.
-  const ROOF_THIN = 10;      // cells of cover
+  const ROOF_THIN = sc(10);  // cells of cover
   const DRAW = 0.45;         // tan of the angle of draw (about 24 degrees off the vertical)
   const BULK = 0.25;         // share of a hollow its broken rock fills up
-  const HOLLOW_REACH = 300;  // cells: a hollow reaching further than this from where it was found
+  const HOLLOW_REACH = sci(300);   // cells: a hollow reaching further than this from where it was found
                              // is looked at as it is
-  const SAG_CELLS = 30000;   // cells moved per tick, at most, by all the sags under way
-  const HOLLOW_MAX = 30000;  // cells: a hollow bigger than this is looked at as it is
+  const SAG_CELLS = 30000 / (K * K);   // cells moved per tick, at most, by all the sags under way (a budget)
+  // (an area: whole - its queue is made this long)
+  const HOLLOW_MAX = Math.max(1, Math.round(30000 / (K * K)));   // cells: a hollow bigger than this is looked at as it is
   const BORE = PW.FLAG.HOLLOW || 0;   // (the open inside of a supply line's bore: see findHollow)
   // Broken rock takes up about a third more room than it did whole, so a hollow under a cover
   // more than CHOKE times its own height fills with its own broken roof before anything shows at
   // the surface: it chokes (the fill goes in a share a tick).
-  const CHOKE = 3, FILL_PER_TICK = 1500;
-  const SHOCK_MIN = 6000;    // a shock weaker than this is felt by nothing (a few pebbles landing)
+  const CHOKE = 3, FILL_PER_TICK = 1500 / (K * K);
+  // (a shock's energy is a length cubed - its size, the cube root, a reach in cells: k^3 less)
+  const SHOCK_MIN = 6000 / (K * K * K);   // a shock weaker than this is felt by nothing (a few pebbles landing)
+  const SHOCK_FULL = sc(48);  // cells: a shock this size shakes at full power
   const STIR_FELT = 0.12;    // a shake felt this hard (times how loose the stuff is) stirs a heap
-  const SLIDE_SPEED = 40;    // cells a second ground breaking loose comes down at, for its shock
+  const SLIDE_SPEED = sc(40);   // cells a second ground breaking loose comes down at, for its shock
   const SHOCK_EVERY = 6;     // ticks between gathering up the strikes of flying debris
+  // (round a shake, every so many columns, a box of the heaps is stirred: its stride and reach; how
+  // deep the steep ground ravels, at the most)
+  const STIR_EVERY = sci(8), STIR_SIDE = sci(4), STIR_UP = sci(12), STIR_DOWN = sci(24), RAVEL = sc(7);
   // A shock's vibration runs on through the ground as a wave, far beyond where it stirs the heaps
   // (see shake): where it passes, the loose top of the ground shivers - its grains hop a cell or
   // two and settle back - the more the nearer the shock and the looser the stuff.
-  const WAVE_SPEED = 1400;   // cells/s the shiver runs out at (about 100 m/s, as in loose ground)
+  const WAVE_SPEED = sc(1400);   // cells/s the shiver runs out at (about 100 m/s, as in loose ground)
   const WAVE_REACH = 12;     // times a shock's size (the cube root of its energy) the wave carries
-  const WAVE_MIN = 24;       // a shock smaller than this sends out no wave to see
-  const WAVE_HOPS = 120;     // grains a tick, at most, all the waves together set hopping
+  const WAVE_MIN = sc(24);   // a shock smaller than this sends out no wave to see
+  // (grains along the top of the ground - a line: k fewer at the scale)
+  const WAVE_HOPS = 120 / K; // grains a tick, at most, all the waves together set hopping
+  // (shocks this near - and a wave not yet run this far past its start - run out as one; the heap
+  // over the ground's line a wave looks up through; a grain's hop, cells/s: up, more the harder
+  // shaken, and sideways)
+  const WAVE_JOIN = sc(120), WAVE_JOIN_RUN = sc(60), HEAP_UP = sc(60);
+  const HOP_UP = sc(18), HOP_MORE = sc(24), HOP_SIDE = sc(12);
   const WAVE_MAX = 24;       // waves running at once, at most
   const FAR = 0xffff;
 
@@ -121,9 +151,9 @@
     const shelf = (i, x, y) => {
       if (!paving(i, x, y) || (BRIDGE && (PW.getFlags(world, x, y) & BRIDGE))) return false;
       let top = y, bottom = y;
-      while (top > 1 && y - top < 2 && phase[mat[(top - 1) * W + x] & ID_MASK] === PW.PHASE.SOLID) top -= 1;
-      while (bottom < H - 2 && bottom - y < 2 && phase[mat[(bottom + 1) * W + x] & ID_MASK] === PW.PHASE.SOLID) bottom += 1;
-      if (bottom - top + 1 > 2) return false;
+      while (top > 1 && y - top < SHELF_THICK && phase[mat[(top - 1) * W + x] & ID_MASK] === PW.PHASE.SOLID) top -= 1;
+      while (bottom < H - 2 && bottom - y < SHELF_THICK && phase[mat[(bottom + 1) * W + x] & ID_MASK] === PW.PHASE.SOLID) bottom += 1;
+      if (bottom - top + 1 > SHELF_THICK) return false;
       const j = (bottom + 1) * W + x;
       return open[mat[j] & ID_MASK] === 1 && !holds(j, x, bottom + 1);
     };
@@ -382,10 +412,10 @@
       // (a slide that reached the top of the box goes on above it: the next look reaches higher;
       // one running down the surface that reached a side reaches further out, so it never stops at
       // a straight seam - a cave-in underground stays the chimney it is)
-      if (out.some((i) => ((i / W) | 0) < y0 + 6) && y0 > region.scan.top) region.y0 -= GROW;
-      const surface = (i) => ((i / W) | 0) < world.groundTop[i % W] + 40;
-      if (region.atSurface && out.some((i) => i % W < x0 + 12 && surface(i))) region.x0 = Math.max(2, region.x0 - GROW_SIDE);
-      if (region.atSurface && out.some((i) => i % W > x1 - 12 && surface(i))) region.x1 = Math.min(W - 3, region.x1 + GROW_SIDE);
+      if (out.some((i) => ((i / W) | 0) < y0 + GROW_NEAR) && y0 > region.scan.top) region.y0 -= GROW;
+      const surface = (i) => ((i / W) | 0) < world.groundTop[i % W] + SURFACE_BAND;
+      if (region.atSurface && out.some((i) => i % W < x0 + SIDE_NEAR && surface(i))) region.x0 = Math.max(2, region.x0 - GROW_SIDE);
+      if (region.atSurface && out.some((i) => i % W > x1 - SIDE_NEAR && surface(i))) region.x1 = Math.min(W - 3, region.x1 + GROW_SIDE);
       // A slide shakes the ground around it in its turn: its mass coming down (the rock that rains
       // down adds its own strikes where it lands). Trees and plants on the ground that came away
       // come down with it, and so do boulders and cover that lost their footing.
@@ -400,9 +430,11 @@
           sx += x; sy += y;
           if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y;
         }
-        shock(sx / out.length, sy / out.length, out.length * SLIDE_SPEED * SLIDE_SPEED / 40);
-        const box = { x0: bx0 - 4, y0: by0 - 400, x1: bx1 + 4, y1: by1 + 4 };
-        if (PW.flora) PW.flora.afterBlast(world, particles, box, null, { x0: box.x0, y0: by0 - 40, x1: box.x1, y1: box.y1 });
+        // (its cells - an area, k^2 fewer - times its speed squared, k^2 less: once k more is a
+        // length cubed again, as a shock's energy is)
+        shock(sx / out.length, sy / out.length, out.length * SLIDE_SPEED * SLIDE_SPEED / 40 * K);
+        const box = { x0: bx0 - AFTER_SIDE, y0: by0 - AFTER_UP, x1: bx1 + AFTER_SIDE, y1: by1 + AFTER_SIDE };
+        if (PW.flora) PW.flora.afterBlast(world, particles, box, null, { x0: box.x0, y0: by0 - AFTER_FLORA_UP, x1: box.x1, y1: box.y1 });
         if (PW.props) PW.props.afterBlast(world, particles, box);
       }
       // (and the ruins in and over it, and their panels: see panels)
@@ -451,7 +483,7 @@
       world.fragments.spawn(spire);
       stats.broken += spire.cells.length;
       // (what stood round its foot is looked at again - but nothing topples for it)
-      disturb(bx0, by0, bx1, by1 + 8, { noTopple: true });
+      disturb(bx0, by0, bx1, by1 + sci(8), { noTopple: true });
     }
     // (a piece of rock is still coming down: the ground where it lands is yet to be looked at)
     const stillFalling = () => !!world.fragments && world.fragments.list.some((p) => !p.owner && !p.flora);
@@ -543,27 +575,28 @@
       for (const [x, y] of h.top) { cover += y - world.groundTop[x]; slip += y; if (y < roofTop) roofTop = y; }
       cover /= h.top.size; slip = Math.round(slip / h.top.size);
       if (cover < ROOF_THIN) return false;
-      const xc = (h.minX + h.maxX) / 2, reach = (h.maxX - h.minX + 1) / 2 + cover * DRAW + 4;
+      const xc = (h.minX + h.maxX) / 2, reach = (h.maxX - h.minX + 1) / 2 + cover * DRAW + sc(4);
       // (what it fills with: the ground over it, broken and packed down under the weight on it -
       // loose stone would hold nothing up)
       const mx = Math.round(xc), roof = mat[((h.top.get(mx) ?? slip) - 1) * W + mx] & ID_MASK;
       const loose = breaksTo[roof] || M.LOOSE_STONE, rubble = PW.mat.settlesTo[loose] || M.GRAVEL;
       const fill = h.cells.sort().reverse();   // (deepest first)
       // (a bowl of cos^2 across 2 x reach holds reach cells of sinking per cell of its depth)
-      if (h.cells.length * (1 - BULK) / reach < 1.5 || cover > CHOKE * (h.maxY - roofTop + 1)) {
+      // (its depth, a length: under a cell and a half at k = 1)
+      if (h.cells.length * (1 - BULK) / reach < sc(1.5) || cover > CHOKE * (h.maxY - roofTop + 1)) {
         // (it chokes: the hollow is left to fill with its broken roof, a share a tick)
-        sags.push({ choke: true, x0: h.minX, x1: h.maxX, yTop: roofTop - 30, yBottom: h.maxY, fill, filled: 0, rubble });
+        sags.push({ choke: true, x0: h.minX, x1: h.maxX, yTop: roofTop - sc(30), yBottom: h.maxY, fill, filled: 0, rubble });
         stats.choked = (stats.choked || 0) + 1;
         return true;
       }
       const x0 = Math.max(2, Math.floor(xc - reach)), x1 = Math.min(W - 3, Math.ceil(xc + reach));
       // (a column with a tunnel in it is held up by the tunnel's timbering)
       const segs = PW.tunnels ? PW.tunnels.state(world).segments.filter((g) => g.x1 >= x0 && g.x0 <= x1 && g.y0 <= h.maxY) : [];
-      const target = new Float32Array(x1 - x0 + 1);
+      const target = new Float32Array(x1 - x0 + 1), hold = sc(4);
       let sum = 0;
       for (let k = 0; k < target.length; k += 1) {
         const x = x0 + k, d = Math.abs(x + 0.5 - xc) / reach;
-        const held = segs.some((g) => x >= g.x0 - 4 && x <= g.x1 + 4 && g.y1 + 4 >= world.groundTop[x] && g.y0 - 4 <= slip);
+        const held = segs.some((g) => x >= g.x0 - hold && x <= g.x1 + hold && g.y1 + hold >= world.groundTop[x] && g.y0 - hold <= slip);
         target[k] = d < 1 && !held ? Math.cos(d * Math.PI / 2) ** 2 : 0;
         sum += target[k];
       }
@@ -572,7 +605,7 @@
       const plants = (world.flora || []).filter((r) => r.anchorX >= x0 && r.anchorX <= x1 && !r.fallen);
       const owners = (world.buildings || []).filter((b) => b.body.right >= x0 && b.body.left <= x1).map((b) => b.id);
       sags.push({ x0, x1, yTop: -Infinity, yBottom: h.maxY, slip, target, done: new Int32Array(target.length), hollow: new Set(h.cells), fill, filled: 0,
-        rubble, age: 0, T: Math.min(9, 1.5 + depth / 10), plants, owners });
+        rubble, age: 0, T: Math.min(9, 1.5 + depth / sc(10)), plants, owners });
       stats.sags = (stats.sags || 0) + 1;
       return true;
     }
@@ -612,7 +645,7 @@
           // (its ground sinking under it is a hard blow - see PW structure's urgent)
           if (s.owners.length && world.structure && world.structure.urgent) for (const id of s.owners) world.structure.urgent(id);
           if (s.owners.length && world.onDamage) for (const id of s.owners) world.onDamage(id, 0);
-          const box = { x0: s.x0, y0: s.slip - 300, x1: s.x1, y1: s.yBottom };
+          const box = { x0: s.x0, y0: s.slip - sci(300), x1: s.x1, y1: s.yBottom };
           if (PW.props) PW.props.afterBlast(world, particles, box);
           if (PW.streetProps) PW.streetProps.afterBlast(world, particles, box, null);
           if (world.cores && world.cores.supportLost) world.cores.supportLost(box.x0, box.y0, box.x1, box.y1);
@@ -623,8 +656,9 @@
         sags.splice(n, 1);
         // (the grass left in the air over it drops; the edges of the bowl are looked at - for what
         // the sinking cut loose, not for columns: a sag settles the ground, it topples nothing)
-        if (PW.flora) PW.flora.afterBlast(world, particles, { x0: s.x0, y0: s.slip - 600, x1: s.x1, y1: s.yBottom }, null, { x0: s.x0, y0: s.slip - 600, x1: s.x1, y1: s.yBottom });
-        disturb(s.x0, s.slip - 200, s.x1, s.yBottom, { noTopple: true });
+        const up = sci(600);
+        if (PW.flora) PW.flora.afterBlast(world, particles, { x0: s.x0, y0: s.slip - up, x1: s.x1, y1: s.yBottom }, null, { x0: s.x0, y0: s.slip - up, x1: s.x1, y1: s.yBottom });
+        disturb(s.x0, s.slip - sci(200), s.x1, s.yBottom, { noTopple: true });
       }
     }
     // Sink column x of sag s by a cell: the ground in it sinks into the hollow under it, or -
@@ -637,7 +671,7 @@
     // (nothing of the hollow left to take it, or something solid right over it).
     // (steam in the hollow the ground fills condenses there: its water goes on as a drop)
     const condense = (i) => {
-      if ((mat[i] & ID_MASK) === M.STEAM && particles) particles.spawn(i % W + 0.5, ((i / W) | 0) + 0.5, 0, -20, M.WATER, 0, PW.PARTICLE.WATER, 6);
+      if ((mat[i] & ID_MASK) === M.STEAM && particles) particles.spawn(i % W + 0.5, ((i / W) | 0) + 0.5, 0, -sc(20), M.WATER, 0, PW.PARTICLE.WATER, 6);
     };
     const sinksWith = (x, y, id) => {
       if (RIGID[id]) return false;
@@ -708,7 +742,7 @@
       if ((depth > RAIN_DEPTH || side) && particles && F) {
         PW.set(world, x, y, M.AIR);
         PW.setLayer(world, 'paint', x, y, 0);
-        particles.spawn(x + 0.5, y + 0.5, (PW.hash3(x, y, 7) & 63) - 32 + side * (30 + (PW.hash3(x, y, 9) & 31)), side ? -8 : 0, loose, paint || 0, F.LAND, 8);
+        particles.spawn(x + 0.5, y + 0.5, sc((PW.hash3(x, y, 7) & 63) - 32 + side * (30 + (PW.hash3(x, y, 9) & 31))), side ? -sc(8) : 0, loose, paint || 0, F.LAND, 8);
       } else {
         PW.set(world, x, y, loose | (m & 0xc0));
         PW.stir(world, x, y, x, y);   // (broken loose, it is moving: it slides off)
@@ -720,13 +754,15 @@
     // (options.noTopple: nothing topples for it - where a piece of rock landed, or round what a
     // column that toppled left)
     function disturb(x0, y0, x1, y1, options) {
-      const pad = 24;   // (as far as any ground but bedrock reaches out, and more)
+      const pad = sci(24);   // (as far as any ground but bedrock reaches out, and more)
       // (a disturbance at the surface - anywhere along it: at the foot of a cliff too - may set off
       // a slide that runs out along it; one deep underground only a cave-in)
+      // (the ground's line looked at every `every` columns)
       let low = -Infinity;
-      for (let x = Math.max(0, Math.floor(x0) - pad); x <= Math.min(W - 1, Math.ceil(x1) + pad); x += 4) low = Math.max(low, world.groundTop[x]);
+      const every = sci(4);
+      for (let x = Math.max(0, Math.floor(x0) - pad); x <= Math.min(W - 1, Math.ceil(x1) + pad); x += every) low = Math.max(low, world.groundTop[x]);
       pending.push({ x0: Math.floor(x0) - pad, y0: Math.floor(y0), x1: Math.ceil(x1) + pad, y1: Math.ceil(y1), at: tick + SETTLE, rounds: 0,
-        atSurface: y0 < low + 80, noTopple: !!(options && options.noTopple) });
+        atSurface: y0 < low + sc(80), noTopple: !!(options && options.noTopple) });
       stats.regions += 1;
     }
     // Vibration is the shock of things striking each other, as strong as the energy of the strike:
@@ -737,15 +773,17 @@
     function shock(x, y, energy) {
       if (!(energy > SHOCK_MIN)) return;
       const size = Math.cbrt(energy);
-      shake(x, y, size * 1.65, Math.min(1.6, size / 48));
+      shake(x, y, size * 1.65, Math.min(1.6, size / SHOCK_FULL));
       if (size >= WAVE_MIN) wave(x, size);
       stats.shocks = (stats.shocks || 0) + 1;
     }
+    // (flying debris's strikes: see step)
+    const struck = (x, y, energy) => shock(x, y, energy * K);
     // (the wave a shock at x of `size` sends out along the ground: it starts where its shake ends.
     // Shocks coming together - a collapse's blows, a slide's - run out as one, the strongest)
     const waves = [];
     function wave(x, size) {
-      for (const w of waves) if (Math.abs(w.x - x) < 120 && w.r < w.start + 60) { if (size > w.size) { w.size = size; w.reach = size * WAVE_REACH; } return; }
+      for (const w of waves) if (Math.abs(w.x - x) < WAVE_JOIN && w.r < w.start + WAVE_JOIN_RUN) { if (size > w.size) { w.size = size; w.reach = size * WAVE_REACH; } return; }
       if (waves.length >= WAVE_MAX) return;
       const start = size * 1.65;
       waves.push({ x: Math.round(x), size, start, r: start, reach: size * WAVE_REACH, n: 0 });
@@ -761,7 +799,7 @@
       for (let k = waves.length - 1; k >= 0; k -= 1) {
         const w = waves[k], r0 = w.r;
         w.r = Math.min(w.reach, w.r + WAVE_SPEED / 60);
-        const amp = Math.min(1.5, w.size / 48);
+        const amp = Math.min(1.5, w.size / SHOCK_FULL);
         for (let d = Math.floor(r0) + 1; d <= w.r && hops > 0; d += 1) {
           const felt = amp * (1 - d / w.reach) * (1 - d / w.reach);
           for (const x of [w.x - d, w.x + d]) {
@@ -769,7 +807,7 @@
             // (the top of what lies loose on the ground there - a heap of building rubble does not
             // count as the ground's line: see PW.mat.skyline)
             let g = world.groundTop[x];
-            for (let up = 0; up < 60 && g > 2 && phase[mat[(g - 1) * W + x] & ID_MASK] === POWDER; up += 1) g -= 1;
+            for (let up = 0; up < HEAP_UP && g > 2 && phase[mat[(g - 1) * W + x] & ID_MASK] === POWDER; up += 1) g -= 1;
             if (g < 2 || g >= H - 2) continue;
             const m = mat[g * W + x], id = m & ID_MASK;
             // (ground already stirred - a heap sliding, rubble coming down on it - is moving as it
@@ -779,10 +817,10 @@
             const h = PW.hash3(x, g, w.n);
             if ((h & 1023) / 1023 > Math.min(0.8, felt * shakeOf[id] * 1.2)) continue;
             // (a hop of a cell or two - the harder it is shaken, the higher)
-            const v = 18 + felt * 24 * ((h >>> 10 & 255) / 255);
+            const v = HOP_UP + felt * HOP_MORE * ((h >>> 10 & 255) / 255);
             const paint = PW.getLayer(world, 'paint', x, g);
             PW.set(world, x, g, M.AIR, { quiet: true });
-            particles.spawn(x + 0.5, g + 0.5, (((h >>> 18) & 31) / 31 - 0.5) * 12, -v, m, paint, F.LAND | F.LOOSE, 3);
+            particles.spawn(x + 0.5, g + 0.5, (((h >>> 18) & 31) / 31 - 0.5) * HOP_SIDE, -v, m, paint, F.LAND | F.LOOSE, 3);
             stats.shivered = (stats.shivered || 0) + 1;
             if ((hops -= 1) <= 0) break;
           }
@@ -804,9 +842,9 @@
         // longer: a light shake leaves heavy rubble standing as it lay - and set moving)
         const loose = PW.mat.shake[mat[g * W + x] & ID_MASK];
         if (loose > 0.2 && PW.wakeCell) PW.wakeCell(world, x, g);
-        if ((x & 7) === 0 && felt * loose > STIR_FELT) PW.stir(world, x - 4, g - 12, x + 4, g + 24, Math.round(20 + felt * loose * 150));
+        if (x % STIR_EVERY === 0 && felt * loose > STIR_FELT) PW.stir(world, x - STIR_SIDE, g - STIR_UP, x + STIR_SIDE, g + STIR_DOWN, Math.round(20 + felt * loose * 150));
         const slope = Math.abs(world.groundTop[x + 2] - world.groundTop[x - 2]) / 4;
-        const depth = Math.round(felt * 7 * Math.min(1.6, slope));
+        const depth = Math.round(felt * RAVEL * Math.min(1.6, slope));
         for (let y = g; y < g + depth; y += 1) {
           const i = y * W + x, m = mat[i], id = m & ID_MASK, s = PW.mat.shake[id];
           if (!s || !breakable(i, x, y)) continue;
@@ -827,7 +865,8 @@
     // gate, a machine, a lantern drawn on the wall layer - are the props' own business. Looked at
     // in a box after every look, round a damaged building when it is looked at, and now and then
     // round each ruin, in case what held them went without a look.)
-    const PANEL_NEAR = 5, PANEL_UP = 300, PANEL_SIDE = 48, PANEL_EVERY = 10;
+    // (whole cells at the scale, never under 1: boxes and a ledge's depth go by cell)
+    const PANEL_NEAR = sci(5), PANEL_UP = sci(300), PANEL_SIDE = sci(48), PANEL_EVERY = 10;
     // (the grids a look at the panels in a box works on, kept and cleared for the next: looked at
     // several times a tick round a fallen building, they were tens of megabytes a second to the
     // garbage collector)
@@ -919,6 +958,8 @@
     // it the more - so it is not filled again for each ruin box it lies in. Stamped in a grid over
     // the boxes, any cell of a clump reaching out beyond them in a set)
     const SEEN = { grid: new Uint32Array(0), stamp: 0, x0: 0, y0: 0, w: 0, h: 0, far: new Set(), clump: new Int32Array(1024) };
+    // (cells of a clump followed out, at most - an area: k^2 fewer at the scale)
+    const RUIN_CLUMP = 20000 / (K * K);
     function seenOver(x0, y0, x1, y1) {
       const w = Math.max(1, x1 - x0 + 1), h = Math.max(1, y1 - y0 + 1);
       if (SEEN.grid.length < w * h) SEEN.grid = new Uint32Array(Math.ceil(w * h * 1.25));
@@ -956,7 +997,7 @@
           if ((mat[i0] & ID_MASK) !== RUIN || !see(i0)) continue;
           SEEN.clump[0] = i0; SEEN.n = 1;
           let held = false;
-          for (let q = 0; q < SEEN.n && SEEN.n < 20000; q += 1) {
+          for (let q = 0; q < SEEN.n && SEEN.n < RUIN_CLUMP; q += 1) {
             const i = SEEN.clump[q];
             if (!held && (under(i + W) || solidBy(i - 1) || solidBy(i + 1) || solidBy(i - W))) held = true;
             add(i - W - 1); add(i - W); add(i - W + 1); add(i - 1); add(i + 1); add(i + W - 1); add(i + W); add(i + W + 1);
@@ -1022,7 +1063,9 @@
       stepWaves();
       if (toppling.length) goOver();
       // The strikes of flying debris, gathered tile by tile, each felt as one shock.
-      if (tick % SHOCK_EVERY === 0 && particles && particles.drainImpacts) particles.drainImpacts(shock);
+      // (pw-particles hands them in as they come - cells times speed squared, k^4 less at the scale:
+      // k more is a shock's length cubed - see shock)
+      if (tick % SHOCK_EVERY === 0 && particles && particles.drainImpacts) particles.drainImpacts(struck);
       // (one disturbance looked at at a time, a few rows a tick)
       const k = pending.findIndex((r) => r.at <= tick);
       if (k < 0) return;
