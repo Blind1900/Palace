@@ -27,7 +27,9 @@
   // (the rescale, PW.SCALE: lengths in today's cells at this scale, whole cells; n at the default)
   const SCALE_K = (PW.SCALE && PW.SCALE.k) || 1;
   const Li = (n) => (SCALE_K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / SCALE_K)));
-  const BASE_W = Li(32), BASE_H = Li(6);   // the plate (a trooper 12 x 27, a tank 128 x 58; plate and head ~32 x 30)
+  // (the plate's height rounds down at the rescale: a trooper's step is 2 rows at k = 4, and a plate
+  // a step's height or more - with its lip down to a lower floor - stopped a whole group at it, PS's find)
+  const BASE_W = Li(32), BASE_H = SCALE_K === 1 ? 6 : Math.max(1, Math.floor(6 / SCALE_K));   // the plate (a trooper 12 x 27, a tank 128 x 58; plate and head ~32 x 30)
   const CLEAR = Li(40);                // open rows a base wants over the floor it stands on: plate, head, a margin
   // N114 (the user's): the missile launchers and interceptors follow the turret - stationary artillery
   // on a planted base - but only under the open sky: never in a tunnel's room, never under a roof.
@@ -193,7 +195,10 @@
   // ground, for one laid on the land or a room's floor.
   function intact(world, base, owner) {
     let n = 0, have = 0;
-    for (let y = base.y; y < base.y + BASE_H; y += 1) for (let x = base.x0; x <= base.x1; x += 1) {
+    // (a roof's plate is drawn with the building, at today's six rows reduced; one laid on the land
+    // or a room's floor is BASE_H)
+    const rows = owner ? Li(6) : BASE_H;
+    for (let y = base.y; y < base.y + rows; y += 1) for (let x = base.x0; x <= base.x1; x += 1) {
       n += 1;
       if (owner ? PW.getOwner(world, x, y) === owner : idAt(world, x, y) === M.FOUNDATION) have += 1;
     }
