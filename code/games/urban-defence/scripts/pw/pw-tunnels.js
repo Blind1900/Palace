@@ -23,8 +23,11 @@
   const SET_PITCH = 36;    // timber sets 2.5 m apart
   const RIB_PITCH = 40;    // steel ribs 2.8 m apart
   const LAMP_PITCH = 64;
+  // (the rescale, PW.SCALE: today's rows over k, whole cells - n itself at the default)
+  const SCALE_K = (PW.SCALE && PW.SCALE.k) || 1;
+  const Li = (n) => (SCALE_K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / SCALE_K)));
   const ROOF_RAISE = 0.015;  // N109: roofs 1.5% higher than laid out, in whole rows (more head room)
-  const ROOF_COVER = 6;      // ...but never within this many rows of the surface
+  const ROOF_COVER = Li(6);  // ...but never within this many rows of the surface
   const ROAD_CLEAR = 96;     // N104: a road tunnel's open rows over its road (pw-road-tunnels' CLEAR)
   const OWNER_BASE = 50000;
 
@@ -525,7 +528,8 @@
     // bring it within ROOF_COVER of the surface (a shallow drive keeps its roof). A shaft is a
     // shaft: no roof to raise.
     if (kind !== 'shaft' && !options.exact) {
-      const raise = Math.ceil((y1 - y0 + 1) * ROOF_RAISE);
+      // (in today's rows, then over k: a raise under half a row at this scale is none)
+      const raise = SCALE_K === 1 ? Math.ceil((y1 - y0 + 1) * ROOF_RAISE) : Math.round(Math.ceil((y1 - y0 + 1) * SCALE_K * ROOF_RAISE) / SCALE_K);
       let cover = Infinity;
       for (let x = x0; x <= x1; x += 4) cover = Math.min(cover, y0 - raise - world.groundTop[x]);
       if (cover >= ROOF_COVER) y0 = Math.max(1, y0 - raise);
@@ -593,17 +597,18 @@
     };
     if (seg.kind === 'shaft') {
       for (let y = y0 + 8; y <= y1; y += 1) {
-        for (let k = 1; k <= Math.round((rough(y) + 1) * 1.1); k += 1) breakOut(x0 - k, y);
-        for (let k = 1; k <= Math.round((rough(y + 997) + 1) * 1.1); k += 1) breakOut(x1 + k, y);
+        for (let k = 1; k <= Math.round((rough(y) + 1) * 1.1 / SCALE_K); k += 1) breakOut(x0 - k, y);
+        for (let k = 1; k <= Math.round((rough(y + 997) + 1) * 1.1 / SCALE_K); k += 1) breakOut(x1 + k, y);
       }
     } else {
       for (let x = x0; x <= x1; x += 1) {
-        const roof = Math.round((rough(x) + 1) * 1.5) + (PW.hash2(x >> 3, seg.id) % 9 === 0 ? 2 : 0);
+        const roof = SCALE_K === 1 ? Math.round((rough(x) + 1) * 1.5) + (PW.hash2(x >> 3, seg.id) % 9 === 0 ? 2 : 0)
+          : Math.round(((rough(x) + 1) * 1.5 + (PW.hash2((x * SCALE_K) >> 3, seg.id) % 9 === 0 ? 2 : 0)) / SCALE_K);
         for (let k = 1; k <= roof; k += 1) breakOut(x, y0 - k);
       }
       for (let y = y0; y <= y1 - 3; y += 1) {
-        for (let k = 1; k <= Math.round((rough(y + 500) + 1) * 1.2); k += 1) breakOut(x0 - k, y);
-        for (let k = 1; k <= Math.round((rough(y + 1500) + 1) * 1.2); k += 1) breakOut(x1 + k, y);
+        for (let k = 1; k <= Math.round((rough(y + 500) + 1) * 1.2 / SCALE_K); k += 1) breakOut(x0 - k, y);
+        for (let k = 1; k <= Math.round((rough(y + 1500) + 1) * 1.2 / SCALE_K); k += 1) breakOut(x1 + k, y);
       }
     }
     net.cells += fresh.length;
