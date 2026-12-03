@@ -13,6 +13,9 @@
   const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
   const COVER = new Uint8Array(64);
   COVER[M.COVER_ROCK] = COVER[M.COVER_WOOD] = COVER[M.COVER_METAL] = COVER[M.COVER_SAND] = 1;
+  // ---- The rescale (the user's, 2026-12-02): lengths over k, whole cells (n itself at k = 1) ----
+  const SCALE_K = (PW.SCALE && PW.SCALE.k) || 1;
+  const Li = (n) => (SCALE_K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / SCALE_K)));
 
   // ---- Prop sprites ------------------------------------------------------------------------------
   // A prop holds a material and a colour per cell. Its anchor is the support cell under its centre
@@ -26,6 +29,26 @@
     if (x < 0 || y < 0 || x >= p.width || y >= p.height) return;
     p.mats[y * p.width + x] = mat;
     p.colors[y * p.width + x] = Array.isArray(color) ? rgb(color) : color;
+  }
+  // A prop drawn at today's detail, reduced k times: each k-by-k block becomes one cell where a
+  // quarter of it is filled (a wall of bags keeps its outline), in the block's first material and
+  // colour; the anchor over k. At k = 1 the prop itself.
+  function reduceProp(p, k) {
+    if (k <= 1) return p;
+    const W = Math.ceil(p.width / k), H = Math.ceil(p.height / k), out = createProp(W, H);
+    for (let y = 0; y < H; y += 1) for (let x = 0; x < W; x += 1) {
+      let n = 0, first = -1;
+      for (let dy = 0; dy < k; dy += 1) for (let dx = 0; dx < k; dx += 1) {
+        const sx = x * k + dx, sy = y * k + dy;
+        if (sx >= p.width || sy >= p.height || !p.mats[sy * p.width + sx]) continue;
+        n += 1; if (first < 0) first = sy * p.width + sx;
+      }
+      if (n * 4 >= k * k) { out.mats[y * W + x] = p.mats[first]; out.colors[y * W + x] = p.colors[first]; }
+    }
+    out.anchorX = Math.round(p.anchorX / k); out.anchorY = Math.round(p.anchorY / k);
+    out.hangs = p.hangs; out.conform = p.conform;
+    if (p.bothEnds) out.bothEnds = p.bothEnds;
+    return out;
   }
   // Stack several props into one (offsets are from the bottom-left of the combined box).
   function compose(parts, width, height) {
@@ -236,7 +259,8 @@
   // Boulders are solid rock (they stop shots); the shape comes from the vegetation boulder, which
   // settles into the slope it lies on.
   function rockProp(random, size, ground, look) {
-    const sprite = PW.vegetation.boulder(random, size, ground, look);
+    const sprite = SCALE_K > 1 && PW.flora && PW.flora.drawAt ? PW.flora.drawAt('boulder', random, size, ground, look)
+      : PW.vegetation.boulder(random, size, ground, look);
     const p = createProp(sprite.width, sprite.height);
     for (let i = 0; i < sprite.pixels.length; i += 1) if (sprite.pixels[i]) { p.mats[i] = M.COVER_ROCK; p.colors[i] = sprite.pixels[i]; }
     p.anchorX = sprite.anchorX; p.anchorY = sprite.anchorY; p.conform = true;
@@ -339,7 +363,7 @@
         const color = PW.abgr(shade[0] * 0.7, shade[1] * 0.7, shade[2] * 0.7);
         let n = 0;
         while (!isSolid(below)) {
-          if ((mat[below] & ID_MASK) !== M.AIR || n >= 24) return null;
+          if ((mat[below] & ID_MASK) !== M.AIR || n >= Li(24)) return null;
           cells.push(below, cells[k + 1], color);
           below += W; n += 1;
         }
@@ -390,7 +414,7 @@
         // Starting inside rock: pass under a thin overhang to the air beneath it; a thick wall
         // stays a wall (the prop is clipped against it).
         let y = from, through = 0;
-        while (solid(cx, y) && through < 10) { y += 1; through += 1; }
+        while (solid(cx, y) && through < Li(10)) { y += 1; through += 1; }
         cache.set(dx, (solid(cx, y) ? from : PW.supportBelow(world, cx, y)) - row);
       }
       return cache.get(dx);
@@ -611,7 +635,7 @@
       PW.set(world, x, y, M.AIR);
       if (particles && F && (PW.hash2(x, y) & 1) === 0) {
         const r1 = (PW.hash3(x, y, 3) & 255) / 255 - 0.5, r2 = (PW.hash3(x, y, 5) & 255) / 255;
-        particles.spawn(x + 0.5, y + 0.5, r1 * 70, -15 - r2 * 45, breaksTo[id] || M.DEBRIS, paint, F.LAND, 6);
+        particles.spawn(x + 0.5, y + 0.5, r1 * 70 / SCALE_K, (-15 - r2 * 45) / SCALE_K, breaksTo[id] || M.DEBRIS, paint, F.LAND, 6);
       }
     }
     record.broken = true;
@@ -635,7 +659,8 @@
   }
 
   PW.props = {
-    createProp, compose, place, drum, keg, crate, ammoBox, crateStack, drumPair, mineCar, gasRack, timberCrib, sandbags,
+    createProp, compose, place, drum, keg, crate, ammoBox, crateStack, drumPair, mineCar, gasRack, timberCrib,
+    sandbags: (random, bags, courses) => reduceProp(sandbags(random, bags, courses), SCALE_K), reduceProp,
     caveBoulder, surfaceBoulder, stalagmite, stalactite, floorProfile, ceilingProfile, ceilingAbove, layRails, furnishMine, decorateCaves,
     shatter, afterBlast, COVER,
   };

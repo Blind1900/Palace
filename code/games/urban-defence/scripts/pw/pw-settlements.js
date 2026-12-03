@@ -53,7 +53,7 @@
   function terracePad(world, x0, x1, padY, ramp = 0.9) {
     const W = world.width;
     // The land as it was, for the edges and the batters.
-    const lo = Math.max(1, x0 - 900), hi = Math.min(W - 2, x1 + 900);
+    const lo = Math.max(1, x0 - Li(900)), hi = Math.min(W - 2, x1 + Li(900));
     const land = world.groundTop.slice(lo, hi + 1), natural = (x) => land[x - lo];
     const smoothstep = (t) => t * t * (3 - 2 * t);
     const goals = new Map();
@@ -63,7 +63,7 @@
       const edge = side < 0 ? x0 : x1;
       if (edge < lo || edge > hi) continue;
       const h = padY - natural(edge);
-      const L = Math.min(880, Math.ceil(Math.abs(h) * 1.5 / ramp));
+      const L = Math.min(Li(880), Math.ceil(Math.abs(h) * 1.5 / ramp));
       for (let d = 1; d <= L; d += 1) {
         const x = edge + side * d;
         if (x < lo || x > hi) break;
@@ -73,7 +73,7 @@
     }
     for (const [x, goal] of goals) shapeColumn(world, x, goal, x >= x0 && x <= x1);
     // Plants and rocks that lost the ground under them (a hilltop cut away) fall, as after a blast.
-    const box = { x0: from, y0: padY - 1200, x1: to, y1: padY + 300 };
+    const box = { x0: from, y0: padY - Li(1200), x1: to, y1: padY + Li(300) };
     if (PW.flora) PW.flora.afterBlast(world, null, box);
     if (PW.props) PW.props.afterBlast(world, null, box);
     (world.pads || (world.pads = [])).push({ x0, x1, y: padY, from, to, edges: [padY - natural(Math.max(lo, x0)), padY - natural(Math.min(hi, x1))] });
@@ -99,11 +99,11 @@
       // under a later street raise, was half the eternal 19 cells - the fill's lenses the
       // other half)
       const inMadeCut = (world.settlements || []).some((st) => st.madeGround && st.madeGround.ends && x >= st.madeGround.ends[0] && x <= st.madeGround.ends[1]);
-      for (let y = goal; y < goal + 3; y += 1) {
+      for (let y = goal; y < goal + Li(3); y += 1) {
         if ((mat[y * W + x] & 63) === M.WATER) continue;
         PW.set(world, x, y, (inMadeCut ? M.FILL : pad ? M.TOPSOIL : M.GRASS) | (PW.hash2(x, y) & 3) << 6, { quiet: true });
       }
-      for (let y = goal - 200; y < goal; y += 1) PW.setLayer(world, 'deco', x, y, 0);
+      for (let y = goal - Li(200); y < goal; y += 1) PW.setLayer(world, 'deco', x, y, 0);
     } else {
       // Fill: soil up to the goal, grass on top outside the pads.
       // (inside a town's made-ground span the ground IS made ground: a re-seat's pad fill
@@ -112,13 +112,13 @@
       // matrices and every fix aimed at the wrong author)
       const inMade = (world.settlements || []).some((st) => st.madeGround && st.madeGround.ends && x >= st.madeGround.ends[0] && x <= st.madeGround.ends[1]);
       for (let y = goal; y < natural; y += 1) {
-        const id = inMade ? M.FILL : y < goal + 3 && !pad ? M.GRASS : y < goal + 14 ? M.TOPSOIL : M.SOIL;
+        const id = inMade ? M.FILL : y < goal + Li(3) && !pad ? M.GRASS : y < goal + Li(14) ? M.TOPSOIL : M.SOIL;
         PW.set(world, x, y, id | (PW.hash2(x, y) & 3) << 6, { quiet: true });
         PW.setLayer(world, 'deco', x, y, 0);   // whatever stood here is buried by the fill
       }
     }
     // Wild deco above the new ground in the pad is cleared (grass regrows on the shoulders).
-    if (pad) for (let y = goal - 60; y < goal + 4; y += 1) PW.setLayer(world, 'deco', x, y, 0);
+    if (pad) for (let y = goal - Li(60); y < goal + Li(4); y += 1) PW.setLayer(world, 'deco', x, y, 0);
     return true;
   }
   // The deepest cut or fill a pad laid out on the land may take (about 1.4 m): deeper than that,
@@ -137,8 +137,8 @@
     let d = 0;
     for (; d < limit; d += 1) {
       const k = x + dir * d;
-      if (k < 40 || k > world.width - 40 || (PW.get(world, k, world.groundTop[k]) & 63) === M.WATER) break;
-      if (d >= 16 && Math.abs(world.groundTop[k] - world.groundTop[k - dir * 16]) > 9) break;
+      if (k < Li(40) || k > world.width - Li(40) || (PW.get(world, k, world.groundTop[k]) & 63) === M.WATER) break;
+      if (d >= Li(16) && Math.abs(world.groundTop[k] - world.groundTop[k - dir * Li(16)]) > 9 * Li(16) / 16) break;
     }
     return d;
   }
@@ -922,17 +922,18 @@
     for (let s = 0; s <= n; s += 1) {
       const x = Math.round(x0 + (x1 - x0) * s / n), y = Math.round(y0 + (y1 - y0) * s / n);
       decoAir(world, x, y, STEEL.lit);
-      decoAir(world, x, y + 1, STEEL.dark);
+      if (Li(2) > 1) decoAir(world, x, y + 1, STEEL.dark);
     }
   }
   // Czech hedgehog, 1.3 m: two beams cross at the hub (the third is seen end-on), feet on the ground.
   function hedgehog(world, hx) {
-    const footL = hx - 10, footR = hx + 10;
+    const footL = hx - Li(10), footR = hx + Li(10);
     const gL = world.groundTop[footL] - 1, gR = world.groundTop[footR] - 1;
-    const hubY = Math.round((gL + gR) / 2) - 9;
+    const hubY = Math.round((gL + gR) / 2) - Li(9);
     beam(world, footL, gL - 1, hx + Math.round((hx - footL) * 0.8), hubY + Math.round((hubY - gL) * 0.8));
     beam(world, footR, gR - 1, hx + Math.round((hx - footR) * 0.8), hubY + Math.round((hubY - gR) * 0.8));
-    for (let dy = -2; dy <= 1; dy += 1) for (let dx = -2; dx <= 1; dx += 1) decoAir(world, hx + dx, hubY + dy, dy < 0 && dx < 0 ? STEEL.lit : STEEL.base);
+    const HB = Li(4), h0 = -(HB >> 1), h1 = HB - (HB >> 1) - 1;
+    for (let dy = h0; dy <= h1; dy += 1) for (let dx = h0; dx <= h1; dx += 1) decoAir(world, hx + dx, hubY + dy, dy < 0 && dx < 0 ? STEEL.lit : STEEL.base);
     // Feet: the lowest cell of each beam rests on the ground.
     decoAir(world, footL, gL, STEEL.dark); decoAir(world, footR, gR, STEEL.dark);
     return { feet: [[footL, gL], [footR, gR]] };
@@ -941,15 +942,17 @@
   function concertina(world, a, b) {
     const x0 = Math.min(a, b), x1 = Math.max(a, b);
     const touches = [];
-    for (let cx = x0; cx <= x1; cx += 3) {
+    for (let cx = x0; cx <= x1; cx += Li(3)) {
       const g = world.groundTop[cx] - 1;
-      const cy = g - 6;
+      const cy = g - Li(6);
       for (let t = 0; t < 64; t += 1) {
         const angle = t / 64 * Math.PI * 2;
-        decoAir(world, Math.round(cx + Math.cos(angle) * 4), Math.round(cy + Math.sin(angle) * 6), (t & 3) ? [110, 112, 118] : [150, 152, 156]);
+        const px = Math.round(cx + Math.cos(angle) * 4 / SCALE_K), py = Math.round(cy + Math.sin(angle) * 6 / SCALE_K);
+        // (at a coarser grain the overlapping coils would fill in to a solid band: every other cell, wire)
+        if (SCALE_K === 1 || ((px + py) & 1) === 0) decoAir(world, px, py, (t & 3) ? [110, 112, 118] : [150, 152, 156]);
       }
       touches.push([cx, g]);
-      if ((cx - x0) % 24 === 0) for (let y = g; y >= g - 13; y -= 1) decoAir(world, cx, y, [96, 74, 48]);
+      if ((cx - x0) % Li(24) === 0) for (let y = g; y >= g - Li(13); y -= 1) decoAir(world, cx, y, [96, 74, 48]);
     }
     return touches;
   }
@@ -957,36 +960,36 @@
     const wall = PW.props.sandbags(random, 5, 4);
     // Start clear of anything already built (a pump house, a field), then go only as far as dry
     // land does (the line stops at a lake shore).
-    for (let shift = 0; shift < 240; shift += 1) {
+    for (let shift = 0; shift < Li(240); shift += 1) {
       let free = true;
-      for (let k = 0; k <= wall.width + 4 && free; k += 1) if (taken(x + dir * k)) free = false;
+      for (let k = 0; k <= wall.width + Li(4) && free; k += 1) if (taken(x + dir * k)) free = false;
       if (free) break;
       x += dir;
     }
     // The sandbag wall's seat: a small emplacement dug into the first stretch of dry ground outward
     // that takes one - where the land in front of a town climbs too steeply for that, on the crest
     // above it (the line holds the high ground; it is never dug into a cliff).
-    const dryAt = (k) => k >= 20 && k <= world.width - 20 && !taken(k) && (PW.get(world, k, world.groundTop[k]) & 63) !== M.WATER;
+    const dryAt = (k) => k >= Li(20) && k <= world.width - Li(20) && !taken(k) && (PW.get(world, k, world.groundTop[k]) & 63) !== M.WATER;
     let left = null, seat = null;
-    for (let s = 0; s <= 400 && left === null; s += 4) {
+    for (let s = 0; s <= Li(400) && left === null; s += Li(4)) {
       const l = dir > 0 ? x + s : x - s - wall.width;
-      if (!dryAt(l - 2) || !dryAt(l + wall.width + 2)) { if (s > 0 && !dryAt(dir > 0 ? l : l + wall.width)) break; continue; }
-      const y = medianGround(world, l - 2, l + wall.width + 2);
-      if (padDepth(world, l - 2, l + wall.width + 2, y) <= PAD_DEPTH * 2) { left = l; seat = y; }
+      if (!dryAt(l - Li(2)) || !dryAt(l + wall.width + Li(2))) { if (s > 0 && !dryAt(dir > 0 ? l : l + wall.width)) break; continue; }
+      const y = medianGround(world, l - Li(2), l + wall.width + Li(2));
+      if (padDepth(world, l - Li(2), l + wall.width + Li(2), y) <= PAD_DEPTH * 2) { left = l; seat = y; }
     }
     if (left === null) return null;
     x = dir > 0 ? left : left + wall.width;
     // From there the line runs on as far as dry land does (it stops at a lake shore), and not up a
     // mountainside: it stops where the land climbs steeper than about 35°.
     let reach = 0;
-    while (reach < wall.width + 214) {
+    while (reach < wall.width + Li(214)) {
       const k = x + dir * reach;
       if (!dryAt(k)) break;
-      if (reach > wall.width + 8 && Math.abs(world.groundTop[k] - world.groundTop[k - dir * 8]) > 5) break;
+      if (reach > wall.width + Li(8) && Math.abs(world.groundTop[k] - world.groundTop[k - dir * Li(8)]) > 5 * Li(8) / 8) break;
       reach += 1;
     }
-    if (reach < wall.width + 4) return null;
-    terracePad(world, left - 2, left + wall.width + 2, seat);
+    if (reach < wall.width + Li(4)) return null;
+    terracePad(world, left - Li(2), left + wall.width + Li(2), seat);
     const cover = PW.props.place(world, wall, left + wall.anchorX, seat, { kind: 'sandbags', setting: 'defence' });
     if (!cover) {
       const blockers = {};
@@ -998,12 +1001,12 @@
     }
     const hedgehogs = [];
     for (let k = 0; k < 3; k += 1) {
-      const d = wall.width + 54 + k * 46;
-      if (d + 12 < reach) hedgehogs.push(hedgehog(world, x + dir * d));
+      const d = wall.width + Li(54) + k * Li(46);
+      if (d + Li(12) < reach) hedgehogs.push(hedgehog(world, x + dir * d));
     }
-    const wireFrom = x + dir * (wall.width + 18), wireTo = x + dir * Math.min(wall.width + 200, reach - 8);
-    const wire = (wireTo - wireFrom) * dir > 12 ? concertina(world, wireFrom, wireTo) : [];
-    const far = x + dir * Math.min(wall.width + 214, reach);
+    const wireFrom = x + dir * (wall.width + Li(18)), wireTo = x + dir * Math.min(wall.width + Li(200), reach - Li(8));
+    const wire = (wireTo - wireFrom) * dir > Li(12) ? concertina(world, wireFrom, wireTo) : [];
+    const far = x + dir * Math.min(wall.width + Li(214), reach);
     return { cover, hedgehogs, wire, span: [Math.min(left, far), Math.max(left + wall.width, far)] };
   }
 
@@ -1351,11 +1354,11 @@
       const extent = [streetLeft, streetRight, ...settlement.buildings.flatMap((b) => [b.works[0], b.works[1]]),
         ...settlement.buildings.flatMap((b) => [b.field, b.lotField]).filter(Boolean).flatMap((f) => [f.x0, f.x1])];
       const front = (d) => {
-        if (settlement.runway && d === dir) return d > 0 ? Math.max(settlement.runway.from, settlement.runway.to) + 40 : Math.min(settlement.runway.from, settlement.runway.to) - 40;
-        return d > 0 ? Math.max(...extent) + 40 : Math.min(...extent) - 40;
+        if (settlement.runway && d === dir) return d > 0 ? Math.max(settlement.runway.from, settlement.runway.to) + Li(40) : Math.min(settlement.runway.from, settlement.runway.to) - Li(40);
+        return d > 0 ? Math.max(...extent) + Li(40) : Math.min(...extent) - Li(40);
       };
       const builtOn = (x) => [footprints, ...world.settlements.map((s) => s.footprints || [])]
-        .some((spans) => spans.some(([a, c]) => x >= a - 6 && x <= c + 6));
+        .some((spans) => spans.some(([a, c]) => x >= a - Li(6) && x <= c + Li(6)));
       for (const d of neutral ? [-1, 1] : [dir]) {
         const start = front(d);
         // The line's own street end is where it starts, so only other works count as taken.

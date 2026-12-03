@@ -567,7 +567,7 @@
     const record = { kind: CATEGORY[type], type, anchorX: x, row, seed, size, look: options.look || null,
       profile: ground.freeze(), x: placed.x, y: placed.y, width: placed.width, height: placed.height,
       foot: placed.foot, footX0: placed.footX0, mask: placed.mask,
-      trunk: sprite.trunk ? { x0: x, y0: row - 3, x1: Math.round(x + sprite.trunk.dx), y1: Math.round(row + sprite.trunk.dy) } : null };
+      trunk: sprite.trunk ? { x0: x, y0: row - Math.max(1, Math.round(3 / SK())), x1: Math.round(x + sprite.trunk.dx), y1: Math.round(row + sprite.trunk.dy) } : null };
     (world.flora || (world.flora = [])).push(record);
     if (placed.unveil && placed.unveil.n) {
       record.unveil = placed.unveil;
@@ -581,7 +581,8 @@
   // a line (a trunk or bough never breaks), leaves where a quarter of the block is leaf (the crown
   // keeps its outline), the anchor, foot and trunk over k. At k = 1 neither runs.
   const SK = () => (PW.SCALE && PW.SCALE.k) || 1;
-  const bigGround = (g, k) => Object.assign((dx) => g(dx / k) * k, { surface: (dx) => g.surface(dx / k) * k, freeze: g.freeze });
+  // (a prop's floor profile has no surface of its own: its ground is its surface)
+  const bigGround = (g, k) => Object.assign((dx) => g(dx / k) * k, { surface: (dx) => (g.surface || g)(dx / k) * k, freeze: g.freeze });
   function reduceSprite(s, k) {
     const W = Math.ceil(s.width / k), H = Math.ceil(s.height / k), out = createSprite(W, H);
     for (let y = 0; y < H; y += 1) for (let x = 0; x < W; x += 1) {
@@ -1659,7 +1660,7 @@
         const below = mat[(y + 1) * W + x] & ID_MASK;
         if (PW.mat.phase[below] >= PW.PHASE.POWDER || PW.getLayer(world, 'deco', x, y + 1) || inPlant(x, y)) continue;
         // (the whole tuft above it goes)
-        for (let k = y; k >= y - 30 && (PW.getFlags(world, x, k) & PW.FLAG.FLORA) && PW.getLayer(world, 'deco', x, k); k -= 1) {
+        for (let k = y; k >= y - Math.max(1, Math.round(30 / SK())) && (PW.getFlags(world, x, k) & PW.FLAG.FLORA) && PW.getLayer(world, 'deco', x, k); k -= 1) {
           const color = PW.getLayer(world, 'deco', x, k);
           PW.setLayer(world, 'deco', x, k, 0);
           PW.setFlag(world, x, k, PW.FLAG.FLORA | PW.FLAG.WOOD | PW.FLAG.CHARRED, false);
@@ -1677,8 +1678,8 @@
       if (blocked[x]) continue;
       const y = world.groundTop[x];
       if ((PW.get(world, x, y) & ID_MASK) !== M.GRASS) continue;
-      const tall = Math.max(0, meadow(x)) * 9;
-      const clump = clumping(x) + ((PW.hash2(x, 3) & 15) - 7.5) / 20;
+      const tall = Math.max(0, meadow(x * SK())) * 9;
+      const clump = clumping(x * SK()) + ((PW.hash2(x, 3) & 15) - 7.5) / 20;
       if (clump < -0.25) continue;
       const h = Math.round(2 + clump * 4 + tall * (0.6 + (PW.hash2(x, 5) & 7) / 14));
       tuft(world, x, y, h);
@@ -1689,6 +1690,8 @@
   const BLADES = [[88, 124, 54], [64, 96, 42], [100, 136, 62], [76, 110, 48], [110, 140, 66]];
   const FLOWERS = [[226, 220, 206], [236, 200, 70], [180, 120, 210], [220, 96, 110], [150, 190, 240]];
   function tuft(world, x, y, h) {
+    const k1 = SK();
+    if (k1 > 1) h = Math.max(1, Math.round(h / k1));   // (h in today's cells)
     const plantCell = (cx, cy, color) => {
       if ((PW.get(world, cx, cy) & ID_MASK) !== M.AIR || PW.getLayer(world, 'deco', cx, cy)) return false;
       PW.setLayer(world, 'deco', cx, cy, color);
@@ -1705,13 +1708,15 @@
       if (!plantCell(bx, y - i, shadeColor(color, k))) break;
       drawn += 1;
     }
-    if (drawn === h && (PW.hash2(x, 17) % 97) === 0 && h >= 3) {
+    if (drawn === h && (PW.hash2(x, 17) % 97) === 0 && h >= (k1 > 1 ? 1 : 3)) {
       const f = FLOWERS[PW.hash2(x, 19) % FLOWERS.length];
       const top = y - h - 1;
       plantCell(x, top, rgb(f[0], f[1], f[2]));
-      plantCell(x + 1, top, rgb(f[0], f[1], f[2]));
-      plantCell(x, top - 1, shadeColor(f, 1.12));
-      plantCell(x + 1, top + 1, rgb(236, 210, 80));
+      if (k1 === 1) {
+        plantCell(x + 1, top, rgb(f[0], f[1], f[2]));
+        plantCell(x, top - 1, shadeColor(f, 1.12));
+        plantCell(x + 1, top + 1, rgb(236, 210, 80));
+      }
     }
     return drawn;
   }
@@ -1732,9 +1737,12 @@
   function generateVegetation(world, layout, seed) {
     const random = PW.createRandom(seed + 991);
     const W = world.width;
-    const blocked = blockedColumns(world);
+    // (the rescale: spacing, margins and reaches in world cells; plant sizes stay in today's cells)
+    const KS = SK(), Lv = (n) => n / KS;
+    const Lvi = (n) => (KS === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / KS)));
+    const blocked = blockedColumns(world, Lvi(24));
     const clearOf = (x, half) => {
-      for (let k = Math.round(x - half); k <= x + half; k += 3) if (k < 0 || k >= W || blocked[k]) return false;
+      for (let k = Math.round(x - half); k <= x + half; k += Lvi(3)) if (k < 0 || k >= W || blocked[k]) return false;
       return true;
     };
     const nearWater = (x, margin) => layout.lakes.some((lake) => x > (lake.left ?? lake.x - lake.half) - margin
@@ -1742,7 +1750,7 @@
     const topId = (x) => PW.get(world, x, world.groundTop[x]) & ID_MASK;
     const soil = (x) => { const id = topId(x); return id === M.GRASS || id === M.TOPSOIL || id === M.SOIL || id === M.CLAY; };
     const rocky = (x) => { const id = topId(x); return soil(x) || id === M.GRAVEL || id === M.STONE || id === M.SAND; };
-    const slopeAt = (x) => Math.abs(world.groundTop[Math.min(W - 1, x + 8)] - world.groundTop[Math.max(0, x - 8)]) / 16;
+    const slopeAt = (x) => Math.abs(world.groundTop[Math.min(W - 1, x + Lvi(8))] - world.groundTop[Math.max(0, x - Lvi(8))]) / (2 * Lvi(8));
     const forest = PW.createNoise1D(seed + 7, 600);
     const next = () => random.int(1, 2147483646);
     const feet = new Uint8Array(W);   // columns under trunks, roots and bushes: no boulder on them
@@ -1750,66 +1758,66 @@
     const markFeet = (x0, x1, margin) => { for (let k = Math.max(0, Math.round(x0 - margin)); k <= Math.min(W - 1, x1 + margin); k += 1) feet[k] = 1; };
     const grow = (type, x, size) => {
       const record = plant(world, type, x, { seed: next(), size });
-      if (record.foot) markFeet(record.footX0, record.footX0 + record.foot.length - 1, 6);
+      if (record.foot) markFeet(record.footX0, record.footX0 + record.foot.length - 1, Lvi(6));
       return record;
     };
 
     // Trees and bushes, in forests of varying density.
     const stats = world.vegetationStats = { candidates: 0, water: 0, ground: 0, crowded: 0, rocks: 0, planted: 0, tops: {} };
     let trees = 0;
-    for (let x = 80; x < W - 80;) {
+    for (let x = Lvi(80); x < W - Lvi(80);) {
       // (the wild land is mostly mountainside: forest closes in on its slopes, as in a valley)
-      const density = forest(x) + (layout.baseY - world.groundTop[x] > 120 ? 0.3 : 0);
-      const gap = density > 0.25 ? random.int(12, 28) : density > -0.2 ? random.int(26, 60) : random.int(50, 110);
+      const density = forest(x * KS) + (layout.baseY - world.groundTop[x] > Lvi(120) ? 0.3 : 0);
+      const gap = Lvi(density > 0.25 ? random.int(12, 28) : density > -0.2 ? random.int(26, 60) : random.int(50, 110));
       x += gap;
       // Skip straight over streets, runways and fields: only wild land is sampled.
-      while (x < W - 80 && blocked[x]) x += 1;
-      if (x >= W - 80) continue;
+      while (x < W - Lvi(80) && blocked[x]) x += 1;
+      if (x >= W - Lvi(80)) continue;
       stats.candidates += 1;
-      if (nearWater(x, 46)) { stats.water += 1; continue; }
+      if (nearWater(x, Lvi(46))) { stats.water += 1; continue; }
       const slope = slopeAt(x);
       // Old scree is colonised by pioneers: here and there a conifer, a birch or a bush where the
       // apron has eased off; the rest of it stays bare.
       const pioneer = topId(x) === M.GRAVEL && slope < 1.2 && random() < 0.55;
       if (!soil(x) && !pioneer) { stats.ground += 1; stats.tops[PW.mat.names[topId(x)]] = (stats.tops[PW.mat.names[topId(x)]] || 0) + 1; continue; }
       // (high on a mountain only conifers and dead snags hold on, near the tree line)
-      const altitude = Math.max(layout.baseY - world.groundTop[x], layout.relief && layout.relief[x] > 0.5 ? 540 : 0);
+      const altitude = Math.max(layout.baseY - world.groundTop[x], layout.relief && layout.relief[x] > 0.5 ? Lvi(540) : 0);
       const roll = random();
       let type, size;
       if (pioneer) { type = roll < 0.55 ? 'conifer' : roll < 0.75 ? 'birch' : 'bush'; size = type === 'bush' ? random.range(12, 22) : random.range(90, 170); }
       else if (slope > 1.5) { type = 'bush'; size = random.range(12, 24); }
-      else if (altitude > 520) { type = roll < 0.55 ? 'deadTree' : 'conifer'; size = type === 'deadTree' ? random.range(70, 130) : random.range(110, 190); }
-      else if (altitude > 260 || slope > 1) { type = roll < 0.7 ? 'conifer' : 'broadleaf'; size = type === 'conifer' ? random.range(150, 290) : random.range(120, 200); }
+      else if (altitude > Lvi(520)) { type = roll < 0.55 ? 'deadTree' : 'conifer'; size = type === 'deadTree' ? random.range(70, 130) : random.range(110, 190); }
+      else if (altitude > Lvi(260) || slope > 1) { type = roll < 0.7 ? 'conifer' : 'broadleaf'; size = type === 'conifer' ? random.range(150, 290) : random.range(120, 200); }
       else if (roll < 0.5) { type = 'broadleaf'; size = random.range(120, 230); }
       else if (roll < 0.72) { type = 'conifer'; size = random.range(140, 260); }
       else if (roll < 0.86) { type = 'birch'; size = random.range(110, 180); }
       else { type = 'bush'; size = random.range(18, 38); }
       const half = type === 'bush' ? size * 1.6 : type === 'conifer' ? size * 0.3 : size * 0.55;
-      if (!clearOf(x, half * 0.75)) { stats.crowded += 1; continue; }
-      if (!footClear(x, type === 'bush' ? half : size * 0.08)) { stats.rocks += 1; continue; }
+      if (!clearOf(x, Lv(half * 0.75))) { stats.crowded += 1; continue; }
+      if (!footClear(x, Lv(type === 'bush' ? half : size * 0.08))) { stats.rocks += 1; continue; }
       grow(type, x, size);
       stats.planted += 1;
       if (type !== 'bush') trees += 1;
       // Undergrowth around trunks.
       if (random() < 0.6) {
-        const bx = x + random.int(-60, 60);
+        const bx = x + Lvi(random.int(-60, 60));
         const bushSize = random.range(14, 30);
-        if (bx > 40 && bx < W - 40 && soil(bx) && slopeAt(bx) < 1.6 && !nearWater(bx, 40) && clearOf(bx, bushSize * 1.6) && footClear(bx, bushSize * 1.6)) {
+        if (bx > Lvi(40) && bx < W - Lvi(40) && soil(bx) && slopeAt(bx) < 1.6 && !nearWater(bx, Lvi(40)) && clearOf(bx, Lv(bushSize * 1.6)) && footClear(bx, Lv(bushSize * 1.6))) {
           grow('bush', bx, bushSize);
         }
       }
     }
     // The wild land always holds some woodland: more trees on gentle soil if chance left too few.
     for (let i = 0; i < 12000 && trees < MIN_TREES; i += 1) {
-      const x = random.int(80, W - 80);
+      const x = random.int(Lvi(80), W - Lvi(80));
       const scree = topId(x) === M.GRAVEL, slope = slopeAt(x);
       // (conifers hold on to mountainsides up to about 56°; broadleaves want gentler ground)
-      if (blocked[x] || !(soil(x) || scree) || nearWater(x, 46) || slope > 1.5) continue;
-      const type = scree || slope > 1 || layout.baseY - world.groundTop[x] > 260 ? 'conifer' : random() < 0.6 ? 'broadleaf' : 'birch';
+      if (blocked[x] || !(soil(x) || scree) || nearWater(x, Lvi(46)) || slope > 1.5) continue;
+      const type = scree || slope > 1 || layout.baseY - world.groundTop[x] > Lvi(260) ? 'conifer' : random() < 0.6 ? 'broadleaf' : 'birch';
       const size = type === 'conifer' ? random.range(140, 240) : random.range(110, 190);
       const half = type === 'conifer' ? size * 0.3 : size * 0.55;
       // (hedgerow trees may stand close to fields and streets, their crowns reaching over)
-      if (!clearOf(x, half * 0.35) || !footClear(x, size * 0.08)) continue;
+      if (!clearOf(x, Lv(half * 0.35)) || !footClear(x, Lv(size * 0.08))) continue;
       grow(type, x, size);
       stats.planted += 1;
       trees += 1;
@@ -1818,9 +1826,9 @@
     // roots. Rocks big enough to hide a crouched trooper are solid cover; pebbles stay scenery.
     const coverRock = (x, size) => {
       const row = world.groundTop[x];
-      const rock = PW.props.surfaceBoulder(PW.createRandom(next()), size, PW.props.floorProfile(world, x, row, row - Math.round(size * 2) - 40));
+      const rock = PW.props.surfaceBoulder(PW.createRandom(next()), size, PW.props.floorProfile(world, x, row, row - Math.round(Lv(size) * 2) - Lvi(40)));
       const record = PW.props.place(world, rock, x, row, { kind: 'boulder', setting: 'surface' });
-      if (record) markFeet(record.x0, record.x1, 4);
+      if (record) markFeet(record.x0, record.x1, Lvi(4));
       return !!record;
     };
     // Rocks gather where mountains shed them: thick near the summits and on the talus at their
@@ -1828,20 +1836,21 @@
     const talus = layout.talus || [];
     const rockiness = (x) => {
       const high = layout.relief ? Math.max(0, Math.min(1, (layout.relief[x] - 0.55) / 0.3)) : 0;
-      const foot = talus.some((a) => x >= a.x0 - 30 && x <= a.x1 + 30) ? 1 : 0;
+      const foot = talus.some((a) => x >= a.x0 - Lvi(30) && x <= a.x1 + Lvi(30)) ? 1 : 0;
       return 0.18 + 0.82 * Math.max(high, foot);
     };
     let cover = 0;
-    for (let i = 0, n = Math.round(1100 * W / 16384); i < n; i += 1) {
-      const x = random.int(60, W - 60);
+    for (let i = 0, n = Math.round(1100 * W * KS / 16384); i < n; i += 1) {
+      const x = random.int(Lvi(60), W - Lvi(60));
       if (random() > rockiness(x)) continue;
-      if (blocked[x] || !rocky(x) || nearWater(x, 8)) continue;
+      if (blocked[x] || !rocky(x) || nearWater(x, Lvi(8))) continue;
       const altitude = layout.baseY - world.groundTop[x];
-      let size = random.range(8, altitude > 300 ? 26 : 20);
-      if (!clearOf(x, size + 6) || !footClear(x, size + 4)) continue;
+      let size = random.range(8, altitude > Lvi(300) ? 26 : 20);
+      if (!clearOf(x, Lv(size) + Lvi(6)) || !footClear(x, Lv(size) + Lvi(4))) continue;
       // A big rock only rests where it would not roll (under ~35 degrees); on steeper ground only
       // small stones stay put.
-      const lie = Math.abs(world.groundTop[Math.min(W - 1, x + Math.round(size))] - world.groundTop[Math.max(0, x - Math.round(size))]) / (2 * size);
+      const sr = Lv(size);
+      const lie = Math.abs(world.groundTop[Math.min(W - 1, x + Math.round(sr))] - world.groundTop[Math.max(0, x - Math.round(sr))]) / (2 * sr);
       if (lie > 1.2) size = random.range(5, 9);
       if (size >= 11 && PW.props) {
         if (coverRock(x, size)) cover += 1;
@@ -1853,11 +1862,11 @@
     // on gentle ground if chance left too few.
     const why = stats.coverMisses = { blocked: 0, ground: 0, slope: 0, crowded: 0, place: 0 };
     for (let i = 0; i < 12000 && cover < MIN_COVER_ROCKS; i += 1) {
-      const x = random.int(60, W - 60), size = random.range(11, 15);
+      const x = random.int(Lvi(60), W - Lvi(60)), size = random.range(11, 15);
       if (blocked[x]) { why.blocked += 1; continue; }
-      if (!rocky(x) || nearWater(x, 8)) { why.ground += 1; continue; }
+      if (!rocky(x) || nearWater(x, Lvi(8))) { why.ground += 1; continue; }
       if (slopeAt(x) > 1.3) { why.slope += 1; continue; }
-      if (!clearOf(x, size) || !footClear(x, size * 0.6)) { why.crowded += 1; continue; }
+      if (!clearOf(x, Lv(size)) || !footClear(x, Lv(size * 0.6))) { why.crowded += 1; continue; }
       if (coverRock(x, size)) cover += 1; else why.place += 1;
     }
     stats.cover = cover;
@@ -1866,21 +1875,21 @@
       if (lake.left === undefined) continue;
       for (const [edge, inward] of [[lake.left, 1], [lake.right, -1]]) {
         const spots = [];
-        for (let d = -24; d <= 70; d += 1) {
+        for (let d = -Lvi(24); d <= Lvi(70); d += 1) {
           const x = edge + inward * d;
           // (and not where a boulder already sits on the bank)
-          if (x < 2 || x >= W - 2 || blocked[x] || !footClear(x, 10)) continue;
+          if (x < 2 || x >= W - 2 || blocked[x] || !footClear(x, Lvi(10))) continue;
           const surface = world.groundTop[x];
           const bed = PW.supportBelow(world, x, surface, true);
           const depth = bed - surface;
           const wet = (PW.get(world, x, surface) & ID_MASK) === M.WATER;
           // In the shallows, or on the bank right at the waterline (not up a steep bank, whose loose
           // shore sand slides down into the lake).
-          if ((wet && depth <= 22) || (!wet && d < 0 && lake.level - surface <= 5 && (soil(x) || topId(x) === M.SAND) && slopeAt(x) <= 0.5)) spots.push(x);
+          if ((wet && depth <= Lvi(22)) || (!wet && d < 0 && lake.level - surface <= Lvi(5) && (soil(x) || topId(x) === M.SAND) && slopeAt(x) <= 0.5)) spots.push(x);
         }
         let last = -100;
         for (const x of spots) {
-          if (Math.abs(x - last) < 9 || random() < 0.55) continue;
+          if (Math.abs(x - last) < Lvi(9) || random() < 0.55) continue;
           plant(world, 'reeds', x, { seed: next(), size: random.range(14, 34) });
           last = x;
         }
@@ -1893,7 +1902,7 @@
 
   PW.generateVegetation = generateVegetation;
 
-  PW.flora = { plant, fell, regenerate, afterBlast, strike, settle, step, recordAt, shed, land, cut, makeGround, frozenGround, FLAT, tuft, bendReach, AIR_DRAG, loose, splitPiece, unflex,
+  PW.flora = { drawAt, plant, fell, regenerate, afterBlast, strike, settle, step, recordAt, shed, land, cut, makeGround, frozenGround, FLAT, tuft, bendReach, AIR_DRAG, loose, splitPiece, unflex,
     leafSway, swayTable, swayCalm };
   PW.vegetation = { broadleaf, conifer, birch, bush, deadTree, boulder, reeds, stamp, createSprite, foliage, limb, trim, spanDrop, spanRise };
 })();
