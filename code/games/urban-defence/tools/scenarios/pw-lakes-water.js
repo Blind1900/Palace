@@ -104,7 +104,10 @@ if (lake) {
       let broke = false;
       for (let t = 0; t < 18 && !broke; t += 1) { pwApp.stepWorld(10); if (br.broken || !br.built) broke = true; }
       check(broke, `a blast breaks it (${broke ? 'broken' : 'still whole'})`);
-      const r2 = eng.drop(bank - sci(200), 'capital', 'modern', 'right');
+      // (beside it: the first spot back from the bank that takes a seed - at k=2 on seed 3 the one
+      // 200 back took none)
+      let r2 = null;
+      for (const d of [200, 260, 140, 320, 400, 480]) { r2 = eng.drop(bank - sci(d), 'capital', 'modern', 'right'); if (r2 && r2.city) break; }
       const c2 = r2 && r2.city;
       for (let s = 0; s < 240 && !br.built; s += 1) secs(1);
       check(!!c2 && c2.level < 5 && br.built, `a new town beside it - level ${c2 ? c2.level : '-'}, under a bridge's level - has its mini cores mend it (${br.built ? 'standing' : 'still broken'})`);

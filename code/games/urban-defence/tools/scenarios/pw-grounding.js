@@ -59,8 +59,12 @@ for (const record of props) {
 }
 check(unsupported === 0, `every prop rests on (or hangs from) solid ground (${props.length} props ${JSON.stringify(bySetting)}; ${unsupported} unsupported columns)`);
 const mineProps = props.filter((r) => r.setting === 'mine' || r.setting === 'storage');
+// (retired past the flip, the user's pick a: the labyrinth replaces it)
+if (PW.RETIRED) check(mineProps.length === 0, `retired: no mines, no mine cover (${mineProps.length} props)`);
+else {
 const shortest = Math.min(...mineProps.map((r) => r.y1 - r.y0 + 1));
 check(mineProps.length >= 6 && shortest >= 11, `mines hold cover tall enough to hide a crouched trooper (${mineProps.length} props, shortest ${shortest} cells vs crouch 9)`);
+}
 // Formations need a cave section at least 22 cells high (a trooper is 25).
 const roomy = (layout.caves || []).some((cave) => cave.points.some((p) => p.r >= 12));
 check(!roomy || props.filter((r) => r.setting === 'cave').length >= 1, `caves hold stalagmites, stalactites and boulders (${props.filter((r) => r.setting === 'cave').length}; roomy caves ${roomy})`);
@@ -68,6 +72,7 @@ check(props.filter((r) => r.setting === 'surface').length >= 2, `big surface bou
 let impassable = 0;
 for (const record of props) for (const index of record.cells) if (!passable[world.mat[index] & 63]) impassable += 1;
 check(impassable === 0, `units can walk through every cover cell (${impassable} blocking cells)`);
+if (!PW.RETIRED) {
 const target = mineProps.find((r) => r.kind === 'mineCar') || mineProps[0];
 const floorRow = target.y1 + 1;
 // (the shot comes from open tunnel on whichever side of the cover has room)
@@ -79,6 +84,7 @@ const headShot = PW.traceShot(world, sx, target.y0 - 3, ex, target.y0 - 3);
 check(!!crouchShot && PW.props.COVER[crouchShot.id] === 1, `a shot at crouch height stops in the ${target.kind} (${crouchShot ? PW.mat.names[crouchShot.id] : 'nothing'} at ${crouchShot ? crouchShot.x - target.x0 : '-'})`);
 const targetCells = new Set(target.cells);
 check(!headShot || !targetCells.has(headShot.y * W + headShot.x), `a shot over the top of the ${target.kind} is not stopped by it (${headShot ? `${PW.mat.names[headShot.id]} beyond it` : 'clear'})`);
+}
 
 // 4. Structure bases: the farms' water pipes into their lakes, fields, defences.
 // (N160, the user's: no pump design - the pipe just connects to the body of water: its open end

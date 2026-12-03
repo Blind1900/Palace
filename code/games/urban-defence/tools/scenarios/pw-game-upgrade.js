@@ -105,6 +105,9 @@ check(bar.every((t) => /\d+\+\d+$/.test(t)), `the bar shows both prices (${bar.j
 // 4. The RUSH TUNNEL tool: a click in one of the side's tunnels brings its next works forward.
 const S = T.state(world);
 const nets = S.networks.filter((n) => n.side === 'left');
+// (retired past the flip, the user's pick a: the labyrinth replaces it)
+if (PW.RETIRED) check(nets.length === 0, `retired: the side has no tunnel networks to rush (${nets.length})`);
+else {
 const due = (net, within) => {
   let n = 0;
   for (const seg of S.segments) {
@@ -142,6 +145,7 @@ if (net) {
     `its next minutes come sooner (cells due within a minute ${soon0} -> ${soon1}; planned digs in ${plan0.slice(0, 3).map(Math.round).join('/')} s -> ${plan1.slice(0, 3).map(Math.round).join('/')} s)`);
   check(!G.rushTunnel(m, 'left', spot.x, spot.y).ok, 'a network already rushed is not rushed twice');
 }
+}
 check(!G.rushTunnel(m, 'left', 40, 40).ok, 'nowhere in a tunnel of the side\'s, nothing is rushed');
 
 // 5. The computer buys its own levels.
@@ -152,7 +156,9 @@ check(!!ai && ai.brain.upgrades > 0, `the computer raises a city of its own (${a
 
 // 6. N96 (the user's): an HM storage room - the surplus past what a side keeps in hand goes down
 // into its strongroom as a heap of ore, and comes back up when the side runs short.
-{
+// (retired: the strongroom was the mine's - it went with the mines)
+if (PW.RETIRED) check(!(world.hmStores && world.hmStores.left), 'retired: no HM store (it was the mine\'s)');
+else {
   const MN = PW.mining;
   world.stock.left.hm = MN.HM_KEEP + 400;
   for (let s = 0; s < 40; s += 1) pwApp.stepWorld(60);

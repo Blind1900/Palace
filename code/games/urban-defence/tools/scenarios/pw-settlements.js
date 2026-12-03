@@ -77,6 +77,9 @@ for (const s of settlements) {
 }
 // Starter shafts reach ore through open tunnel.
 for (const s of settlements.filter((item) => item.core)) {
+  // (retired past the flip, the user's pick a: the labyrinth replaces it)
+  if (PW.RETIRED) check(!s.core.mine, `${s.side}: retired - no starter mine`);
+  else {
   const shaft = s.core.mine.shaft;
   const W = world.width;
   const seen = new Uint8Array(1 << 22);
@@ -97,6 +100,7 @@ for (const s of settlements.filter((item) => item.core)) {
     }
   }
   check(found, `${s.side} starter shaft reaches ore`);
+  }
   check(Boolean(s.runway), `${s.side} has a runway`);
   const devices = s.buildings.flatMap((b) => b.devices);
   const want = s.side === 'left' ? 1 : -1;

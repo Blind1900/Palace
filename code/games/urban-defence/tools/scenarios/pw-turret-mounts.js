@@ -66,7 +66,10 @@ const sound = (q) => {
 };
 const bad = [...land, ...rooms].map((q) => [q, sound(q)]).filter(([, s]) => s);
 check(land.length >= 1, `turret bases on the land before the military (${land.length})`);
-check(rooms.length >= 1, `turret bases in the bases' rooms underground (${rooms.length})`);
+// (retired past the flip, the user's pick a: the rooms were the caves' bases and the mines' storage
+// rooms - both gone; the labyrinth's rooms will hold them)
+if (PW.RETIRED) check(rooms.length === 0, `retired: no cave or mine rooms for turret bases (${rooms.length})`);
+else check(rooms.length >= 1, `turret bases in the bases' rooms underground (${rooms.length})`);
 check(bad.length === 0, `each stands flat on its floor with room over it (${bad.map(([q, s]) => `${q.at}@${q.x}: ${s}`).slice(0, 3).join('; ') || 'all'})`);
 check([...land, ...rooms].every((q) => unitOn(q)), `a turret on each (${[...land, ...rooms].filter((q) => unitOn(q)).length} of ${land.length + rooms.length})`);
 if (land[0]) await view('n103-land-turret', land[0].x, land[0].y - sci(30), 6);

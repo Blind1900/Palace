@@ -7,6 +7,8 @@ const T = PW.tunnels.state(world);
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
 const shots = [];
+// (retired past the flip, the user's pick a: the labyrinth replaces it)
+if (PW.RETIRED && ((PW.SCALE && PW.SCALE.k) || 1) > 1) { check(T.networks.length === 0, `retired at this scale: no tunnel networks (${T.networks.length})`); return { checks, shots }; }
 const view = async (name, x, y, zoomIndex) => { pwApp.focus(x, y, zoomIndex); for (let t = 0; t < 10; t += 1) await sleep(100); shots.push(await shot(name)); };
 pwApp.setPaused(true);
 // (the rescale, PW.SCALE: lengths in cells over k; k = 1 as before. The tunnels' own geometry -

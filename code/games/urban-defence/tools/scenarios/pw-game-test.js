@@ -133,11 +133,13 @@ check(trees === 0, `no tree stands inside a lot it built (${trees} plant cells s
 await view('n115-starting-capital', start.x, world.groundTop[start.x] - sci(120), 2);
 // N129 (the user's clarification): the starting base has its tunnel from the start of the game - a
 // shaft growing straight down from the centre bottom of its core bunker, at level 1.
-for (let s = 0; s < 60 && !(start.shaft && start.shaft.y - start.shaft.top > sci(60)); s += 1) secs(1);
+for (let s = 0; s < 60 && !PW.RETIRED && !(start.shaft && start.shaft.y - start.shaft.top > sci(60)); s += 1) secs(1);
 const ss = start.shaft, bunkerRec = world.buildings[start.main.owner - 1];
 const bk = bunkerRec && bunkerRec.cores && (bunkerRec.cores.find((k) => k.vault) || bunkerRec.cores[0]);
 const bcx = bk && Math.round(bk.vault ? (bk.vault.x0 + bk.vault.x1) / 2 : bk.x);
-check(!!ss && start.level === 1 && Math.abs(ss.x - bcx) <= 1 && PW.getOwner(world, ss.x, ss.top - 1) === start.main.owner && ss.y - ss.top > sci(60),
+// (retired past the flip, the user's pick a: the labyrinth replaces it)
+if (PW.RETIRED) check(!ss, `retired: the starting base digs no tunnel (${ss ? 'one' : 'none'})`);
+else check(!!ss && start.level === 1 && Math.abs(ss.x - bcx) <= 1 && PW.getOwner(world, ss.x, ss.top - 1) === start.main.owner && ss.y - ss.top > sci(60),
   `the starting base's tunnel grows from the centre bottom of its core bunker from the start (level ${start.level}, ${ss ? `x ${ss.x} under the core at ${bcx}, ${ss.y - ss.top} rows down by ${m.clock.toFixed(0)} s` : 'no tunnel'})`);
 if (ss) await view('n129-start-tunnel', ss.x, (ss.top + ss.y) / 2, 3);
 

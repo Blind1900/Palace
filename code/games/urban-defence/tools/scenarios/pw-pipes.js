@@ -196,7 +196,9 @@ const grownCut = () => {
   return false;
 };
 for (let s = 0; s < 40 && grownCut(); s += 1) pwApp.stepWorld(60);
-check(!!planted && water.cores.length === coresBefore + 1 && water.x1 > endBefore && !grownCut(),
+// (the planted core itself threaded - the live towns may thread cores of their own meanwhile: on
+// seed 3 at k=2 two more joined in the same 40 s)
+check(!!planted && water.cores.length >= coresBefore + 1 && water.cores.some((c) => Math.abs(c.x - planted.x) <= sci(4)) && water.x1 > endBefore && !grownCut(),
   `a planted seed core joins the bundle (${coresBefore} -> ${water.cores.length} cores, end ${endBefore} -> ${water.x1}, the grown stretch whole)`);
 if (planted) await view('pp-seed', planted.x, planted.y - sci(4), 6);
 

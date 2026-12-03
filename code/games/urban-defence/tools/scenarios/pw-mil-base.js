@@ -112,10 +112,12 @@ if (base) {
   if (rec) await view('n155-base', (rec.body.left + rec.body.right) / 2, rec.ground - sci(110), 3);
   if (gate) await view('n155-gate', gate.x, world.groundTop[gate.x] - sci(20), 7);
   if (wall) await view('n155-twall', wall.x, world.groundTop[wall.x] - sci(15), 7);
-  for (let s = 0; s < 90 && !(base.shaft && base.shaft.y > base.shaft.top + sci(60)); s += 1) secs(1);
+  for (let s = 0; s < 90 && !PW.RETIRED && !(base.shaft && base.shaft.y > base.shaft.top + sci(60)); s += 1) secs(1);
   const sh = base.shaft, w = rec && rec.canvas && rec.canvas.watch;
   const sx = w && [rec.ox + w.shaft[0], rec.ox + w.shaft[1]];
-  check(!!sh && sx && sh.x >= sx[0] && sh.x <= sx[1] && sh.y > sh.top + sci(40) && sh.level <= 2,
+  // (retired past the flip, the user's pick a: the labyrinth replaces it)
+  if (PW.RETIRED) check(!sh && !!sx, `retired: the tower digs no tunnel (${sh ? 'one' : 'none'}; the tower ${sx})`);
+  else check(!!sh && sx && sh.x >= sx[0] && sh.x <= sx[1] && sh.y > sh.top + sci(40) && sh.level <= 2,
     `it digs its own tunnel from the foot of its tower, begun at its first levels (${sh ? `shaft at ${sh.x}, ${sh.y - sh.top} down, begun at level ${sh.level}; the tower ${sx}` : 'no shaft'})`);
   if (sh) await view('n155-tower-shaft', sh.x, sh.top + sci(10), 4);
   // (levelled up, the tower stands where it stood: its tunnel still goes down under it)
@@ -123,7 +125,8 @@ if (base) {
   for (let s = 0; s < 160 && !(base.level >= 3 && built(base)); s += 1) secs(1);
   const rec2 = world.buildings[base.main.owner - 1], w2 = rec2 && rec2.canvas && rec2.canvas.watch;
   const sx2 = w2 && [rec2.ox + w2.shaft[0], rec2.ox + w2.shaft[1]];
-  check(!!sh && sx2 && base.level >= 3 && sh.x >= sx2[0] && sh.x <= sx2[1], `levelled up (to ${base.level}) the tower stands where it stood, over its tunnel (the tower ${sx2}, the shaft ${sh && sh.x})`);
+  if (PW.RETIRED) check(!!sx && !!sx2 && base.level >= 3 && Math.abs(sx2[0] - sx[0]) <= sci(2), `levelled up (to ${base.level}) the tower stands where it stood (the tower ${sx} -> ${sx2})`);
+  else check(!!sh && sx2 && base.level >= 3 && sh.x >= sx2[0] && sh.x <= sx2[1], `levelled up (to ${base.level}) the tower stands where it stood, over its tunnel (the tower ${sx2}, the shaft ${sh && sh.x})`);
   const hangar = [...base.rings.left, ...base.rings.right].find((l) => l.variant === 'hangar' && l.placed);
   info(`base level ${base.level}, posts ${[...base.rings.left, ...base.rings.right].map((l) => l.variant).join(' ')}`);
   if (hangar) await view('n155-hangar', (hangar.placed.worksL + hangar.placed.worksR) / 2, world.groundTop[Math.round(hangar.x)] - sci(60), 3);

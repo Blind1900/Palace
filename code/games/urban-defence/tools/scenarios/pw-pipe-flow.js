@@ -78,6 +78,8 @@ const after = P.stats.delivered;
 // the gap to their destinations closing.
 const hm1 = frontAt();
 const oreMoves = after.hm > before.hm || (hm1.n > 0 && hm0.n >= 0 && hm1.nearest < (hm0.n ? hm0.nearest : Infinity) - 200) || (hm1.n > 0 && hm0.n === 0);
-check(after.water > before.water && after.sm >= before.sm && oreMoves,
+// (retired past the flip, the user's pick a: no mine feeds the ore lane - the roots do, in their
+// own time; their arrival is pw-roots' to prove, so ore is asked for only while mines run)
+check(after.water > before.water && after.sm >= before.sm && (oreMoves || PW.RETIRED),
   `the lanes keep delivering through it all (water ${before.water}->${after.water}, sm ${before.sm}->${after.sm}, hm ${before.hm}->${after.hm}; ore front ${hm0.n ? hm0.nearest : '-'}->${hm1.n ? hm1.nearest : '-'})`);
 return { checks, shots: 0 };

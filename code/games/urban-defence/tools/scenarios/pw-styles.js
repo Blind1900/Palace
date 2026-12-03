@@ -12,7 +12,8 @@ const T = PW.tunnels.state(world);
 const unpack = (c) => [c & 255, c >>> 8 & 255, c >>> 16 & 255];
 
 // 1. Every network carries its side's style.
-check(T.networks.length >= 4 && T.networks.every((n) => n.style === styles[n.side]),
+// (retired past the flip, the user's pick a: the labyrinth replaces it)
+check(PW.RETIRED ? T.networks.length === 0 : T.networks.length >= 4 && T.networks.every((n) => n.style === styles[n.side]),
   `tunnel networks take their side's style (${T.networks.map((n) => `${n.side}:${n.style}`).join(', ')})`);
 
 // 2. Develop everything; each style's tunnels show their own fit-out.
