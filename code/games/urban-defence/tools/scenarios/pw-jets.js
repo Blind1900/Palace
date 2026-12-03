@@ -187,11 +187,13 @@ function measure(a) {
     const px = x0 + sci(900);
     D.create(world, { type: 'patriot', x: px, y: g - 1, side: 'right', facing: -1, style: 'gothic' });
     // (coming at it from 2200 cells off, 500 over the highest ground on its way - a Patriot's missile
-    // turns too wide to take one passing close over it)
+    // turns too wide to take one passing close over it - and over what stands on it, a town's towers:
+    // at the game's scale the towns stand by the wilds, and one let go under a tower's top flies into it)
     let top = g;
     for (let x = px - sci(2200); x <= px; x += sci(10)) top = Math.min(top, world.groundTop[Math.max(0, x)]);
+    for (const b of world.buildings || []) if (b.body && b.body.right >= px - sci(2200) && b.body.left <= px) top = Math.min(top, b.body.top);
     const j = J.create(world, { x: px - sci(2200), y: top - sc(500), facing: 1, style: 'modern', side: 'left' });
-    let downAt = -1, k = 0, crashed0 = J.stats.crashed, near = Infinity, fired = 0;
+    let downAt = -1, k = 0, crashed0 = J.stats.crashed, struck0 = J.stats.struck, near = Infinity, fired = 0;
     // (what is thrown down of it: the pieces new to the world about it from when it is brought down -
     // not the count of all the world's pieces, which others settling elsewhere take from)
     const before = new Set(world.fragments ? world.fragments.list : []), wreck = new Set(), seen = new Set();
@@ -207,7 +209,7 @@ function measure(a) {
     await view('drone-down', j.x, g - sc(40), 4);
     const frags = wreck.size;
     check(downAt >= 0 && j.dead && J.stats.crashed - crashed0 === 1 && frags > 0,
-      `a Patriot brings one down (${downAt >= 0 ? `at ${(downAt / 60).toFixed(1)} s, by ${j.hurtBy}` : `not down - ${fired} missiles at it, the nearest ${near.toFixed(0)} cells off, it at ${j.x.toFixed(0)},${j.y.toFixed(0)} by ${(px - j.x).toFixed(0)} off it, struck ${J.stats.struck}`}); burning, it falls and blows up where it hits (${j.dead ? `${((k - Math.max(0, downAt)) / 60).toFixed(1)} s later` : 'still flying'}), what is left of it thrown down (${frags} pieces)`);
+      `a Patriot brings one down (${downAt >= 0 ? `at ${(downAt / 60).toFixed(1)} s, by ${j.hurtBy}` : `not down - ${fired} missiles at it, the nearest ${near.toFixed(0)} cells off, it at ${j.x.toFixed(0)},${j.y.toFixed(0)} by ${(px - j.x).toFixed(0)} off it, ${J.stats.struck - struck0 ? 'it flew into something first' : 'it struck nothing'}`}); burning, it falls and blows up where it hits (${j.dead ? `${((k - Math.max(0, downAt)) / 60).toFixed(1)} s later` : 'still flying'}), what is left of it thrown down (${frags} pieces)`);
     fresh();
   }
 }

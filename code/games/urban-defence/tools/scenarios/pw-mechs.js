@@ -13,7 +13,7 @@ const { M } = PW;
 // (the game's scale, PW.SCALE: the courses' lengths, speeds and ranges today's over k; the mech's own
 // sizes - its hops, its leap, its stride - over PW.SCALE.mech)
 const sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n), mci = PW.mci || ((n) => n);
-const KM = (PW.SCALE && PW.SCALE.mech) || 1;
+const K = (PW.SCALE && PW.SCALE.k) || 1, KM = (PW.SCALE && PW.SCALE.mech) || 1;
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
 const shots = [];
@@ -24,6 +24,7 @@ pwApp.setPaused(true);
 const X = PW.mechs, T = PW.tanks, DT = 1 / 60;
 const fill = (a, b, c, d, m) => { for (let y = b; y <= d; y += 1) for (let x = a; x <= c; x += 1) { PW.set(world, x, y, m, { quiet: true }); PW.setLayer(world, 'deco', x, y, 0); PW.setLayer(world, 'back', x, y, 0); } };
 const used = [];
+let relaid = 0;
 // (a stretch of the wilds len long: cleared to `sky` cells over its lowest ground, laid flat in stone -
 // from a whole cell: at the game's scale the wilds' bounds may fall between cells)
 function site(len, sky = sci(700)) {
@@ -32,9 +33,23 @@ function site(len, sky = sci(700)) {
     const tops = Array.from({ length: len + 1 }, (_, d) => world.groundTop[x + d]);
     const g = Math.min(...tops);
     if (Math.max(...tops) - g > sc(80) || g - sky < sc(20)) continue;
-    used.push([x, x + len]);
+    used.push([x, x + len, g]);
     fill(x, Math.max(1, g - sky), x + len, g - 1, M.AIR);
     for (let xx = x; xx <= x + len; xx += 1) for (let y = g; y <= tops[xx - x] + sci(3) || y <= g + sci(30); y += 1) PW.set(world, xx, y, M.STONE, { quiet: true });
+    return { x0: x, g };
+  }
+  // (none left - at the game's scale the wilds are the middle mountain's, too few for a course each:
+  // a stretch long enough of one done with, laid afresh - all of its course cleared away to `sky` over
+  // it, stone 30 deep under it, nothing owned on it - the one used longest ago first. Never at k = 1,
+  // where the wilds have room: pw-tank's)
+  if (K > 1) for (let n = 0; n < used.length; n += 1) {
+    const i = (relaid + n) % used.length, [x, x1, g] = used[i];
+    if (x1 - x < len || g - sky < sc(20)) continue;
+    relaid = i + 1;
+    for (let xx = x; xx <= x1; xx += 1) for (let y = Math.max(1, g - sky); y <= g + sci(30); y += 1) PW.setOwner(world, xx, y, 0);
+    fill(x, Math.max(1, g - sky), x1, g - 1, M.AIR);
+    for (let xx = x; xx <= x1; xx += 1) for (let y = g; y <= g + sci(30); y += 1) PW.set(world, xx, y, M.STONE, { quiet: true });
+    PW.rebuildGroundTop(world);
     return { x0: x, g };
   }
   return null;
