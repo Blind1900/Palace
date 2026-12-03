@@ -16,7 +16,8 @@
 (function () {
   const PW = window.PW;
   const { M, ID_MASK } = PW;
-  if (PW.ROOTS === undefined && typeof location !== 'undefined') PW.ROOTS = new URLSearchParams(location.search).get('roots') === '1';
+  // (the switch is the pages' - WGM's pw-app and capital lab set PW.ROOTS: on wherever the mines are
+  // retired, or with ?roots=1 for the tests - this file only reads it)
   const on = () => !!(PW.ROOTS || PW.RETIRED);
   // (the game's scale - pw-core's PW.SCALE: lengths in cells are today's over k, sc a float, sci whole
   // cells never under 1; k = 1 as before. The roots grow as many metres a second; an ore cell at k
@@ -404,6 +405,7 @@
   // (the pages' handle - WGM's hooks in pw-app and pw-capital-lab: a world's roots made on its first
   // step, stepped and drawn each frame; they grow only while PW.ROOTS or PW.RETIRED is on - see on)
   PW.roots = {
+    create: (world) => world.roots || createRoots(world),
     step: (world, dt) => (world.roots || createRoots(world)).step(dt),
     draw: (renderer, world) => { if (world && world.roots) world.roots.draw(renderer); },
   };
