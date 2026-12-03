@@ -185,7 +185,11 @@ check(movingAfter && restFar, `what waits on a wreck to come to rest can ask (st
     if (layout.lakes.some((l) => Math.abs(x - l.x) < l.half + sci(260))) continue;
     let lo = Infinity, hi = -Infinity, wet = false;
     for (let d = -sci(80); d <= sci(80); d += sci(4)) { lo = Math.min(lo, world.groundTop[x + d]); hi = Math.max(hi, world.groundTop[x + d]); if (id(x + d, world.groundTop[x + d]) === M.WATER) wet = true; }
-    if (!wet) sites.push({ x, rough: hi - lo });
+    // (and nothing standing on it - a boulder of cover rock is no ground line, and a heap poured by
+    // one leans on it: seed 7 at ?scale=2, a flank of 42 degrees against its face)
+    let clear = true;
+    for (let d = -sci(80); d <= sci(80) && clear; d += 1) if (id(x + d, world.groundTop[x + d] - 1) !== M.AIR) clear = false;
+    if (!wet && clear) sites.push({ x, rough: hi - lo });
   }
   sites.sort((a, b) => a.rough - b.rough);
   const sx = sites.length ? sites[0].x : 0;

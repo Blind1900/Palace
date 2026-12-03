@@ -27,6 +27,9 @@ for (let x = sci(600); x < W - sci(600); x += sci(13)) {
     if (worked(x + d) || (PW.get(world, x + d, world.groundTop[x + d]) & 63) === M.WATER) { clear = false; break; }
     lo = Math.min(lo, world.groundTop[x + d]); hi = Math.max(hi, world.groundTop[x + d]);
   }
+  // (and nothing standing on it: a boulder of cover rock is no ground line - seed 3 at ?scale=2 put
+  // the torch to one lying on the grass, and lit nothing)
+  for (let d = -sci(110); d <= sci(110) && clear; d += 1) if ((PW.get(world, x + d, world.groundTop[x + d] - 1) & 63) !== M.AIR) clear = false;
   if (clear && (!best || hi - lo < best.spread)) best = { x: x - sci(80), n: 2 * sci(80) + 1, spread: hi - lo };
 }
 for (const r of (world.flora || []).filter((t) => t.kind === 'tree' && t.x < best.x + best.n + sci(40) && t.x + t.width > best.x - sci(40))) PW.flora.fell(world, null, r);

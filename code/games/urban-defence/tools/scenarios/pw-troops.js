@@ -22,7 +22,7 @@ let relaid = 0;
 // (the zones' ends to whole cells: at k > 1 the layout's may fall between two)
 function site(len) {
   // (at the rescale the wilds are shorter in metres - at ?scale=2 a third of today's - and the flat
-  // stretches run out before the last courses: then one less flat, its rise cleared too)
+  // stretches run out before the last courses: then one less flat, its dips filled with the stone laid under it)
   for (const rough of K === 1 ? [sc(60)] : [sc(60), sc(160)])
   for (const zone of layout.wilds) for (let x = Math.ceil(zone.x0) + sci(60); x + len < Math.floor(zone.x1) - sci(60); x += sci(40)) {
     if (used.some(([a, b]) => x < b + sci(60) && x + len > a - sci(60))) continue;

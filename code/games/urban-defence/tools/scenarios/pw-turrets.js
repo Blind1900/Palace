@@ -32,8 +32,9 @@ function site(len, sky = 400) {
   // (len and sky in today's cells, at the game's scale)
   len = sci(len); sky = sci(sky);
   // (at the rescale the wilds are shorter in metres - at ?scale=2 a third of today's - and the flat
-  // stretches run out before the last courses: then one less flat, its rise cleared too)
-  for (const rough of K === 1 ? [sc(60)] : [sc(60), sc(160)])
+  // stretches run out before the last courses: then one less flat, its dips filled with the stone laid
+  // under it - for the twenty turrets' 1200, rougher yet)
+  for (const rough of K === 1 ? [sc(60)] : [sc(60), sc(160), sc(400)])
   for (const zone of layout.wilds) for (let x = Math.round(zone.x0 + sc(60)); x + len < zone.x1 - sc(60); x += sci(40)) {
     if (used.some(([a, b]) => x < b + sc(60) && x + len > a - sc(60))) continue;
     const tops = Array.from({ length: len + 1 }, (_, d) => world.groundTop[x + d]);

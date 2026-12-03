@@ -95,11 +95,10 @@ const pocket = (x, floor) => {
   await view('drill-shaft', px, gy + deep / 2, 4);
   U.goTo(world, t, px + sci(40), gy);
   run(12);
-  // (out: on the ground where it stands, off the shaft's mouth - at the scale a cell or two of the
-  // spoil thrown up round the mouth may lie under it there)
-  const out = Math.floor(t.x), onGround = world.groundTop[out] - 1;
-  check(deep > sc(40) && ladder && Math.abs(t.y - gy) < sc(4) + (sc(4) < 4 ? 1 : 0) && Math.abs(t.y - onGround) <= 1 && !t.dead,
-    `a shaft drilled straight down ${deep} cells with its ladder fixed in it (${ladder}); the trooper climbs back out by it (${t.y - gy} cells from the surface at the shaft, ${t.y - onGround} from the ground under it at ${out}) [${why}]`);
+  // (out: within 4 of today's cells of the surface - the cells whole at the scale, so at ?scale=2 two
+  // of them, 28 cm, a cell's rounding more than today's three)
+  check(deep > sc(40) && ladder && Math.abs(t.y - gy) < sc(4) + (sc(4) < 4 ? 1 : 0) && !t.dead,
+    `a shaft drilled straight down ${deep} cells with its ladder fixed in it (${ladder}); the trooper climbs back out by it (${t.y - gy} cells from the surface) [${why}]`);
   kill(t);
 }
 

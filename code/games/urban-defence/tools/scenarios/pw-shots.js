@@ -31,7 +31,7 @@ function site(len) {
   // (len in today's cells, at the game's scale)
   len = sci(len);
   // (at the rescale the wilds are shorter in metres - at ?scale=2 a third of today's - and the flat
-  // stretches run out before the last courses: then one less flat, its rise cleared too)
+  // stretches run out before the last courses: then one less flat, its dips filled with the stone laid under it)
   for (const rough of K === 1 ? [sc(60)] : [sc(60), sc(160)])
   for (const zone of layout.wilds) for (let x = Math.round(zone.x0 + sc(60)); x + len < zone.x1 - sc(60); x += sci(40)) {
     if (used.some(([a, b]) => x < b + sc(60) && x + len > a - sc(60))) continue;
@@ -397,7 +397,9 @@ let duel = null;
     for (let y = g - sci(4); y > g - sci(40); y -= 1) { const a = along(y); if (a.wood > best) { best = a.wood; trunkY = y; } }
     // (the crown's row with the most leaves on the line and little wood)
     let mostLeaves = 0;
-    for (let y = r.y + sci(2); y < r.y + r.height * 0.6; y += 1) { const a = along(y); if (a.wood <= sci(2) && a.leaf > mostLeaves) { mostLeaves = a.leaf; crownY = y; } }
+    // (and little wood in the row under it: fired level from 240 off, a round has fallen some 8 cm by
+    // the tree - over half a cell at ?scale=2, into that row - and its boughs there stopped them all)
+    for (let y = r.y + sci(2); y < r.y + r.height * 0.6; y += 1) { const a = along(y), under = K === 1 ? 0 : along(y + 1).wood; if (a.wood + under <= sci(2) && a.leaf > mostLeaves) { mostLeaves = a.leaf; crownY = y; } }
     const crownLine = crownY > 0 ? along(crownY) : null;
     const past = r.x + r.width + sci(2);
     const stopsAt = {};

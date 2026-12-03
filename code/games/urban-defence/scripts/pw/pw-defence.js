@@ -103,12 +103,20 @@
   const CLEAR_RUN = sc(360), CLEAR_EVERY = 2;
   // (looked along from CLEAR_FROM cells out, every CLEAR_STEP cells)
   const CLEAR_FROM = sc(4), CLEAR_STEP = sc(2);
+  // (a tree's wood over it is in the way too: a round flying up into a trunk or a bough bursts in it -
+  // pw-shots' brush, the user's 2026-12-02 rule - and a Dome under one spent its interceptors on it,
+  // seed 3 at ?scale=2: five of them burst in the boughs over it)
+  const treeWood = (world, x, y) => {
+    if (x < 0 || x >= world.width) return false;
+    const f = PW.getFlags(world, x, y), owner = PW.getOwner(world, x, y);
+    return (f & PW.FLAG.FLORA) && (f & PW.FLAG.WOOD) && !(owner > 0 && owner < 50000) && !!PW.getLayer(world, 'deco', x, y);
+  };
   function skyClear(world, u, facing = u.facing) {
     const t = tubeOf(u, facing), dx = Math.cos(t.up) * facing, dy = -Math.sin(t.up);
     for (let d = CLEAR_FROM; d < CLEAR_RUN; d += CLEAR_STEP) {
       const x = Math.round(t.x + dx * d), y = Math.round(t.y + dy * d);
       if (y < 0) return true;
-      if (blocks(world, x, y)) return false;
+      if (blocks(world, x, y) || treeWood(world, x, y)) return false;
     }
     return true;
   }

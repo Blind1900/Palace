@@ -29,8 +29,9 @@ let relaid = 0;
 // from a whole cell: at the game's scale the wilds' bounds may fall between cells)
 function site(len, sky = sci(700)) {
   // (at ?scale=2 the wilds are a third of today's in metres, and the flat stretches run out before the
-  // last courses: then one less flat, its rise cleared too)
-  for (const rough of K === 1 ? [sc(80)] : [sc(80), sc(160)])
+  // last courses: then one less flat, its dips filled with the stone laid under it - for the long
+  // courses, rougher yet)
+  for (const rough of K === 1 ? [sc(80)] : [sc(80), sc(160), sc(400)])
   for (const zone of layout.wilds) for (let x = Math.ceil(zone.x0) + sci(60); x + len < zone.x1 - sci(60); x += sci(40)) {
     if (used.some(([a, b]) => x < b + sci(60) && x + len > a - sci(60))) continue;
     const tops = Array.from({ length: len + 1 }, (_, d) => world.groundTop[x + d]);

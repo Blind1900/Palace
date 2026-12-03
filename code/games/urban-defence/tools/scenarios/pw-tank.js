@@ -29,7 +29,7 @@ const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci 
 const fill = (a, b, c, d, m) => { for (let y = b; y <= d; y += 1) for (let x = a; x <= c; x += 1) { PW.set(world, x, y, m, { quiet: true }); if (m === M.AIR) PW.setLayer(world, 'deco', x, y, 0); } };
 // (a course: a stretch of the wilds made flat stone at g, cleared 170 cells above; len in today's cells)
 const used = [];
-let relaid = 0;
+let relaid = 0, lastGiven = null;
 function site(len) {
   len = sci(len);
   const lay = (x, g, tops) => {
@@ -41,6 +41,7 @@ function site(len) {
     const gone = (r) => { const ax = r.anchorX ?? r.x; return ax >= x - sci(3) && ax <= x + len + sci(3); };
     if (world.flora && world.flora.some(gone)) { world.flora = world.flora.filter((r) => !gone(r)); world.floraIndex = null; }
     for (let xx = x; xx <= x + len; xx += 1) for (let y = g - sci(170); y <= tops[xx - x] + sci(3) || y <= g + sci(3); y += 1) PW.setFlag(world, xx, y, PW.FLAG.FLORA | PW.FLAG.WOOD | PW.FLAG.CHARRED, false);
+    lastGiven = x;
     return { x0: x, g };
   };
   // (from a whole column: at the game's scale a stretch's ends may fall between columns)
@@ -61,7 +62,9 @@ function site(len) {
   // the first stretch: the costs' tank is put on it last. Never at k = 1, where the wilds have room)
   for (let n = 1; n < used.length; n += 1) {
     const i = 1 + (relaid + n - 1) % (used.length - 1), [x, x1, g] = used[i];
-    if (x1 - x < len) continue;
+    // (never the stretch just handed out: two asked for together - the road tunnel's and the
+    // barricades' - would be one, the tunnel's blocks laid over the barricades' road)
+    if (x1 - x < len || x === lastGiven) continue;
     relaid = i; len = x1 - x;
     // (and no tunnel: the road tunnel's course marks its cells so - a tank on it after would stop at it)
     for (let xx = x; xx <= x + len; xx += 1) for (let y = g - sci(170); y <= g + sci(60); y += 1) { PW.setOwner(world, xx, y, 0); PW.setFlag(world, xx, y, PW.FLAG.TUNNEL, false); }
