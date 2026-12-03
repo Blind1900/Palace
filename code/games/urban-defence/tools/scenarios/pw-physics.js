@@ -197,7 +197,10 @@ check(movingAfter && restFar, `what waits on a wreck to come to rest can ask (st
   const base = new Map();
   for (let x = sx - sci(200); x <= sx + sci(200); x += 1) base.set(x, world.groundTop[x]);
   let poured = 0;
-  for (let y = g - sci(260); y < g - sci(260) + sci(30); y += 1) for (let x = sx - sci(20); x < sx + sci(20); x += 1) if (id(x, y) === M.AIR) { PW.set(world, x, y, M.SAND); poured += 1; }
+  // (the mass at k > 1 no smaller in cells than k = 2's, a quarter of today's: an angle is the same at
+  // any scale, and k = 4's 80 grains heaped 6 cells high, whose flanks could only be 31, 36 or 42 degrees)
+  const big = (n) => Math.max(sci(n), Math.round(n / 2));
+  for (let y = g - sci(260); y < g - sci(260) + big(30); y += 1) for (let x = sx - big(20); x < sx + big(20); x += 1) if (id(x, y) === M.AIR) { PW.set(world, x, y, M.SAND); poured += 1; }
   const flown0 = pwApp.sim.stats.flown;
   pwApp.stepWorld(60 * 6);
   const landed = countIn(...box, M.SAND) - sand0;
@@ -234,7 +237,11 @@ check(movingAfter && restFar, `what waits on a wreck to come to rest can ask (st
     }
     for (let x = rx - sci(200); x <= rx + sci(200); x += 1) rBase.set(x, world.groundTop[x]);
     const rg = world.groundTop[rx];
-    for (let t = 0; t < 60 * 10; t += 1) {
+    // (poured k / 2 times as long at k > 2: a cell let go there is in the stream's way till the
+    // sim's step moves it on - each chunk stepped every k-th tick - so the stream is a k-th of today's
+    // in cells, and k = 4's heap, 16 cells high, read its flanks a cell's run at a time: 27 degrees
+    // was a cell off 28. Poured so it is k = 2's in cells - an angle is the same at any scale)
+    for (let t = 0; t < 60 * 10 * Math.max(1, K / 2); t += 1) {
       for (let k = -1; k <= 1; k += 1) if (id(rx + k, rg - sci(200)) === M.AIR) PW.set(world, rx + k, rg - sci(200), M.DEBRIS);
       pwApp.stepWorld(1);
     }
@@ -861,7 +868,12 @@ putOut();
     pwApp.stepWorld(60 * 3);
     const back = Math.max(0, inside() - in0);
     for (let t = 0; t < 60 * 12 && inside() - in0 > 0; t += 30) pwApp.stepWorld(30);
-    const left = inside() - in0, kept = count() - all0;
+    const left = inside() - in0;
+    // (at k > 1 what was thrown down off an edge last may be in the air yet, and of 12 cells a grain
+    // is all of today's 3%: what is landing round it is let land first - 2 s at most)
+    const landing = () => { const P = pwApp.particles; for (let q = 0; q < P.count; q += 1) if ((P.flags[q] & P.F.LAND) && P.px[q] >= x0 && P.px[q] <= x1 && P.py[q] >= y0 && P.py[q] <= y1) return true; return false; };
+    for (let t = 0; K > 1 && t < 60 * 2 && landing(); t += 15) pwApp.stepWorld(15);
+    const kept = count() - all0;
     release();
     await view('cleared-out', (T.body.left + T.body.right) / 2, T.ground - sci(60), 4);
     // (how the tower's clearing stands, should it not have gone)

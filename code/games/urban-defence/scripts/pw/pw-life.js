@@ -167,6 +167,13 @@
     const NATURAL = new Uint8Array(64);
     for (const id of [M.GRASS, M.TOPSOIL, M.SOIL, M.CLAY, M.GRAVEL, M.STONE, M.BEDROCK, M.SAND, M.LOOSE_SOIL, M.LOOSE_STONE]) NATURAL[id] = 1;
     const kept = (x, y) => (PW.hash3(x, y, 0x3a7) % WEATHER_KEEP) === 0;
+    // (at k > 1 a cell is k of today's rows deep, and the weather wears through it a row of today's at a
+    // time - today's chance a visit, WEATHER x k - the column's rows worn so far kept here: a cell goes
+    // once it is worn half way through, as today's rows would be rounded to the cell, the next k rows
+    // on. A cell's own chance of a k-th as much went through a heap as fast, but by fits and starts,
+    // and rounded down: k = 4's reach of 2 cells was worn a little over three quarters in 5 minutes,
+    // today's 8 rows nine tenths)
+    const worn = K > 1 ? new Uint8Array(W).fill(K >> 1) : null;
     let fences = [], fencedAt = -1e9;
     function fenced(x, y) {
       if (tick - fencedAt >= 60) {
@@ -202,18 +209,24 @@
       while (by < world.height - 1 && by - yc < HEAP_DEPTH && (PW.get(world, x, by) & ID_MASK) === M.RUBBLE) by += 1;
       if (!NATURAL[PW.get(world, x, by) & ID_MASK]) return true;
       if (PW.getOwner(world, x, yc) || fenced(x, yc) || byBore(x, yc)) return true;
-      if (rnd(x, 17) >= WEATHER) return true;
+      if (worn === null ? rnd(x, 17) >= WEATHER : rnd(x, 17) >= WEATHER * K || (worn[x] = (worn[x] + 1) % K) !== 0) return true;
       PW.set(world, x, yc, (yc === y ? M.TOPSOIL : M.SOIL) | (PW.hash2(x, yc) & 3) << 6, { quiet: true });
       PW.setLayer(world, 'paint', x, yc, 0);
       // (the lumps left just over it, gone dark)
-      for (let yy = yc - 1; yy >= y && (PW.get(world, x, yy) & ID_MASK) === M.RUBBLE; yy -= 1) {
-        const p = PW.getLayer(world, 'paint', x, yy);
-        if (!p) continue;
-        const r = p & 255, g = (p >>> 8) & 255, bl = (p >>> 16) & 255;
-        PW.setLayer(world, 'paint', x, yy, PW.abgr(Math.round(r * 0.55 + WEATHER_TINT[0] * 0.45), Math.round(g * 0.55 + WEATHER_TINT[1] * 0.45), Math.round(bl * 0.55 + WEATHER_TINT[2] * 0.45), (p >>> 24) & 255));
-      }
+      for (let yy = yc - 1; yy >= y && (PW.get(world, x, yy) & ID_MASK) === M.RUBBLE; yy -= 1) darken(x, yy);
+      // (at k > 1 the weather reaches only a cell or two down, and a lump at the foot of its reach
+      // never has dirt made under it - at k = 4 half the lumps it leaves, at k = 1 an eighth: the dirt
+      // made just over it closes round it. At k = 4 a heap 3 cells high kept its lumps bright)
+      if (K > 1) for (let yy = yc + 1; yy < y + WEATHER_DEPTH && (PW.get(world, x, yy) & ID_MASK) === M.RUBBLE && kept(x, yy); yy += 1) darken(x, yy);
       stats.weatheredRubble = (stats.weatheredRubble || 0) + 1;
       return true;
+    }
+    // (a lump left in the dirt goes dark towards WEATHER_TINT)
+    function darken(x, y) {
+      const p = PW.getLayer(world, 'paint', x, y);
+      if (!p) return;
+      const r = p & 255, g = (p >>> 8) & 255, bl = (p >>> 16) & 255;
+      PW.setLayer(world, 'paint', x, y, PW.abgr(Math.round(r * 0.55 + WEATHER_TINT[0] * 0.45), Math.round(g * 0.55 + WEATHER_TINT[1] * 0.45), Math.round(bl * 0.55 + WEATHER_TINT[2] * 0.45), (p >>> 24) & 255));
     }
     // ---- The Game of Life -----------------------------------------------------------------------------
     const H = world.height, mat = world.mat;

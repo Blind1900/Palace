@@ -37,7 +37,9 @@ function heap(x0, g, base) {
   if (base !== undefined) fill(x0, g, x0 + sci(60), g + sci(3), base);
   const cells = [];
   for (let x = x0; x <= x0 + sci(60); x += 1) {
-    const h = Math.round(sc(12) - Math.abs(x - x0 - sci(30)) * 0.38);
+    // (at k > 1 no lower than k = 2's 6 cells: at k = 4 a heap 3 cells high was all flank, a cell or
+    // two deep, its lumps lying on the soil itself with no dirt ever made under them to darken them)
+    const h = Math.round(Math.max(sc(12), 6) - Math.abs(x - x0 - sci(30)) * 0.38);
     for (let y = g - h; y < g; y += 1) {
       // (brick and concrete rubble - its kind in the variant bits; no wood: splinters rot instead)
       const brick = PW.hash2(x, y) & 1;

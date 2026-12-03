@@ -49,7 +49,9 @@ for (const [a, b] of [[best.x - sci(70), best.x - sci(30)], [best.x + best.n + s
 }
 const fx = best.x + (best.n >> 1), fy = world.groundTop[fx];
 const grassBefore = []; for (let x = fx - sci(300); x <= fx + sci(300); x += 1) grassBefore.push(top(x) === M.GRASS);
-heat.heatDisc(fx, fy - sci(2), sc(5), 900);
+// (the torch 2 cells across at least: at k = 4 its sc(5), a cell and a quarter, met a cell or two of
+// the grass's tufts, and lit none)
+heat.heatDisc(fx, fy - sci(2), Math.max(sc(5), 2), 900);
 let maxBurning = 0, maxSmoke = 0, heatMs = 0, smokeSample = 0;
 const heatTimes = [];
 for (let s = 1; s <= 40; s += 1) {

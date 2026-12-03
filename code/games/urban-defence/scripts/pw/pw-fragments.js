@@ -26,10 +26,20 @@
   const KM = (PW.SCALE && PW.SCALE.mech) || 1, mc = (n) => n / KM;
   const MASS_FLOOR = 1 / (K * K);           // (the least weight a piece is reckoned at: a cell's, at the scale)
   const INERTIA_FLOOR = 1 / (K * K * K * K); // (the least turning weight: a weight x a length^2, over k^4)
+  // (the least a piece may weigh and still fall whole - and the like: today's over k^2, but never
+  // under k = 2's, a quarter of today's - the lead's ruling, 2026-12-03: at k > 1 a falling piece
+  // is about 3 x 3 whole cells at least, and smaller parts crumble to debris as small parts do; at
+  // k = 4 pieces of 3 to 9 cells, too few to stand on a face, spun and sank. k = 1: over 1, as before)
+  const LEAST = (n) => n / Math.min(K * K, 4);
 
   const RELEASE = 0.95;       // a hinging piece swings free after this much rotation (radians)
   const SPLIT_MIN = 300 / (K * K);   // pieces at least this big can crack into chunks (a weight: over k^2)
-  const CHUNK_MIN = 36 / (K * K);    // chunks smaller than this turn straight into debris (a weight: over k^2)
+  const CHUNK_MIN = LEAST(36);       // chunks smaller than this turn straight into debris (a weight: see LEAST)
+  // (a wreck - a vehicle's, a booster, a mount's steel - is a whole thing made so, not a part broken
+  // off: it holds together down to its own weight's worth, k^2 less, as it is - the same at k = 1)
+  const WRECK_MIN = 36 / (K * K);
+  const leastOf = (wreck) => (wreck ? WRECK_MIN : CHUNK_MIN);
+  const WRECK_RUIN = 60 / (K * K);   // (and lies as a wreck from its own weight's worth, as RUIN_MIN was)
   const MAX_PIECES = 100;
   const OUTLINE_MAX = sci(720);      // contact points tested per sub-step (along an outline: over k)
   const GHOSTS = 0.15;        // share of its outline over cells no longer there before it is made over,
@@ -40,13 +50,13 @@
   const PARTS_NOW = 20000 / (K * K); // grid cells: a piece's box bigger than this is looked at the tick after it is made (an area: over k^2)
   // A piece (or a chunk of one) at least RUIN_MIN cells big comes to rest whole where it lands -
   // tilted, misplaced, cracked at its edges - as a ruin, part of the ground.
-  const RUIN_MIN = 60 / (K * K);     // (a weight: over k^2)
+  const RUIN_MIN = LEAST(60);        // (a weight: see LEAST)
   const RUIN_CRACK = 2500 / (K * K); // a building's piece of more frame than this comes to rest cracked into several (over k^2)
   // (the hitbox debug view: a blow this hard, cells/s, shows red; it fades at HIT_FADE per second)
   const HIT_FULL = sc(300), HIT_FADE = 1.2;
   const touched = new Int32Array(480);   // (the outline points touching in a contact test - debug view only)
   let nTouched = 0, lastFelt = 0;
-  const FLORA_MIN = 14 / (K * K);    // a piece of a plant with less wood than this comes apart as it falls (a weight: over k^2)
+  const FLORA_MIN = LEAST(14);       // a piece of a plant with less wood than this comes apart as it falls (a weight: see LEAST)
   // A building is mostly air. Its weight and strength are in its frame - pillars, floors, outer
   // walls; a cell of back wall (marked THIN in a piece) is a light panel behind its rooms: it goes
   // along with the frame, weighing THIN_WEIGHT of a frame cell, strikes nothing, and broken up only
@@ -214,7 +224,7 @@
       } else {
         // (too little frame to hold together - a scrap, or a panel of back wall with nothing
         // round it: it comes apart where it is)
-        if (mass < CHUNK_MIN || heavy < CHUNK_MIN / 2) { settle(here(), spec.vx || 0, spec.vy || 0); return null; }
+        if (mass < leastOf(spec.wreck) || heavy < leastOf(spec.wreck) / 2) { settle(here(), spec.vx || 0, spec.vy || 0); return null; }
         if (list.length >= MAX_PIECES) { settle(here(), spec.vx || 0, spec.vy || 0); return null; }
       }
       let cx = sx / mass, cy = sy / mass;
@@ -708,8 +718,8 @@
     // rest of its wood - or, struck harder than its wood takes, it snaps (see snapBranch). Its cells
     // are moved in the piece's own grid to where it bends to (see bendLimb), so it is drawn and
     // strikes where it is, a cell at a time.
-    const LIMB_MIN = 8 / (K * K);      // wood cells: a limb smaller than this is too slight to bend apart from its branch,
-    const LIMB_CELLS = 400 / (K * K);  // ...and one bigger than this (a crown's twigs crossing into one another) too tangled (areas: over k^2)
+    const LIMB_MIN = LEAST(8);         // wood cells: a limb smaller than this is too slight to bend apart from its branch,
+    const LIMB_CELLS = 400 / (K * K);  // ...and one bigger than this (a crown's twigs crossing into one another) too tangled (areas: over k^2, the least see LEAST)
     const LIMBS_MAX = 24;         // limbs of a piece that bend, at most
     const LIMB_LEAVES = sci(6);   // a limb's leaves: those this near its wood (rings of cells: whole)
     // (girth is in cells: LIMB_BEND_THIN is radians x cells, over k - the same limb bends as far)
@@ -1482,7 +1492,7 @@
             if (parts) done = detach(p, parts);
             else regather(p, null);
             // (shaken down to too little frame to hold together, it comes apart as rubble - see spawn)
-            if (!done && p.mass < CHUNK_MIN) { finish(p); done = true; }
+            if (!done && p.mass < leastOf(p.wreck)) { finish(p); done = true; }
           }
           if (!done && p.reshape && turn && time - (p.outlinedAt ?? -1) >= RESHAPE_EVERY) {
             if (big) bigRemakes += 1;
@@ -1493,7 +1503,7 @@
           // nothing: it can hold together no longer, and comes apart where it is, as a scrap made
           // so does - see spawn. Kept whole, its last few cells of frame are all that could ever
           // stop it, and a few cells slip through the ground)
-          if (!done && !p.outlineDue && (!p.points.length || p.frame < CHUNK_MIN / 2)) {
+          if (!done && !p.outlineDue && (!p.points.length || p.frame < leastOf(p.wreck) / 2)) {
             const [c, s] = cosSin(p);
             settle(place(p, p.data, c, s), p.vx, p.vy);
             stats.frameless = (stats.frameless || 0) + 1;
@@ -1733,7 +1743,7 @@
         return;
       }
       // (a vehicle's wreck comes to rest as a building's piece does: see PW.tanks)
-      if (p.mass >= RUIN_MIN && (p.owner || p.from || p.wreck)) ruin(p, c, s);
+      if (p.mass >= (p.wreck ? WRECK_RUIN : RUIN_MIN) && (p.owner || p.from || p.wreck)) ruin(p, c, s);
       else settle(p.data, 0, 0, p);
     }
     // Test the piece's outline against the world. A hinging piece crushes the stump of its own

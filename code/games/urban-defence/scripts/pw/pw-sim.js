@@ -375,6 +375,11 @@
           return true;
         }
         mat[i] = M.WATER;   // blocked: momentum spent
+        // (and, at k > 1, looked at again on its chunk's next step, as still water - to level: its
+        // chunk otherwise quiet fell asleep before it had, and a cell that slid over a basin's
+        // surface to its wall stood there a row proud of it, 28 cm, over a dip two rows lower
+        // across it. At k = 1 not woken, as before: there the row is 7 cm)
+        if (K > 1) PW.wakeCell(world, x, y);
         return false;
       }
       sweep(x, y, d, go, RUN_SPEED);

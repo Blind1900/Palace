@@ -194,8 +194,9 @@ await view('co-after-tip', (B.body.left + B.body.right) / 2, B.ground - sci(120)
   const lg = world.groundTop[lx];
   const cells = [];
   // (9 across, 7 rows, made 140 over the ground; set down with 3 of them in it)
-  const rows = sci(7), sunk = sci(3);
-  for (let y = lg - sci(140); y < lg - sci(140) + rows; y += 1) for (let x = lx; x < lx + sci(9); x += 1) { PW.set(world, x, y, M.CONCRETE, { quiet: true }); cells.push(y * world.width + x); }
+  // (3 x 3 at least: at k > 1 a smaller piece crumbles to debris - see pw-fragments' LEAST)
+  const rows = Math.max(sci(7), 3), sunk = sci(3);
+  for (let y = lg - sci(140); y < lg - sci(140) + rows; y += 1) for (let x = lx; x < lx + Math.max(sci(9), 3); x += 1) { PW.set(world, x, y, M.CONCRETE, { quiet: true }); cells.push(y * world.width + x); }
   const lump = fragments.spawn({ cells, vx: 0, vy: sc(30) });
   if (lump) lump.py += sci(140) - rows + sunk;   // (3 of its 7 rows in the ground)
   // (how far down its lowest cell goes, while it is a piece, against the ground's top there)
