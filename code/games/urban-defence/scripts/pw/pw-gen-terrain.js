@@ -23,7 +23,13 @@
 
   function planLayout(world, random, seed = 1) {
     const W = world.width;
-    const baseY = Math.round(world.height * 0.44);
+    // (the rescale: a map cut down by its world factor is shorter in metres than its height in
+    // today's rows - the land's line at 0.44 would put the tallest peaks off the top. Past the
+    // default it sits low enough for the centre mountain's full height (1300) under its 260 of sky,
+    // the rest of the height going underground: the bottom trim, folded in)
+    const SCW = (PW.SCALE && PW.SCALE.world) || 1;
+    const baseY = SCW > 1 ? Math.round(Math.max(world.height * 0.44, Math.min(1560, world.height * 0.75)))
+      : Math.round(world.height * 0.44);
     const baseWidth = 2600, neutralWidth = 1500, margin = 420;
     const wild = (W - 2 * margin - 2 * baseWidth - 3 * neutralWidth) / 4;
     const sites = [];
