@@ -39,7 +39,8 @@
       { type: 'population', variant: pick(PW.POPULATION_VARIANTS), level: 1 },
       { type: 'military', variant: pick(PW.MILITARY_VARIANTS), level: 1 },
       { type: 'population', variant: pick(PW.POPULATION_VARIANTS), level: 1 },
-      { type: 'mine' },
+      // (the retirement, the user's pick a: no mine buildings past the flip - the roots harvest the ore)
+      ...(PW.RETIRED ? [] : [{ type: 'mine' }]),
     ];
   }
 
@@ -1334,15 +1335,16 @@
       // Base workings: starter shaft from the core pit to the starter node; neutral mine shafts.
       // Both are furnished with cover (mine cars on rails, drums, crates, sandbags...).
       const core = settlement.buildings.find((item) => item.type === 'core');
-      if (core) {
+      if (core) settlement.core = core;
+      // (the retirement: no starter mine, no workings - the labyrinth and the roots take their place)
+      if (core && !PW.RETIRED) {
         const node = layout.nodes.find((n) => n.starter === side) || layout.nodes.slice().sort((p, q) => Math.abs(p.x - core.body.left) - Math.abs(q.x - core.body.left))[0];
         core.mine = starterMine(world, core, node, dir || 1, side);
         core.mine.props = PW.props.furnishMine(world, core.mine, random);
         if (PW.mining) core.mine.operation = PW.mining.openFromWorkings(world, core.mine, side);
         mineWorkings(world, layout, core.mine, side, random);
-        settlement.core = core;
       }
-      for (const mine of settlement.buildings.filter((item) => item.type === 'mine')) {
+      for (const mine of PW.RETIRED ? [] : settlement.buildings.filter((item) => item.type === 'mine')) {
         mine.workings = headframeShaft(world, mine, layout.nodes, side);
         mine.workings.props = PW.props.furnishMine(world, mine.workings, random);
         if (PW.mining) mine.workings.operation = PW.mining.openFromWorkings(world, mine.workings, side);

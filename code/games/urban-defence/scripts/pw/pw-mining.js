@@ -28,6 +28,7 @@
   // ---- Finding veins ------------------------------------------------------------------------------
   // The nearest ore cell of any vein within `reach` of the box; { node, x, y, dist } or null.
   function veinNear(world, box, reach = REACH) {
+    if (PW.RETIRED) return null;   // (the retirement: no mining from a dig)
     const nodes = (world.layout && world.layout.nodes) || [];
     const ex0 = box.x0 - reach, ey0 = box.y0 - reach, ex1 = box.x1 + reach, ey1 = box.y1 + reach;
     let best = null;
@@ -179,12 +180,14 @@
 
   // Openings from the existing workings (starter mines, neutral headframe mines).
   function openFromWorkings(world, workings, side) {
+    if (PW.RETIRED) return null;
     if (!workings || !workings.node || !workings.drift || !workings.network) return null;
     const net = PW.tunnels.state(world).networks[workings.network - 1];
     return open(world, net, workings.node, { drift: workings.drift, storage: workings.storage, shaft: workings.shaft, side });
   }
   // After a dig: if the new tunnel reaches a vein, open an operation there.
   function afterDig(world, net, box) {
+    if (PW.RETIRED) return null;
     const hit = veinNear(world, box, REACH);
     if (!hit) return null;
     return open(world, net, hit.node, { contact: { x: Math.round((box.x0 + box.x1) / 2), floor: box.y1, oreX: hit.x } });
@@ -438,6 +441,7 @@
   // where it comes within REACH of ore it opens a mine there ('done'). Shared by the prospectors and
   // the branches out of a core's shaft (N129).
   function driveStep(world, net, p) {
+    if (PW.RETIRED) return 'stop';
     {
       // (the next step's reach, before anything is dug: a road tunnel in it stops the drift there)
       const dir0 = Math.sign(p.node.x - p.x) || p.dir;
@@ -620,6 +624,7 @@
     return false;
   }
   function step(world, dt) {
+    if (PW.RETIRED) return;
     stepStores(world, dt);
     for (const t of trips(world)) {
       if (t.over) continue;
@@ -644,6 +649,7 @@
 
   // ---- Drawing --------------------------------------------------------------------------------------
   function draw(renderer, world, time) {
+    if (PW.RETIRED) return;
     const { ctx, camera, view } = renderer;
     const z = camera.zoom;
     if (z < 0.5 || !PW.unitArt) return;
@@ -717,6 +723,7 @@
   }
   // Highlight a vein's outline (pulsing) while planning a tunnel that would reach it.
   function drawHighlight(renderer, world, node, time) {
+    if (PW.RETIRED) return;
     const cells = outline(world, node);
     const { ctx, camera, view } = renderer;
     const z = camera.zoom, size = Math.max(1, Math.round(z));

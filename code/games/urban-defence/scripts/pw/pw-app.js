@@ -45,6 +45,9 @@
         // (the rescale, PW.SCALE: the map's extent over its world factor, in whole chunks - 36096 x
         // 4096 becomes 7168 x 768 at ?scale=4; at the default nothing changes)
         const SC = PW.SCALE || { k: 1, world: 1 };
+        // (the retirement, the user's pick a: on past the default scale once the roots - the economy's
+        // income after the mines - are in; flags=RETIRED forces it either way for the suites)
+        if (PW.RETIRED === undefined) PW.RETIRED = SC.k > 1 && !!PW.roots;
         const chunks = (n) => Math.max(PW.CHUNK, Math.round(n / PW.CHUNK) * PW.CHUNK);
         world = SC.world > 1 ? PW.createWorld(chunks((opts.width || 36096) / SC.world), chunks(4096 / SC.world))
           : PW.createWorld(opts.width || 36096, 4096);

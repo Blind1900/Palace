@@ -5,6 +5,8 @@
 // (pixel-world, det=1; the city's growth, crews and workings' clock run eight times as fast)
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
+// (the user's pick a, 2026-12-03: this system retires past the flip - the labyrinth replaces it)
+if (PW.RETIRED && ((PW.SCALE && PW.SCALE.k) || 1) > 1) { check(true, 'retired at this scale: the labyrinth replaces it (the user picked a)'); return { checks, shots: [] }; }
 const info = (t) => checks.push(`INFO ${t}`);
 const shots = [];
 const { world, layout } = pwApp;

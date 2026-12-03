@@ -24,7 +24,11 @@ check(added.length >= want - 1 && added.length <= want, `${added.length} more la
 for (const l of added.slice(0, 1)) await view('n136-added-lake', l.x, world.groundTop[Math.round(l.x)] - sci(40), 2);
 
 // 2. Underground lakes: water to a flat surface under a rock roof, three or more.
+// (retired: no underground lakes and no wells - the farms' water is the roots' work)
 const aq = layout.aquifers || [];
+if (PW.RETIRED) {
+  check(aq.length === 0, `retired: no underground lakes (${aq.length})`);
+} else {
 const sound = aq.filter((a) => {
   let water = 0, loose = 0;
   for (let x = Math.round(a.x0) + sci(10); x <= a.x1 - sci(10); x += sci(6)) {
@@ -64,6 +68,7 @@ if (w && w.done) {
   pwApp.explode(cx, cy, sci(18), 1);
   secs(2);
   check(f.dry, `a cut in the line dries the farm again (${f.dry ? 'dry' : 'still watered'})`);
+}
 }
 
 // 4. Bridges: raised from both banks by two mini cores; left when their town falls; mended with no level.

@@ -103,7 +103,9 @@ while (start.level < 3) eng._levelUp(start);
 for (let s = 0; s < 900 && !(sh && sh.link && sh.link.end); s += 1) secs(1);
 const L = sh && sh.link;
 info(`the capital: level ${start.level}, shaft ${start.shaft ? `${start.shaft.top}..${start.shaft.y}/${start.shaft.bottom}${start.shaft.sunk ? ' sunk' : ''}${start.shaft.why ? ` ${start.shaft.why}` : ''}` : 'none'}; the link ${L ? JSON.stringify({ end: L.end, why: L.why, by: L.blockedBy, unders: L.unders, x: L.x, y: L.y, to: L.node }) : 'none'}`);
-check(!!L && L.end === 'joined', `its tunnels join the capital's (${L ? `${L.end || 'still driving'}, ${Math.abs(L.x - L.from.x)} cells` : start.shaft ? 'not begun' : 'the capital has no shaft yet'})`);
+// (retired: no base-to-capital link - the labyrinth joins the mountains instead)
+if (PW.RETIRED) check(!L, 'retired: no base-to-capital link (the labyrinth replaces it)');
+else check(!!L && L.end === 'joined', `its tunnels join the capital's (${L ? `${L.end || 'still driving'}, ${Math.abs(L.x - L.from.x)} cells` : start.shaft ? 'not begun' : 'the capital has no shaft yet'})`);
 if (L) await view('n130-link', (L.from.x + L.x) / 2, L.y, 1);
 // 8. The neutral towns start at the lowest level and the match levels them up as it goes on.
 check(neutral0.length >= 1 && neutral0.every((n) => n.level <= 1), `the neutral towns start at the lowest level (${neutral0.map((n) => `#${n.c.id} level ${n.level}`).join(', ') || 'none'})`);

@@ -115,9 +115,12 @@ check(notches <= runs * 0.01, `the bundle runs in smooth curves (${notches} notc
 // 3. Cargo flows from the sources through the cores (ore is slow: give it time).
 const stocked = () => ['left', 'right'].every((side) => { const st = (world.stock || {})[side] || {}; return st.water > 0 && st.sm > 0 && st.hm > 0; });
 for (let t = 0; t < 12 && !stocked(); t += 1) pwApp.stepWorld(60 * 5);
+// (retired: the mines are gone and nothing feeds HM until the roots land - ore is asked for only
+// while a source stands on some line)
+const hmSource = pipes.lines.some((l) => l.cores.some((c) => c.taps && c.taps.hm === 'out') || l.risers.some((r) => r && r.flow !== 'in' && r.resource === 'hm'));
 for (const side of ['left', 'right']) {
   const stock = (world.stock || {})[side] || {};
-  check(stock.water > 0 && stock.sm > 0 && stock.hm > 0, `${side}: water, SM and ore arrive through the bundle (${JSON.stringify(stock)})`);
+  check(stock.water > 0 && stock.sm > 0 && (!hmSource || stock.hm > 0), `${side}: water, SM${hmSource ? ' and ore' : ''} arrive through the bundle (${JSON.stringify(stock)}${hmSource ? '' : '; ore awaits the roots'})`);
 }
 // (twenty a line: N136's farms stand dry till their wells are down, and a town whose farm is the
 // only source may still be filling - ten a line from four lines needed every line already full)
@@ -141,6 +144,8 @@ const town = pump.x < Math.min(...towns) ? Math.min(...towns) : Math.max(...town
 const cutX = Math.round(pump.x + (town - pump.x) * 0.5);
 const cutY = water.ys[cutX - water.x0] + HALF;
 const waterBefore = pwApp.countWater();
+// (retired: the crews' HM comes from the roots later - granted here, the regrowth itself is the test)
+if (PW.RETIRED) for (const s of ['left', 'right', 'neutral']) { if (world.stock && world.stock[s]) world.stock[s].hm = (world.stock[s].hm || 0) + 500; }
 pwApp.explode(cutX, cutY, sci(12), 1);
 pwApp.stepWorld(60);
 const broken = [...water.broken].filter(Boolean).length;

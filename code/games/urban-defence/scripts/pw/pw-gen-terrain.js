@@ -1372,11 +1372,11 @@
     addLenses(world, layout, top, random);
     mark('scree');
     // Caves first: veins then run through the rock around them and show in the cave walls.
-    layout.caves = carveCaves(world, layout, top, random);
+    layout.caves = PW.RETIRED ? [] : carveCaves(world, layout, top, random);   // (the retirement: the labyrinth replaces them)
     mark('caves');
     layout.nodes = placeOreNodes(world, layout, top, random);
     mark('ore');
-    layout.aquifers = carveAquifers(world, layout, top, seed);
+    layout.aquifers = PW.RETIRED ? [] : carveAquifers(world, layout, top, seed);   // (the retirement: the farms' water comes from the roots)
     fillLakes(world, layout, surface);
     layout.surface = surface;
     // Depth shading is measured from a broadly smoothed ground line, so mountains keep the bright

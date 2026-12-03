@@ -4,6 +4,8 @@
 // end to end.
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
+// (the user's pick a, 2026-12-03: this system retires past the flip - the labyrinth replaces it)
+if (PW.RETIRED && ((PW.SCALE && PW.SCALE.k) || 1) > 1) { check(true, 'retired at this scale: the labyrinth replaces it (the user picked a)'); return { checks, shots: [] }; }
 const shots = [];
 const { world, layout } = pwApp;
 const T = PW.tunnels;

@@ -1874,6 +1874,7 @@
     // one already through it, anyone's, is the one it uses
     const MIL_TOP = 6;
     function mountainRoad(city) {
+      if (PW.RETIRED) return;   // (the retirement: no runtime road boring - the labyrinth's roads instead)
       if (city.kind !== 'military' || city.setting !== 'mountain' || !PW.roadTunnels) return;
       if (city.level < Math.ceil(MIL_TOP / 2) || (city.tunnels || []).some((q) => q.road)) return;
       const b = barrierIn(city.x - 400, city.x + 400);
@@ -3108,6 +3109,8 @@
       // otherwise keep their starter mines)
       if (!PW.tunnels || !PW.mining || city.kind === 'farm' || !city.main || !city.main.placed) return false;
       if (!(city.neutralGrows || (city.faction && !city.adopted))) return false;
+      // (the retirement: only a mountain base still digs - its shaft and its way out, nothing more)
+      if (PW.RETIRED && !mountainBase(city)) return false;
       const T = PW.tunnels.state(world);
       let s = city.shaft;
       if (!s) {
@@ -3136,7 +3139,7 @@
         s = { x, top, y: top, bottom: 0, net: 0, at: T.time + SHAFT_EVERY, tried, branches: [], born: T.time, level: city.level,
           slow: mountainBase(city) ? 3 : 1, done: false, sunk: false };
         const first = [];
-        for (let k = 0; k < branchesDue(city, s, T.time); k += 1) { const n = nextOre(s); if (n) first.push(n); }
+        if (!PW.RETIRED) for (let k = 0; k < branchesDue(city, s, T.time); k += 1) { const n = nextOre(s); if (n) first.push(n); }
         // (deep enough for the deepest ore it is bound for, its floor a little under the body's middle)
         s.bottom = Math.min(world.height - 140, Math.max(top + 160, g + 240, ...first.map((n) => n.y + 8)));
         s.targets = first;
@@ -3206,6 +3209,7 @@
         return true;
       }
       if (s.exit) stepExit(city, s, net, T);
+      if (PW.RETIRED) return true;   // (the way out alone: no link to the capital, no ore branches)
       if (mountainBase(city)) stepLink(city, s, net, T);
       // ---- out sideways: each branch a step ----
       const live = s.branches.filter((b) => !b.end);
