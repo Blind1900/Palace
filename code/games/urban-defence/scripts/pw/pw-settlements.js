@@ -165,6 +165,11 @@
   // wider than the paving, their edges battered back into the ground beside the road.
   const BASE_ROWS = 4, SUBBASE_ROWS = 3, SUBGRADE_ROWS = 3;
   const ROAD_DEPTH = 4 + BASE_ROWS + SUBBASE_ROWS + SUBGRADE_ROWS;   // (paving rows first)
+  // (the rescale, PW.SCALE: the rows above are today's; a street is laid in world rows - PAVE_W of
+  // paving - each world row's course read at today's row row x k; all as before at the default)
+  const SCALE_K = (PW.SCALE && PW.SCALE.k) || 1;
+  const Li = (n) => (SCALE_K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / SCALE_K)));
+  const PAVE_W = Li(4);
   function naturalColor(world, x, y, m) {
     const id = m & 63, c = PW.unpack(PW.mat.palettes[id][(m >> 6) * 2]);
     const soil = world.soil, k = 1 - Math.min(0.28, Math.max(0, y - (world.surface0 || world.groundTop)[x]) / 1260);
@@ -192,14 +197,14 @@
   function layRoadBase(world, x, top, style, rows = ROAD_DEPTH) {
     const { mat, width: W } = world;
     // (the subgrade's foot wanders a row or two into the ground under it)
-    const last = Math.min(rows, ROAD_DEPTH - 2 + (PW.hash2(x >> 2, 0x5b6) % 3));
-    for (let row = 4; row < last; row += 1) {
+    const last = Math.round(Math.min(rows, ROAD_DEPTH - 2 + (PW.hash2(x >> 2, 0x5b6) % 3)) / SCALE_K);
+    for (let row = PAVE_W; row < last; row += 1) {
       const y = top + row;
       if (y >= world.height - 30) break;
       const m = mat[y * W + x], id = m & 63;
       if (!PW.mat.terrain[id] || id === M.FILL || id === M.SLAB || id === M.COURSE || id === M.ORE || id === M.BEDROCK || id === M.WATER) continue;
       if (PW.getOwner(world, x, y) || (PW.getFlags(world, x, y) & (FLAG.TUNNEL | FLAG.ROAD))) continue;
-      const course = roadCourse(world, style, x, y, row, m);
+      const course = roadCourse(world, style, x * SCALE_K, y, row * SCALE_K, m);
       if (!course.natural) PW.set(world, x, y, course.id | (PW.hash2(x, y) & 3) << 6, { quiet: true });
       PW.setLayer(world, 'paint', x, y, rgb(course.color.map((v) => Math.round(v))));
     }
@@ -208,16 +213,16 @@
   // back at about 1:1.2 (deeper rows reach further).
   function flareRoadBase(world, end, side, top, style) {
     const { mat, width: W } = world;
-    for (let d = 1; d <= 6; d += 1) {
+    for (let d = 1; d <= Li(6); d += 1) {
       const x = end + side * d;
       if (x < 1 || x >= W - 1 || (PW.getFlags(world, x, world.groundTop[x]) & FLAG.ROAD)) break;
-      for (let row = 4 + Math.ceil(d * 1.2); row < 4 + BASE_ROWS + SUBBASE_ROWS; row += 1) {
+      for (let row = Math.round((4 + Math.ceil(d * SCALE_K * 1.2)) / SCALE_K); row < Math.round((4 + BASE_ROWS + SUBBASE_ROWS) / SCALE_K); row += 1) {
         const y = top + row;
         if (y < world.groundTop[x] + 2) continue;
         const m = mat[y * W + x], id = m & 63;
         if (!PW.mat.terrain[id] || id === M.FILL || id === M.SLAB || id === M.COURSE || id === M.ORE || id === M.WATER) continue;
         if (PW.getOwner(world, x, y) || (PW.getFlags(world, x, y) & FLAG.TUNNEL)) continue;
-        const course = roadCourse(world, style, x, y, row, m);
+        const course = roadCourse(world, style, x * SCALE_K, y, row * SCALE_K, m);
         PW.set(world, x, y, course.id | (PW.hash2(x, y) & 3) << 6, { quiet: true });
         PW.setLayer(world, 'paint', x, y, rgb(course.color.map((v) => Math.round(v))));
       }
@@ -240,10 +245,10 @@
       // line runs shallow under a street, the four paving rows had turned its bed into road
       // bed, and the bundle lay unbedded under the street. Origin raced into it one run in
       // two; the lane-keeper's tick-1 repave did it every time. The bed is the line's.)
-      let rows = 4;
-      for (let r = 0; r < 7; r += 1) {
+      let rows = PAVE_W;
+      for (let r = 0; r < Li(7); r += 1) {
         const yy = top + r, bid = PW.get(world, x, yy) & 63;
-        if (bid === M.PIPE || PW.getOwner(world, x, yy) >= 60000 || (PW.getFlags(world, x, yy) & FLAG.HOLLOW)) { rows = Math.min(4, r - 2); break; }
+        if (bid === M.PIPE || PW.getOwner(world, x, yy) >= 60000 || (PW.getFlags(world, x, yy) & FLAG.HOLLOW)) { rows = Math.min(PAVE_W, r - Li(2)); break; }
       }
       if (rows < 1) continue;
       for (let row = 0; row < rows; row += 1) {
@@ -251,10 +256,12 @@
         const id = PW.get(world, x, y) & 63;
         if (!PW.mat.ground[id] || id === M.WATER) continue;
         let color;
-        if (row === 3) color = P.base;
-        else if (style === 'modern') color = row === 0 && x % 48 < 24 ? (x % 48 < 2 ? P.joint : P.paving) : row === 1 && x % 24 < 12 ? tone(P.paving, 0.86) : P.paving;
-        else if (style === 'gothic') color = (x + row * 6) % 9 === 0 || row === 2 ? P.joint : tone(P.paving, (PW.hash2(x >> 3, row) & 1) ? 1.06 : 0.95);
-        else color = (x + row * 9) % 18 === 0 || row === 2 ? P.joint : tone(P.paving, (PW.hash2(x / 18 | 0, row) & 1) ? 1.04 : 0.96);
+        // (the paving's pattern at today's grain: this world row and column times k)
+        const pr = row * SCALE_K, px = x * SCALE_K;
+        if (pr === 3) color = P.base;
+        else if (style === 'modern') color = pr === 0 && px % 48 < 24 ? (px % 48 < 2 ? P.joint : P.paving) : pr === 1 && px % 24 < 12 ? tone(P.paving, 0.86) : P.paving;
+        else if (style === 'gothic') color = (px + pr * 6) % 9 === 0 || pr === 2 ? P.joint : tone(P.paving, (PW.hash2(px >> 3, pr) & 1) ? 1.06 : 0.95);
+        else color = (px + pr * 9) % 18 === 0 || pr === 2 ? P.joint : tone(P.paving, (PW.hash2(px / 18 | 0, pr) & 1) ? 1.04 : 0.96);
         if (row === 0 && (PW.hash2(x, y) & 15) === 0) color = tone(color, 0.9);
         PW.set(world, x, y, row === 0 ? M.ASPHALT : M.ROADBED, { quiet: true });
         PW.setLayer(world, 'paint', x, y, rgb(color));

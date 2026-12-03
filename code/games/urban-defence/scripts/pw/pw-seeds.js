@@ -14,23 +14,28 @@
   function drop(world, x, side) {
     const K = PW.buildingKit;
     x = Math.round(x);
-    if (!K || x < 60 || x > world.width - 60) return null;
+    // (the rescale, PW.SCALE: the unit drawn at today's detail and reduced like a building; its
+    // offsets in whole cells at this scale - all as before at the default)
+    const k = (PW.SCALE && PW.SCALE.k) || 1;
+    const Li = (n) => (k === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / k)));
+    if (!K || x < Li(60) || x > world.width - Li(60)) return null;
     const ground = world.groundTop[x];
     // (the seed wants ground gentle enough; on a cliff face it would just roll)
-    const slope = Math.abs(world.groundTop[x + 4] - world.groundTop[x - 4]) / 8;
+    const slope = Math.abs(world.groundTop[x + Li(4)] - world.groundTop[x - Li(4)]) / (2 * Li(4));
     if (slope > 0.9) return null;
-    const c = K.createCanvas(36, 48, 44);
-    const oy = K.coreUnit(c, 18, 42);
+    let c = K.createCanvas(36, 48, 44);
+    let oy = K.coreUnit(c, 18, 42);
     K.bakeLights(c, 'modern');
+    if (k > 1 && PW.scaleCanvas) { c = PW.scaleCanvas(c); oy = Math.round(oy / k); }
     // Deep in natural ground (the user's rule: cores sit deeper in the wild and rise up for
     // urban ground - the grown building's bed stands near the surface; the seed sinks).
-    const groundY = ground + 42;
-    PW.stampBuilding(world, c, x - 18, groundY, { owner: 0 });
+    const groundY = ground + Li(42);
+    PW.stampBuilding(world, c, x - Li(18), groundY, { owner: 0 });
     const coreY = groundY + oy - c.ground;
     const tap = world.pipes && world.pipes.connectCore ? world.pipes.connectCore(x, coreY, side) : null;
     // (the stamped box, kept so a refused grow can UNPLANT the unit - N80: no core may
     // stand in the wild with no building ever coming)
-    const site = { x, y: coreY, side, tap, box: { x0: x - 18, y0: groundY - c.ground, x1: x + 17, y1: groundY - c.ground + 47 } };
+    const site = { x, y: coreY, side, tap, box: { x0: x - Li(18), y0: groundY - c.ground, x1: x - Li(18) + c.width - 1, y1: groundY - c.ground + c.height - 1 } };
     (world.seedCores = world.seedCores || []).push(site);
     return site;
   }
