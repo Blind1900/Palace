@@ -38,9 +38,24 @@ if (!sys) return { checks, shots };
 await view('roots-0-start', sys.ox, sys.oy - sc(40), 5);
 
 // 2. Growth: 24 cells a second, shared by its tips - the length the tips grew over 20 s.
-const steps0 = sys.tips.reduce((n, t) => n + t.steps, 0);
+const steps0 = R.stats.steps;
 const t0 = world.tick;
 let firstGrip = -1;
+// (the capital lab's land holds no ore: a body of it is laid for the test, in stone, off to one side
+// and down from the core - as the generator lays a node: its cells, its middle, its box, its amount)
+if (!((world.layout && world.layout.nodes) || []).length) {
+  const ox = Math.min(W - sci(60), sys.ox + sci(420)), oy = Math.min(world.height - sci(40), sys.oy + sci(260)), r = sci(18);
+  let amount = 0, x0 = ox, x1 = ox, y0 = oy, y1 = oy;
+  for (let y = oy - r - sci(6); y <= oy + r + sci(6); y += 1) for (let x = ox - r - sci(6); x <= ox + r + sci(6); x += 1) {
+    const d = Math.hypot(x - ox, (y - oy) * 1.6);
+    if (d > r + sci(6)) continue;
+    if (d > r) { PW.set(world, x, y, M.STONE, { quiet: true }); continue; }
+    PW.set(world, x, y, M.ORE | (PW.hash2(x, y) & 3) << 6, { quiet: true });
+    amount += 1; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  world.layout = world.layout || {};
+  world.layout.nodes = [{ x: ox, y: oy, amount, box: { x0, y0, x1, y1 }, form: 'test body' }];
+}
 const nodes = (world.layout && world.layout.nodes) || [];
 const nearest = nodes.reduce((b, n) => { const d = Math.hypot(n.x - sys.ox, n.y - sys.oy); return !b || d < b.d ? { n, d } : b; }, null);
 info(`ore bodies on the map: ${nodes.length}; nearest the core ${nearest ? `${Math.round(nearest.d)} cells (${nearest.n.form || nearest.n.shape || '?'} of ${nearest.n.amount})` : '-'}`);
@@ -48,7 +63,7 @@ for (let s = 0; s < 20 * 60; s += 1) {
   pwLab.stepWorld(1);
   if (firstGrip < 0 && sys.tips.some((t) => t.grip)) firstGrip = (world.tick - t0) / 60;
 }
-const grew = sys.tips.reduce((n, t) => n + t.steps, 0) - steps0;
+const grew = R.stats.steps - steps0;
 const rate = grew / 20;
 check(rate >= sc(10) && rate <= sc(26), `its roots grow about ${R.GROW} cells a second (24 today's - ${(R.GROW * K * 0.07).toFixed(2)} m), shared by their tips (${rate.toFixed(1)} cells/s of root over 20 s, ${sys.tips.length} tips, ${sys.cells.size} cells of root)`);
 await view('roots-1-after-20s', sys.ox, sys.oy + sc(60), 3);

@@ -49,7 +49,7 @@
     const CLEAR_RT = (PW.roadTunnels && PW.roadTunnels.CLEAR) || sci(96);
     const systems = [];              // one a capital: its core, its cells, its tips
     const grips = new Map();         // ore body -> tips gripping it
-    const stats = { systems: 0, cells: 0, tips: 0, gripping: 0, harvested: 0, hm: 0, died: 0, cuts: 0, regrown: 0, waiting: 0, relinks: 0 };
+    const stats = { systems: 0, cells: 0, tips: 0, gripping: 0, harvested: 0, hm: 0, died: 0, cuts: 0, regrown: 0, waiting: 0, relinks: 0, steps: 0 };
     let gen = 0;
     // (ground a root may grow into: the land's own - nobody's, not a tunnel, a bore, a road or a
     // pipe, not bedrock, ore or another root - under COVER rows of it)
@@ -69,6 +69,10 @@
       return y >= world.groundTop[x] + COVER;
     };
     const costOf = (x, y) => (hardness[mat[y * W + x] & ID_MASK] >= HARD ? HARD_COST : 1);
+    // (where a tip may step: ground it may take, or its own root - a root is laid three across about
+    // its tip, so the cells round the tip are root already; laid, they cost a cell's growth, no more)
+    const stepOK = (sys, x, y) => growable(x, y) || sys.cells.has(y * W + x);
+    const stepCost = (sys, x, y) => (sys.cells.has(y * W + x) ? 1 : costOf(x, y));
     // (lay the root's cells: three across, about the centre cell - HALF either side - only into ground it may take)
     function lay(sys, cx, cy) {
       for (let dy = -HALF; dy <= HALF; dy += 1) for (let dx = -HALF; dx <= HALF; dx += 1) {
@@ -157,8 +161,8 @@
     function grow(sys, tip) {
       if (tip.neck > 0) {
         const y = tip.y + 1;
-        if (!growable(tip.x, y)) { tip.neck = 0; return 0; }
-        const c = costOf(tip.x, y);
+        if (!stepOK(sys, tip.x, y)) { tip.neck = 0; return 0; }
+        const c = stepCost(sys, tip.x, y);
         lay(sys, tip.x, y); tip.y = y; tip.neck -= 1;
         if (tip.neck === 0) { tip.target = targetFor(tip.x, tip.y); if (!tip.target) tip.done = true; else tip.best = Math.hypot(tip.target.x - tip.x, tip.target.y - tip.y); }
         return c;
@@ -181,16 +185,16 @@
       let bx = 0, by = 0, bd = Infinity;
       for (const [dx, dy] of DIRS) {
         const x = tip.x + dx, y = tip.y + dy;
-        if (!growable(x, y) || tip.visited.has(y * W + x)) continue;
+        if (!stepOK(sys, x, y) || tip.visited.has(y * W + x)) continue;
         const d = Math.hypot(tx - x, ty - y) + (wander ? (PW.hash3(x, y, tip.steps) & 15) : 0);
         if (d < bd) { bd = d; bx = x; by = y; }
       }
       if (bd === Infinity) { tip.done = true; return 0; }
-      const c = costOf(bx, by);
+      const c = stepCost(sys, bx, by);
       lay(sys, bx, by);
       if (tip.link) for (let dy = -HALF; dy <= HALF; dy += 1) for (let dx = -HALF; dx <= HALF; dx += 1) tip.own.add((by + dy) * W + bx + dx);
       tip.visited.add(by * W + bx);
-      tip.x = bx; tip.y = by; tip.steps += 1;
+      tip.x = bx; tip.y = by; tip.steps += 1; stats.steps += 1;
       const d = Math.hypot(tx - bx, ty - by);
       if (d < tip.best - 0.5) { tip.best = d; tip.since = 0; } else tip.since += 1;
       if (tip.since > GIVE_UP) tip.done = true;
@@ -206,6 +210,11 @@
         const at = oreNear(n, tip.x, tip.y, REACH + 1);
         if (!at) { release(tip); if (leftOf(n) > 0) tip.since = 0; else tip.target = null; return; }
         const [x, y] = at, m = mat[y * W + x];
+        // (the root closes over the ground between it and the ore it takes, so what it took stays joined)
+        for (let k = 1, n2 = Math.max(Math.abs(x - tip.x), Math.abs(y - tip.y)); k < n2; k += 1) {
+          const bx = Math.round(tip.x + (x - tip.x) * k / n2), by = Math.round(tip.y + (y - tip.y) * k / n2);
+          if (growable(bx, by)) { PW.set(world, bx, by, M.ROOT | (PW.hash2(bx, by) & 3) << 6, { quiet: true }); sys.cells.add(by * W + bx); }
+        }
         PW.set(world, x, y, M.ROOT | (m & 0xc0), { quiet: true });
         sys.cells.add(y * W + x);
         n.rootLeft = Math.max(0, leftOf(n) - 1);
