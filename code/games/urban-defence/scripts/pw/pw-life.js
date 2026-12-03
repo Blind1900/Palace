@@ -466,7 +466,8 @@
       }
       if (id === M.GRASS && rnd(x, 5) < TUFT && PW.flora && !PW.getLayer(world, 'deco', x, y - 1)
         && (PW.get(world, x, y - 1) & ID_MASK) === M.AIR) {
-        if (PW.flora.tuft(world, x, y, sci(2 + (PW.hash3(x, y, tick) & 3)))) stats.tufts += 1;
+        // (its height in today's cells: PW.flora's tuft takes it so, and divides it by k itself)
+        if (PW.flora.tuft(world, x, y, 2 + (PW.hash3(x, y, tick) & 3))) stats.tufts += 1;
       }
     }
     // ---- Regrowth -----------------------------------------------------------------------------------
