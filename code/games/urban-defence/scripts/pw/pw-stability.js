@@ -1119,9 +1119,21 @@
         const c = Math.cos(p.angle), s = Math.sin(p.angle), cx = p.px + p.gx * c - p.gy * s, cy = p.py + p.gx * s + p.gy * c;
         if (cx >= x0 && cx <= x1 && cy >= y0 && cy <= y1) return false;
       }
-      const S = PW.CHUNK_SHIFT, CX = world.chunksX;
+      const S = PW.CHUNK_SHIFT, CX = world.chunksX, R = world.simRect;
       for (let cy = Math.max(0, y0 >> S); cy <= Math.min(world.chunksY - 1, y1 >> S); cy += 1) {
-        for (let cx = Math.max(0, x0 >> S); cx <= Math.min(CX - 1, x1 >> S); cx += 1) if (world.simActive[cy * CX + cx]) return false;
+        for (let cx = Math.max(0, x0 >> S); cx <= Math.min(CX - 1, x1 >> S); cx += 1) {
+          const c = cy * CX + cx;
+          if (!world.simActive[c]) continue;
+          // (at the scale a chunk - PW.CHUNK cells, as it is - is k times as far across: at k = 4 some
+          // 36 m, and one cell of dust drifting in a cave some 27 m off a box kept it awake - PS's, seed 3.
+          // There it is what its next pass will look at, its rect, that must cross the box. k = 1: the
+          // chunk, as before)
+          if (K > 1 && R) {
+            const o = c * 4, bx = cx << S, by = cy << S;
+            if (R[o + 2] < R[o] || bx + R[o + 2] < x0 || bx + R[o] > x1 || by + R[o + 3] < y0 || by + R[o + 1] > y1) continue;
+          }
+          return false;
+        }
       }
       return true;
     }

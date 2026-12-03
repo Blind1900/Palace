@@ -926,7 +926,7 @@
     const CLEAR_WAKE = 90;        // ticks from one look over a building being cleared to the next
     const CLEAR_WAKES = 1500 / (K * K);  // cells of what was found woken a tick, at most
     const CLEAR_GIVE = 8;         // looks over it with none of it gone out before it is left be (till CLEAR_AGAIN)
-    const CLEAR_GRATE = sci(16);  // cells of grate - a flight's steps - it is carried across, at most (pw-sim's GRATE_DEPTH)
+    const CLEAR_GRATE = sci(16) + (K > 1 ? 2 : 0);  // cells of grate - a flight's steps - it is carried across, at most (pw-sim's GRATE_DEPTH, a cell more at either end past k = 1 as that is)
     const CLEAR_CLIMB = sci(5);   // cells: the face it is lifted up at most - a stair's tread is 4 (at k = 1)
     const CLEAR_STEP = sci(8);    // cells: the step outside a way out it is set out over, at most (pw-sim's CARRY_STEP)
     const CLEAR_FALL = sci(64);   // cells: how far it falls through a stairwell's opening onto the flight under it, at most

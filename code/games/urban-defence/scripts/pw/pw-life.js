@@ -456,6 +456,11 @@
       // Ash left by a fire weathers into the soil under it, and makes it rich.
       if (id === M.ASH) {
         const under = PW.get(world, x, y + 1) & ID_MASK;
+        // (ash on ash weathers only where the heap lies on the ground: ash afloat on water - the raft
+        // of a fire's ash on a lake - stays ash, however deep it lies)
+        let foot = y + 1;
+        while (foot < world.height - 1 && (PW.get(world, x, foot) & ID_MASK) === M.ASH) foot += 1;
+        if (under === M.ASH && PW.mat.phase[PW.get(world, x, foot) & ID_MASK] === PW.PHASE.LIQUID) return;
         if ((under === M.TOPSOIL || under === M.SOIL || under === M.GRASS || under === M.ASH) && rnd(x, 7) < ASH_WEATHERS) {
           // (still a burn scar: the green comes back once its scorch has faded)
           PW.set(world, x, y, M.TOPSOIL | (PW.hash2(x, y) & 3) << 6, { quiet: true });

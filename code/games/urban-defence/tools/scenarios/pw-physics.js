@@ -686,7 +686,9 @@ putOut();
       for (let x = T.body.left + sci(2); x <= T.body.right - sci(2); x += 1) if (!openAt(x, y) && id(x, y) !== M.WATER) closed += 1;
       if (closed >= (T.body.right - T.body.left - 3) * 0.5) { foot = y; break; }
     }
-    const betweenEnd = Math.min(ceiling, foot - sci(3));
+    // (spread over it: the row lying on it and two over that, over k - at k = 4 sci(3), a row, was the
+    // row lying on it, and the water there was counted left between)
+    const betweenEnd = Math.min(ceiling, foot - 1 - sci(2));
     // (what is left where it was let go, and on the storeys between; the rest has gone down to the
     // ground storey - and on from there, out of its door - as none is lost: see the next check)
     const top0 = wetIn(py1 - sci(20), roofBase), between0 = wetIn(roofBase + 1, betweenEnd);

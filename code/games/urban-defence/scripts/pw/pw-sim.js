@@ -103,7 +103,11 @@
     }
     // (the open cell under the grate starting at cell j, (x, y), that water runs through it to - a
     // slab's opening can lie on a step of the flight under it; -1 if what is under it is not open)
-    const GRATE_DEPTH = sci(16);
+    // (at the scale a depth over k, and a cell more at either end: a building reduced k times keeps
+    // every k-by-k block a row of its grate crosses, so a roof's hatch, or a slab's opening over the
+    // step under it, comes out up to a cell thicker at its top and at its bottom than its rows over
+    // k - a roof's 10 rows of hatch 4 cells, an opening and its step 5, PS's at k = 4. k = 1: 16)
+    const GRATE_DEPTH = sci(16) + (K > 1 ? 2 : 0);
     function underGrate(j, x, y) {
       for (let n = 0; n < GRATE_DEPTH && y + n < H - 1; n += 1, j += W) {
         if (grate(j, x, y + n)) continue;
@@ -649,7 +653,7 @@
     // what is left now and then, and lets be a building none of whose stuff goes out.
     const CARRY_RATE = 0.5;
     // (whole cells at the scale, as pw-structure's are)
-    const CARRY_GRATE = sci(16), CARRY_CLIMB = sci(5), CARRY_FALL = sci(64);   // (pw-structure's CLEAR_GRATE, CLEAR_CLIMB, CLEAR_FALL)
+    const CARRY_GRATE = GRATE_DEPTH, CARRY_CLIMB = sci(5), CARRY_FALL = sci(64);   // (pw-structure's CLEAR_GRATE, CLEAR_CLIMB, CLEAR_FALL)
     const CARRY_AWAY = sci(6), CARRY_OUT = sci(48);   // cells out from a way out it is set down, at least and at most
     const CARRY_STEP = sci(8);    // cells up a step it is carried out over, at most (a man climbs a step so high)
     const CARRY_SLOPE = 4;        // the heap set out rises a cell over the sill for every 4 cells further off, at most
