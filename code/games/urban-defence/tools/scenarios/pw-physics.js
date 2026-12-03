@@ -86,6 +86,11 @@ const holdTowns = () => {
   if (pwApp.setDevelopSpeed) pwApp.setDevelopSpeed(0);
   return () => { for (const [s, step] of held) s.step = step; if (pwApp.setDevelopSpeed) pwApp.setDevelopSpeed(1); };
 };
+// (at the scale a capital grows up a level within the suite's time and re-seats its chain - every
+// tower of it taken down and built again, WGM's level-up - and what is asked of a town's towers
+// found none standing, seed 3 at ?scale=2: their growth and repair held for the whole of it, as 7's
+// are for its while. Today's towns are left as they were)
+const releaseTowns = K > 1 ? holdTowns() : null;
 
 // 1. The same blast takes out far less rock than soil, and a town's made ground stands it nearly as
 // well as rock. Test blocks of stone, soil and made ground are laid deep under the middle of the
@@ -892,5 +897,6 @@ putOut();
   }
 }
 
+if (releaseTowns) releaseTowns();
 pwApp.setPaused(false);
 return { checks, shots: shots.length, holes, stability: stability.stats };
