@@ -10,9 +10,13 @@
 (function () {
   const PW = window.PW;
   const { M, ID_MASK } = PW;
+  // (the rescale, PW.SCALE: lengths in today's cells at this scale, whole cells; a building has k x k
+  // fewer cells, so what an HM buys in cells goes down by k squared and a rebuild costs what it did)
+  const SCALE_K = (PW.SCALE && PW.SCALE.k) || 1;
+  const Li = (n) => (SCALE_K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / SCALE_K)));
 
   const RATE = 0.15;              // seconds per HM per living core (user: reconstruction 67% faster)
-  const CELLS_PER_HM = 8;         // repair pixels one HM buys (the translator turns HM into a burst)
+  const CELLS_PER_HM = 8 / (SCALE_K * SCALE_K);         // repair pixels one HM buys (the translator turns HM into a burst)
   // What a recycled cell of debris is worth: half a repair pixel (N100, the user's: the rubble goes
   // into the rebuild two pixels to one)
   const HM_PER_DEBRIS = 1 / (2 * CELLS_PER_HM);
@@ -28,7 +32,7 @@
   for (const r of [ROLES.SLAB, ROLES.ROOF, ROLES.STAIR]) PRIORITY[r] = 1;
   PRIORITY[ROLES.WALL] = 3;                       // (back walls take 2: see the scan's queue push)
   PRIORITY[ROLES.GLASS] = 4;
-  const LEAD = [48, 0, -8, -16, -24, -24];        // sort-row head start per priority class
+  const LEAD = [48, 0, -8, -16, -24, -24].map((n) => (n ? Li(n) : 0));        // sort-row head start per priority class
   const LOOSE = new Uint8Array(64);
   for (const id of [M.DEBRIS, M.RUBBLE, M.LOOSE_SOIL, M.LOOSE_STONE, M.SAND, M.ASH, M.RUIN]) LOOSE[id] = 1;
   if (M.WRECK) LOOSE[M.WRECK] = 1;   // N77: crews salvage a burnt hull for HM like any ruin
@@ -69,10 +73,10 @@
     const HEAP = new Uint8Array(64);
     for (const id of [M.DEBRIS, M.RUBBLE, M.RUIN]) HEAP[id] = 1;
     const EAT_PER_CELL = 2;        // heap cells taken into each restored cell
-    const SINK_STEP = 3;           // rows the building comes down at a time
+    const SINK_STEP = Li(3);           // rows the building comes down at a time
     const SINK_EVERY = 12;         // ticks between steps at the most
     const SINK_LOW = 16;           // heap credit under which the crews take the next rows from under the bed
-    const FENCE = 96;              // cells either side of the body the heap is taken from
+    const FENCE = Li(96);              // cells either side of the body the heap is taken from
     const REST_LOOKS = 3, REST_STEADY = 12, REST_EVERY = 20, REST_GIVE_UP = 30 * 60;
     // (the ground row the building first stood on: it never comes down past it)
     const homeOf = (b) => (b.homeGround !== undefined ? b.homeGround : b.ground);
@@ -80,12 +84,12 @@
     // Doorways are the spans between gate piers; each must stand open a trooper's height
     // off its own floor line. The crews clear what blocks a doorway - unowned, not the
     // bundle's, not water - and a doorway another's cells wall stays a site's problem.)
-    const TROOPER_H = 25;
+    const TROOPER_H = Li(25);
     const doorways = (b) => {
       const piers = (b.gates || []).slice().sort((p, q) => p.x - q.x), out = [];
       for (let i = 0; i + 1 < piers.length; i += 1) {
         const gap = piers[i + 1].x - piers[i].x;
-        if (gap >= 4 && gap <= 40) out.push([piers[i].x + 1, piers[i + 1].x - 1]);
+        if (gap >= Li(4) && gap <= Li(40)) out.push([piers[i].x + 1, piers[i + 1].x - 1]);
       }
       return out;
     };

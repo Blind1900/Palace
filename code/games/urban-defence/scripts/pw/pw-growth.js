@@ -9,12 +9,15 @@
   const PW = window.PW;
   const { M } = PW;
 
+  // (the rescale, PW.SCALE: lengths in today's cells at this scale, whole cells; n at the default)
+  const SCALE_K = (PW.SCALE && PW.SCALE.k) || 1;
+  const Li = (n) => (SCALE_K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / SCALE_K)));
   const GROW_EVERY = 28;        // seconds between growth attempts (one side per attempt)
   const RESERVE = 350;          // HM kept back for war and repair: growth spends only above this
   const SEED_HM = 40;           // the seed itself costs a little HM to cast
-  const REACH = 700;            // how far past the street a seed may be carried
-  const EDGE = 64;              // clearance between the street's end and the new lot
-  const LOT = 70;               // half-width of the lot the ground is judged over
+  const REACH = Li(700);            // how far past the street a seed may be carried
+  const EDGE = Li(64);              // clearance between the street's end and the new lot
+  const LOT = Li(70);               // half-width of the lot the ground is judged over
 
   function createGrowth(world) {
     const stats = { attempts: 0, grown: 0, blocked: 0 };

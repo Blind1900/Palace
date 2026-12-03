@@ -23,16 +23,20 @@
   const PW = window.PW;
   const { M, FLAG, ID_MASK } = PW;
   const rgb = (c) => PW.abgr(c[0] | 0, c[1] | 0, c[2] | 0);
+  // (the rescale, PW.SCALE: lengths in today's cells at this scale; the layers' patterns are read at
+  // today's grain - depth and column times k - so a town's made ground keeps its look, finer)
+  const SCALE_K = (PW.SCALE && PW.SCALE.k) || 1;
+  const Li = (n) => (SCALE_K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / SCALE_K)));
 
-  const FULL = 96;        // depth of made ground where no supply line runs (the water main's bed)
-  const PAVED = 4;        // street paving rows (asphalt and road bed) stay as they are
-  const KEEP_SOIL = 6;    // an unpaved column (under a stage) keeps this much of its topsoil
-  const SCATTER = 150;    // the furthest a cut-off layer frays out into the natural ground
-  const SINK = 40;        // how far the bottom frays down where no line runs
-  const DRAPE = 9;        // fraying layers bend up to this many rows, like the strata around them
+  const FULL = Li(96);        // depth of made ground where no supply line runs (the water main's bed)
+  const PAVED = Li(4);        // street paving rows (asphalt and road bed) stay as they are
+  const KEEP_SOIL = Li(6);    // an unpaved column (under a stage) keeps this much of its topsoil
+  const SCATTER = Li(150);    // the furthest a cut-off layer frays out into the natural ground
+  const SINK = Li(40);        // how far the bottom frays down where no line runs
+  const DRAPE = Li(9);        // fraying layers bend up to this many rows, like the strata around them
   // The cut-off face: CUT cells in from the town's end at the top, LEAN cells further in per row
   // down, wandering up to WANDER cells either way.
-  const CUT = 4, LEAN = 0.35, WANDER = 6;
+  const CUT = Li(4), LEAN = 0.35, WANDER = Li(6);
   const faceAt = (d) => CUT + d * LEAN + WANDER;   // past this distance from an end the ground is whole
   const natural = new Uint8Array(64);
   for (const id of [M.GRASS, M.TOPSOIL, M.SOIL, M.CLAY, M.GRAVEL, M.STONE, M.SAND, M.LOOSE_SOIL, M.LOOSE_STONE]) natural[id] = 1;
@@ -302,7 +306,7 @@
             frayed += 1;
             loose.push(x, y, m);
           }
-          let { id: made, color } = layer(settlement.style, x, d);
+          let { id: made, color } = layer(settlement.style, x * SCALE_K, d * SCALE_K);
           // Pieces far out weather towards the soil they lie in.
           if (fade > 0) { const soil = soilTone(x, y, m), w = fade * 0.45; color = color.map((c, i) => c + (soil[i] - c) * w); }
           PW.set(world, x, y, made | (PW.hash2(x, y) & 3) << 6, { quiet: true });

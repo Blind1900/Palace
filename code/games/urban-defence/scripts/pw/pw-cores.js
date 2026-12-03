@@ -14,16 +14,20 @@
   // (a ruin - a piece of the building come to rest whole - it shoulders aside too)
   for (const id of [M.DEBRIS, M.RUBBLE, M.LOOSE_SOIL, M.LOOSE_STONE, M.SAND, M.ASH, M.RUIN]) LOOSE[id] = 1;
   if (M.WRECK) LOOSE[M.WRECK] = 1;   // N77: a rising core pushes through a wreck on its pit
+  // (the rescale, PW.SCALE: lengths in today's cells at this scale, whole cells; a core rises at
+  // today's metres a second - a row k times taller takes k ticks; a sweep throws k x k fewer cells)
+  const SCALE_K = (PW.SCALE && PW.SCALE.k) || 1;
+  const Li = (n) => (SCALE_K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / SCALE_K)));
   const SETTLE = 60;        // ticks after the gratings blow before the cores start to rise (1 s)
   const FLOAT_HOLD = 120;   // D15: a risen ball floats this long before it will descend (2 s)
-  const RISE_EVERY = 1;     // ticks per row risen (60 rows a second: up through a tower's heap in seconds)
-  const CLEAR_RISE = 50;    // N86: once clear of the wreck the ball climbs on - at least this many
+  const RISE_EVERY = SCALE_K;     // ticks per row risen (60 rows a second: up through a tower's heap in seconds)
+  const CLEAR_RISE = Li(50);    // N86: once clear of the wreck the ball climbs on - at least this many
                             // rows above the rubble over it (the user's 50 px at the default zoom,
                             // 1.0: one cell per pixel) - before it frees to float
   const BLOCKED_HOLD = 180; // N86: ticks a rising ball presses against what bars its way before it frees there (3 s)
   const SWEEP_EVERY = 6;    // ticks between sweeps once a core stands in the open
-  const PER_SWEEP = 80;     // cells a core throws off per sweep (a heap can rain down on it)
-  const REACH = 13;         // the core unit with its connector sockets: 13 cells either side of its axis
+  const PER_SWEEP = Math.max(1, Math.round(80 / (SCALE_K * SCALE_K)));     // cells a core throws off per sweep (a heap can rain down on it)
+  const REACH = Li(13);         // the core unit with its connector sockets: 13 cells either side of its axis
 
   function createCores(world, particles) {
     const F = PW.PARTICLE;

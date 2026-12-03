@@ -17,22 +17,27 @@
 (function () {
   const PW = window.PW;
   const { M, FLAG, ID_MASK } = PW;
+  // (the rescale, PW.SCALE: a length in today's cells at this scale - L(n) a distance, Li(n) in whole
+  // cells, never under 1; both n at the default)
+  const SCALE_K = (PW.SCALE && PW.SCALE.k) || 1;
+  const L = (n) => n / SCALE_K;
+  const Li = (n) => (SCALE_K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / SCALE_K)));
   const K = PW.buildingKit;
   const { STYLES, tone, mix } = K;
   const rgb = (c) => PW.abgr(Math.max(0, Math.min(255, c[0])) | 0, Math.max(0, Math.min(255, c[1])) | 0, Math.max(0, Math.min(255, c[2])) | 0);
 
-  const FLAT = 3;          // ground within this of the floor counts as level
-  const PLINTH = 6;        // a gap up to this under the floor is filled with a solid plinth
-  const CUT_MAX = 64;      // deepest cut into a hill (about 4.5 m of retaining wall)
-  const CUT_MAX_HANGAR = 96;   // a hangar is dug in deeper to keep its door at grade
-  const EMBED = 3;         // footings go this far into the ground
-  const COURT_MAX = 48;    // widest sunken forecourt in front of a retaining wall (about 3.4 m)
-  const COURT_MIN = 16;    // the narrow area left in front of a wall climbed by a ladder
-  const REACH = 400;       // how far either side of a lot the natural ground is remembered
+  const FLAT = Li(3);          // ground within this of the floor counts as level
+  const PLINTH = Li(6);        // a gap up to this under the floor is filled with a solid plinth
+  const CUT_MAX = Li(64);      // deepest cut into a hill (about 4.5 m of retaining wall)
+  const CUT_MAX_HANGAR = Li(96);   // a hangar is dug in deeper to keep its door at grade
+  const EMBED = Li(3);         // footings go this far into the ground
+  const COURT_MAX = Li(48);    // widest sunken forecourt in front of a retaining wall (about 3.4 m)
+  const COURT_MIN = Li(16);    // the narrow area left in front of a wall climbed by a ladder
+  const REACH = Li(400);       // how far either side of a lot the natural ground is remembered
   const STYLE = {
-    asian: { bias: 0.2, supportMax: 170, stage: 22, deck: 3 },
-    gothic: { bias: 0.5, supportMax: 130, stage: 10, deck: 5 },
-    modern: { bias: 0.35, supportMax: 150, stage: 14, deck: 4 },
+    asian: { bias: 0.2, supportMax: Li(170), stage: Li(22), deck: Li(3) },
+    gothic: { bias: 0.5, supportMax: Li(130), stage: Li(10), deck: Li(5) },
+    modern: { bias: 0.35, supportMax: Li(150), stage: Li(14), deck: Li(4) },
   };
   // Every foundation is the dead machine god's own work (the user's lore: the cores are the
   // DMG's gifts, given to build great, strong cities and armies) - so whatever FORM each style's
@@ -245,8 +250,10 @@
   // flight of steps (4 down per 5 along, 38.7° - under the tanks' 43° limit) where it meets the
   // slope within a short run, a ladder where the hill falls away about as fast as the steps
   // would, or level with the ground.
-  const RUN = 96;
-  const treadRow = (G, k) => G + 4 * (Math.floor((k - 1) / 5) + 1);
+  const RUN = Li(96);
+  // (a step 4 rows up every 5 along - at this scale the same 39-degree flight in finer steps)
+  const treadRow = SCALE_K === 1 ? (G, k) => G + 4 * (Math.floor((k - 1) / 5) + 1)
+    : (G, k) => G + Math.round((4 / SCALE_K) * (Math.floor((k - 1) / (5 / SCALE_K)) + 1));
   function stagePlan(p, side) {
     const { G, natural } = p;
     const end = (side < 0 ? p.x0 : p.x1) + side * STYLE[p.style].stage;
@@ -484,10 +491,10 @@
   // for it - a farm the gentlest (its yard is worked), houses, cores and mines gentle land - and
   // only military buildings go on mountain tops and sides, on solid foundations.
   const STEEP = {
-    farm: { grade: 0.22, relief: 40 },
-    population: { grade: 0.35, relief: 64 },
-    core: { grade: 0.35, relief: 64 },
-    mine: { grade: 0.5, relief: 90 },
+    farm: { grade: 0.22, relief: L(40) },
+    population: { grade: 0.35, relief: L(64) },
+    core: { grade: 0.35, relief: L(64) },
+    mine: { grade: 0.5, relief: L(90) },
   };
   function lie(world, x0, x1) {
     let lo = Infinity, hi = -Infinity, rise = 0, runs = 0;
@@ -532,8 +539,8 @@
   // the massif on either flank (the mountain-fortress ref). Each terrace is a flat tread a guard
   // can stand on. Returns the span of the works and the treads, or null if the bench would need
   // more build-up than a solid foundation can give.
-  const TREAD = 13, RISE = 14, STEPS_MAX = 7, BUILD_MAX = 110;
-  const UP_TREAD = 10, UP_RISE = 12, UP_MAX = 10;
+  const TREAD = Li(13), RISE = Li(14), STEPS_MAX = 7, BUILD_MAX = Li(110);
+  const UP_TREAD = Li(10), UP_RISE = Li(12), UP_MAX = 10;
   const TERRACE_C = {
     asian: { fill: [122, 118, 112], face: [104, 100, 96], cap: [146, 142, 132], joint: [62, 60, 58] },
     gothic: { fill: [128, 124, 138], face: [106, 102, 116], cap: [150, 146, 160], joint: [76, 72, 86] },
@@ -758,13 +765,13 @@
       // fall leaves a worse cliff than the stage piers it replaced (the slopes suite's
       // 43-cell drop at the stage's foot)
       let meets = false;
-      for (let d = 1; d <= 26 && !meets; d += 1) {
+      for (let d = 1; d <= Li(26) && !meets; d += 1) {
         const x = edge + side * d;
         if (x < 2 || x >= world.width - 2) break;
         if (p.G + (d >> 1) >= ground(world, x) + 1) meets = true;
       }
       if (!meets) continue;
-      for (let d = 1; d <= 26; d += 1) {
+      for (let d = 1; d <= Li(26); d += 1) {
         const x = edge + side * d;
         if (x < 2 || x >= world.width - 2) break;
         const lineY = p.G + (d >> 1);              // about 26 degrees, down and out
@@ -797,7 +804,7 @@
   // heap exactly as N100 wrote it (followed dips were packed to fill each re-seat and the
   // come-down chased its own tail), while a first seat - placed before the made-ground stage -
   // still rides the land.
-  const FOLLOW = 14;   // the budget: how far the floor may ride above or below G (half a storey is 20)
+  const FOLLOW = Li(14);   // the budget: how far the floor may ride above or below G (half a storey is 20)
   // (the land's own solid grounds - not loose heaps, not debris, not fill, not pavings: mat.terrain
   // counts those and a floor laid on them would ride a surface the crews are about to eat)
   const NATURAL = new Uint8Array(64);

@@ -24,8 +24,11 @@
   const PW = window.PW;
   const { M, ID_MASK } = PW;
 
-  const BASE_W = 32, BASE_H = 6;   // the plate (a trooper 12 x 27, a tank 128 x 58; plate and head ~32 x 30)
-  const CLEAR = 40;                // open rows a base wants over the floor it stands on: plate, head, a margin
+  // (the rescale, PW.SCALE: lengths in today's cells at this scale, whole cells; n at the default)
+  const SCALE_K = (PW.SCALE && PW.SCALE.k) || 1;
+  const Li = (n) => (SCALE_K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / SCALE_K)));
+  const BASE_W = Li(32), BASE_H = Li(6);   // the plate (a trooper 12 x 27, a tank 128 x 58; plate and head ~32 x 30)
+  const CLEAR = Li(40);                // open rows a base wants over the floor it stands on: plate, head, a margin
   // N114 (the user's): the missile launchers and interceptors follow the turret - stationary artillery
   // on a planted base - but only under the open sky: never in a tunnel's room, never under a roof.
   // Their pods and boxes overhang the plate as they lay (PS's, ae0823a: up to ~60 cells ahead, ~85
@@ -33,14 +36,14 @@
   // Dome, or a Patriot.
   const KINDS = {
     turret: { w: BASE_W, clear: CLEAR, side: 0, sky: false },
-    launcher: { w: 36, clear: 90, side: 60, sky: true },      // (PS's turntables: 30 and 22 wide)
-    interceptor: { w: 32, clear: 90, side: 60, sky: true },
+    launcher: { w: Li(36), clear: Li(90), side: Li(60), sky: true },      // (PS's turntables: 30 and 22 wide)
+    interceptor: { w: Li(32), clear: Li(90), side: Li(60), sky: true },
   };
   const kindOf = (k) => KINDS[k] || KINDS.turret;
   // (what PS's PW.defence seats on a base of this kind)
   const typeFor = (rec, level = 1) => rec.type || (rec.kind === 'launcher' ? 'launcher' : rec.kind === 'interceptor' ? (level >= 3 ? 'patriot' : 'dome') : 'turret');
   const FLAT = 1;                  // rows of give along the stretch a base stands on
-  const SPACING = 48;              // cells between two bases at the most crowded
+  const SPACING = Li(48);              // cells between two bases at the most crowded
   const SWEEP_EVERY = 60;          // ticks between looks over the bases
   const REARM = 30;                // s before a building's base, rebuilt, takes a turret again
   const INTACT = 0.85;             // share of a plate's cells that must stand for it to bear a turret
@@ -83,7 +86,7 @@
   // open over it through its clear rows, nobody's. The pods are raised on their cradle before they
   // swing out, so the low corners beside the plate are never swept: the reach starts OVERHANG_LOW
   // rows up, and the land beside may rise that far.)
-  const OVERHANG_LOW = 20;
+  const OVERHANG_LOW = Li(20);
   function overhangClear(world, x0, w, floor, K) {
     if (!K.side) return true;
     const top = floor - BASE_H;
