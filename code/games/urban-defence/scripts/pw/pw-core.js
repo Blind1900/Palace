@@ -984,10 +984,16 @@
   // { 1, 1, 1 } is the game as it was; ?scale=4 works at { 4, 3.3, 5 } until the game flips to it,
   // all at once. PW.sc(n): today's n at this scale; PW.sci(n): the same in whole cells, never under 1;
   // PW.mci(n): a mech's, in whole cells.
+  // (the user's correction, 2026-12-03: "the pixels used are 4x less, and the map is 3.5x smaller, not
+  // 5x" - 4x fewer pixels to a unit is 2 to a side: ?scale=2, the map 3.5 as the 5 it replaces. Mechs
+  // are open: till they are ruled, the same share of the rest's as at 4 (3.3 of 4). ?world= and ?mech=
+  // set either for a test)
   {
-    const asked = typeof location !== 'undefined' ? Number(new URLSearchParams(location.search).get('scale')) : 0;
-    const k = asked > 1 ? asked : 1;
-    const mech = k === 1 ? 1 : k * 3.3 / 4, world = k === 1 ? 1 : k * 5 / 4;
+    const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+    const asked = q ? Number(q.get('scale')) : 0, askedWorld = q ? Number(q.get('world')) : 0, askedMech = q ? Number(q.get('mech')) : 0;
+    const k = asked > 1 ? asked : 1, WORLD = { 2: 3.5, 4: 5 };
+    const mech = k === 1 ? 1 : askedMech > 0 ? askedMech : k * 3.3 / 4;
+    const world = k === 1 ? 1 : askedWorld > 0 ? askedWorld : WORLD[k] || k * 5 / 4;
     PW.SCALE = Object.freeze({ k, mech, world });
     // (a ground's cohesion is a length - the cells it holds out over a void: k times fewer of the
     // bigger cells; 255, holding over any void, stays)
