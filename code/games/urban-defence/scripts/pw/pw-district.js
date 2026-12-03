@@ -209,7 +209,10 @@
   function skybridge(world, a, b, owner) {
     const shared = a.floors.filter((fa) => fa.storey >= 1 && b.floors.some((fb) => fb.y === fa.y)).sort((p, q) => p.storey - q.storey)[0];
     if (!shared) return null;
-    const y = shared.y, S = K.S;
+    // (the rescale: the kit's wall, door, slab and storey at this scale - the towers stand reduced -
+    // and the corridor's back wall read at today's grain; as it was at the default)
+    const SK = DK(), Lr = (n) => (SK === 1 ? n : Math.max(1, Math.round(n / SK)));
+    const y = shared.y, S = SK === 1 ? K.S : { WALL: Lr(K.S.WALL), DOOR_H: Lr(K.S.DOOR_H), SLAB: Lr(K.S.SLAB), FLOOR: Lr(K.S.FLOOR) };
     const style = a.style;
     const P = K.STYLES[style];
     const x0 = a.body.right + 1, x1 = b.body.left - 1;
@@ -230,18 +233,18 @@
         PW.setLayer(world, 'paint', x, y + r, rgb(K.slabColor(style, r, x, y + r)));
         PW.setOwner(world, x, y + r, owner);
       }
-      for (let r = 0; r < 4; r += 1) {
+      for (let r = 0; r < Lr(4); r += 1) {
         PW.set(world, x, y - S.FLOOR + r, M.CONCRETE, { quiet: true, keepPaint: true });
         PW.setLayer(world, 'paint', x, y - S.FLOOR + r, rgb(r === 0 ? tone(P.roofLight, 1.1) : tone(P.frame, 0.8)));
         PW.setOwner(world, x, y - S.FLOOR + r, owner);
       }
       // Corridor back wall with windows / posts per style.
-      for (let yy = y - S.FLOOR + 4; yy < y; yy += 1) {
-        const rise = y - 1 - yy;
+      for (let yy = y - S.FLOOR + Lr(4); yy < y; yy += 1) {
+        const rise = (y - 1 - yy) * SK, i2 = i * SK;
         let color = tone(P.frame, 0.36);
-        if (style === 'asian' && (i % 14 < 3)) color = P.frame;
-        else if (style === 'gothic' && (i % 16 < 3 || rise > 26 + Math.round(4 * Math.sin((i % 16) / 16 * Math.PI)))) color = tone(P.frame, 0.8);
-        else if (style === 'modern' && i % 10 === 0) color = tone(P.frame, 0.9);
+        if (style === 'asian' && (i2 % 14 < 3)) color = P.frame;
+        else if (style === 'gothic' && (i2 % 16 < 3 || rise > 26 + Math.round(4 * Math.sin((i2 % 16) / 16 * Math.PI)))) color = tone(P.frame, 0.8);
+        else if (style === 'modern' && i2 % 10 === 0) color = tone(P.frame, 0.9);
         else if (rise > 8 && rise < 30) color = mix(K.GLASS_DARK, P.lamp, 0.35);
         PW.setLayer(world, 'back', x, yy, rgb(color));
         PW.setOwner(world, x, yy, owner);
