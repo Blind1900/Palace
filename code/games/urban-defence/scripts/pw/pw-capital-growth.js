@@ -120,19 +120,19 @@
     const HILL_RISE = L(176);   // N144: a road tunnel's bore (96) and 80 rows of rock over it
     function computeBarriers() {
       const out = [], W = world.width;
-      for (let x = 8; x < W - 8; x += 1) {
+      for (let x = Li(8); x < W - Li(8); x += 1) {
         if (!wetAt(x)) continue;
-        let x1 = x; while (x1 < W - 8 && wetAt(x1 + 1)) x1 += 1;
-        if (x1 - x >= 8) out.push({ kind: 'water', x0: x - 2, x1: x1 + 2 });
+        let x1 = x; while (x1 < W - Li(8) && wetAt(x1 + 1)) x1 += 1;
+        if (x1 - x >= Li(8)) out.push({ kind: 'water', x0: x - Li(2), x1: x1 + Li(2) });
         x = x1;
       }
       let run0 = -1;
-      for (let x = 24; x < W - 8; x += 1) {
-        const steep = Math.abs(surf(x) - surf(x - 16)) > 9;
-        if (steep && run0 < 0) run0 = x - 16;
-        if (!steep && run0 >= 0) { if (x - run0 >= 24) out.push({ kind: 'mountain', x0: run0, x1: x }); run0 = -1; }
+      for (let x = Li(24); x < W - Li(8); x += 1) {
+        const steep = Math.abs(surf(x) - surf(x - Li(16))) > Li(9);
+        if (steep && run0 < 0) run0 = x - Li(16);
+        if (!steep && run0 >= 0) { if (x - run0 >= Li(24)) out.push({ kind: 'mountain', x0: run0, x1: x }); run0 = -1; }
       }
-      if (run0 >= 0) out.push({ kind: 'mountain', x0: run0, x1: W - 9 });
+      if (run0 >= 0) out.push({ kind: 'mountain', x0: run0, x1: W - Li(9) });
       // A water body's shore can read steep: steep ground overlapping water belongs to the water,
       // so a bridged pond does not leave a phantom mountain behind.
       const waters = out.filter((b) => b.kind === 'water');
@@ -141,7 +141,7 @@
         if (m.kind !== 'mountain') { land.push(m); continue; }
         let pieces = [[m.x0, m.x1]];
         for (const w of waters) {
-          const cut = [w.x0 - 18, w.x1 + 18];
+          const cut = [w.x0 - Li(18), w.x1 + Li(18)];
           pieces = pieces.flatMap(([a, b]) => {
             if (cut[1] < a || cut[0] > b) return [[a, b]];
             const kept = [];
@@ -150,7 +150,7 @@
             return kept;
           });
         }
-        for (const [a, b] of pieces) if (b - a >= 24) land.push({ kind: 'mountain', x0: a, x1: b });
+        for (const [a, b] of pieces) if (b - a >= Li(24)) land.push({ kind: 'mountain', x0: a, x1: b });
       }
       land.sort((a, b) => a.x0 - b.x0);
       // N144 (the user's screenshot): a steep flank only a hill's height is no mountain - the town
@@ -165,11 +165,11 @@
         let x0 = b.x0, x1 = b.x1, grew = true;
         while (grew) {
           grew = false;
-          for (const q of pieces) if (q.x1 >= x0 - 260 && q.x0 <= x1 + 260 && (q.x0 < x0 || q.x1 > x1)) { x0 = Math.min(x0, q.x0); x1 = Math.max(x1, q.x1); grew = true; }
+          for (const q of pieces) if (q.x1 >= x0 - Li(260) && q.x0 <= x1 + Li(260) && (q.x0 < x0 || q.x1 > x1)) { x0 = Math.min(x0, q.x0); x1 = Math.max(x1, q.x1); grew = true; }
         }
         let top = Infinity;
-        for (let x = x0; x <= x1; x += 2) top = Math.min(top, surf(x));
-        const foot = Math.max(surf(Math.max(0, x0 - 20)), surf(Math.min(world.width - 1, x1 + 20)));
+        for (let x = x0; x <= x1; x += Li(2)) top = Math.min(top, surf(x));
+        const foot = Math.max(surf(Math.max(0, x0 - Li(20))), surf(Math.min(world.width - 1, x1 + Li(20))));
         if (foot - top >= HILL_RISE) keep.add(b);
       }
       return land.filter((b) => b.kind !== 'mountain' || keep.has(b));
@@ -266,8 +266,8 @@
 
     const apronSig = (p) => {
       let sig = 0;
-      for (let x = Math.max(2, p.worksL - 18); x <= p.worksL - 2; x += 1) sig += world.groundTop[x];
-      for (let x = p.worksR + 2; x <= Math.min(world.width - 3, p.worksR + 18); x += 1) sig += world.groundTop[x];
+      for (let x = Math.max(Li(2), p.worksL - Li(18)); x <= p.worksL - Li(2); x += 1) sig += world.groundTop[x];
+      for (let x = p.worksR + Li(2); x <= Math.min(world.width - Li(3), p.worksR + Li(18)); x += 1) sig += world.groundTop[x];
       return sig;
     };
     // N75: when two same-side cities meet, their pipelines become one - the engine's own
@@ -304,12 +304,12 @@
       const ownL = Math.min(p.worksL, p.x0, own && own.body ? own.body.left : p.x0), ownR = Math.max(p.worksR, p.x1, own && own.body ? own.body.right : p.x1);
       // (up to a neighbour's works, banked between the two; the neighbours' apron watch is told the
       // new lie of the ground below, so it reads no earthmoving and nothing re-seats)
-      const blocked = (x) => others.some((q) => x >= q[0] - 2 && x <= q[1] + 2);
+      const blocked = (x) => others.some((q) => x >= q[0] - Li(2) && x <= q[1] + Li(2));
       for (const dir of [-1, 1]) {
         const edge = dir < 0 ? ownL - 1 : ownR + 1;
         for (let k = 0; k < APRON; k += 1) {
           const x = edge + dir * k;
-          if (x < 4 || x > world.width - 5 || blocked(x)) break;
+          if (x < Li(4) || x > world.width - Li(5) || blocked(x)) break;
           const g = world.groundTop[x];
           const target = Math.round(ground + k * APRON_GRADE);
           if (g <= target) break;   // (the ground has come up to meet it)
@@ -324,7 +324,7 @@
           if (stop) break;
           for (let y = target; y < g; y += 1) {
             const d = y - target;
-            PW.set(world, x, y, (d < 2 ? M.GRASS : d < 10 ? M.TOPSOIL : M.SOIL) | ((PW.hash2(x >> 3, y >> 3) & 3) << 6), Q);
+            PW.set(world, x, y, (d < Li(2) ? M.GRASS : d < Li(10) ? M.TOPSOIL : M.SOIL) | ((PW.hash2((x * SCALE_K) >> 3, (y * SCALE_K) >> 3) & 3) << 6), Q);
           }
           PW.refreshGroundTop(world, x);
           if (world.surface0) world.surface0[x] = world.groundTop[x];
@@ -368,7 +368,7 @@
       lot.x = Math.round(centerX);
       lot.placed = { x0: res.stamp.x, y0: res.stamp.y, x1: res.stamp.x + res.stamp.width - 1,
         y1: res.stamp.y + res.stamp.height - 1, worksL: res.works[0], worksR: res.works[1] };
-      for (let x = lot.placed.worksL - 4; x <= lot.placed.worksR + 4; x += 1) PW.refreshGroundTop(world, x);
+      for (let x = lot.placed.worksL - Li(4); x <= lot.placed.worksR + Li(4); x += 1) PW.refreshGroundTop(world, x);
       // N57: remember the lie of the ground BESIDE the works (the approach strips - over the
       // works themselves groundTop reads the building's own roof). A neighbour's later
       // earthmoving is noticed by this signature changing, and the lot re-seats.
@@ -416,7 +416,7 @@
         world.repair.jobs.delete(lot.owner);   // (a re-seat's old job holds stale coordinates)
         world.repair.notify(lot.owner);
       }
-      clearSimAround(lot.placed.x0 - 8, lot.placed.y0 - 8, lot.placed.x1 + 8, lot.placed.y1 + 60);
+      clearSimAround(lot.placed.x0 - Li(8), lot.placed.y0 - Li(8), lot.placed.x1 + Li(8), lot.placed.y1 + Li(60));
       clearPlants(lot.placed);
       flashes.push({ box: { ...lot.placed }, age: 0 });
       // (a seat changes the lane - the keeper looks WITHIN A SECOND, not on the very next
@@ -428,7 +428,7 @@
     // N120 (the user's): growth replaces the trees in its way - every plant rooted in the lot's
     // ground goes whole (its crown with it, wherever it reaches), and any green left in its box
     function clearPlants(p) {
-      const a = Math.min(p.x0, p.worksL ?? p.x0) - 4, b = Math.max(p.x1, p.worksR ?? p.x1) + 4;
+      const a = Math.min(p.x0, p.worksL ?? p.x0) - Li(4), b = Math.max(p.x1, p.worksR ?? p.x1) + Li(4);
       const wipe = (x, y) => {
         if (!(PW.getFlags(world, x, y) & FLAG.FLORA)) return;
         PW.setLayer(world, 'deco', x, y, 0);
@@ -465,12 +465,12 @@
       // A wing's welds go with it (they live OUTSIDE the lot's own box).
       if (lot.weldL) clearWeld(lot, 'weldL');
       if (lot.weldR) clearWeld(lot, 'weldR');
-      const x0 = p.worksL - 8, x1 = p.worksR + 8;
+      const x0 = p.worksL - Li(8), x1 = p.worksR + Li(8);
       // (from the top of its canvas: a tower's crown stands well over its body's top - left behind,
       // it floated in the sky over the new tower, the seed-11 re-seat)
       const rec = world.buildings[lot.owner - 1];
       const canvasTop = rec && Number.isFinite(rec.oy) ? rec.oy : p.y0 - Li(220);
-      const y0 = Math.max(2, Math.min(p.y0 - 4, canvasTop - 2)), y1 = Math.min(world.height - 30, p.y1 + 150);
+      const y0 = Math.max(Li(2), Math.min(p.y0 - Li(4), canvasTop - Li(2))), y1 = Math.min(world.height - Li(30), p.y1 + Li(150));
       let boreL = Infinity, boreR = -Infinity;
       for (let y = y0; y <= y1; y += 1) for (let x = x0; x <= x1; x += 1) {
         if (PW.getOwner(world, x, y) !== lot.owner) continue;
@@ -485,9 +485,9 @@
       // (where the line ran through made ground the lot stood on - above the land's first surface -
       // its trench is backfilled too, so the re-lay below has ground to carve its lanes in)
       const trench = (x) => {
-        if (x < boreL - 4 || x > boreR + 4 || !world.pipes || !world.pipes.lines) return Infinity;
+        if (x < boreL - Li(4) || x > boreR + Li(4) || !world.pipes || !world.pipes.lines) return Infinity;
         let top = Infinity;
-        for (const line of world.pipes.lines) if (x >= line.x0 && x <= line.x1) top = Math.min(top, line.ys[x - line.x0] - 3);
+        for (const line of world.pipes.lines) if (x >= line.x0 && x <= line.x1) top = Math.min(top, line.ys[x - line.x0] - Li(3));
         return top;
       };
       for (let x = x0; x <= x1; x += 1) {
@@ -510,8 +510,8 @@
           // full depth - a natural regrow there left grass and topsoil lenses buried under
           // the re-laid street, and the pipes' bedded band read them as never-dug soil)
           const inMade = (world.settlements || []).some((st) => st.madeGround && st.madeGround.ends && x >= st.madeGround.ends[0] && x <= st.madeGround.ends[1]);
-          const id = inMade ? M.FILL : d < 0 ? M.SOIL : d < 3 ? M.GRASS : d < 16 ? M.TOPSOIL : d < 260 ? M.SOIL : M.STONE;
-          PW.set(world, x, y, id | (PW.hash2(x >> 3, y >> 3) & 3) << 6, Q);
+          const id = inMade ? M.FILL : d < 0 ? M.SOIL : d < Li(3) ? M.GRASS : d < Li(16) ? M.TOPSOIL : d < Li(260) ? M.SOIL : M.STONE;
+          PW.set(world, x, y, id | (PW.hash2((x * SCALE_K) >> 3, (y * SCALE_K) >> 3) & 3) << 6, Q);
         }
         PW.refreshGroundTop(world, x);
       }
@@ -524,7 +524,7 @@
       // (a lot whose works had sleeved the supply line - a plinth laid across the bore - hands those
       // columns back filled: the line lays them again, its lanes carved through the fill - the
       // seed-11 re-seat left ten lane cells bare air)
-      if (boreR >= boreL && world.pipes && world.pipes.heal) world.pipes.heal(boreL - 4, boreR + 4);
+      if (boreR >= boreL && world.pipes && world.pipes.heal) world.pipes.heal(boreL - Li(4), boreR + Li(4));
       lot.placed = null;
       world.buildings[lot.owner - 1] = emptyRecord(lot.owner);
       // (an erase changes the lane too - same rule as a seat; no city rides in here, and an
@@ -533,7 +533,7 @@
       // in the same breath as its re-seat, and the tower re-founded ninety rows up on the
       // bank (seed 11, the PSRUN probe). The erased works span is the crews' for a while.)
       for (const c of cities) {
-        (c.noBank = c.noBank || []).push({ a: p.worksL - 12, b: p.worksR + 12, until: c.clock + 120 });
+        (c.noBank = c.noBank || []).push({ a: p.worksL - Li(12), b: p.worksR + Li(12), until: c.clock + 120 });
         c.laneKeepAt = Math.min(c.laneKeepAt ?? Infinity, c.clock + 1);   // (within a second, as a seat's)
       }
     }
@@ -553,42 +553,42 @@
       if (city.clock < city.laneKeepAt) return;
       city.laneKeepAt = city.clock + LANE_KEEP;
       city.noBank = (city.noBank || []).filter((n) => city.clock < n.until);
-      const L = Math.min(city.edge.left, city.capEdge.left) + 8, R = Math.max(city.edge.right, city.capEdge.right) - 8;
-      if (R - L < 40) return;
+      const L = Math.min(city.edge.left, city.capEdge.left) + Li(8), R = Math.max(city.edge.right, city.capEdge.right) - Li(8);
+      if (R - L < Li(40)) return;
       // (the baseline reaches past a seam's own width - inside a nine-wide gap the near
       // neighbours are just as deep and a short look saw nothing; and the pave spans the WHOLE
       // run - a clipped window left a cliff face mid-seam, 'too steep' where 'drop' had been)
-      const base = (x) => Math.min(world.groundTop[Math.max(4, x - 12)], world.groundTop[Math.min(world.width - 5, x + 12)]);
-      for (let x = L + 2; x < R - 2; x += 3) {
+      const base = (x) => Math.min(world.groundTop[Math.max(Li(4), x - Li(12))], world.groundTop[Math.min(world.width - Li(5), x + Li(12))]);
+      for (let x = L + Li(2); x < R - Li(2); x += Li(3)) {
         // (a road tunnel's whole neighbourhood is its own: the lane-keeper's fills kept turning
         // portal approaches into steep banks and the mouths' openings into walls)
         if ((world.roadTunnels || []).some((t) => x >= t.a - 80 && x <= t.b + 80)) continue;
         if (city.noBank.some((n) => x >= n.a && x <= n.b)) continue;   // (the erased span is the crews')
-        if (world.groundTop[x] - base(x) <= 4) continue;
+        if (world.groundTop[x] - base(x) <= Li(4)) continue;
         let ra = x, rb = x;
-        while (ra > L + 2 && world.groundTop[ra - 1] - base(ra - 1) > 4) ra -= 1;
-        while (rb < R - 2 && world.groundTop[rb + 1] - base(rb + 1) > 4) rb += 1;
-        if (rb - ra + 1 <= 120) paveSegment(city, Math.max(L, ra - 20), Math.min(R, rb + 20));
-        x = rb + 20;
+        while (ra > L + Li(2) && world.groundTop[ra - 1] - base(ra - 1) > Li(4)) ra -= 1;
+        while (rb < R - Li(2) && world.groundTop[rb + 1] - base(rb + 1) > Li(4)) rb += 1;
+        if (rb - ra + 1 <= Li(120)) paveSegment(city, Math.max(L, ra - Li(20)), Math.min(R, rb + Li(20)));
+        x = rb + Li(20);
       }
       // (a ONE-column crack the stride never samples: the seam between a re-seated apron
       // and the raised ground beside it stood twenty deep and one wide at 1964, seed 11 -
       // the wheels arc over cracks, but no detector sampling every third column can see
       // one. Cracks are cheap to find exactly: integer compares, stride one.)
-      for (let x = L + 2; x < R - 2; x += 1) {
+      for (let x = L + Li(2); x < R - Li(2); x += 1) {
         const g = world.groundTop[x], target = Math.max(world.groundTop[x - 1], world.groundTop[x + 1]);
-        if (g - target <= 12) continue;
+        if (g - target <= Li(12)) continue;
         if ((world.roadTunnels || []).some((t) => x >= t.a - 80 && x <= t.b + 80)) continue;
         if (city.noBank.some((n) => x >= n.a && x <= n.b)) continue;
         let bad = false;
-        for (let y = target; y < Math.min(world.height - 2, g) && !bad; y += 1) {
+        for (let y = target; y < Math.min(world.height - Li(2), g) && !bad; y += 1) {
           const cid = PW.get(world, x, y) & 63;
           if (cid === M.WATER || cid === M.PIPE || PW.getOwner(world, x, y) >= 60000 || (PW.getFlags(world, x, y) & FLAG.HOLLOW)) bad = true;
         }
         if (bad) continue;
         for (let y = target; y < g; y += 1) {
           if (PW.getOwner(world, x, y)) continue;
-          PW.set(world, x, y, M.FILL | ((PW.hash2(x >> 3, y >> 3) & 3) << 6), Q);
+          PW.set(world, x, y, M.FILL | ((PW.hash2((x * SCALE_K) >> 3, (y * SCALE_K) >> 3) & 3) << 6), Q);
           PW.setLayer(world, 'deco', x, y, 0);   // (whatever stood there - a runway light - is buried)
         }
         PW.refreshGroundTop(world, x);
@@ -596,8 +596,8 @@
       }
     }
     function paveSegment(city, a, b) {
-      const x0 = Math.max(4, Math.min(a, b)), x1 = Math.min(world.width - 5, Math.max(a, b));
-      if (x1 - x0 < 3) return;
+      const x0 = Math.max(Li(4), Math.min(a, b)), x1 = Math.min(world.width - Li(5), Math.max(a, b));
+      if (x1 - x0 < Li(3)) return;
       // N132 extended to the LANE (N139/N154 exposed it): each lot banks up to its own floor, but
       // the seam BETWEEN two lots had no banking rule at all - over a valley the lane simply ended
       // in a hundred-row void nine cells wide, and the hull rightly halted at the brink (seed 3,
@@ -611,12 +611,12 @@
         // The gate is LOCATION, not material: the lane is the city's own span, so seams are
         // banked only strictly INSIDE its edges - never past them, where mountain notches and
         // future portals live. (Material couldn't tell: the city's own banking wears grass.)
-        const inCity = (x) => x > Math.min(city.edge.left, city.capEdge.left) + 8 && x < Math.max(city.edge.right, city.capEdge.right) - 8;
-        const seamTop = (x) => world.groundTop[Math.max(4, Math.min(world.width - 5, x))];
+        const inCity = (x) => x > Math.min(city.edge.left, city.capEdge.left) + Li(8) && x < Math.max(city.edge.right, city.capEdge.right) - Li(8);
+        const seamTop = (x) => world.groundTop[Math.max(Li(4), Math.min(world.width - Li(5), x))];
         let run = null;
         const runs = [];
         for (let x = x0; x <= x1 + 1; x += 1) {
-          const deep = x <= x1 && seamTop(x) - Math.min(seamTop(x0 - 2), seamTop(x1 + 2)) > 4 && inCity(x);
+          const deep = x <= x1 && seamTop(x) - Math.min(seamTop(x0 - Li(2)), seamTop(x1 + Li(2))) > Li(4) && inCity(x);
           if (deep) { if (!run) run = [x, x]; else run[1] = x; } else if (run) { runs.push(run); run = null; }
         }
         for (const [ra, rb] of runs) {
@@ -645,8 +645,8 @@
           // where the land steps - a single-row read left the same three boundary cells
           // shared on every seed, every matrix)
           const fieldAt = (x) => {
-            const q = Math.max(4, Math.min(world.width - 5, x)), g = seamTop(q);
-            for (let yy = Math.max(2, g - 2); yy <= Math.min(world.height - 2, g + 2); yy += 1) if (PW.getFlags(world, q, yy) & FLAG.FIELD) return true;
+            const q = Math.max(Li(4), Math.min(world.width - Li(5), x)), g = seamTop(q);
+            for (let yy = Math.max(Li(2), g - Li(2)); yy <= Math.min(world.height - Li(2), g + Li(2)); yy += 1) if (PW.getFlags(world, q, yy) & FLAG.FIELD) return true;
             return false;
           };
           // (and a HEAP is not the lane's either: a collapse's wreck and rubble belong to the
@@ -655,7 +655,7 @@
           // under such a bank re-laid itself across seed 11's bore)
           const heapish = (x) => {
             const g = seamTop(x);
-            for (let y = Math.max(2, g - 2); y < Math.min(world.height - 2, g + 8); y += 1) {
+            for (let y = Math.max(2, g - Li(2)); y < Math.min(world.height - 2, g + Li(8)); y += 1) {
               const cid = PW.get(world, x, y) & 63;
               // (a heap's top is mostly LOOSE ground and debris - rubble and wreck alone
               // missed it, and thirteen thousand cells of bank landed on the lot anyway)
@@ -668,11 +668,11 @@
           // ±2 - and the come-down chased ninety rows past its first ground onto that bed,
           // seed 11's heap scenario. A standing tower keeps the tight margin: its street
           // runs to its works.)
-          const berth = (b) => (b.ruined || b.underConstruction || (b.health ?? 1) < 0.97) ? 8 : 2;
-          const offLane = (x) => fieldAt(x) || fieldAt(x - 2) || fieldAt(x + 2) || heapish(x)
+          const berth = (b) => (b.ruined || b.underConstruction || (b.health ?? 1) < 0.97) ? Li(8) : Li(2);
+          const offLane = (x) => fieldAt(x) || fieldAt(x - Li(2)) || fieldAt(x + Li(2)) || heapish(x)
             || (city.noBank || []).some((n) => city.clock < n.until && x >= n.a && x <= n.b)
             || (world.buildings || []).some((b) => b && b.body && x >= b.body.left - berth(b) && x <= b.body.right + berth(b))
-            || (world.buildings || []).some((b) => b && b.type === 'farm' && b.works && x >= b.works[0] - 2 && x <= b.works[1] + 2);   // (a farm's WORKS, not its barn's body: the street-under-a-farm columns were the yard)
+            || (world.buildings || []).some((b) => b && b.type === 'farm' && b.works && x >= b.works[0] - Li(2) && x <= b.works[1] + Li(2));   // (a farm's WORKS, not its barn's body: the street-under-a-farm columns were the yard)
           const cols = [];
           if (Math.abs(shB - shA) <= Math.max(TK.STEP, MAXG * span)) {
             for (let x = ra; x <= rb; x += 1) { if (!offLane(x)) cols.push([x, Math.round(shA + (shB - shA) * ((x - ra) / span))]); }
@@ -684,7 +684,7 @@
               if ((PW.get(world, x, seamTop(x)) & 63) === M.WATER) break;
               if (offLane(x)) break;
               const t = sy + Math.round(MAXG * j);
-              if (seamTop(x) <= t) { if (j > span + 20) break; continue; }
+              if (seamTop(x) <= t) { if (j > span + Li(20)) break; continue; }
               cols.push([x, t]);
             }
           }
@@ -704,14 +704,14 @@
             // a tower stood ninety rows over its natural ground before seed 11's heap
             // scenario even acted, and a pipe riser threaded one such wall by the s11 lane.
             // A deeper fall is the land's own, a bridge's or a tunnel's job.)
-            if (g - target > 60) ok = false;
+            if (g - target > Li(60)) ok = false;
             if ((world.roadTunnels || []).some((t) => x >= t.a - 80 && x <= t.b + 80)) ok = false;   // (±80: one margin for detector and fill alike)
             // (and the BUNDLE vetoes as it always did - 'never dug nor banked over': a bank
             // over the supply line sends the line re-laying itself, and on seed 3 the re-laid
             // line crossed the road tunnel's bore above its road - 0 rows clear, five checks
             // down, NO_LANE_BANK:1 restoring all eighteen. Building-owned cells stay
             // fill-around; the line's own cells and lanes stay untouchable.)
-            for (let y = target; y < Math.min(world.height - 2, g + 4) && ok; y += 1) {
+            for (let y = target; y < Math.min(world.height - 2, g + Li(4)) && ok; y += 1) {
               const cid = PW.get(world, x, y) & 63;
               if (cid === M.WATER && y < g) ok = false;
               if (PW.getOwner(world, x, y) >= 60000 || cid === M.PIPE || (PW.getFlags(world, x, y) & FLAG.HOLLOW)) ok = false;
@@ -725,7 +725,7 @@
               // (MADE GROUND, the apron way - the first cut filled with grass and soil, and
               // every street paved over it stood baseless: town streets stand on a base
               // course and sub-base, and the sub-base is the bank's own body)
-              PW.set(world, x, y, M.FILL | ((PW.hash2(x >> 3, y >> 3) & 3) << 6), Q);
+              PW.set(world, x, y, M.FILL | ((PW.hash2((x * SCALE_K) >> 3, (y * SCALE_K) >> 3) & 3) << 6), Q);
               PW.setLayer(world, 'deco', x, y, 0);   // (whatever stood there - a runway light - is buried)
             }
             PW.refreshGroundTop(world, x);
@@ -743,21 +743,21 @@
         if ((PW.get(world, x, g) & 63) === M.WATER) return null;
         // (±2 columns AND ±2 rows: the crop's margin, and the FIELD flag rides the crop's
         // own row, a cell or two off groundTop where the land steps)
-        for (let d = -2; d <= 2; d += 1) {
+        for (let d = -Li(2); d <= Li(2); d += 1) {
           const q = Math.max(4, Math.min(world.width - 5, x + d)), qg = world.groundTop[q];
-          for (let yy = Math.max(2, qg - 2); yy <= Math.min(world.height - 2, qg + 2); yy += 1) {
+          for (let yy = Math.max(2, qg - Li(2)); yy <= Math.min(world.height - 2, qg + Li(2)); yy += 1) {
             if (PW.getFlags(world, q, yy) & FLAG.FIELD) return null;
           }
         }
         // (a farm's WORKS are the farm's: no street under the yard)
         for (const b of world.buildings) {
-          if (b && b.type === 'farm' && b.works && x >= b.works[0] - 2 && x <= b.works[1] + 2) return null;
+          if (b && b.type === 'farm' && b.works && x >= b.works[0] - Li(2) && x <= b.works[1] + Li(2)) return null;
         }
         if ((city.noBank || []).some((n) => city.clock < n.until && x >= n.a && x <= n.b)) return null;
         // (never pave a HEAP: a road crust laid over a collapse's loose mound reads as made
         // ground, the courses then fill beneath it, and the re-seat took the crust for its
         // ground - the tower came down ninety rows high on seed 11, the heap never eaten)
-        for (let y = Math.max(2, g - 2); y < Math.min(world.height - 2, g + 8); y += 1) {
+        for (let y = Math.max(2, g - Li(2)); y < Math.min(world.height - 2, g + Li(8)); y += 1) {
           const hid = PW.get(world, x, y) & 63;
           if (hid === M.RUBBLE || hid === M.WRECK || hid === M.DEBRIS || hid === M.LOOSE_SOIL || hid === M.LOOSE_STONE) return null;
         }
@@ -769,9 +769,9 @@
           if (!b || !b.body) continue;
           // (the rebuild's wide berth, as the bank keeps it: no road bed laid at a blown
           // tower's feet for its come-down to land on)
-          if ((b.ruined || b.underConstruction || (b.health ?? 1) < 0.97) && x >= b.body.left - 8 && x <= b.body.right + 8) return null;
+          if ((b.ruined || b.underConstruction || (b.health ?? 1) < 0.97) && x >= b.body.left - Li(8) && x <= b.body.right + Li(8)) return null;
           if (x < b.body.left || x > b.body.right) continue;
-          if (g < PW.foundations.floorLineAt(b, x) - 2) return null;
+          if (g < PW.foundations.floorLineAt(b, x) - Li(2)) return null;
         }
         return g;
       }, () => city.style);
@@ -786,7 +786,7 @@
         for (let y = g + Li(4); y < Math.min(world.height - 2, g + Li(11)); y += 1) {
           const cid = PW.get(world, x, y) & 63;
           if (PW.getOwner(world, x, y) || cid === M.FILL || cid === M.WATER || cid === M.PIPE || (PW.getFlags(world, x, y) & FLAG.HOLLOW)) continue;
-          PW.set(world, x, y, M.FILL | ((PW.hash2(x >> 3, y >> 3) & 3) << 6), Q);
+          PW.set(world, x, y, M.FILL | ((PW.hash2((x * SCALE_K) >> 3, (y * SCALE_K) >> 3) & 3) << 6), Q);
         }
       }
     }
@@ -803,7 +803,7 @@
     const BRIDGE_COLS = Li(6), BRIDGE_NEAR = L(500), MINI_W = Li(7), MINI_H = Li(10);
     const PILE_MAX = Li(160);   // rows a pier's leg is driven on through a loose bed to firm ground
     const bridgeWorks = () => world.bridgeWorks || (world.bridgeWorks = []);
-    const bridgeAt = (b) => bridgeWorks().find((br) => Math.abs(br.x0 - (b.x0 - 2)) < 8 && Math.abs(br.x1 - (b.x1 + 2)) < 8) || null;
+    const bridgeAt = (b) => bridgeWorks().find((br) => Math.abs(br.x0 - (b.x0 - Li(2))) < Li(8) && Math.abs(br.x1 - (b.x1 + Li(2))) < Li(8)) || null;
     function bridge(city, b, strong) {
       const have = bridgeAt(b);
       if (have) { if (!city.bridges.includes(have)) city.bridges.push(have); return have; }
@@ -812,9 +812,9 @@
       // deck went down 25 rows under the surface, the lake flowing through its gaps and its legs)
       const gt = (x) => world.groundTop[Math.max(0, Math.min(world.width - 1, x))];
       // (the deck's underside two rows clear of the water)
-      const deckTop = Math.min(gt(b.x0 - 2), gt(b.x1 + 2), gt((b.x0 + b.x1) >> 1) - (strong ? 4 : 2) - 10) - 2;
-      const br = { x0: b.x0 - 2, x1: b.x1 + 2, y: deckTop, rows: strong ? 4 : 2, strong, piers: [], legGap: strong ? 5 : 4, sag: 0,
-        laid: new Uint8Array(b.x1 - b.x0 + 5), built: false, cores: [] };
+      const deckTop = Math.min(gt(b.x0 - Li(2)), gt(b.x1 + Li(2)), gt((b.x0 + b.x1) >> 1) - (strong ? Li(4) : Li(2)) - Li(10)) - Li(2);
+      const br = { x0: b.x0 - Li(2), x1: b.x1 + Li(2), y: deckTop, rows: strong ? Li(4) : Li(2), strong, piers: [], legGap: strong ? Li(5) : Li(4), sag: 0,
+        laid: new Uint8Array(b.x1 - b.x0 + Li(2) * 2 + 1), built: false, cores: [] };
       bridgeWorks().push(br);
       city.bridges.push(br);
       plantMiniCores(br);
@@ -824,20 +824,20 @@
     // The two mini cores on the banks: a steel cradle with the core's glow, on the ground at each end.
     function plantMiniCores(br) {
       br.cores = [];
-      for (const [x, dir] of [[br.x0 - 12, -1], [br.x1 + 12, 1]]) {
+      for (const [x, dir] of [[br.x0 - Li(12), -1], [br.x1 + Li(12), 1]]) {
         const g = world.groundTop[Math.max(0, Math.min(world.width - 1, x))];
         const cells = [];
-        for (let h = 1; h <= MINI_H; h += 1) for (let dx = -3; dx <= 3; dx += 1) {
+        for (let h = 1; h <= MINI_H; h += 1) for (let dx = -Li(3); dx <= Li(3); dx += 1) {
           const cx = x + dx, cy = g - h;
           if ((PW.get(world, cx, cy) & 63) !== M.AIR) continue;
-          const glow = Math.abs(dx) <= 1 && h >= 4 && h <= 7, edge = Math.abs(dx) === 3 || h === MINI_H;
+          const glow = Math.abs(dx) <= 1 && h >= Li(4) && h <= Li(7), edge = Math.abs(dx) === Li(3) || h === MINI_H;
           PW.set(world, cx, cy, M.STEEL, Q);
           PW.setLayer(world, 'paint', cx, cy, PW.abgr ? PW.abgr(...(glow ? [96, 214, 236] : edge ? [110, 114, 120] : [64, 68, 74]), 255) : 0);
           cells.push(cy * world.width + cx);
         }
         br.cores.push({ x, y: g - 1, cells, dir });
       }
-      clearSimAround(br.x0 - 20, br.y - 20, br.x1 + 20, br.y + 20);
+      clearSimAround(br.x0 - Li(20), br.y - Li(20), br.x1 + Li(20), br.y + Li(20));
     }
     const coreAlive = (k) => k.cells.length > 0 && k.cells.filter((i) => (world.mat[i] & 63) === M.STEEL).length >= k.cells.length * 0.5;
     // The deck over column x: still there?
@@ -856,7 +856,7 @@
         if (br.built) {
           // (a standing bridge: broken somewhere along it?)
           let gap = false;
-          for (let x = br.x0; x <= br.x1 && !gap; x += 3) if (!deckHeld(br, x)) gap = true;
+          for (let x = br.x0; x <= br.x1 && !gap; x += Li(3)) if (!deckHeld(br, x)) gap = true;
           if (!gap) continue;
           br.built = false; br.broken = true; br.dead = false; br.sag = 0;
           for (let x = br.x0; x <= br.x1; x += 1) br.laid[x - br.x0] = deckHeld(br, x) ? 1 : 0;
@@ -879,16 +879,16 @@
         if (br.laid.every(Boolean)) {
           br.built = true; br.broken = false;
           for (let x = br.x0 - 1; x <= br.x1 + 1; x += 1) PW.refreshGroundTop(world, x);
-          clearSimAround(br.x0 - 4, br.y - 4, br.x1 + 4, br.y + 60);
+          clearSimAround(br.x0 - Li(4), br.y - Li(4), br.x1 + Li(4), br.y + Li(60));
         }
       }
     }
     function layBridgeColumn(br, x) {
-      const b = { x0: br.x0 + 2, x1: br.x1 - 2 }, strong = br.strong, deckTop = br.y, rows = br.rows, legGap = br.legGap, piers = br.piers;
+      const b = { x0: br.x0 + Li(2), x1: br.x1 - Li(2) }, strong = br.strong, deckTop = br.y, rows = br.rows, legGap = br.legGap, piers = br.piers;
       // (piers a third as often as they were: each leg displaces the lake it stands in - water kept,
       // never deleted (N153) - and over a wide, deep lake 18 apart they raised it 14 rows over the
       // deck; at these spans the deck still holds with one pier lost (SAG_SPAN))
-      const pierEvery = strong ? 54 : 34;
+      const pierEvery = strong ? Li(54) : Li(34);
       const plank = [[126, 96, 58], [110, 84, 50], [96, 72, 44]];
       const steel = [[96, 100, 106], [84, 88, 94], [70, 74, 80]];
       // (a deck or leg cell laid where the lake stands displaces its water - never deleted: PS found
@@ -907,7 +907,7 @@
         // (the open water out to either side of the pier, nearest first - a leg's column of a deep
         // lake is more than a few columns' gap under the deck holds)
         const offs = [];
-        for (let d = 3; d <= 48; d += 1) offs.push(-d, legGap + d);
+        for (let d = Li(3); d <= Li(48); d += 1) offs.push(-d, legGap + d);
         for (const off of offs) {
           const cx = x + off;
           if (cx < 2 || cx >= world.width - 2) continue;
@@ -928,7 +928,7 @@
         for (const off of offs) {
           const cx = x + off;
           if (cx < 2 || cx >= world.width - 2) continue;
-          for (let k = deckTop - 1; spill > 0 && k > deckTop - 40 && (PW.get(world, cx, k) & 63) === M.AIR; k -= 1) { PW.set(world, cx, k, M.WATER, Q); spill -= 1; }
+          for (let k = deckTop - 1; spill > 0 && k > deckTop - Li(40) && (PW.get(world, cx, k) & 63) === M.AIR; k -= 1) { PW.set(world, cx, k, M.WATER, Q); spill -= 1; }
           if (!spill) return;
         }
       };
@@ -938,7 +938,7 @@
           const id = PW.get(world, x, y) & 63;
           if (id !== M.AIR && id !== M.WATER) continue;
           wetSet(x, y, (strong ? M.BRIDGE : M.WOOD) | ((PW.hash2(x, y) & 3) << 6));
-          const joint = (x % 6) === 0;
+          const joint = ((x * SCALE_K) % 6) === 0;
           const c = strong ? (r === 0 ? (joint ? [226, 190, 60] : steel[0]) : steel[1 + (r & 1)])
             : (joint ? [70, 52, 34] : plank[PW.hash2(x, r) % 3]);
           PW.setLayer(world, 'paint', x, y, PW.abgr ? PW.abgr(c[0], c[1], c[2], 255) : 0);
@@ -947,7 +947,7 @@
         // N56: each pier is an open truss the river passes THROUGH - two slim legs with brace
         // dashes between them. Real support for the deck, no dam in the water: the flow runs
         // round the legs and through the windows between the braces.
-        if (((x - b.x0) % pierEvery) === 2 && x > b.x0 + 1 && x < b.x1 - 2 - legGap) {
+        if (((x - b.x0) % pierEvery) === 2 && x > b.x0 + 1 && x < b.x1 - Li(2) - legGap) {
           let bottom = deckTop + rows;
           // (each leg two cells thick: the water a leg displaces comes back in on the lake and runs
           // at the legs as a front - a leg one thick is knocked out by it, two thick holds (PS's pier
@@ -968,7 +968,7 @@
               bottom = Math.max(bottom, y);
             }
           }
-          for (let y = deckTop + rows + 2; y < bottom - 1; y += 4) {
+          for (let y = deckTop + rows + Li(2); y < bottom - 1; y += Li(4)) {
             for (let bx = x + 2; bx < x + legGap - 1; bx += 1) {
               const id = PW.get(world, bx, y) & 63;
               if (id !== M.AIR && id !== M.WATER) break;
@@ -982,7 +982,7 @@
           // slender-column rule read a fresh leg 100 rows tall and one wide as a spire and toppled
           // it as it was laid - the deck then sagged over the gap and snapped. Nothing topples for
           // the laying itself; a blast or a cut later still brings a leg down.)
-          if (world.stability && world.stability.disturb) world.stability.disturb(x - 1, deckTop, x + legGap + 1, bottom + 2, { noTopple: true });
+          if (world.stability && world.stability.disturb) world.stability.disturb(x - 1, deckTop, x + legGap + 1, bottom + Li(2), { noTopple: true });
         }
       }
       if (spill) pour();
@@ -1135,10 +1135,10 @@
     const previewCanvas = new Map();
     function canDrop(xIn, kind, style, faction, opts = {}) {
       const x = Math.round(xIn);
-      if (x < 120 || x > world.width - 120) return { ok: false, note: 'off the map' };
-      const b = barrierIn(x - 40, x + 40);
+      if (x < Li(120) || x > world.width - Li(120)) return { ok: false, note: 'off the map' };
+      const b = barrierIn(x - Li(40), x + Li(40));
       if (b && (b.kind === 'water' || kind !== 'military')) return { ok: false, note: b.kind === 'water' ? 'open water' : 'mountain: only military digs in here' };
-      const other = claimed(x - 60, x + 60, null);
+      const other = claimed(x - Li(60), x + Li(60), null);
       if (other && !(kind === 'military' && other.kind === 'capital')) return { ok: false, note: `claimed by ${other.kind} ${other.id}` };
       const start = kind === 'capital' && !!opts.start;
       const type = start ? 'core' : kind === 'capital' ? 'population' : kind;
@@ -1160,10 +1160,10 @@
     // rings growing round it; a later capital's main is the capital building, as ever)
     function drop(xIn, kind, style, faction, opts = {}) {
       const x = Math.round(xIn);
-      if (x < 120 || x > world.width - 120) return { ok: false, note: 'off the map' };
-      const b = barrierIn(x - 40, x + 40);
+      if (x < Li(120) || x > world.width - Li(120)) return { ok: false, note: 'off the map' };
+      const b = barrierIn(x - Li(40), x + Li(40));
       if (b && (b.kind === 'water' || kind !== 'military')) return { ok: false, note: b.kind === 'water' ? 'open water' : 'mountain: only military digs in here' };
-      const other = claimed(x - 60, x + 60, null);
+      const other = claimed(x - Li(60), x + Li(60), null);
       if (other) {
         // N55: the military is the most versatile - dropped inside a capital's claim it
         // squeezes a hangar tower into a gap, or merges into the nearest tower outright.
@@ -1173,14 +1173,14 @@
       let setting = null;
       if (kind === 'military') {
         // N59: the base reads its ground - mountains at hand, fields or a farm nearby, else urban
-        const nearMtn = barrierIn(x - 140, x + 140);
+        const nearMtn = barrierIn(x - Li(140), x + Li(140));
         let farmish = false;
-        for (let dx = -300; dx <= 300 && !farmish; dx += 12) {
+        for (let dx = -Li(300); dx <= Li(300) && !farmish; dx += Li(12)) {
           const gx = x + dx;
           if (gx < 4 || gx >= world.width - 4) continue;
           if (PW.getFlags(world, gx, world.groundTop[gx]) & FLAG.FIELD) farmish = true;
         }
-        if (!farmish) for (const o of cities) if (o.kind === 'farm' && Math.abs(o.x - x) < 700) farmish = true;
+        if (!farmish) for (const o of cities) if (o.kind === 'farm' && Math.abs(o.x - x) < Li(700)) farmish = true;
         setting = nearMtn && nearMtn.kind === 'mountain' ? 'mountain' : farmish ? 'farm' : 'urban';
       }
       const city = { id: cities.length + 1, kind, style, x, setting, faction: faction || null, level: 1, clock: 0, actions: 0,
@@ -1206,9 +1206,9 @@
       }
       if (start) { main.fixed = true; city.start = true; }
       city.main = main;
-      city.capEdge = { left: main.placed.worksL - 2, right: main.placed.worksR + 2 };
+      city.capEdge = { left: main.placed.worksL - Li(2), right: main.placed.worksR + Li(2) };
       city.edge = { left: city.capEdge.left, right: city.capEdge.right };
-      city.fieldEdge = { left: main.placed.worksL - 4, right: main.placed.worksR + 4 };
+      city.fieldEdge = { left: main.placed.worksL - Li(4), right: main.placed.worksR + Li(4) };
       cities.push(city);
       if (kind === 'military') layRunway(city);   // N57: the base's runway from the first day
       note(city, `${kind} seed takes root`);
@@ -1234,8 +1234,8 @@
         const city = { id: cities.length + 1, kind: 'capital', style: s.style, x: cx, setting: 'urban',
           faction: s.side || null, level: 1, clock: 0, actions: 0,
           appendClock: { left: APPEND_EVERY * 0.5, right: APPEND_EVERY * 0.5 }, infillClock: 0,
-          rings: { left: [], right: [] }, edge: { left: cx, right: cx }, capEdge: { left: main.works[0] - 2, right: main.works[1] + 2 },
-          blocked: { left: null, right: null }, fields: [], fieldEdge: { left: main.works[0] - 4, right: main.works[1] + 4 },
+          rings: { left: [], right: [] }, edge: { left: cx, right: cx }, capEdge: { left: main.works[0] - Li(2), right: main.works[1] + Li(2) },
+          blocked: { left: null, right: null }, fields: [], fieldEdge: { left: main.works[0] - Li(4), right: main.works[1] + Li(4) },
           bridges: [], joints: [], jointClock: 0, merged: new Set(), notes: [], adopted: true };
         city.main = { type: 'core', level: main.level || 1, ring: -1, side: 'right', bornLevel: 1,
           variant: 'core', seedN: 1, owner: main.id, x: cx, fixed: true, faction: s.side || null,
@@ -1249,7 +1249,7 @@
           const pop = b.type === 'population';
           const lot = { type: b.type, level: b.level || meta.level || 1, age: 0, ring: 0, side,
             bornLevel: 1, variant: meta.variant || b.variant || 'slab', seedN: meta.seed || (b.id * 31 + 7),
-            owner: b.id, x: bx, gapWant: GAP_MIN + 12, faction: s.side || null, fixed: !pop,
+            owner: b.id, x: bx, gapWant: GAP_MIN + Li(12), faction: s.side || null, fixed: !pop,
             placed: { x0: b.body.left, y0: b.body.top, x1: b.body.right, y1: b.body.bottom, worksL: b.works[0], worksR: b.works[1] } };
           lot.age = Math.max(0, (lot.level - 1) * AGE_PER_LEVEL + (AGE_PER_LEVEL >> 1));
           if (pop) maxLevel = Math.max(maxLevel, lot.level);
@@ -1260,7 +1260,7 @@
           city.rings[side].sort((a, b) => (dir * (a.x - b.x) > 0 ? 1 : -1));
           city.rings[side].forEach((l, i) => { l.ring = i; });
           const last = city.rings[side][city.rings[side].length - 1];
-          city.edge[side] = last ? (dir > 0 ? last.placed.worksR + 2 : last.placed.worksL - 2) : city.capEdge[side];
+          city.edge[side] = last ? (dir > 0 ? last.placed.worksR + Li(2) : last.placed.worksL - Li(2)) : city.capEdge[side];
         }
         // N33: the town ranks like any capital - but never capped under what already stands.
         city.levelCap = Math.max(Math.min(MAX_LEVEL, Math.max(2, maxLevel)), capitalCap(s.side || null));
@@ -1283,11 +1283,11 @@
     // rises or falls across the span, the buildings stand further apart.
     function terrainGap(xa, xb) {
       let lo = 1e9, hi = -1e9;
-      for (let x = Math.max(4, Math.min(xa, xb)); x <= Math.min(world.width - 5, Math.max(xa, xb)); x += 2) {
+      for (let x = Math.max(Li(4), Math.min(xa, xb)); x <= Math.min(world.width - Li(5), Math.max(xa, xb)); x += Li(2)) {
         const s = surf(x);
         lo = Math.min(lo, s); hi = Math.max(hi, s);
       }
-      return hi < lo ? 0 : Math.max(0, Math.min(46, Math.round((hi - lo) * 1.4)));
+      return hi < lo ? 0 : Math.max(0, Math.min(Li(46), Math.round((hi - lo) * 1.4)));
     }
     const gapFor = (city, lot) => Math.max(GAP_MIN,
       (lot.gapWant ?? (GAP0 + lot.ring * GAP_RING)) - TIGHTEN * (city.level - lot.bornLevel));
@@ -1300,7 +1300,7 @@
     // (surface0), so spacing, erasing and re-seating all read it as the ground thereafter.
     let regradeCount = 0;
     function regrade(xa, xb, maxSlope, maxMove) {
-      let x0 = Math.max(8, Math.round(Math.min(xa, xb))), x1 = Math.min(world.width - 9, Math.round(Math.max(xa, xb)));
+      let x0 = Math.max(Li(8), Math.round(Math.min(xa, xb))), x1 = Math.min(world.width - Li(9), Math.round(Math.max(xa, xb)));
       // N3: a mountain drive's earthworks are already at the hulls' grade - the pre-seat
       // grading stops at its portals (a second line cut through the drive chews the road)
       for (const c of cities) {
@@ -1312,7 +1312,7 @@
           else return false;
         }
       }
-      if (x1 - x0 < 8) return false;
+      if (x1 - x0 < Li(8)) return false;
       const g0 = world.groundTop[x0], g1 = world.groundTop[x1];
       const refuse = (why) => { dbg.push(`grade-${why}@${x0}`); if (dbg.length > 40) dbg.shift(); return false; };
       if (Math.abs(g1 - g0) / (x1 - x0) > maxSlope) return refuse('slope');
@@ -1329,7 +1329,7 @@
           if (y >= g && !soilish(PW.get(world, x, y) & 63)) return refuse('rock');
           if (PW.getOwner(world, x, y)) return refuse('built');
         }
-        if (Math.abs(g - t) > 2) needed = true;
+        if (Math.abs(g - t) > Li(2)) needed = true;
         lo = Math.min(lo, Math.min(g, t)); hi = Math.max(hi, Math.max(g, t));
       }
       if (!needed) return true;
@@ -1341,17 +1341,17 @@
         } else {
           for (let y = t; y < g; y += 1) {                                        // fill the dip
             const d = y - t;
-            PW.set(world, x, y, (d < 3 ? M.GRASS : d < 16 ? M.TOPSOIL : M.SOIL) | (PW.hash2(x >> 3, y >> 3) & 3) << 6, Q);
+            PW.set(world, x, y, (d < Li(3) ? M.GRASS : d < Li(16) ? M.TOPSOIL : M.SOIL) | (PW.hash2((x * SCALE_K) >> 3, (y * SCALE_K) >> 3) & 3) << 6, Q);
           }
         }
-        for (let y = t; y < t + 3; y += 1) {
+        for (let y = t; y < t + Li(3); y += 1) {
           if ((PW.get(world, x, y) & 63) !== M.AIR) PW.set(world, x, y, M.GRASS | (PW.hash2(x, y) & 3) << 6, Q);
         }
-        for (let y = t - 30; y < t; y += 1) PW.setLayer(world, 'deco', x, y, 0);  // plants over the works are cleared
+        for (let y = t - Li(30); y < t; y += 1) PW.setLayer(world, 'deco', x, y, 0);  // plants over the works are cleared
         world.surface0[x] = t;
         PW.refreshGroundTop(world, x);
       }
-      clearSimAround(x0, lo - 4, x1, hi + 6);
+      clearSimAround(x0, lo - Li(4), x1, hi + Li(6));
       regradeCount += 1;
       return true;
     }
@@ -1360,9 +1360,9 @@
     // nicks taken out, never flattened to a line. Moves are clamped to the budget rather
     // than refused, and a column the works may not touch (wet, paved, built, rock in the
     // cut) is frozen where it lies, the easing relaxing into it over a couple of cells.
-    function smoothGrade(xa, xb, maxMove, reach = 18) {
-      const x0 = Math.max(8, Math.round(Math.min(xa, xb))), x1 = Math.min(world.width - 9, Math.round(Math.max(xa, xb)));
-      if (x1 - x0 < 10) return false;
+    function smoothGrade(xa, xb, maxMove, reach = Li(18)) {
+      const x0 = Math.max(Li(8), Math.round(Math.min(xa, xb))), x1 = Math.min(world.width - Li(9), Math.round(Math.max(xa, xb)));
+      if (x1 - x0 < Li(10)) return false;
       const n = x1 - x0 + 1;
       const g = new Int32Array(n), t = new Int32Array(n), frozen = new Uint8Array(n);
       const soilish = (id) => id === M.GRASS || id === M.TOPSOIL || id === M.SOIL || id === M.LOOSE_SOIL || id === M.SAND;
@@ -1394,7 +1394,7 @@
       }
       let changed = false, lo = 1e9, hi = -1e9;
       for (let k = 0; k < n; k += 1) {
-        if (Math.abs(t[k] - g[k]) < 2) continue;
+        if (Math.abs(t[k] - g[k]) < Li(2)) continue;
         const x = x0 + k, gk = g[k], tk = t[k];
         if (gk < tk) {
           for (let y = gk; y < tk; y += 1) PW.set(world, x, y, M.AIR, Q);
@@ -1402,19 +1402,19 @@
         } else {
           for (let y = tk; y < gk; y += 1) {
             const d = y - tk;
-            PW.set(world, x, y, (d < 3 ? M.GRASS : d < 16 ? M.TOPSOIL : M.SOIL) | (PW.hash2(x >> 3, y >> 3) & 3) << 6, Q);
+            PW.set(world, x, y, (d < Li(3) ? M.GRASS : d < Li(16) ? M.TOPSOIL : M.SOIL) | (PW.hash2((x * SCALE_K) >> 3, (y * SCALE_K) >> 3) & 3) << 6, Q);
           }
         }
-        for (let y = tk; y < tk + 3; y += 1) {
+        for (let y = tk; y < tk + Li(3); y += 1) {
           if ((PW.get(world, x, y) & 63) !== M.AIR) PW.set(world, x, y, M.GRASS | (PW.hash2(x, y) & 3) << 6, Q);
         }
-        for (let y = tk - 30; y < tk; y += 1) PW.setLayer(world, 'deco', x, y, 0);
+        for (let y = tk - Li(30); y < tk; y += 1) PW.setLayer(world, 'deco', x, y, 0);
         world.surface0[x] = tk;
         PW.refreshGroundTop(world, x);
         changed = true;
         lo = Math.min(lo, Math.min(gk, tk)); hi = Math.max(hi, Math.max(gk, tk));
       }
-      if (changed) { clearSimAround(x0, lo - 4, x1, hi + 6); regradeCount += 1; }
+      if (changed) { clearSimAround(x0, lo - Li(4), x1, hi + Li(6)); regradeCount += 1; }
       return changed;
     }
     // N3 vehicle rule: the street strip between two works is graded to armour's limits - a
@@ -1422,7 +1422,7 @@
     // frozen where buildings, laid roads, water or fields stand. Too steep to ramp at all
     // (a cliff between pads tighter than the grade allows) is left honest and unpaved.
     function gradeLane(xa, xb) {
-      let x0 = Math.max(8, Math.round(Math.min(xa, xb))), x1 = Math.min(world.width - 9, Math.round(Math.max(xa, xb)));
+      let x0 = Math.max(Li(8), Math.round(Math.min(xa, xb))), x1 = Math.min(world.width - Li(9), Math.round(Math.max(xa, xb)));
       // N3: a mountain drive is already graded at the hulls' slope by its own earthworks -
       // the street grading stops at its portals instead of re-cutting a second road
       // through the span (two graders fighting left interleaved steps).
@@ -1437,7 +1437,7 @@
         }
       }
       const n = x1 - x0 + 1;
-      if (n < 4) return false;
+      if (n < Li(4)) return false;
       const g = new Int32Array(n), t = new Int32Array(n), frozen = new Uint8Array(n);
       const soilish = (id) => id === M.GRASS || id === M.TOPSOIL || id === M.SOIL || id === M.LOOSE_SOIL || id === M.SAND;
       for (let k = 0; k < n; k += 1) g[k] = world.groundTop[x0 + k];
@@ -1470,16 +1470,16 @@
         } else {
           for (let y = tk; y < gk; y += 1) {
             const d = y - tk;
-            PW.set(world, x, y, (d < 3 ? M.GRASS : d < 16 ? M.TOPSOIL : M.SOIL) | (PW.hash2(x >> 3, y >> 3) & 3) << 6, Q);
+            PW.set(world, x, y, (d < Li(3) ? M.GRASS : d < Li(16) ? M.TOPSOIL : M.SOIL) | (PW.hash2((x * SCALE_K) >> 3, (y * SCALE_K) >> 3) & 3) << 6, Q);
           }
         }
-        for (let y = tk - 30; y < tk; y += 1) PW.setLayer(world, 'deco', x, y, 0);
+        for (let y = tk - Li(30); y < tk; y += 1) PW.setLayer(world, 'deco', x, y, 0);
         world.surface0[x] = tk;
         PW.refreshGroundTop(world, x);
         changed = true;
         lo = Math.min(lo, Math.min(gk, tk)); hi = Math.max(hi, Math.max(gk, tk));
       }
-      if (changed) { clearSimAround(x0, lo - 4, x1, hi + 6); regradeCount += 1; }
+      if (changed) { clearSimAround(x0, lo - Li(4), x1, hi + Li(6)); regradeCount += 1; }
       return changed;
     }
     // (grading beside a standing lot changes the apron the N57 watcher reads - the sig is
@@ -1487,7 +1487,7 @@
     function refreshSigs(city, x0, x1) {
       for (const lot of [...city.rings.left, ...city.rings.right, city.main]) {
         if (!lot || !lot.placed) continue;
-        if (lot.placed.worksR + 18 < x0 || lot.placed.worksL - 18 > x1) continue;
+        if (lot.placed.worksR + Li(18) < x0 || lot.placed.worksL - Li(18) > x1) continue;
         lot.groundSig = apronSig(lot.placed);
       }
     }
@@ -1499,7 +1499,7 @@
       // the street's flare at the span's head is stepped past, not a reason to refuse
       while (x0 < x1 && (PW.getFlags(world, x0, world.groundTop[x0]) & FLAG.ROAD)) x0 += 1;
       let any = false;
-      for (let a = x0; a < x1; a += 96) any = regrade(a, Math.min(x1, a + 96), grade.maxSlope, grade.maxMove) || any;
+      for (let a = x0; a < x1; a += Li(96)) any = regrade(a, Math.min(x1, a + Li(96)), grade.maxSlope, grade.maxMove) || any;
       return any;
     }
 
@@ -1510,7 +1510,7 @@
       // The spread outruns its upkeep: no more rings than the city's level affords (N44 size).
       if (ring >= city.level + 3) { if (!city.blocked[side]) city.blocked[side] = 'upkeep'; return false; }
       // N60: the edge does not build into a fresh crater's reach
-      if (nearBlast(Math.min(city.edge[side], city.edge[side] + dir * 320) - 120, Math.max(city.edge[side], city.edge[side] + dir * 320) + 120)) return false;
+      if (nearBlast(Math.min(city.edge[side], city.edge[side] + dir * Li(320)) - Li(120), Math.max(city.edge[side], city.edge[side] + dir * Li(320)) + Li(120))) return false;
       const lot = { type: 'population', level: 1, age: 0, ring, side, bornLevel: city.level,
         variant: POP_LOT_VARIANTS[rand.int(0, POP_LOT_VARIANTS.length - 1)], seedN: seedN += 17, owner: 0 };
       const canvas = canvasFor(city, lot);
@@ -1527,8 +1527,8 @@
       lot.gapWant = GAP_MIN + L(rand.int(8, 34)) + (rand.int(0, 5) === 0 ? L(110 + rand.int(0, 50)) : 0)
         + terrainGap(city.edge[side], city.edge[side] + dir * (w + L(36))) + (PW.NO_RING_SPREAD ? 0 : ring * SPREAD_RING);
       let cursor = city.edge[side] + dir * lot.gapWant;
-      let far = cursor + dir * (w + 6);
-      if (far < 80 || far > world.width - 80) { city.blocked[side] = 'edge'; return false; }
+      let far = cursor + dir * (w + Li(6));
+      if (far < Li(80) || far > world.width - Li(80)) { city.blocked[side] = 'edge'; return false; }
       const b = barrierIn(cursor, far);
       // N104 (the user's): a mountain is no wall to wait at for a population or military city - the
       // one that reaches its foot bores a road through it (pw-road-tunnels: portals on the flats at
@@ -1573,20 +1573,20 @@
           if (b.x1 - b.x0 > TUNNEL_MAX) { city.blocked[side] = 'mountain-wide'; return false; }
           if (!(city.tunnels || []).some((t) => t.x0 === b.x0)) mountainPass(city, b, side);
         }
-        cursor = dir > 0 ? b.x1 + 8 : b.x0 - 8;
+        cursor = dir > 0 ? b.x1 + Li(8) : b.x0 - Li(8);
         // N3: the next lot seats CLEAR of the drive's earthworks - a lot's own terracing
         // and aprons reach back ~26 cells, and a failed try leaves its groundwork (the
         // engine never unwinds terrain), so repeated failed seats would chew the road
         const drive = (city.tunnels || []).find((t) => t.x0 === b.x0);
         if (drive && drive.farX !== undefined) cursor = dir > 0 ? Math.max(cursor, drive.farX + 30) : Math.min(cursor, drive.farX - 30);
         lot.massEdge = cursor;                      // born on the far side: it stays there (N43)
-        far = cursor + dir * (w + 6);
+        far = cursor + dir * (w + Li(6));
         if (barrierIn(cursor, far)) { city.blocked[side] = 'mountain'; return false; }
       }
       // Claims: a military base never stops the town (N59) - the spread passes it and grows
       // alongside, holding beyond it as its own land mass. Any other claim merges as before.
       for (let hops = 0; hops < 2; hops += 1) {
-        const other = claimed(cursor, cursor + dir * (w + 6), city);
+        const other = claimed(cursor, cursor + dir * (w + Li(6)), city);
         if (!other) break;
         if (other.kind !== 'military' || city.kind === 'military') {
           city.blocked[side] = 'merged';
@@ -1602,36 +1602,36 @@
           }
           return false;
         }
-        cursor = dir > 0 ? other.edge.right + CLAIM + 6 : other.edge.left - CLAIM - 6;
+        cursor = dir > 0 ? other.edge.right + CLAIM + Li(6) : other.edge.left - CLAIM - Li(6);
         lot.massEdge = cursor;
         if (!city.merged.has(other.id)) {
           city.merged.add(other.id); other.merged.add(city.id);
           linkLines(city, other);   // N75
           note(city, 'the town grows alongside the base');
         }
-        const past = cursor + dir * (w + 6);
-        if (Math.min(cursor, past) < 80 || Math.max(cursor, past) > world.width - 80) { city.blocked[side] = 'edge'; return false; }
+        const past = cursor + dir * (w + Li(6));
+        if (Math.min(cursor, past) < Li(80) || Math.max(cursor, past) > world.width - Li(80)) { city.blocked[side] = 'edge'; return false; }
         const b2 = barrierIn(cursor, past);
         if (b2) { city.blocked[side] = b2.kind; return false; }
       }
-      far = cursor + dir * (w + 6);
+      far = cursor + dir * (w + Li(6));
       // The map's edge stops the spread (the adopted border towns sit right against it -
       // an append that walked off the world threaded cores at negative x into the bundle).
-      if (Math.min(cursor, far) < 80 || Math.max(cursor, far) > world.width - 80) { city.blocked[side] = 'edge'; return false; }
+      if (Math.min(cursor, far) < Li(80) || Math.max(cursor, far) > world.width - Li(80)) { city.blocked[side] = 'edge'; return false; }
       if (!pay(city, 'lot')) { city.blocked[side] = 'upkeep'; return false; }   // N4: the works are paid for
       lot.canvas = canvas;
       lot.owner = allotOwner();
-      const center = cursor + dir * (w / 2 + 2);
+      const center = cursor + dir * (w / 2 + Li(2));
       if (!placeLot(city, lot, center)) {
         world.buildings.pop();
         // too steep for a lot right here: step past the rough patch next attempt
-        city.edge[side] += dir * 12;
+        city.edge[side] += dir * Li(12);
         return false;
       }
       // N51: if the newcomer's works reached back and swallowed the gap, re-seat it further out.
       {
         const got = Math.abs((dir > 0 ? lot.placed.worksL : lot.placed.worksR) - city.edge[side]);
-        if (got + 3 < lot.gapWant) {
+        if (got + Li(3) < lot.gapWant) {
           const c2 = center + dir * (lot.gapWant - got);
           eraseLot(lot);
           if (!placeLot(city, lot, c2)) placeLot(city, lot, center);
@@ -1640,15 +1640,15 @@
       }
       city.rings[side].push(lot);
       const prevEdge = city.edge[side];
-      city.edge[side] = dir > 0 ? Math.max(prevEdge, lot.placed.worksR + 2) : Math.min(prevEdge, lot.placed.worksL - 2);
+      city.edge[side] = dir > 0 ? Math.max(prevEdge, lot.placed.worksR + Li(2)) : Math.min(prevEdge, lot.placed.worksL - Li(2));
       // N3 vehicle rule: the new strip is graded to armour's limits before it is paved
       if (!PW.NO_LANE_GRADING) gradeLane(prevEdge, dir > 0 ? lot.placed.worksL : lot.placed.worksR);
       paveSegment(city, prevEdge, dir > 0 ? lot.placed.worksL : lot.placed.worksR);
       // ...and the APPROACH beyond the city's new outer edge ramps long into the open
       // country, so a bank at the frontier never stands steeper than a tank climbs
       // (PS's drive: a 57-degree bank left a whole tower unreachable from its own side).
-      if (!PW.NO_LANE_GRADING) gradeLane(city.edge[side], city.edge[side] + dir * 160);
-      refreshSigs(city, Math.min(prevEdge, lot.placed.worksL) - 10, Math.max(prevEdge, lot.placed.worksR) + 170);
+      if (!PW.NO_LANE_GRADING) gradeLane(city.edge[side], city.edge[side] + dir * Li(160));
+      refreshSigs(city, Math.min(prevEdge, lot.placed.worksL) - Li(10), Math.max(prevEdge, lot.placed.worksR) + Li(170));
       city.blocked[side] = null;
       return true;
     }
@@ -1676,15 +1676,15 @@
           variant: 'slab', seedN: seedN += 17, owner: 0 };   // the narrowest design takes the slot
         const canvas = canvasFor(city, lot);
         const w = bodyWidth(canvas);
-        if (best.room < w + 2 * GAP_MIN + 6) { dbg.push(`infill-tight ${side} room${best.room} need${w + 2 * GAP_MIN + 6}`); if (dbg.length > 40) dbg.shift(); continue; }
+        if (best.room < w + 2 * GAP_MIN + Li(6)) { dbg.push(`infill-tight ${side} room${best.room} need${w + 2 * GAP_MIN + Li(6)}`); if (dbg.length > 40) dbg.shift(); continue; }
         if (barrierIn(best.inner, best.outer)) { dbg.push(`infill-barrier ${side}`); if (dbg.length > 40) dbg.shift(); continue; }
         const center = Math.round((best.inner + best.outer) / 2);
         // N59: never fill into a military base's claim - a span across the base reads as one
         // huge gap, and an infill once planted a tower mid-claim
-        const midC = claimed(center - (w >> 1) - 6, center + (w >> 1) + 6, city);
+        const midC = claimed(center - (w >> 1) - Li(6), center + (w >> 1) + Li(6), city);
         if (midC) { dbg.push(`infill-claimed ${side}`); if (dbg.length > 40) dbg.shift(); continue; }
         lot.canvas = canvas;
-        lot.gapWant = GAP_MIN + rand.int(2, 10);
+        lot.gapWant = GAP_MIN + L(rand.int(2, 10));
         lot.massEdge = best.i === 0 ? null : lots[best.i - 1].massEdge;
         if (!pay(city, 'lot')) return false;   // N4
         lot.owner = allotOwner();
@@ -1705,57 +1705,57 @@
       const w = bodyWidth(lot.canvas || (lot.canvas = canvasFor(city, lot)));
       let cursor = edge + dir * gapFor(city, lot);
       if (lot.massEdge != null) cursor = dir > 0 ? Math.max(cursor, lot.massEdge) : Math.min(cursor, lot.massEdge);
-      const b = barrierIn(cursor, cursor + dir * (w + 6));
+      const b = barrierIn(cursor, cursor + dir * (w + Li(6)));
       if (b) {
         if ((dir > 0 && lot.x <= b.x0) || (dir < 0 && lot.x >= b.x1)) {
           // its own shore: hold short of the barrier. If the shore is already full, there is
           // no seat left on this land mass - the lot is dismantled rather than stamped over
           // its neighbour (the overlap that scrambled the gothic waterfront).
-          const shore = dir > 0 ? b.x0 - 6 - w : b.x1 + 6 + w;
+          const shore = dir > 0 ? b.x0 - Li(6) - w : b.x1 + Li(6) + w;
           cursor = dir > 0 ? Math.min(cursor, shore) : Math.max(cursor, shore);
           if (dir > 0 ? cursor < edge + GAP_MIN : cursor > edge - GAP_MIN) return null;
         } else {
-          cursor = dir > 0 ? b.x1 + 8 : b.x0 - 8;   // born beyond it: the bridge or road is laid
+          cursor = dir > 0 ? b.x1 + Li(8) : b.x0 - Li(8);   // born beyond it: the bridge or road is laid
         }
       }
       // N59: a military base in the way of a re-seat - the town holds short of its claim
       // when the slot fits, and otherwise passes beyond it; it never builds over the base
       // (the base's growing claim used to swallow re-seated lots).
       if (cursor !== null && city.kind !== 'military') {
-        const span0 = Math.min(cursor, cursor + dir * (w + 6)), span1 = Math.max(cursor, cursor + dir * (w + 6));
+        const span0 = Math.min(cursor, cursor + dir * (w + Li(6))), span1 = Math.max(cursor, cursor + dir * (w + Li(6)));
         const milC = (() => { const o = claimed(span0, span1, city); return o && o.kind === 'military' ? o : null; })();
         if (milC) {
-          const cl = milC.edge.left - CLAIM - 4, cr = milC.edge.right + CLAIM + 4;
+          const cl = milC.edge.left - CLAIM - Li(4), cr = milC.edge.right + CLAIM + Li(4);
           if (dir > 0) {
-            const hold = Math.min(cursor, cl - (w + 6));
+            const hold = Math.min(cursor, cl - (w + Li(6)));
             if (hold >= edge + GAP_MIN) cursor = hold;
             else { cursor = cr; lot.massEdge = cursor; }
           } else {
-            const hold = Math.max(cursor, cr + (w + 6));
+            const hold = Math.max(cursor, cr + (w + Li(6)));
             if (hold <= edge - GAP_MIN) cursor = hold;
             else { cursor = cl; lot.massEdge = cursor; }
           }
         }
       }
-      let center = cursor === null ? lot.x : cursor + dir * (w / 2 + 2);
+      let center = cursor === null ? lot.x : cursor + dir * (w / 2 + Li(2));
       // The map's edge: the chain may not push past it - the caller holds everything from
       // here at its old seat (jumping some lots and holding others scrambled the order, and
       // the infill then stamped into the scramble).
-      if (center - w / 2 < 60 || center + w / 2 > world.width - 60) return 'stop';
-      if (!placeLot(city, lot, center) && !placeLot(city, lot, center + dir * 8) && !placeLot(city, lot, lot.x)) return null;
+      if (center - w / 2 < Li(60) || center + w / 2 > world.width - Li(60)) return 'stop';
+      if (!placeLot(city, lot, center) && !placeLot(city, lot, center + dir * Li(8)) && !placeLot(city, lot, lot.x)) return null;
       // N51: honour the gap as the eye sees it. A building's works (retaining walls, stages)
       // can reach back toward its inner neighbour and swallow the spacing - if they did,
       // re-seat once, further out by what was lost.
       if (cursor !== null && !b) {
         const want = Math.abs(cursor - edge);
         const got = Math.abs((dir > 0 ? lot.placed.worksL : lot.placed.worksR) - edge);
-        if (got + 3 < want) {
+        if (got + Li(3) < want) {
           const c2 = center + dir * (want - got);
           eraseLot(lot);
           if (!placeLot(city, lot, c2) && !placeLot(city, lot, center)) return null;
         }
       }
-      return dir > 0 ? lot.placed.worksR + 2 : lot.placed.worksL - 2;
+      return dir > 0 ? lot.placed.worksR + Li(2) : lot.placed.worksL - Li(2);
     }
     // Re-seat a side's rings from `fromRing` outward: everything shuffles to its tightened gap
     // (N43), pushed out or pulled in as the widths demand.
@@ -1770,7 +1770,7 @@
       if (fixedAt >= 0) chain = chain.slice(0, fixedAt);
       for (const l of chain) eraseLot(l);
       let edge = fromRing === 0 ? city.capEdge[side] :
-        (dir > 0 ? lots[fromRing - 1].placed.worksR + 2 : lots[fromRing - 1].placed.worksL - 2);
+        (dir > 0 ? lots[fromRing - 1].placed.worksR + Li(2) : lots[fromRing - 1].placed.worksL - Li(2));
       for (let n = 0; n < chain.length; n += 1) {
         const e = seatOne(city, chain[n], dir, edge);
         if (e === 'stop') {
@@ -1779,7 +1779,7 @@
           for (let m = n; m < chain.length; m += 1) {
             const r = chain[m];
             if (!placeLot(city, r, r.x)) r.placed = null;
-            else edge = dir > 0 ? r.placed.worksR + 2 : r.placed.worksL - 2;
+            else edge = dir > 0 ? r.placed.worksR + Li(2) : r.placed.worksL - Li(2);
           }
           break;
         }
@@ -1791,7 +1791,7 @@
       // (the side's edge is the OUTERMOST stand - with a fixed tail beyond the chain, the
       // chain's own end is not the town's end)
       const lastL = city.rings[side][city.rings[side].length - 1];
-      city.edge[side] = lastL ? (dir > 0 ? lastL.placed.worksR + 2 : lastL.placed.worksL - 2) : edge;
+      city.edge[side] = lastL ? (dir > 0 ? lastL.placed.worksR + Li(2) : lastL.placed.worksL - Li(2)) : edge;
       return city.edge[side];
     }
 
@@ -1857,7 +1857,7 @@
         city.main.level = Math.min(city.levelCap || 7, city.level + 1);
         city.main.canvas = null;
         if (!placeLot(city, city.main, city.main.x)) { city.main.level -= 1; city.main.canvas = null; placeLot(city, city.main, city.main.x); }
-        city.capEdge = { left: city.main.placed.worksL - 2, right: city.main.placed.worksR + 2 };
+        city.capEdge = { left: city.main.placed.worksL - Li(2), right: city.main.placed.worksR + Li(2) };
       }
       for (const side of ['left', 'right']) {
         seatChain(city, side, 0);
@@ -1889,17 +1889,17 @@
     function extendFields(city, side) {
       if (city.blocked[side] && city.blocked[side] !== 'water' && city.blocked[side] !== 'water-wide') return false;
       const dir = side === 'left' ? -1 : 1;
-      const from = city.fieldEdge[side] + dir * 3;
-      const len = 44 + rand.int(0, 26);
+      const from = city.fieldEdge[side] + dir * Li(3);
+      const len = Li(44) + rand.int(0, Li(26));
       const to = from + dir * len;
-      if (Math.min(from, to) < 60 || Math.max(from, to) > world.width - 60) { city.blocked[side] = 'edge'; return false; }
+      if (Math.min(from, to) < Li(60) || Math.max(from, to) > world.width - Li(60)) { city.blocked[side] = 'edge'; return false; }
       const b = barrierIn(from, to);
       if (b) {
         if (b.kind === 'mountain') { city.blocked[side] = 'farm-mountain'; return false; }   // farms never cross
         if (b.x1 - b.x0 > FARM_BRIDGE_MAX) { city.blocked[side] = 'water-wide'; return false; }
         if (city.level < FARM_BRIDGE_LEVEL) { city.blocked[side] = 'water'; return false; }
         if (!city.bridges.some((g) => g.x0 === b.x0)) bridge(city, b, false);
-        city.fieldEdge[side] = dir > 0 ? b.x1 + 3 : b.x0 - 3;
+        city.fieldEdge[side] = dir > 0 ? b.x1 + Li(3) : b.x0 - Li(3);
         city.blocked[side] = null;
         return true;
       }
@@ -1907,14 +1907,14 @@
       // the shape just eased (never flattened to a line); what the smoothing cannot
       // touch, the old slope gate still judges.
       smoothGrade(from, to, FARM_GRADE.maxMove);
-      for (let x = Math.min(from, to) + 16; x <= Math.max(from, to); x += 1) {
-        if (Math.abs(surf(x) - surf(x - 16)) > 9) { city.blocked[side] = 'farm-mountain'; return false; }
+      for (let x = Math.min(from, to) + Li(16); x <= Math.max(from, to); x += 1) {
+        if (Math.abs(surf(x) - surf(x - Li(16))) > Li(9)) { city.blocked[side] = 'farm-mountain'; return false; }
       }
       const other = claimed(from, to, city);
       if (other) {
         if (other.kind === 'military') {
           // N59: the base never stops the farm - the fields pass it and carry on beyond
-          city.fieldEdge[side] = dir > 0 ? other.edge.right + CLAIM + 4 : other.edge.left - CLAIM - 4;
+          city.fieldEdge[side] = dir > 0 ? other.edge.right + CLAIM + Li(4) : other.edge.left - CLAIM - Li(4);
           if (!city.merged.has(other.id)) { city.merged.add(other.id); other.merged.add(city.id); linkLines(city, other); note(city, 'the fields pass the base'); }
           return true;
         }
@@ -1944,16 +1944,16 @@
         variant: FARM_OUT[rand.int(0, FARM_OUT.length - 1)], seedN: seedN += 17, owner: 0 };
       const canvas = canvasFor(city, lot);
       const w = bodyWidth(canvas);
-      const cursor = city.fieldEdge[side] + dir * 10;
-      const far = cursor + dir * (w + 8);
-      if (Math.min(cursor, far) < 80 || Math.max(cursor, far) > world.width - 80) { city.blocked[side] = 'edge'; return false; }
+      const cursor = city.fieldEdge[side] + dir * Li(10);
+      const far = cursor + dir * (w + Li(8));
+      if (Math.min(cursor, far) < Li(80) || Math.max(cursor, far) > world.width - Li(80)) { city.blocked[side] = 'edge'; return false; }
       if (barrierIn(cursor, far) || claimed(cursor, far, city)) return false;
       if (!pay(city, 'lot')) { city.blocked[side] = 'upkeep'; return false; }   // N4
       lot.canvas = canvas;
       lot.owner = allotOwner();
-      if (!placeLot(city, lot, cursor + dir * (w / 2 + 2))) { world.buildings.pop(); return false; }
+      if (!placeLot(city, lot, cursor + dir * (w / 2 + Li(2)))) { world.buildings.pop(); return false; }
       city.rings[side].push(lot);
-      city.fieldEdge[side] = dir > 0 ? lot.placed.worksR + 4 : lot.placed.worksL - 4;
+      city.fieldEdge[side] = dir > 0 ? lot.placed.worksR + Li(4) : lot.placed.worksL - Li(4);
       city.edge[side] = dir > 0 ? Math.max(city.edge[side], lot.placed.worksR) : Math.min(city.edge[side], lot.placed.worksL);
       return true;
     }
@@ -1971,10 +1971,10 @@
           const outer = dir > 0 ? lots[i].placed.worksL : lots[i].placed.worksR;
           if (dir > 0 ? outer <= inner : outer >= inner) continue;
           const lo = Math.min(inner, outer), hi = Math.max(inner, outer);
-          if (x < lo + 20 || x > hi - 20) continue;            // the drop must point into this gap
+          if (x < lo + Li(20) || x > hi - Li(20)) continue;            // the drop must point into this gap
           if (hi - lo < L(116) + 2 * GAP_MIN) continue;           // the tower needs its slot
           const lot = { type: 'military', level: Math.max(1, city.level - 2), age: 0, ring: i, side, bornLevel: city.level,
-            variant: 'tower', seedN: seedN += 17, owner: 0, gapWant: GAP_MIN + rand.int(2, 8) };
+            variant: 'tower', seedN: seedN += 17, owner: 0, gapWant: GAP_MIN + rand.int(Li(2), Li(8)) };
           lot.canvas = canvasFor(city, lot);
           lot.massEdge = i === 0 ? null : lots[i - 1].massEdge;
           if (!pay(city, 'mil')) return { ok: false, note: 'the war chest is short' };   // N4
@@ -2002,7 +2002,7 @@
         return { ok: true, city };
       };
       for (const side of ['left', 'right']) for (const l of city.rings[side]) {
-        if (l.mil && !l.milBoth && l.placed && x >= l.placed.worksL - 12 && x <= l.placed.worksR + 12) return secondWing(l);
+        if (l.mil && !l.milBoth && l.placed && x >= l.placed.worksL - Li(12) && x <= l.placed.worksR + Li(12)) return secondWing(l);
       }
       let best = null;
       for (const side of ['left', 'right']) for (const l of city.rings[side]) {
@@ -2038,21 +2038,21 @@
         if (!armoured(a) || !armoured(b2)) continue;
         const [L, R] = a.placed.worksR < b2.placed.worksR ? [a, b2] : [b2, a];
         const x0 = L.placed.worksR + 1, x1 = R.placed.worksL - 1;
-        if (x1 - x0 < Li(2) || x1 - x0 > L(160)) continue;
+        if (x1 - x0 < Li(2) || x1 - x0 > 160 / SCALE_K) continue;
         for (let x = x0; x <= x1; x += 1) {
           const g = world.groundTop[x];
           // the apron is FLUSH with the grade - the grass row becomes plate, no step to climb
-          for (let y = g; y <= g + 5; y += 1) {
+          for (let y = g; y <= g + Li(5); y += 1) {
             const id = PW.get(world, x, y) & 63;
             if (id === M.FOUNDATION) break;
             if (id !== M.GRASS && id !== M.TOPSOIL && id !== M.SOIL) continue;
             PW.set(world, x, y, M.FOUNDATION, Q);
-            const hazard = y === g && (x & 7) < 3;
+            const hazard = y === g && ((x * SCALE_K) & 7) < 3;
             PW.setLayer(world, 'paint', x, y, PW.abgr ? PW.abgr(...(hazard ? [196, 164, 58, 255] : y === g ? [96, 100, 106, 255] : ((x + y) & 1) ? [74, 78, 84, 255] : [64, 67, 73, 255])) : 0);
           }
           PW.setLayer(world, 'deco', x, g - 1, 0);   // the grass blades over the apron are cleared
         }
-        clearSimAround(x0, world.groundTop[x0] - 2, x1, world.groundTop[x1] + 8);
+        clearSimAround(x0, world.groundTop[x0] - Li(2), x1, world.groundTop[x1] + Li(8));
       }
     }
 
@@ -2064,15 +2064,15 @@
       if (!rec || !rec.runway || !ST.paveRunway) return;
       const len = Math.min(rec.runway.length || Li(380), Li(380));
       const from = rec.runway.from, dir = rec.runway.direction, end = from + dir * len;
-      if (Math.min(from, end) < 60 || Math.max(from, end) > world.width - 60) return;
+      if (Math.min(from, end) < Li(60) || Math.max(from, end) > world.width - Li(60)) return;
       if (barrierIn(Math.min(from, end), Math.max(from, end))) return;   // never over water or a flank
       ST.terracePad(world, Math.min(from, end), Math.max(from, end), rec.ground);
       ST.paveRunway(world, from, dir, len, rec.ground, city.style);
-      for (let x = Math.min(from, end) - 2; x <= Math.max(from, end) + 2; x += 1) PW.refreshGroundTop(world, x);
-      clearSimAround(Math.min(from, end), rec.ground - 6, Math.max(from, end), rec.ground + 8);
+      for (let x = Math.min(from, end) - Li(2); x <= Math.max(from, end) + Li(2); x += 1) PW.refreshGroundTop(world, x);
+      clearSimAround(Math.min(from, end), rec.ground - Li(6), Math.max(from, end), rec.ground + Li(8));
       city.runway = { from, to: end, y: rec.ground };
-      if (dir > 0) city.edge.right = Math.max(city.edge.right, end + 4);
-      else city.edge.left = Math.min(city.edge.left, end - 4);
+      if (dir > 0) city.edge.right = Math.max(city.edge.right, end + Li(4));
+      else city.edge.left = Math.min(city.edge.left, end - Li(4));
       note(city, 'the runway is laid');
     }
     // N65: a militarised tower's wing lays its own runway - a strip out from the wing's foot
@@ -2082,22 +2082,22 @@
     function layWingRunway(city, lot) {
       if (!ST.paveRunway || !ST.terracePad || !lot.placed) return;
       const dir = lot.side === 'left' ? -1 : 1;
-      const from = dir > 0 ? lot.placed.worksR + 2 : lot.placed.worksL - 2;
+      const from = dir > 0 ? lot.placed.worksR + Li(2) : lot.placed.worksL - Li(2);
       const lots = city.rings[lot.side];
       const next = lots[lot.ring + 1];
       const open = next && next.placed ? Math.abs((dir > 0 ? next.placed.worksL : next.placed.worksR) - from) - Li(4) : Li(150);
       let padLen = Math.max(Li(24), Math.min(Li(170), open));
       let paveLen = Math.min(Li(200), padLen + (next && next.placed ? Li(26) : 0));
       let end = from + dir * paveLen;
-      if (Math.min(from, end) < 60 || Math.max(from, end) > world.width - 60) { city.runwayNote = 'edge'; return; }
+      if (Math.min(from, end) < Li(60) || Math.max(from, end) > world.width - Li(60)) { city.runwayNote = 'edge'; return; }
       // a pond or a flank in the way shortens the strip - the runway stops at the shore.
       // Even a short strip is laid: between towers it is the apron joining the two bases.
       const bar = barrierIn(Math.min(from, end), Math.max(from, end));
       if (bar) {
-        const stop = dir > 0 ? bar.x0 - 6 : bar.x1 + 6;
-        paveLen = Math.max(0, Math.abs(stop - from) - 2);
+        const stop = dir > 0 ? bar.x0 - Li(6) : bar.x1 + Li(6);
+        paveLen = Math.max(0, Math.abs(stop - from) - Li(2));
         padLen = Math.min(padLen, paveLen);
-        if (paveLen < 18) { city.runwayNote = `shore at ${bar.x0}..${bar.x1}`; return; }
+        if (paveLen < Li(18)) { city.runwayNote = `shore at ${bar.x0}..${bar.x1}`; return; }
         end = from + dir * paveLen;
       }
       city.runwayNote = `laid ${paveLen}`;
@@ -2105,8 +2105,8 @@
       const padEnd = from + dir * padLen;
       ST.terracePad(world, Math.min(from, padEnd), Math.max(from, padEnd), g);
       ST.paveRunway(world, from, dir, paveLen, g, city.style);
-      for (let x = Math.min(from, end) - 2; x <= Math.max(from, end) + 2; x += 1) PW.refreshGroundTop(world, x);
-      clearSimAround(Math.min(from, end), g - 6, Math.max(from, end), g + 8);
+      for (let x = Math.min(from, end) - Li(2); x <= Math.max(from, end) + Li(2); x += 1) PW.refreshGroundTop(world, x);
+      clearSimAround(Math.min(from, end), g - Li(6), Math.max(from, end), g + Li(8));
       note(city, 'the wing lays its runway');
     }
     // N65: a re-seat beside a wing regrows the ground over its strip - so, like the base
@@ -2117,7 +2117,7 @@
         for (const l of city.rings[side]) {
           if (!l.placed || !(l.mil || (l.type === 'military' && l.variant === 'tower'))) continue;
           const dir = side === 'left' ? -1 : 1;
-          const x = (dir > 0 ? l.placed.worksR : l.placed.worksL) + dir * 12;
+          const x = (dir > 0 ? l.placed.worksR : l.placed.worksL) + dir * Li(12);
           if (x < 2 || x >= world.width - 2) continue;
           // judge by the MATERIAL, not the flag: a re-seat's regrow turns the asphalt back
           // to grass but the ROAD flag survives it, and a flag test slept through the ruin
@@ -2180,7 +2180,7 @@
       clearWeld(l, key);
       const sloped = ['setback', 'tapered', 'crown', 'spire', 'needle'].includes(l.variant || '');
       const wingTopY = wing[0].y - S.FLOOR + S.SLAB;   // the wing's roof band sits here
-      const backTone = (x, y) => (((x + y) % 9) ? [34, 38, 46] : [40, 45, 54]);
+      const backTone = (x, y) => ((((x + y) * SCALE_K) % 9) ? [34, 38, 46] : [40, 45, 54]);
       const slabRow = new Map();
       for (const f of wing) for (let r = 0; r < S.SLAB; r += 1) slabRow.set(f.y + r, r);
       // N97: every row of the merged height is carried across from the one building's face to
@@ -2191,7 +2191,7 @@
       const xc = Math.round((a + b) / 2);
       const open = (x, y) => (PW.get(world, x, y) & 63) === M.AIR && !PW.getLayer(world, 'back', x, y) && !PW.getOwner(world, x, y);
       const own = (x, y) => { const o = PW.getOwner(world, x, y); return o === l.owner || o === n.owner; };
-      const REACH = 70;
+      const REACH = Li(70);
       let spanL = a, spanR = b;
       const faceAt = new Map();   // row -> the neighbour's face met there
       const laid = [];            // every cell the weld lays (clearWeld takes up exactly these)
@@ -2208,7 +2208,7 @@
         for (let x = L; x <= R; x += 1) {
           if (yy <= wingTopY) {
             PW.set(world, x, yy, sloped ? M.CONCRETE : M.STEEL, Q);
-            PW.setLayer(world, 'paint', x, yy, PW.abgr(...(sloped ? [104, 106, 110, 255] : (((x >> 1) & 1) ? [196, 164, 58, 255] : [64, 68, 74, 255]))));
+            PW.setLayer(world, 'paint', x, yy, PW.abgr(...(sloped ? [104, 106, 110, 255] : ((((x * SCALE_K) >> 1) & 1) ? [196, 164, 58, 255] : [64, 68, 74, 255]))));
           } else if (slabRow.has(yy)) {
             PW.set(world, x, yy, M.STEEL, Q);
             PW.setLayer(world, 'paint', x, yy, PW.abgr(...(slabRow.get(yy) === 0 ? [88, 92, 100, 255] : [56, 60, 68, 255])));
@@ -2234,7 +2234,7 @@
           // to the joint's reach)
           // (a face's own sill or a crown's step a cell proud of it still closes the pocket in)
           const shut = (q) => own(q, yy) || own(q, yy - 1) || own(q, yy + 1);
-          if (e <= px1 && e - x < 60 && (shut(x - 1) || shut(x - 2)) && (shut(e) || shut(e + 1))) {
+          if (e <= px1 && e - x < Li(60) && (shut(x - 1) || shut(x - 2)) && (shut(e) || shut(e + 1))) {
             for (let k = x; k < e; k += 1) {
               PW.setLayer(world, 'back', k, yy, PW.abgr(...backTone(k, yy), 255));
               PW.setOwner(world, k, yy, l.owner);
@@ -2248,7 +2248,7 @@
       // a doorway into the neighbour at every floor with a room behind its wall - cut where its
       // face stands at that row
       for (const f of wing) {
-        const face = faceAt.get(f.y - 2);
+        const face = faceAt.get(f.y - Li(2));
         const wallX0 = face !== undefined ? (dir > 0 ? face : face - Li(7)) : (dir > 0 ? n.placed.worksL : n.placed.worksR - Li(7));
         const probeX = dir > 0 ? wallX0 + Li(9) : wallX0 - Li(2);
         let roomRows = 0;
@@ -2268,8 +2268,8 @@
           }
         }
       }
-      l[key] = { sig, span: [spanL, spanR, wingTopY - 2, bottomY], cells: laid };
-      clearSimAround(spanL - 2, wingTopY - 4, spanR + 2, bottomY + 4);
+      l[key] = { sig, span: [spanL, spanR, wingTopY - Li(2), bottomY], cells: laid };
+      clearSimAround(spanL - Li(2), wingTopY - Li(4), spanR + Li(2), bottomY + Li(4));
       note(city, 'the wing is welded to its neighbour: one building');
       return true;
     }
@@ -2302,7 +2302,7 @@
         // the new works now reach under re-seats clear of them.
         for (const lot of lots) {
           if (lot.massEdge == null) continue;
-          if (lot.massEdge > clL && lot.massEdge < clR) lot.massEdge = other.x < milCity.x ? clR + 6 : clL - 6;
+          if (lot.massEdge > clL && lot.massEdge < clR) lot.massEdge = other.x < milCity.x ? clR + Li(6) : clL - Li(6);
         }
         for (let i = 0; i < lots.length; i += 1) {
           const lot = lots[i];
@@ -2334,7 +2334,7 @@
       city.main.variant = MIL_MAIN[Math.min(3, (city.level - 1) >> 1)];
       city.main.canvas = null;
       if (!placeLot(city, city.main, city.main.x)) { city.main.level -= 1; city.main.canvas = null; placeLot(city, city.main, city.main.x); }
-      city.capEdge = { left: city.main.placed.worksL - 2, right: city.main.placed.worksR + 2 };
+      city.capEdge = { left: city.main.placed.worksL - Li(2), right: city.main.placed.worksR + Li(2) };
       city.edge = { left: Math.min(city.edge.left, city.capEdge.left), right: Math.max(city.edge.right, city.capEdge.right) };
       layRunway(city);          // N57: the door moved with the bigger base - the strip follows
       basePerimeter(city);      // N89: the fences go out with it (and onto its new record's gates)
@@ -2359,26 +2359,26 @@
       // from its second level, never on a mountain: the run out from its edge level and dry
       if (!PW.OLD_BASES && city.level >= 2 && city.setting !== 'mountain'
         && ![...city.rings.left, ...city.rings.right].some((l) => l.variant === 'hangar')) {
-        const a = city.edge[side] + dir * 14, b = a + dir * 250;
+        const a = city.edge[side] + dir * Li(14), b = a + dir * Li(250);
         let lo = Infinity, hi = -Infinity, dry = true;
-        for (let x = Math.round(Math.min(a, b)); x <= Math.max(a, b) && dry; x += 4) {
-          if (x < 60 || x > world.width - 60) { dry = false; break; }
+        for (let x = Math.round(Math.min(a, b)); x <= Math.max(a, b) && dry; x += Li(4)) {
+          if (x < Li(60) || x > world.width - Li(60)) { dry = false; break; }
           const g = world.groundTop[x];
           if ((PW.get(world, x, g) & 63) === M.WATER) dry = false;
           lo = Math.min(lo, g); hi = Math.max(hi, g);
         }
-        if (dry && hi - lo <= 12) lot.variant = 'hangar';
+        if (dry && hi - lo <= Li(12)) lot.variant = 'hangar';
       }
       const canvas = canvasFor(city, lot);
       const w = bodyWidth(canvas);
-      const cursor = city.edge[side] + dir * 14;
+      const cursor = city.edge[side] + dir * Li(14);
       {
         // (a base's posts may stand on its own side's capital's claimed ground - not on its lots)
-        const x0p = Math.min(cursor, cursor + dir * (w + 8)), x1p = Math.max(cursor, cursor + dir * (w + 8));
+        const x0p = Math.min(cursor, cursor + dir * (w + Li(8))), x1p = Math.max(cursor, cursor + dir * (w + Li(8)));
         const lotIn = (c) => [c.main, ...c.rings.left, ...c.rings.right].some((q) => q && q.placed && q.placed.worksR >= x0p && q.placed.worksL <= x1p);
-        let by = claimed(cursor, cursor + dir * (w + 8), city);
+        let by = claimed(cursor, cursor + dir * (w + Li(8)), city);
         if (by && city.faction && by.faction === city.faction && by.kind !== 'military' && !lotIn(by)) by = null;
-        const bar = barrierIn(cursor, cursor + dir * (w + 8));
+        const bar = barrierIn(cursor, cursor + dir * (w + Li(8)));
         if (bar || by) {
           const why = bar ? `a ${bar.kind} in the way` : `${by.kind} ${by.id}'s ground`;
           if (city.ringWhy !== `${side}:${why}`) { city.ringWhy = `${side}:${why}`; note(city, `no room on the ${side}: ${why}`); }
@@ -2388,9 +2388,9 @@
       if (!pay(city, 'lot')) { city.blocked[side] = 'upkeep'; return false; }   // N4
       lot.canvas = canvas;
       lot.owner = allotOwner();
-      if (!placeLot(city, lot, cursor + dir * (w / 2 + 2))) { world.buildings.pop(); return false; }
+      if (!placeLot(city, lot, cursor + dir * (w / 2 + Li(2)))) { world.buildings.pop(); return false; }
       city.rings[side].push(lot);
-      city.edge[side] = dir > 0 ? lot.placed.worksR + 2 : lot.placed.worksL - 2;
+      city.edge[side] = dir > 0 ? lot.placed.worksR + Li(2) : lot.placed.worksL - Li(2);
       if (!PW.NO_LANE_GRADING) gradeLane(city.capEdge[side], dir > 0 ? lot.placed.worksL : lot.placed.worksR);   // N3 vehicle rule
       paveSegment(city, city.capEdge[side], dir > 0 ? lot.placed.worksL : lot.placed.worksR);
       refreshSigs(city, Math.min(city.capEdge[side], lot.placed.worksL), Math.max(city.capEdge[side], lot.placed.worksR));
@@ -2420,13 +2420,13 @@
         // (and its dressing - the cages, wire, boom and plate - where it still shows)
         if (old && old.dress) for (const [layer, x, y, v] of old.dress) if (PW.getLayer(world, layer, x, y) === v) PW.setLayer(world, layer, x, y, 0);
         const wall = dir === foe;   // (the T-walls face the enemy)
-        const thick = wall ? 3 : 1, cells = [];
+        const thick = wall ? Li(3) : 1, cells = [];
         // (the first open stretch of ground out past the base's edge - its works, a runway's end, a
         // tree's trunk are passed over)
         const openAt = (xs) => {
           for (let k = 0; k < thick; k += 1) {
             const x = xs + dir * k, g = world.groundTop[x];
-            if (Math.abs(g - world.groundTop[xs]) > 2) return false;
+            if (Math.abs(g - world.groundTop[xs]) > Li(2)) return false;
             for (let y = g - FENCE_H; y < g; y += 1) if (!PW.mat.open[PW.get(world, x, y) & 63] || PW.getOwner(world, x, y)) return false;
           }
           return true;
@@ -2439,17 +2439,17 @@
         // first open spot keeps the old behaviour - a fence at the lip beats no fence at all.
         const approachable = (xs) => {
           let prev = world.groundTop[xs + dir * thick];
-          for (let k = thick; k < thick + 40; k += 1) {
+          for (let k = thick; k < thick + Li(40); k += 1) {
             const x = xs + dir * k;
-            if (x < 40 || x > world.width - 40) return false;
+            if (x < Li(40) || x > world.width - Li(40)) return false;
             const g = world.groundTop[x];
-            if (Math.abs(g - prev) > 5 || (PW.get(world, x, g) & 63) === M.WATER) return false;
+            if (Math.abs(g - prev) > Li(5) || (PW.get(world, x, g) & 63) === M.WATER) return false;
             prev = g;
           }
           return true;
         };
         let x0 = null, fallback = null;
-        for (let off = 10; off <= 200 && x0 === null; off += 3) {
+        for (let off = Li(10); off <= Li(200) && x0 === null; off += Li(3)) {
           const xs = Math.round(city.edge[side] + dir * off);
           if (!openAt(xs)) continue;
           if (fallback === null) fallback = xs;
@@ -2476,8 +2476,8 @@
           const x = x0 + dir * k, g = world.groundTop[x];
           for (let y = g - FENCE_H; y < g; y += 1) {
             const up = g - 1 - y;
-            const c = wall ? (up < 2 ? [112, 110, 104] : k === 1 && up % 4 === 1 ? [128, 126, 118] : k === 0 ? [146, 142, 132] : [158, 154, 144])
-              : (up === FENCE_H - 1 ? [150, 156, 160] : up % 4 === 0 ? [84, 88, 90] : [104, 108, 108]);
+            const c = wall ? ((up * SCALE_K) < 2 ? [112, 110, 104] : k === 1 && (up * SCALE_K) % 4 === 1 ? [128, 126, 118] : k === 0 ? [146, 142, 132] : [158, 154, 144])
+              : (up === FENCE_H - 1 ? [150, 156, 160] : (up * SCALE_K) % 4 === 0 ? [84, 88, 90] : [104, 108, 108]);
             PW.set(world, x, y, wall ? M.CONCRETE : M.STEEL, { quiet: true });
             PW.setLayer(world, 'paint', x, y, PW.abgr(c[0], c[1], c[2]));
             PW.setLayer(world, 'deco', x, y, 0);   // (the grass it stands in goes - no plant on a wall)
@@ -2491,45 +2491,45 @@
         const g0 = world.groundTop[x0];
         if (wall) {
           // the HESCO cages behind the wall (back layer: sand in grey mesh, a cage 12 wide)
-          for (let dx = 1; dx <= 26; dx += 1) {
+          for (let dx = 1; dx <= Li(26); dx += 1) {
             const x = x0 - dir * dx, g = world.groundTop[x];
-            if (Math.abs(g - g0) > 3) break;
-            for (let up = 0; up < FENCE_H - 2; up += 1) {
-              const mesh = dx % 12 === 0 || up % 4 === 0;
+            if (Math.abs(g - g0) > Li(3)) break;
+            for (let up = 0; up < FENCE_H - Li(2); up += 1) {
+              const mesh = (dx * SCALE_K) % 12 === 0 || (up * SCALE_K) % 4 === 0;
               backAt(x, g - 1 - up, mesh ? [112, 114, 110] : (PW.hash2(x, up) & 3) === 0 ? [150, 136, 104] : [164, 150, 116]);
             }
           }
           // concertina wire over the wall's top, coil on coil
-          for (let dx = -4; dx <= 6; dx += 1) {
-            const x = x0 + dir * (dx < 0 ? dx : dx - 3), t = ((dx % 4) + 4) % 4, y = g0 - FENCE_H - 1 - [0, 1, 2, 1][t];
+          for (let dx = Li(-4); dx <= Li(6); dx += 1) {
+            const x = x0 + dir * (dx < 0 ? dx : dx - Li(3)), t = ((dx % 4) + 4) % 4, y = g0 - FENCE_H - 1 - [0, 1, 2, 1][t];
             decoAt(x, y, [156, 160, 164]); if (t === 2) decoAt(x, y + 2, [120, 124, 128]);
           }
         } else {
           // the gate: posts either side, the boom across at shoulder height over the way in
-          for (const px of [x0 - dir * 14, x0 + dir * 2]) {
+          for (const px of [x0 - dir * Li(14), x0 + dir * Li(2)]) {
             const g = world.groundTop[px];
-            for (let up = 0; up < 24; up += 1) for (let w = 0; w < 2; w += 1) backAt(px + w, g - 1 - up, up === 23 ? [70, 72, 72] : [92, 96, 96]);
+            for (let up = 0; up < Li(24); up += 1) for (let w = 0; w < Li(2); w += 1) backAt(px + w, g - 1 - up, up === Li(24) - 1 ? [70, 72, 72] : [92, 96, 96]);
           }
-          for (let k = -14; k <= 2; k += 1) {
-            const x = x0 + dir * k, y = g0 - 18;
-            const band = ((k + 16) >> 2) & 1;
+          for (let k = Li(-14); k <= Li(2); k += 1) {
+            const x = x0 + dir * k, y = g0 - Li(18);
+            const band = ((k * SCALE_K + 16) >> 2) & 1;
             decoAt(x, y, band ? [196, 192, 182] : [150, 52, 44]); decoAt(x, y + 1, band ? [168, 164, 156] : [120, 42, 36]);
           }
           // the faction's emblem on a plate at the far post (N163: emblems on flags, gates, fences only)
           if (PW.factionEmblem) {
-            const mark = PW.factionEmblem(city.style || 'modern', 5), px = x0 + dir * 9, py = g0 - 33;
-            for (let dy = -7; dy <= 7; dy += 1) for (let dx = -7; dx <= 7; dx += 1) {
-              const edge = Math.abs(dx) === 7 || Math.abs(dy) === 7;
-              decoAt(px + dx, py + dy, edge ? [64, 66, 64] : mark(dx, dy) ? [222, 218, 202] : [74, 84, 70]);
+            const mark = PW.factionEmblem(city.style || 'modern', 5), px = x0 + dir * Li(9), py = g0 - Li(33);
+            for (let dy = Li(-7); dy <= Li(7); dy += 1) for (let dx = Li(-7); dx <= Li(7); dx += 1) {
+              const edge = Math.abs(dx) === Li(7) || Math.abs(dy) === Li(7);
+              decoAt(px + dx, py + dy, edge ? [64, 66, 64] : mark(dx * SCALE_K, dy * SCALE_K) ? [222, 218, 202] : [74, 84, 70]);
             }
-            for (let up = 0; up < 26; up += 1) decoAt(px, g0 - 1 - up, [86, 88, 86]);
+            for (let up = 0; up < Li(26); up += 1) decoAt(px, g0 - 1 - up, [86, 88, 86]);
           }
           // chain-link either way of the gate, barbed wire along its top
-          for (let dx = -24; dx <= 20; dx += 1) {
+          for (let dx = Li(-24); dx <= Li(20); dx += 1) {
             const x = x0 + dx, g = world.groundTop[x];
-            if (Math.abs(g - g0) > 3) continue;
-            for (let y = g - FENCE_H + 1; y < g; y += 1) if (((x + y) & 3) === 0 || ((x - y) & 3) === 0) backAt(x, y, [84, 90, 94]);
-            decoAt(x, g - FENCE_H - ((x & 2) ? 1 : 0), [160, 164, 168]);
+            if (Math.abs(g - g0) > Li(3)) continue;
+            for (let y = g - FENCE_H + 1; y < g; y += 1) if ((((x + y) * SCALE_K) & 3) === 0 || (((x - y) * SCALE_K) & 3) === 0) backAt(x, y, [84, 90, 94]);
+            decoAt(x, g - FENCE_H - (((x * SCALE_K) & 2) ? 1 : 0), [160, 164, 168]);
           }
         }
         city.fences[side] = { x: x0, cells, wall, owner: rec.id, dress };
@@ -2706,7 +2706,7 @@
           if (barrierIn(L2.placed.worksR, R2.placed.worksL)) continue;
           // the joint welds wall to wall: it reaches 3 cells into each neighbour's apron (the
           // works' edge is wider than the visible wall - a flush joint, no slit of air)
-          const x0 = L2.placed.worksR - 2, w = gap + 6;
+          const x0 = L2.placed.worksR - Li(2), w = gap + Li(6);
           const decorKind = jointDecorKind(A.type, B.type);
           // N70: the spine climbs to the SHORTER tower's roofline, tying floors and roofs.
           const rise = riseFor(A.owner, B.owner);
@@ -2723,7 +2723,7 @@
           world.buildings[owner - 1] = rec;
           const placed = { x0: res.stamp.x, y0: res.stamp.y, x1: res.stamp.x + res.stamp.width - 1,
             y1: res.stamp.y + res.stamp.height - 1, worksL: res.works[0], worksR: res.works[1] };
-          for (let x = placed.worksL - 2; x <= placed.worksR + 2; x += 1) PW.refreshGroundTop(world, x);
+          for (let x = placed.worksL - Li(2); x <= placed.worksR + Li(2); x += 1) PW.refreshGroundTop(world, x);
           // N70: doorways through both towers' walls at every arm row with a room behind it,
           // so the floors genuinely run through the spine (the N66 weld's probe rule).
           {
@@ -2766,7 +2766,7 @@
             world.repair.jobs.delete(owner);
             world.repair.notify(owner);
           }
-          clearSimAround(placed.x0 - 6, placed.y0 - 6, placed.x1 + 6, placed.y1 + 40);
+          clearSimAround(placed.x0 - Li(6), placed.y0 - Li(6), placed.x1 + Li(6), placed.y1 + Li(40));
           flashes.push({ box: placed, age: 0 });
           city.joints.push({ owner, side, a: A.owner, b: B.owner, ringA: A.ring, ringB: B.ring, placed, decor: decorKind, faction: city.faction || null, rise });
           A.jointWith = B.owner; B.jointWith = A.owner;
@@ -2786,7 +2786,7 @@
     const SAG_SPAN = { strong: L(120), plank: L(70) };
     const SNAP_SAG = L(5);
     function legHolds(br, px) {
-      for (let y = br.y + br.rows; y < world.height - 28; y += 1) {
+      for (let y = br.y + br.rows; y < world.height - Li(28); y += 1) {
         const id = PW.get(world, px, y) & 63;
         if (id === M.PILLAR || id === M.WOOD || id === M.BRIDGE) continue;   // leg, plank or the sagged deck itself
         if (id === M.AIR || id === M.WATER || PW.mat.phase[id] === PW.PHASE.GAS) return false;
@@ -2825,7 +2825,7 @@
           // could not pass - so an underground lake is in reach only where the line lies over it)
           const line = P && P.lineNear ? P.lineNear(side, bx) : P && P.lineFor ? P.lineFor(side) : null;
           if (!line && !lake) continue;   // (no line yet: looked at again when there is one)
-          const lx0 = line ? line.x0 + 24 : 0, lx1 = line ? line.x1 - 24 : 0;
+          const lx0 = line ? line.x0 + Li(24) : 0, lx1 = line ? line.x1 - Li(24) : 0;
           let best = null, bestD = WELL_REACH;
           for (const a of aquifers) {
             const inset = Math.round((a.x1 - a.x0) * 0.25), ax0 = Math.max(a.x0 + inset, lx0), ax1 = Math.min(a.x1 - inset, lx1);
@@ -2836,7 +2836,7 @@
           // (N147: the cavern's roof is rough - the well sunk over its deep middle, to the roof
           // over that column)
           const wx = best ? Math.max(best.wx0, Math.min(best.wx1, bx)) : 0;
-          const to = best ? (best.roofs ? best.roofs[wx - best.x0] : best.roof) - 3 : 0;
+          const to = best ? (best.roofs ? best.roofs[wx - best.x0] : best.roof) - Li(3) : 0;
           w = lake ? { by: 'lake', done: true } : best ? { by: 'well', x: wx, to, y: null, at: now, done: false } : { by: 'none' };
           wells.set(b.id, w);
           if (w.by === 'well') noteFarm(b, 'dry: its well is drilling');
@@ -2850,7 +2850,7 @@
           b.dry = true;
           if (!line || w.x < 2 || now < w.at) continue;
           w.at = now + DRILL_EVERY;
-          if (w.y === null) w.y = line.ys[Math.max(0, Math.min(line.ys.length - 1, w.x - line.x0))] + (P.BORE || 7) + 2;
+          if (w.y === null) w.y = line.ys[Math.max(0, Math.min(line.ys.length - 1, w.x - line.x0))] + (P.BORE || Li(7)) + Li(2);
           // (the drill's casing, three wide, sunk a stretch: the riser is laid over it when it is down)
           const y1 = Math.min(w.to, w.y + DRILL_STEP);
           for (let y = w.y; y < y1; y += 1) for (let dx = -1; dx <= 1; dx += 1) {
@@ -2889,7 +2889,7 @@
         }
         const limit = br.strong ? SAG_SPAN.strong : SAG_SPAN.plank;
         if (!worst || worst.run <= limit) { br.sag = 0; continue; }
-        br.sag += 1;
+        br.sag += L(1);
         br.sagAt = Math.round((worst.a + worst.b) / 2);
         bendDeck(br, worst);
         if (br.sag >= SNAP_SAG) snapBridge(city, br, worst);
@@ -2917,10 +2917,10 @@
           br.off[k] += 1;
         }
       }
-      clearSimAround(span.a - 2, br.y - 2, span.b + 2, br.y + br.rows + SNAP_SAG + 6);
+      clearSimAround(span.a - Li(2), br.y - Li(2), span.b + Li(2), br.y + br.rows + SNAP_SAG + Li(6));
     }
     function snapBridge(city, br, span) {
-      const cut = Math.min(Math.max(br.sagAt, span.a + 4), span.b - 4);
+      const cut = Math.min(Math.max(br.sagAt, span.a + Li(4)), span.b - Li(4));
       const deckCells = (xa, xb) => {
         const cells = [];
         for (let x = Math.max(br.x0, xa); x <= Math.min(br.x1, xb); x += 1) {
@@ -2943,7 +2943,7 @@
           PW.setFlag(world, x, y, FLAG.BRIDGE, false);
         }
       }
-      const bed = br.y + br.rows + 60;
+      const bed = br.y + br.rows + Li(60);
       const launch = (cells, dir) => {
         if (!cells.length) return;
         if (world.fragments && world.fragments.spawn) {
@@ -2966,7 +2966,7 @@
       city.main.variant = 'silos';   // N95 (the user's): a farm's main building is its silos, at every level
       city.main.canvas = null;
       if (!placeLot(city, city.main, city.main.x)) { city.main.level -= 1; city.main.canvas = null; placeLot(city, city.main, city.main.x); }
-      city.capEdge = { left: city.main.placed.worksL - 2, right: city.main.placed.worksR + 2 };
+      city.capEdge = { left: city.main.placed.worksL - Li(2), right: city.main.placed.worksR + Li(2) };
       note(city, `the farm grows: level ${city.level}`);
       return true;
     }
@@ -2995,7 +2995,7 @@
       const away = city.x < world.width / 2 ? 'left' : 'right';
       for (const side of k % 2 ? [away === 'left' ? 'right' : 'left', away] : [away, away === 'left' ? 'right' : 'left']) {
         const dir = side === 'left' ? -1 : 1;
-        for (let d = 140; d <= 520; d += 95) {
+        for (let d = Li(140); d <= Li(520); d += Li(95)) {
           const r = drop(city.edge[side] + dir * d, 'farm', city.style, city.faction);
           if (r.ok) { city.farmsSown = k + 1; r.city.fromStart = city.id; note(city, 'a farm takes root beside it'); return true; }
         }
@@ -3061,7 +3061,7 @@
       const now = world.tick || 0;
       for (const bl of world.labBlasts) {
         if (now - bl.t > 180) continue;
-        if (bl.x >= x0 - 400 && bl.x <= x1 + 400) return true;
+        if (bl.x >= x0 - Li(400) && bl.x <= x1 + Li(400)) return true;
       }
       return false;
     };
@@ -3515,7 +3515,7 @@
           if (!why || why === null) continue;
           const bx = city.kind === 'farm' ? city.fieldEdge[side] : city.edge[side];
           const dir = side === 'left' ? -1 : 1;
-          const gx = sx(bx + dir * 8), gy = sy(world.groundTop[Math.max(0, Math.min(world.width - 1, bx))]);
+          const gx = sx(bx + dir * Li(8)), gy = sy(world.groundTop[Math.max(0, Math.min(world.width - 1, bx))]);
           const pulse = 0.55 + 0.35 * Math.sin(time * 3 + city.id);
           ctx.strokeStyle = BLOCK_TONES[why] || '#aaa';
           ctx.globalAlpha = pulse;

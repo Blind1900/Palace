@@ -17,6 +17,9 @@ const ptr = (type, wx, wy, opts = {}) => {
 const clickAt = (wx, wy) => { ptr('pointermove', wx, wy, { buttons: 0 }); ptr('pointerdown', wx, wy, { button: 0, buttons: 1 }); ptr('pointerup', wx, wy, { button: 0, buttons: 0 }); };
 const view = async (name, x, y, z) => { pwApp.focus(x, y, z); for (let t = 0; t < 6; t += 1) await sleep(100); shots.push(await shot(name)); };
 const secs = (s) => { for (let k = 0; k < s; k += 1) pwApp.stepWorld(60); };
+// (the rescale: today's cells over k, whole cells)
+const K = (PW.SCALE && PW.SCALE.k) || 1;
+const sci = (n) => (K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / K)));
 
 // 1. The test's world: no home towns, the match waiting for its capitals, building four times as fast.
 const homes = (world.settlements || []).filter((s) => s.side === 'left' || s.side === 'right');
@@ -36,13 +39,13 @@ check(!G.seed(m, 'left', 'farm', Math.round((a + b) / 2)).ok, `no other seed goe
 // 2. The person places theirs by a click, the capital seed in hand from the start.
 const pad = m.sides.left.home;
 check(document.querySelector('#gm-bar [data-tool="seed:capital"]').classList.contains('on'), 'the capital seed is in hand as the test opens');
-pwApp.focus(pad, world.groundTop[pad] - 60, 2);
+pwApp.focus(pad, world.groundTop[pad] - sci(60), 2);
 await sleep(150);
 // (N120/N112: the line from the pointer to the ground - green where it can go, red where it can't -
 // and the outline of the core bunker where it can; read off the screen's own pixels)
 let spotX = null, look = null;
 for (let k = 0; k < 12 && !spotX; k += 1) {
-  const x = pad + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 110;
+  const x = pad + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * sci(110);
   const l = G.seedPreview(m, 'left', 'capital', x, { start: true });
   if (l.ok) { spotX = x; look = l; }
 }
@@ -57,28 +60,28 @@ const tint = (cx, cy, r = 3) => {
 };
 if (spotX) {
   const gy = world.groundTop[spotX];
-  ptr('pointermove', spotX, gy - 40, { buttons: 0 });
+  ptr('pointermove', spotX, gy - sci(40), { buttons: 0 });
   await sleep(120);
-  const at = pwApp.toClient(spotX, gy - 20), t = tint(at.x, at.y);
+  const at = pwApp.toClient(spotX, gy - sci(20)), t = tint(at.x, at.y);
   check(t.g > 0 && t.red === 0, `over open ground the line to the surface is green (${t.g} green, ${t.red} red pixels)`);
   // (the outline: its cells green over the ground)
   const oc = pwApp.toClient(look.worldX + look.canvas.body.left + 4, look.floor - 6), to = tint(oc.x, oc.y, 6);
   check(to.g > 0, `and the core bunker's outline stands there (${to.g} green pixels at its wall)`);
   shots.push(await shot('n120-first-seed-preview'));
   const far = Math.round(world.width / 2), fy = world.groundTop[far];
-  pwApp.focus(far, fy - 60, 2);
+  pwApp.focus(far, fy - sci(60), 2);
   await sleep(150);
-  ptr('pointermove', far, fy - 40, { buttons: 0 });
+  ptr('pointermove', far, fy - sci(40), { buttons: 0 });
   await sleep(120);
-  const ac = pwApp.toClient(far, fy - 20), tr = tint(ac.x, ac.y);
+  const ac = pwApp.toClient(far, fy - sci(20)), tr = tint(ac.x, ac.y);
   check(tr.red > 0 && tr.g === 0, `outside its third the line is red (${tr.red} red, ${tr.g} green pixels)`);
-  pwApp.focus(pad, world.groundTop[pad] - 60, 2);
+  pwApp.focus(pad, world.groundTop[pad] - sci(60), 2);
   await sleep(150);
 }
 const hmBefore = G.purse(m, 'left').hm, smBefore = G.purse(m, 'left').sm;
 let start = null;
 for (let k = 0; k < 12 && !start; k += 1) {
-  const x = spotX ?? (pad + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 110);
+  const x = spotX ?? (pad + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * sci(110));
   clickAt(x, world.groundTop[x] - 4);
   await sleep(30);
   start = eng.cities.find((c) => c.faction === 'left' && c.start) || null;
@@ -118,7 +121,7 @@ for (const lot of [start.main, ...start.rings.left, ...start.rings.right]) {
   const p = lot && lot.placed;
   if (!p) continue;
   const rec = lot.owner ? world.buildings[lot.owner - 1] || world.buildings.find((q) => q && q.id === lot.owner) : null;
-  for (let y = p.y0; y <= p.y1; y += 2) for (let x = p.x0; x <= p.x1; x += 2) {
+  for (let y = p.y0; y <= p.y1; y += sci(2)) for (let x = p.x0; x <= p.x1; x += sci(2)) {
     // (a tree's or a bush's wood - the grass's little tufts that come back over bare ground are not trees)
     const fl = PW.getFlags(world, x, y);
     if (!((fl & PW.FLAG.FLORA) && (fl & PW.FLAG.WOOD) && PW.getLayer(world, 'deco', x, y))) continue;
@@ -127,14 +130,14 @@ for (const lot of [start.main, ...start.rings.left, ...start.rings.right]) {
   }
 }
 check(trees === 0, `no tree stands inside a lot it built (${trees} plant cells showing${logs ? `; ${logs} of a felled log lying on its works, outside the building` : ''})`);
-await view('n115-starting-capital', start.x, world.groundTop[start.x] - 120, 2);
+await view('n115-starting-capital', start.x, world.groundTop[start.x] - sci(120), 2);
 // N129 (the user's clarification): the starting base has its tunnel from the start of the game - a
 // shaft growing straight down from the centre bottom of its core bunker, at level 1.
-for (let s = 0; s < 60 && !(start.shaft && start.shaft.y - start.shaft.top > 60); s += 1) secs(1);
+for (let s = 0; s < 60 && !(start.shaft && start.shaft.y - start.shaft.top > sci(60)); s += 1) secs(1);
 const ss = start.shaft, bunkerRec = world.buildings[start.main.owner - 1];
 const bk = bunkerRec && bunkerRec.cores && (bunkerRec.cores.find((k) => k.vault) || bunkerRec.cores[0]);
 const bcx = bk && Math.round(bk.vault ? (bk.vault.x0 + bk.vault.x1) / 2 : bk.x);
-check(!!ss && start.level === 1 && Math.abs(ss.x - bcx) <= 1 && PW.getOwner(world, ss.x, ss.top - 1) === start.main.owner && ss.y - ss.top > 60,
+check(!!ss && start.level === 1 && Math.abs(ss.x - bcx) <= 1 && PW.getOwner(world, ss.x, ss.top - 1) === start.main.owner && ss.y - ss.top > sci(60),
   `the starting base's tunnel grows from the centre bottom of its core bunker from the start (level ${start.level}, ${ss ? `x ${ss.x} under the core at ${bcx}, ${ss.y - ss.top} rows down by ${m.clock.toFixed(0)} s` : 'no tunnel'})`);
 if (ss) await view('n129-start-tunnel', ss.x, (ss.top + ss.y) / 2, 3);
 
@@ -143,7 +146,7 @@ world.stock.left.hm = 4000; world.stock.left.sm = 600;
 const dir = m.sides.left.dir;
 let later = null;
 for (let k = 0; k < 10 && !later; k += 1) {
-  const x = Math.round(start.edge.right + 400 + k * 140);
+  const x = Math.round(start.edge.right + sci(400) + k * sci(140));
   const r = G.seed(m, 'left', 'capital', x);
   if (r.ok) later = r.city;
 }
@@ -158,7 +161,7 @@ const milFor = (side, from) => {
   const away = [side === 'left' ? 1 : -1, side === 'left' ? -1 : 1];
   for (const d of away) for (let k = 0; k < 26; k += 1) {
     const edge = d > 0 ? Math.max(cap.edge.right, cap.capEdge.right) : Math.min(cap.edge.left, cap.capEdge.left);
-    const x = Math.round((d === away[0] ? from : edge) + d * (260 + k * 110));
+    const x = Math.round((d === away[0] ? from : edge) + d * sci(260 + k * 110));
     const r = G.seed(m, side, 'military', x);
     if (r.ok) return r.city;
     if (notes[side].length < 8) notes[side].push(`${x}: ${r.note}`);
@@ -193,7 +196,7 @@ if (lm) {
     check(lone.dead || lone.hp <= 40, `a hurt man far from his side's buildings is not (40 -> ${Math.round(lone.hp)})`);
     lone.dead = true;
   }
-  if (lm.main && lm.main.placed) await view('n115-left-base-faces-right', lm.x, world.groundTop[lm.x] - 80, 3);
+  if (lm.main && lm.main.placed) await view('n115-left-base-faces-right', lm.x, world.groundTop[lm.x] - sci(80), 3);
   // N89 (the user's): the base spreads over smaller buildings round its main - a watchtower, a
   // barracks, a bunker - and fences and T-walls across the ways in, that stop men and not hulls
   // (a base of its own on open ground towards the map's end: the one above stands hemmed in by the
@@ -202,8 +205,8 @@ if (lm) {
   const why2 = [];
   for (const dir2 of [-1, 1]) for (let k = 0; k < 10 && !bm; k += 1) {
     const edge = dir2 < 0 ? Math.min(start.edge.left, start.capEdge.left) : Math.max(start.edge.right, start.capEdge.right, later ? later.edge.right : 0);
-    const x = Math.round(edge + dir2 * (260 + k * 140));
-    const r = x > 200 && x < world.width / 3 ? G.seed(m, 'left', 'military', x) : { ok: false, note: 'off its third' };
+    const x = Math.round(edge + dir2 * sci(260 + k * 140));
+    const r = x > sci(200) && x < world.width / 3 ? G.seed(m, 'left', 'military', x) : { ok: false, note: 'off its third' };
     if (r.ok) bm = r.city; else if (why2.length < 6) why2.push(`${x}: ${r.note}`);
   }
   if (!bm) info(`no open ground for a base of its own (${why2.join('; ')})`);
@@ -214,9 +217,9 @@ if (lm) {
   check(posts.length >= 1 && posts.every((v) => ['watchtower', 'barracks', 'bunker'].includes(v)), `the base grows smaller buildings round its main (${posts.join(', ') || 'none yet'})`);
   const fences = Object.values(base2.fences || {}).filter(Boolean);
   const H = fences.length ? fences[0].cells.filter((c) => c[0] === fences[0].x).length : 0;
-  check(fences.length >= 1 && H > 9 && H < 15, `fences and T-walls stand across its ways in, ${H} high - over a man's step, under a hull's (${fences.map((f) => `${f.wall ? 'T-wall' : 'fence'} at ${f.x}`).join(', ') || 'none'})`);
+  check(fences.length >= 1 && H > sci(9) && H < sci(15), `fences and T-walls stand across its ways in, ${H} high - over a man's step, under a hull's (${fences.map((f) => `${f.wall ? 'T-wall' : 'fence'} at ${f.x}`).join(', ') || 'none'})`);
   const mainRec = world.buildings[base2.main.owner - 1];
   check(!!mainRec && (mainRec.gates || []).some((g) => g.fence), 'they are the base\'s own gate piers - its men pass them, another side\'s are stopped');
-  await view('n89-spread-base', base2.x, world.groundTop[base2.x] - 100, 2);
+  await view('n89-spread-base', base2.x, world.groundTop[base2.x] - sci(100), 2);
 }
 return { checks, shots };
