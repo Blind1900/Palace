@@ -6,6 +6,15 @@
   const PW = window.PW;
   const { M, ID_MASK } = PW;
   const { phase, structural, hardness, breaksTo, palettes } = PW.mat;
+  // (the game's scale - pw-core's PW.SCALE: every length and rate in cells is today's over k, sc a
+  // float, sci whole cells never under 1; k = 1 as before. A blast's radius comes in at the scale
+  // already, and its power is a measure, not cells: neither is scaled here)
+  const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
+  // (whole patches of what a blast breaks - a back wall's panels, the lumps of ground it throws -
+  // cells across)
+  const PANEL = sc(5);
+  // (cells of solid a building's face takes soot through, at most: walls and floors a couple deep)
+  const SOOT_DEPTH = sci(2);
   // Rock laid bare behind a blasted-away tunnel or shaft wall: dark and blackened.
   const BLASTED_ROCK = [[46, 38, 32], [38, 32, 27], [52, 43, 36], [34, 29, 25]].map((c) => PW.abgr(c[0], c[1], c[2]));
 
@@ -67,7 +76,7 @@
         const again = (PW.getFlags(world, x, y) & PW.FLAG.SCORCH) !== 0;
         const k = again ? 0.9 : 1 - 0.58 * Math.min(1, near * 1.7);
         if (id !== M.AIR && (structural[id] || building)) {
-          if (between > 2) continue;
+          if (between > SOOT_DEPTH) continue;
           const paint = PW.getLayer(world, 'paint', x, y) || palettes[id][((mat[i] >> 6) * 2 + (PW.hash2(x, y) & 1)) & 7];
           PW.setLayer(world, 'paint', x, y, darken(paint, k));
           PW.setFlag(world, x, y, PW.FLAG.SCORCH);
@@ -87,7 +96,7 @@
   // its twigs' cells, a quarter of its boughs', three of each four of a trunk's (see PW.flora.shed).
   // A trunk only the very heart of the blast shatters: one further out stands, stripped of its
   // crown, or comes down whole after it as logs (see PW.flora.afterBlast) - never a heap of chips.
-  const LOG = 6;                // cells across: wood this thick is a trunk's, a bough's at the foot
+  const LOG = sci(6);           // cells across: wood this thick is a trunk's, a bough's at the foot
   const SHATTER = 0.05;         // the heart that shatters even a trunk (the blast's measure s, ~0.47 of its radius)
   function tear(world, particles, torn, layer, fling, power, cx) {
     const DECO = world.deco, FLAGS = world.flags, { FLORA, WOOD, CHARRED } = PW.FLAG;
@@ -111,9 +120,9 @@
       PW.setLayer(world, 'deco', x, y, 0);
       // (thrown out sideways too, even under the blast: what it drives straight down at the foot of a
       // trunk is spread over the ground round it, not piled there)
-      const [vx, vy] = fling(x, y, 220 * power, 140 * power), h = PW.hash2(x, y);
+      const [vx, vy] = fling(x, y, sc(220) * power, sc(140) * power), h = PW.hash2(x, y);
       const out = Math.sign(x + 0.5 - cx) || ((h & 1) ? 1 : -1);
-      PW.flora.shed(particles, x, y, deco, vx + out * 90 * power * (0.4 + (h >>> 1 & 255) / 255), vy, true, world, across[q]);
+      PW.flora.shed(particles, x, y, deco, vx + out * sc(90) * power * (0.4 + (h >>> 1 & 255) / 255), vy, true, world, across[q]);
       PW.setFlag(world, x, y, FLORA | CHARRED | WOOD, false);
     }
   }
@@ -134,8 +143,11 @@
     // thrown back again and torn apart)
     if (world.fragments && world.fragments.blast) world.fragments.blast(cx, cy, r, power);
     const below = r * 0.55;        // craters are wider than deep
-    const x0 = Math.max(1, Math.floor(cx - r - 2)), x1 = Math.min(W - 2, Math.ceil(cx + r + 2));
-    const y0 = Math.max(0, Math.floor(cy - r - 2)), y1 = Math.min(H - 1, Math.ceil(cy + below + 2));
+    // (and the cells round it looked at, out to `pad` beyond it: a big blast's scorched rim runs past
+    // that - as far, in metres, at every scale)
+    const pad = sc(2);
+    const x0 = Math.max(1, Math.floor(cx - r - pad)), x1 = Math.min(W - 2, Math.ceil(cx + r + pad));
+    const y0 = Math.max(0, Math.floor(cy - r - pad)), y1 = Math.min(H - 1, Math.ceil(cy + below + pad));
     // (a burst high over the top of the world - an interceptor's, a rocket's it destroyed - has no
     // cells in its reach: its fireball and sparks, and what flies there, a jet, struck)
     if (y1 < y0 || x1 < x0) {
@@ -171,7 +183,7 @@
           const n = ax > ay ? ax : ay;
           if (n < 2) continue;
           const px = ax >= ay ? x - sx : icx + Math.round(dx * (n - 1) / n), py = ax >= ay ? icy + Math.round(dy * (n - 1) / n) : y - sy;
-          shield[(y - y0) * bw + (x - x0)] = shield[(py - y0) * bw + (px - x0)] + resist[mat[py * W + px] & ID_MASK];
+          shield[(y - y0) * bw + (x - x0)] = shield[(py - y0) * bw + (px - x0)] + resist[mat[py * W + px] & ID_MASK] * K;   // (a cell k times thicker shields k times as much: the same metres of rock stop the same blast)
         }
       }
     }
@@ -207,7 +219,7 @@
           } else {
             PW.setLayer(world, 'deco', x, y, 0);
             if (random() < 0.08) {
-              const [vx, vy] = fling(x, y, 140 * power, 80);
+              const [vx, vy] = fling(x, y, sc(140) * power, sc(80));
               particles.spawn(x + 0.5, y + 0.5, vx, vy, 0, deco, F.LEAF, 2 + random() * 2);
             }
           }
@@ -239,8 +251,8 @@
           }
           // (a building's back wall is blown out in panels - whole patches of it, a third of them,
           // flung off as chunks; the rest goes to dust)
-          if (building ? (PW.hash2(Math.floor((x + (PW.hash2(y >> 1, 3) & 3)) / 5), Math.floor(y / 5)) % 3) === 0 : random() < 0.15) {
-            const [vx, vy] = fling(x, y, 280 * power, 160 * power);
+          if (building ? (PW.hash2(Math.floor((x + (PW.hash2(y >> 1, 3) & 3)) / PANEL), Math.floor(y / PANEL)) % 3) === 0 : random() < 0.15) {
+            const [vx, vy] = fling(x, y, sc(280) * power, sc(160) * power);
             particles.spawn(x + 0.5, y + 0.5, vx, vy, M.DEBRIS, back, F.LAND | F.DAMAGE, 6, building ? backOwner : 0, hotAt(x, y));
           }
         }
@@ -249,7 +261,7 @@
         if (wallPipe) {
           PW.setLayer(world, 'pipe', x, y, 0);
           if (random() < 0.2) {
-            const [vx, vy] = fling(x, y, 280 * power, 160 * power);
+            const [vx, vy] = fling(x, y, sc(280) * power, sc(160) * power);
             particles.spawn(x + 0.5, y + 0.5, vx, vy, M.DEBRIS | PW.DEBRIS_KIND.METAL << 6, wallPipe, F.LAND, 6, 0, hotAt(x, y));
           }
         }
@@ -261,19 +273,19 @@
         PW.set(world, x, y, M.AIR);
         removed += 1;
         if (id === M.WATER) {
-          const [vx, vy] = fling(x, y, 220 * power, 160 * power);
+          const [vx, vy] = fling(x, y, sc(220) * power, sc(160) * power);
           particles.spawn(x + 0.5, y + 0.5, vx, vy, m, 0, F.WATER, 6, 0, hotAt(x, y));
         } else if (structural[id] || ownerId) {
           if (ownerId) damaged.set(ownerId, (damaged.get(ownerId) || 0) + 1);
           // A building's broken structure is thrown well back from the blast in a plume: most of
           // it, fast, flung outward and up.
           if (random() < 0.85) {
-            const [vx, vy] = fling(x, y, 480 * power, 300 * power);
+            const [vx, vy] = fling(x, y, sc(480) * power, sc(300) * power);
             particles.spawn(x + 0.5, y + 0.5, vx, vy, breaksTo[id] || M.DEBRIS, paint || 0, F.LAND | F.DAMAGE, 7, ownerId, hotAt(x, y));
           }
-        } else if (phase[id] >= PW.PHASE.POWDER && (random() < 0.06 || (PW.hash2(Math.floor((x + (PW.hash2(y >> 1, 5) & 3)) / 5), Math.floor((y + (PW.hash2(x >> 1, 6) & 3)) / 5)) & 1023) < 200)) {
+        } else if (phase[id] >= PW.PHASE.POWDER && (random() < 0.06 || (PW.hash2(Math.floor((x + (PW.hash2(y >> 1, 5) & 3)) / PANEL), Math.floor((y + (PW.hash2(x >> 1, 6) & 3)) / PANEL)) & 1023) < 200)) {
           // (ground blown out is thrown in lumps - whole patches of it, about a fifth - and grit)
-          const [vx, vy] = fling(x, y, 260 * power, 170 * power);
+          const [vx, vy] = fling(x, y, sc(260) * power, sc(170) * power);
           particles.spawn(x + 0.5, y + 0.5, vx, vy, breaksTo[id] || M.LOOSE_SOIL, 0, F.LAND, 6, 0, hotAt(x, y));
         }
         // Pulverised earth hangs in the air as a dust cloud.
@@ -291,13 +303,17 @@
     smokeBurst(world, cx, cy, r, power, random, open);
     // A crater (not a blast in the open air) smoulders on, its plume hanging over the place long
     // after the strike - a big one's for a minute and more - dying down as it goes.
-    if (removed > r) addSmoulder(world, cx, Math.min(H - 2, cy + below), 12 + r * 0.5 * power, r * 0.6);
+    // (cells blown out - an area - against its radius, a length: over k at the scale; and the seconds
+    // it smoulders by its radius in metres)
+    if (removed > r / K) addSmoulder(world, cx, Math.min(H - 2, cy + below), 12 + r * 0.5 * K * power, r * 0.6);
     // Plants that lost their footing or trunk fall; cover that lost its support or most of
     // itself breaks apart. Nothing is left floating over the crater.
-    const box = { x0: x0 - 4, y0: y0 - 4, x1: x1 + 4, y1: y1 + 4 };
+    // (`near`, `far`: whole cells round the crater looked at again, and further for the tunnels)
+    const near = sci(4), far = sci(10);
+    const box = { x0: x0 - near, y0: y0 - near, x1: x1 + near, y1: y1 + near };
     if (PW.flora) PW.flora.afterBlast(world, particles, { x0: box.x0 - r, y0: box.y0 - r, x1: box.x1 + r, y1: box.y1 }, { x: cx, y: cy, r, power });
     // Tunnels it reached are dug out and re-lined by their crews.
-    if (PW.tunnels && PW.tunnels.damaged) PW.tunnels.damaged(world, box.x0 - 10, box.y0 - 10, box.x1 + 10, box.y1 + 10);
+    if (PW.tunnels && PW.tunnels.damaged) PW.tunnels.damaged(world, box.x0 - far, box.y0 - far, box.x1 + far, box.y1 + far);
     if (PW.props) PW.props.afterBlast(world, particles, box);
     if (PW.streetProps) PW.streetProps.afterBlast(world, particles, box, { x: cx, y: cy, power });
     // (a blast is a hard blow: what it struck is looked at again at once - see PW structure's urgent)
@@ -306,7 +322,7 @@
     // The ground around and above the hole is looked at for what lost its footing (the slope over
     // it may come down), and the blast's shock - its heat and pressure - shakes the ground around.
     if (world.stability) {
-      world.stability.disturb(x0 - 4, y0 - r * 1.5, x1 + 4, y1 + 4);
+      world.stability.disturb(x0 - near, y0 - r * 1.5, x1 + near, y1 + near);
     }
     // The blast wave: a burst of pressure in the air that spreads out as a wind.
     if (world.air) world.air.blast(cx, cy, r * 1.4, power);
@@ -397,8 +413,10 @@
   const SOOT_TONES = [[122, 116, 110], [86, 81, 77], [56, 52, 50]];
   const GREY_TONES = [[150, 145, 139], [111, 106, 101], [74, 70, 67]];
   const DUST_TONES = [[136, 121, 95], [105, 93, 74], [73, 63, 51]];
+  // (pixels in a billow, however small, at least: an area's - over k^2 - but never none)
+  const BILLOW_MIN = Math.max(1, Math.round(3 / (K * K)));
   function billow(particles, random, x, y, vx, vy, size, fill, swell, fl, life, tones, alpha, smoke = 1) {
-    const n = Math.max(3, Math.round(Math.PI * size * size * fill));
+    const n = Math.max(BILLOW_MIN, Math.round(Math.PI * size * size * fill));
     for (let k = 0; k < n; k += 1) {
       const a = random() * Math.PI * 2, d = size * Math.sqrt(random());
       const ox = Math.cos(a) * d, oy = Math.sin(a) * d;
@@ -422,29 +440,31 @@
     // The fire bursting out of the core, along the ways open to it - as far as each runs, and more
     // of it the more room: white-hot as it bursts out (the flash), then yellow, orange, dark red,
     // and as it dies most of it leaves a sooty pixel of smoke.
-    for (let k = 0, n = 10 + Math.round(r / 3); k < n; k += 1) {
+    // (billows: as many for a blast as far across in metres at any scale - each of fewer pixels, its
+    // disc's area; and one lives the longer the bigger the blast is in metres)
+    for (let k = 0, n = 10 + Math.round(r / sc(3)); k < n; k += 1) {
       const { a, len } = pickRay(rays, random);
       const out = Math.min(len * 0.85, R * (0.45 + random() * 0.8));
-      const size = Math.min(R * (0.2 + random() * 0.16), Math.max(3, len * 0.45));
+      const size = Math.min(R * (0.2 + random() * 0.16), Math.max(sc(3), len * 0.45));
       billow(particles, random, cx + Math.cos(a) * size * 0.3, cy + Math.sin(a) * size * 0.3, Math.cos(a) * out * BRAKE, Math.sin(a) * out * BRAKE,
-        size, 0.85 * fill, size * 2.2, F.FIRE, 0.45 + random() * 0.45 + r / 300, SOOT_TONES, 0.75, 0.6);
+        size, 0.85 * fill, size * 2.2, F.FIRE, 0.45 + random() * 0.45 + r / sc(300), SOOT_TONES, 0.75, 0.6);
     }
     // Out in the open, smoke driven ahead of the fire by the core, the same ways out; and at the
     // ground a low surge rolling out along it each way it is open, dusty off earth.
     if (open >= 0.35) {
-      for (let k = 0, n = 6 + Math.round(r / 6); k < n; k += 1) {
+      for (let k = 0, n = 6 + Math.round(r / sc(6)); k < n; k += 1) {
         const { a, len } = pickRay(rays, random, 1);
         const out = Math.min(len * 0.9, R * (1 + random() * 0.6));
         billow(particles, random, cx, cy, Math.cos(a) * out * BRAKE, Math.sin(a) * out * BRAKE, R * (0.13 + random() * 0.1), 0.45 * fill, R * 0.6,
           F.SMOKE, 2.2 + random() * 2.2, GREY_TONES, 0.7);
       }
       const gx = Math.round(cx), g = world.groundTop[Math.max(0, Math.min(world.width - 1, gx))];
-      if (g - cy < R * 1.1 && g >= cy - 2) {
+      if (g - cy < R * 1.1 && g >= cy - sc(2)) {
         const tones = PW.mat.terrain[PW.get(world, gx, g) & ID_MASK] === 1 ? DUST_TONES : GREY_TONES;
         for (const d of [-1, 1]) {
           const along = rays[d > 0 ? 0 : RAYS / 2];
           if (along < R * 0.4) continue;
-          for (let k = 0, n = 3 + Math.round(r / 10); k < n; k += 1) {
+          for (let k = 0, n = 3 + Math.round(r / sc(10)); k < n; k += 1) {
             const out = Math.min(along * 1.4, R * (0.9 + random() * 1.1 + k * 0.3));
             const size = R * (0.1 + random() * 0.08);
             billow(particles, random, cx + d * R * 0.2, g - size, d * out * BRAKE, -random() * R * 0.5, size, 0.45 * fill, R * 0.5,
@@ -459,20 +479,25 @@
   // flung far and fast, that hurt what they hit and lie where they land.
   function sparks(world, particles, cx, cy, r, power, random) {
     const F = PW.PARTICLE;
-    for (let k = 0, n = 60 + r * 3; k < n; k += 1) {
-      const a = random() * Math.PI * 2, sp = (180 + random() * 420) * power;
+    // (sparks: today's count over k^2 - pixels, each k^2 of today's - the radius's share of it in
+    // today's cells, r k; flung at cells/s, lifted UP, the trailing one TRAIL cells behind)
+    const UP = sc(50), TRAIL = sc(1.5);
+    for (let k = 0, n = (60 + r * 3 * K) / (K * K); k < n; k += 1) {
+      const a = random() * Math.PI * 2, sp = (sc(180) + random() * sc(420)) * power;
       // (a spark's colour is its heat: white-hot, yellow, orange - each cooling as it flies)
       const hot = [[255, 250, 220], [255, 222, 120], [255, 170, 60], [240, 110, 30]][k & 3], heat = [1450, 1250, 1050, 900][k & 3];
       const x = cx + Math.cos(a) * r * 0.2, y = cy + Math.sin(a) * r * 0.2;
       // (a streak: the spark and a dimmer one trailing it)
-      particles.spawn(x, y, Math.cos(a) * sp, Math.sin(a) * sp - 50, 0, PW.abgr(hot[0], hot[1], hot[2]), F.GLOW, 0.2 + random() * 0.6, 0, heat);
-      if (k & 1) particles.spawn(x - Math.cos(a) * 1.5, y - Math.sin(a) * 1.5, Math.cos(a) * sp * 0.97, Math.sin(a) * sp * 0.97 - 50, 0, PW.abgr(hot[0], hot[1] * 0.7, hot[2] * 0.5), F.GLOW, 0.15 + random() * 0.35, 0, heat - 150);
+      particles.spawn(x, y, Math.cos(a) * sp, Math.sin(a) * sp - UP, 0, PW.abgr(hot[0], hot[1], hot[2]), F.GLOW, 0.2 + random() * 0.6, 0, heat);
+      if (k & 1) particles.spawn(x - Math.cos(a) * TRAIL, y - Math.sin(a) * TRAIL, Math.cos(a) * sp * 0.97, Math.sin(a) * sp * 0.97 - UP, 0, PW.abgr(hot[0], hot[1] * 0.7, hot[2] * 0.5), F.GLOW, 0.15 + random() * 0.35, 0, heat - 150);
     }
+    // (shrapnel: cells of the casing - its metal in metres the same, so today's count over k^2: of
+    // the radius in today's cells, r k)
     const SHRAPNEL = M.DEBRIS | PW.DEBRIS_KIND.METAL << 6;
-    for (let k = 0, n = Math.round(r * 0.6); k < n; k += 1) {
-      const a = random() * Math.PI * 2, sp = (300 + random() * 360) * power;
+    for (let k = 0, n = Math.round(r * 0.6 / K); k < n; k += 1) {
+      const a = random() * Math.PI * 2, sp = (sc(300) + random() * sc(360)) * power;
       const c = 46 + (random() * 30 | 0);
-      particles.spawn(cx, cy, Math.cos(a) * sp, Math.sin(a) * sp - 40, SHRAPNEL, PW.abgr(c, c - 2, c - 4), F.LAND | F.DAMAGE, 4, 0, 950);
+      particles.spawn(cx, cy, Math.cos(a) * sp, Math.sin(a) * sp - sc(40), SHRAPNEL, PW.abgr(c, c - 2, c - 4), F.LAND | F.DAMAGE, 4, 0, 950);
     }
   }
   // The blast's smoke where it is shut in: a body of gas driven out of the fireball into the space
@@ -485,7 +510,8 @@
   const SMOKE_RATE = 2.36 + 5.31 * PW.mat.advection[M.SMOKE];   // k, per second
   const SMOKE_REACH = 4;         // it goes at most this many times as far as it would in the open
   const ROOMY = 0.7, CRAMPED = 0.45;   // (share of open-air room a ring of it had: see stepSmokeBursts)
-  const SMOKE_VISITS = 6000;     // cells a tick the bursts' rings are worked out over, at most
+  const SMOKE_VISITS = Math.round(6000 / (K * K));   // cells a tick the bursts' rings are worked out over, at most (an area's: over k^2)
+  const SMOKE_START = sci(4);    // cells round the fireball's middle it looks for an open one to start from
   function smokeBurst(world, cx, cy, r, power, random, open = 0) {
     const { mat, width: W, height: H } = world;
     // (the tongues: a few directions in which it carries further)
@@ -500,7 +526,7 @@
     const radius = r * (1.15 + 0.35 * Math.min(2, power));
     // (where it starts: the fireball's middle, or the open cell nearest it)
     let start = -1;
-    for (let d = 0; d <= 4 && start < 0; d += 1) for (let dy = -d; dy <= d && start < 0; dy += 1) for (let dx = -d; dx <= d; dx += 1) {
+    for (let d = 0; d <= SMOKE_START && start < 0; d += 1) for (let dy = -d; dy <= d && start < 0; dy += 1) for (let dx = -d; dx <= d; dx += 1) {
       const x = Math.floor(cx) + dx, y = Math.floor(cy) + dy;
       if (x > 0 && y > 0 && x < W - 1 && y < H - 1 && PW.mat.open[mat[y * W + x] & ID_MASK]) { start = y * W + x; break; }
     }
@@ -602,8 +628,10 @@
   // that spreads as the rubble smoulders on, thinner as it dies down, and it tails off softly.
   // Under the open sky it sends up a plume (see plume); shut in - a room, a tunnel - it fills the
   // space round it with smoke.
+  // (cells: the patch's width at least; how far up through what lies on it its smoke finds the air)
+  const SMOULDER_MIN = sc(4), SMOKE_CLIMB = sci(80);
   function addSmoulder(world, x, y, seconds, width) {
-    (world.smoulders || (world.smoulders = [])).push({ x, y, width: Math.max(4, width), life: seconds, left: seconds, n: 0, age: 0,
+    (world.smoulders || (world.smoulders = [])).push({ x, y, width: Math.max(SMOULDER_MIN, width), life: seconds, left: seconds, n: 0, age: 0,
       seed: (PW.hash2(x | 0, y | 0) & 1023) / 163, acc: 0, sky: false, skyAt: -1e9 });
   }
   // (the first open cell over the smouldering ground at column x - off the top of what lies on it
@@ -612,12 +640,12 @@
     const { mat, width: W, height: H } = world;
     if (x < 1 || x >= W - 1) return -1;
     y = Math.min(H - 2, Math.round(y));
-    for (let up = 0; up < 80 && y > 1 && PW.mat.phase[mat[y * W + x] & ID_MASK] >= PW.PHASE.LIQUID; up += 1) y -= 1;
+    for (let up = 0; up < SMOKE_CLIMB && y > 1 && PW.mat.phase[mat[y * W + x] & ID_MASK] >= PW.PHASE.LIQUID; up += 1) y -= 1;
     return PW.mat.open[mat[y * W + x] & ID_MASK] ? y : -1;
   }
   // (is it under the open sky - nothing over two or more of five places across the middle of it
   // for SKY_CLEAR cells? A slab of ruin lying across a heap does not shut its smoke in)
-  const SKY_CLEAR = 60;
+  const SKY_CLEAR = sci(60);
   function underSky(world, s) {
     const { mat, width: W } = world;
     let clear = 0;
@@ -636,7 +664,10 @@
   // they are - so the column leans over and spreads as it goes, and hangs over the place long after,
   // dying down as the smouldering does. A stream that swells and slackens: no standing column, no
   // flat underside.
-  const PLUME_RATE = 1.8;      // smoke pixels a second for each cell across the patch, at its height
+  // (pixels a second for a patch as wide in metres: today's over k^2 - each pixel k^2 of today's -
+  // and k times today's cells across it: over k)
+  const PLUME_RATE = 1.8 / K;  // smoke pixels a second for each cell across the patch, at its height
+  const PLUME_DRIFT = sc(0.4), PLUME_UP = sc(16);   // cells/s: its pixels' drift either way, each step of 31; and rise, at least and more
   const PLUME_CORE = 0.35;     // share of the patch's width the column rises from: its hottest middle
   const PLUME_TONES = [[104, 98, 93], [84, 79, 75], [66, 62, 59]];
   // (many at once - a battle's worth of strikes - each is the thinner: they never take more than
@@ -653,9 +684,9 @@
       const x = s.x + ((h & 1023) / 1023 - 0.5) * spread, y = smokeFrom(world, Math.round(x), s.y);
       if (y < 0) continue;
       // (the darkest leaves the heap's heart; each lighter, thinner the less it smoulders)
-      const t = PLUME_TONES[2 - Math.min(2, Math.floor(((h >>> 10) & 255) / 255 * 1.5 * (1.6 - f) + Math.abs(x - s.x) / Math.max(1, spread) * 2.4))];
+      const t = PLUME_TONES[2 - Math.min(2, Math.floor(((h >>> 10) & 255) / 255 * 1.5 * (1.6 - f) + Math.abs(x - s.x) / Math.max(sc(1), spread) * 2.4))];
       const alpha = (0.7 + ((h >>> 18) & 15) / 15 * 0.2) * (0.55 + 0.45 * f);
-      particles.spawn(x + 0.5, y + 0.5, (((h >>> 22) & 31) - 15.5) * 0.4, -(16 + (h2 & 31) / 31 * 16), 0, PW.abgr(t[0], t[1], t[2], Math.round(alpha * 255)),
+      particles.spawn(x + 0.5, y + 0.5, (((h >>> 22) & 31) - 15.5) * PLUME_DRIFT, -(PLUME_UP + (h2 & 31) / 31 * PLUME_UP), 0, PW.abgr(t[0], t[1], t[2], Math.round(alpha * 255)),
         F.SMOKE | F.THIN, (9 + ((h2 >>> 5) & 63) / 63 * 7) * (0.6 + 0.4 * f));
     }
   }
@@ -673,7 +704,8 @@
       // come down on it - a plume)
       if (s.age - s.skyAt >= 2) { s.sky = underSky(world, s); s.skyAt = s.age; }
       if (s.sky) { plume(world, s, f, swell, dt); continue; }
-      const rate = Math.pow(f, 1.5) * (2 + s.width / 6) * Math.max(0.08, swell);   // smoke cells per tick
+      // (smoke cells per tick - an area's: today's over k^2, for a patch k times today's cells across)
+      const rate = Math.pow(f, 1.5) * (2 + s.width * K / 6) / (K * K) * Math.max(0.08, swell);   // smoke cells per tick
       let n = Math.floor(rate) + ((PW.hash3(s.x | 0, s.n, 11) & 1023) / 1023 < rate % 1 ? 1 : 0);
       const spread = s.width * (1 + (1 - f) * 0.9);
       while (n-- > 0) {
@@ -682,7 +714,7 @@
         const x = Math.round(s.x + ((h & 1023) / 1023 - 0.5) * spread);
         if (x < 1 || x >= W - 1) continue;
         let y = Math.min(H - 2, Math.round(s.y));
-        for (let up = 0; up < 80 && y > 1 && PW.mat.phase[mat[y * W + x] & ID_MASK] >= PW.PHASE.LIQUID; up += 1) y -= 1;
+        for (let up = 0; up < SMOKE_CLIMB && y > 1 && PW.mat.phase[mat[y * W + x] & ID_MASK] >= PW.PHASE.LIQUID; up += 1) y -= 1;
         // (buried deep under the heap that came down on it, it smokes out of the heap's top)
         if ((mat[y * W + x] & ID_MASK) !== M.AIR && world.groundTop[x] - 1 < y) y = world.groundTop[x] - 1;
         if (y < 1 || (mat[y * W + x] & ID_MASK) !== M.AIR) continue;
@@ -731,7 +763,7 @@
       for (let k = 0; k < 5; k += 1) {
         const a = ((h >> (k * 3)) & 7) * (Math.PI / 4);
         const t = SOOT_TONES[k % 3];
-        particles.spawn(x + 0.5, y + 0.5, Math.cos(a) * 30, Math.sin(a) * 30 - 10, 0, PW.abgr(t[0], t[1], t[2], 190), PW.PARTICLE.FIRE, 0.35 + (k & 1) * 0.2);
+        particles.spawn(x + 0.5, y + 0.5, Math.cos(a) * sc(30), Math.sin(a) * sc(30) - sc(10), 0, PW.abgr(t[0], t[1], t[2], 190), PW.PARTICLE.FIRE, 0.35 + (k & 1) * 0.2);
       }
     }
     return true;
