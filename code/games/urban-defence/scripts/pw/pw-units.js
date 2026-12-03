@@ -21,20 +21,25 @@
   const { ID_MASK } = PW;
   const { phase, passable } = PW.mat;
   const POWDER = PW.PHASE.POWDER;
+  // (the game's scale - pw-core's PW.SCALE: every length and speed in cells is today's over k, sc a
+  // float, sci whole cells never under 1; a mech's own sizes over SCALE.mech, mci. k = 1 as before:
+  // every reach is as many metres, every time as many ticks)
+  const sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n), mc = (n) => n / ((PW.SCALE && PW.SCALE.mech) || 1), mci = PW.mci || ((n) => n);
 
   // reach (cells), the arc it sees in (radians either side of the way it faces), how close round it
   // it sees whatever the way, and how often (ticks) it looks
   const SIGHT = {
-    trooper: { reach: 420, arc: 1.3, near: 40, every: 10 },
-    tank: { reach: 900, arc: 1.4, near: 80, every: 12 },
-    mech: { reach: 700, arc: 1.4, near: 60, every: 10 },
-    jet: { reach: 1400, arc: 0.9, near: 120, every: 8 },
-    turret: { reach: 720, arc: 1.31, near: 30, every: 10 },   // (an autocannon on its mount, its sensor head: N103)
+    trooper: { reach: sc(420), arc: 1.3, near: sc(40), every: 10 },
+    tank: { reach: sc(900), arc: 1.4, near: sc(80), every: 12 },
+    mech: { reach: sc(700), arc: 1.4, near: sc(60), every: 10 },
+    jet: { reach: sc(1400), arc: 0.9, near: sc(120), every: 8 },
+    turret: { reach: sc(720), arc: 1.31, near: sc(30), every: 10 },   // (an autocannon on its mount, its sensor head: N103)
   };
-  const BORE_SEEN = 120;        // cells: a man in a secret dirt tunnel is seen no further off than this
+  const BORE_SEEN = sc(120);    // cells: a man in a secret dirt tunnel is seen no further off than this
   const REMEMBER = 3 * 60;      // ticks it keeps after an enemy it saw (where it went round a corner)
-  const COVER_LOOK = 40;        // cells either side a trooper under fire looks for cover to get behind
-  const GRENADE_FROM = 50, GRENADE_TO = 140, GRENADE_EVERY = 300;
+  const COVER_LOOK = sci(40);   // cells either side a trooper under fire looks for cover to get behind
+  const GRENADE_FROM = sc(50), GRENADE_TO = sc(140), GRENADE_EVERY = 300;
+  const LOS_STEP = sc(2);       // (the line of sight looked along every LOS_STEP cells)
   const GIVES_AWAY = 120;       // ticks a crouched trooper that fired is seen for
   const stats = { looks: 0, spotted: 0, engaged: 0, grenades: 0, toCover: 0 };
 
@@ -45,7 +50,7 @@
   };
   // (nothing solid on the line from (x0, y0) to (x1, y1): every second cell along it)
   function clearLine(world, x0, y0, x1, y1) {
-    const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 2);
+    const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / LOS_STEP);
     for (let q = 1; q < n; q += 1) if (opaque(world, x0 + (x1 - x0) * q / n, y0 + (y1 - y0) * q / n)) return false;
     return true;
   }
@@ -55,23 +60,26 @@
   function* all(world) { for (const k of LISTS) for (const u of world[k] || []) if (!u.dead) yield u; }
   const kindOf = (u) => (u.kind === 'defence' ? (u.type === 'turret' ? 'turret' : 'battery') : u.kind);
   // (a unit's eyes, and the middle of its body - where it is aimed at)
+  // (offsets in cells: a trooper's, a tank's, a turret's over k; a mech's over SCALE.mech)
+  const EYE = { man: sc(2), manUp: sc(4), tank: sc(30), mech: mc(14), mechLift: mc(30), mechUp: mc(2), turret: sc(4), battery: sc(30) };
+  const MID = { crouched: sc(10), man: sc(16), tank: sc(14), turret: sc(4), battery: sc(16) };
   function eyes(u) {
     switch (u.kind) {
-      case 'trooper': return { x: u.x + u.facing * 2, y: u.y - (u.crouch ? PW.troops.CROUCH : PW.troops.HEIGHT) + 4 };
-      case 'tank': return { x: u.x, y: u.y - 30 };
-      case 'mech': return { x: u.x + u.facing * 14, y: u.y - (u.lift ?? 30) - 2 };   // (its head, forward of its body)
+      case 'trooper': return { x: u.x + u.facing * EYE.man, y: u.y - (u.crouch ? PW.troops.CROUCH : PW.troops.HEIGHT) + EYE.manUp };
+      case 'tank': return { x: u.x, y: u.y - EYE.tank };
+      case 'mech': return { x: u.x + u.facing * EYE.mech, y: u.y - (u.lift ?? EYE.mechLift) - EYE.mechUp };   // (its head, forward of its body)
       case 'jet': return { x: u.x, y: u.y };
       // (a turret's: its sensor, on its head - see PW.defence's turrets, which keep it as u.eye)
-      default: return u.type === 'turret' && u.eye ? u.eye : { x: u.x, y: u.y - (u.type === 'turret' ? 4 : 30) };
+      default: return u.type === 'turret' && u.eye ? u.eye : { x: u.x, y: u.y - (u.type === 'turret' ? EYE.turret : EYE.battery) };
     }
   }
   function body(u) {
     switch (u.kind) {
-      case 'trooper': return { x: u.x, y: u.y - (u.crouch ? 10 : 16) };
-      case 'tank': return { x: u.x, y: u.y - 14 };
-      case 'mech': return { x: u.x, y: u.y - (u.lift ?? 30) };
+      case 'trooper': return { x: u.x, y: u.y - (u.crouch ? MID.crouched : MID.man) };
+      case 'tank': return { x: u.x, y: u.y - MID.tank };
+      case 'mech': return { x: u.x, y: u.y - (u.lift ?? EYE.mechLift) };
       case 'jet': return { x: u.x, y: u.y };
-      default: return u.type === 'turret' && u.pivot ? u.pivot : { x: u.x, y: u.y - (u.type === 'turret' ? 4 : 16) };
+      default: return u.type === 'turret' && u.pivot ? u.pivot : { x: u.x, y: u.y - (u.type === 'turret' ? MID.turret : MID.battery) };
     }
   }
   const facingOf = (u) => (u.kind === 'defence' ? u.facing : u.facing || 1);
@@ -176,14 +184,18 @@
   // first. The core gone - its record dead or lost, no core left round its place (as PW.game's
   // livingCore: the win rule's) - the order is done ({ ...order, done: true } kept as u.orderDone) and
   // it is on its own again. (True while the order has it.)
-  const CORE_RANGE = { trooper: 300, mech: 350, tank: 700 };
-  const CORE_CLOSE = 160;       // cells: an enemy this near in its sights is fought first
+  const CORE_RANGE = { trooper: sc(300), mech: sc(350), tank: sc(700) }, CORE_RANGE_ELSE = sc(300);
+  const CORE_CLOSE = sc(160);   // cells: an enemy this near in its sights is fought first
+  // (a core's record is the one within CORE_AT_X, CORE_AT_Y of its place; a core cell looked for
+  // CORE_LOOK round it; a shut building fired at SHUT_LOW over its ground at most - lengths, over k.
+  // A gun laid within its error and LAID cells at the target - LAID_NEAR cells off at least - fires)
+  const CORE_AT_X = sc(8), CORE_AT_Y = sc(16), CORE_LOOK = sci(4), SHUT_LOW = sc(60), LAID = sc(6), LAID_NEAR = sc(60);
   // A trooper's way to a place a long way off - a core, a foe across the world - is looked for a stage
   // at a time: the way to a place STAGE cells on towards it, on the ground's top there, looked for as
   // the last is walked (the search's box spans the whole way: across the world, it was millions of
   // cells a look). Each trooper looks on a tick of its own, once in 60, and, no way found, WAIT ticks
   // on (now: told to, looked for at once).
-  const STAGE = 600, WAIT = 240;
+  const STAGE = sc(600), WAIT = 240;
   let phases = 0;
   function headFor(world, t, x, y, now = false) {
     const tick = world.tick || 0;
@@ -196,9 +208,9 @@
   function coreGone(world, core) {
     const b = core.building && typeof core.building === 'object' ? core.building : (world.buildings || [])[(core.building | 0) - 1];
     const x = Math.round(core.x), y = Math.round(core.y);
-    const rec = b && (b.cores || []).find((c) => Math.abs(c.x - x) <= 8 && Math.abs(Math.round(c.y) - y) <= 16);
+    const rec = b && (b.cores || []).find((c) => Math.abs(c.x - x) <= CORE_AT_X && Math.abs(Math.round(c.y) - y) <= CORE_AT_Y);
     if (rec && (rec.dead || rec.lost)) return true;
-    for (let dy = -4; dy <= 4; dy += 1) for (let dx = -4; dx <= 4; dx += 1) if ((PW.get(world, x + dx, y + dy) & ID_MASK) === PW.M.CORE) return false;
+    for (let dy = -CORE_LOOK; dy <= CORE_LOOK; dy += 1) for (let dx = -CORE_LOOK; dx <= CORE_LOOK; dx += 1) if ((PW.get(world, x + dx, y + dy) & ID_MASK) === PW.M.CORE) return false;
     return true;
   }
   function atCore(world, u, o) {
@@ -216,8 +228,8 @@
     // open, the building over it, low on it)
     const b = o.core.building && typeof o.core.building === 'object' ? o.core.building : (world.buildings || [])[(o.core.building | 0) - 1];
     const shut = b && b.body && !b.coresOpen && !b.ruined;
-    const p = shut ? { x: o.core.x, y: b.ground - Math.min(60, (b.ground - b.body.top) / 3) } : { x: o.core.x, y: o.core.y };
-    const e = eyes(u), dx = p.x - e.x, R = CORE_RANGE[u.kind] || 300;
+    const p = shut ? { x: o.core.x, y: b.ground - Math.min(SHUT_LOW, (b.ground - b.body.top) / 3) } : { x: o.core.x, y: o.core.y };
+    const e = eyes(u), dx = p.x - e.x, R = CORE_RANGE[u.kind] || CORE_RANGE_ELSE;
     const far = Math.abs(dx) > R || Math.hypot(dx, p.y - e.y) > R * 1.4;
     if (u.kind === 'trooper') {
       const U = PW.troops;
@@ -237,7 +249,7 @@
       const m = T.muzzle(u), want = Math.atan2(p.y - m.y, p.x - m.x), have = Math.atan2(m.dy, m.dx);
       let dd = Math.abs(want - have);
       if (dd > Math.PI) dd = 2 * Math.PI - dd;
-      if (dd < 0.04 + 6 / Math.max(60, Math.hypot(p.x - m.x, p.y - m.y)) && T.fire(world, u)) stats.atCore = (stats.atCore || 0) + 1;
+      if (dd < 0.04 + LAID / Math.max(LAID_NEAR, Math.hypot(p.x - m.x, p.y - m.y)) && T.fire(world, u)) stats.atCore = (stats.atCore || 0) + 1;
       return true;
     }
     if (u.kind === 'mech') {
@@ -250,11 +262,17 @@
     }
     return false;
   }
+  // (lengths and speeds at the scale, over k: a guard this far off its post goes back; a grenade at
+  // one no more than THROW_RISE above or below, aimed THROW_UP over where it was; cover's far side
+  // COVER_PAST past the man's half, reached within COVER_THERE; a tank or a mech there within
+  // THERE; a mech stopped under STOPPED cells/s, and boosting once falling slower than BOOST_FALL)
+  const OFF_POST = sc(30), THROW_RISE = sc(40), THROW_UP = sc(4), COVER_STEP = sci(2), COVER_PAST = sc(4), COVER_THERE = sc(2);
+  const THERE = sc(20), STOPPED = sc(2), BOOST_FALL = sc(20), STRIKE_MOVED = sc(4);
   function trooper(world, t, o) {
     const U = PW.troops, f = t.foe;
     if (t.sneak) { if (!t.crouch && !t.swim) t.crouch = U.clear(world, t.x, t.y, U.CROUCH); return; }
     // (a guard keeps to its post: thrown off it, it goes back)
-    if (t.unit === 'guard' && t.post && !t.route && !f && Math.abs(t.x - t.post.x) > 30 && (world.tick % 120) === 0) U.goTo(world, t, t.post.x, t.post.y);
+    if (t.unit === 'guard' && t.post && !t.route && !f && Math.abs(t.x - t.post.x) > OFF_POST && (world.tick % 120) === 0) U.goTo(world, t, t.post.x, t.post.y);
     if (o.type === 'attack' && o.target && !o.target.dead && !t.foeInSight && !t.route) headFor(world, t, o.target.x, o.target.y);
     if (t.toCover && !t.route) t.toCover = false;
     if (!f || f.dead) { t.foe = null; return; }
@@ -270,8 +288,8 @@
     } else if (t.grenades > 0 && t.foeSeen && (world.tick || 0) - (t.foeAt || 0) < REMEMBER && !t.route) {
       // (seen a moment ago, gone round a corner or down behind something: a grenade after it)
       const d = Math.abs(t.foeSeen.x - t.x), ready = (world.tick || 0) - (t.threwAt ?? -1e9) > GRENADE_EVERY;
-      if (ready && d > GRENADE_FROM && d < GRENADE_TO && Math.abs(t.foeSeen.y - t.y) < 40) {
-        t.aim = { x: t.foeSeen.x, y: t.foeSeen.y - 4 };
+      if (ready && d > GRENADE_FROM && d < GRENADE_TO && Math.abs(t.foeSeen.y - t.y) < THROW_RISE) {
+        t.aim = { x: t.foeSeen.x, y: t.foeSeen.y - THROW_UP };
         if (U.throwGrenade(world, t)) { t.threwAt = world.tick || 0; stats.grenades += 1; }
       }
     }
@@ -280,13 +298,13 @@
   // crouched; true when it is on its way)
   function coverNear(world, t, f) {
     const dir = Math.sign(f.x - t.x) || 1, U = PW.troops;
-    for (let d = 0; d <= COVER_LOOK; d += 2) for (const s of [1, -1]) {
+    for (let d = 0; d <= COVER_LOOK; d += COVER_STEP) for (const s of [1, -1]) {
       const x = Math.round(t.x + s * d), y = t.y;
       const id = world.mat[y * world.width + x] & ID_MASK;
       if (!(id === PW.M.COVER_SAND || id === PW.M.COVER_ROCK || id === PW.M.COVER_WOOD || id === PW.M.COVER_METAL)) continue;
       // (stand on its far side from the threat)
-      const at = x - dir * (U.HALF + 4);
-      if (Math.abs(at - t.x) < 2) { t.crouch = true; return true; }
+      const at = x - dir * (U.HALF + COVER_PAST);
+      if (Math.abs(at - t.x) < COVER_THERE) { t.crouch = true; return true; }
       if (U.goTo(world, t, at, y)) { t.crouch = true; t.toCover = true; stats.toCover += 1; return true; }
     }
     return false;
@@ -295,10 +313,10 @@
     const T = PW.tanks, f = t.foe;
     if (o.type === 'move' || (o.type === 'attack' && !t.foeInSight)) {
       const gx = o.type === 'attack' && o.target && !o.target.dead ? o.target.x : o.x;
-      const dir = Number.isFinite(gx) ? (Math.abs(gx - t.x) < 20 ? 0 : Math.sign(gx - t.x)) : 0;
+      const dir = Number.isFinite(gx) ? (Math.abs(gx - t.x) < THERE ? 0 : Math.sign(gx - t.x)) : 0;
       // (its group's men well behind it: it waits for them - N142)
       if (Number.isFinite(gx)) T.drive(t, waitsForGroup(world, t, dir) ? 0 : dir);
-      if (o.type === 'move' && Math.abs(gx - t.x) < 20) t.order = { type: 'hold', at: world.tick || 0 };
+      if (o.type === 'move' && Math.abs(gx - t.x) < THERE) t.order = { type: 'hold', at: world.tick || 0 };
     }
     if (!f || f.dead || !t.foeInSight) { if (!f || f.dead) t.foe = null; return; }
     if (o.type === 'attack') T.drive(t, 0);
@@ -309,21 +327,21 @@
     const m = T.muzzle(t), want = Math.atan2(p.y - m.y, p.x - m.x), have = Math.atan2(m.dy, m.dx);
     let dd = Math.abs(want - have);
     if (dd > Math.PI) dd = 2 * Math.PI - dd;
-    if (dd < 0.04 + 6 / Math.max(60, Math.hypot(p.x - m.x, p.y - m.y)) && T.fire(world, t)) stats.engaged += 1;
+    if (dd < 0.04 + LAID / Math.max(LAID_NEAR, Math.hypot(p.x - m.x, p.y - m.y)) && T.fire(world, t)) stats.engaged += 1;
   }
   function mech(world, m, o) {
     const X = PW.mechs, f = m.foe;
     if (o.type === 'move' || (o.type === 'attack' && !m.foeInSight)) {
       const gx = o.type === 'attack' && o.target && !o.target.dead ? o.target.x : o.x;
       if (Number.isFinite(gx)) {
-        const dir = Math.abs(gx - m.x) < 20 ? 0 : Math.sign(gx - m.x);
+        const dir = Math.abs(gx - m.x) < THERE ? 0 : Math.sign(gx - m.x);
         // (its group's men well behind it: it waits for them - N142)
         const waits = waitsForGroup(world, m, dir);
         X.walk(m, waits ? 0 : dir);
         // (stopped by what it cannot step up: it leaps it; still stopped, its jets take it up)
-        if (dir && !waits && m.onGround && Math.abs(m.vx) < 2) { m.stuck = (m.stuck || 0) + 1; if (m.stuck > 20) { X.leap(m); m.stuck = 0; m.leaptAt = world.tick; } }
+        if (dir && !waits && m.onGround && Math.abs(m.vx) < STOPPED) { m.stuck = (m.stuck || 0) + 1; if (m.stuck > 20) { X.leap(m); m.stuck = 0; m.leaptAt = world.tick; } }
         else m.stuck = 0;
-        if (!m.onGround && m.leaptAt && world.tick - m.leaptAt > 40 && m.vy > -20 && m.fuel > 0.4 && !m.boosting) X.boost(m, true);
+        if (!m.onGround && m.leaptAt && world.tick - m.leaptAt > 40 && m.vy > -BOOST_FALL && m.fuel > 0.4 && !m.boosting) X.boost(m, true);
         if (o.type === 'move' && !dir) m.order = { type: 'hold', at: world.tick || 0 };
       }
     }
@@ -343,7 +361,7 @@
     if (o.type === 'attack') {
       const p = o.target && !o.target.dead ? body(o.target)
         : Number.isFinite(o.x) ? { x: o.x, y: Number.isFinite(o.y) ? o.y : world.groundTop[Math.max(0, Math.min(world.width - 1, Math.round(o.x)))] } : null;
-      if (p && (!j.strike || Math.hypot(j.strike.x - p.x, j.strike.y - p.y) > 4)) J.strike(world, j, p);
+      if (p && (!j.strike || Math.hypot(j.strike.x - p.x, j.strike.y - p.y) > STRIKE_MOVED)) J.strike(world, j, p);
       return;
     }
     if (o.type === 'move' && Number.isFinite(o.x)) { if (!j.loiter || j.loiter.x !== o.x) J.loiter(world, j, { x: o.x }); return; }
@@ -366,13 +384,15 @@
   // where there is none (the deploy is then refused) - never the ground's top in that column, the
   // rock over a base cut into it. { x, y } as that kind's create takes them: a tank's y the top row
   // of what bears it, a man's, a mech's or a drone's the row its feet are in.
+  // (at the scale: whole cells, a man's, a tank's, a drone's over k, a mech's over SCALE.mech; the
+  // reach, the drop, and the strides the ground is looked at by, over k)
   const SPAWN = {
-    trooper: { half: 3, height: 25, step: 9 },
-    mech: { half: 15, height: 60, step: 22 },
-    tank: { half: 56, height: 36, step: 15 },
-    jet: { half: 12, height: 20, step: 9 },
+    trooper: { half: sci(3), height: sci(25), step: sci(9) },
+    mech: { half: mci(15), height: mci(60), step: mci(22) },
+    tank: { half: sci(56), height: sci(36), step: sci(15) },
+    jet: { half: sci(12), height: sci(20), step: sci(9) },
   };
-  const SPAWN_REACH = 60, DROP_TO = 40;
+  const SPAWN_REACH = sci(60), DROP_TO = sci(40), SPAWN_STEP = sci(2), CLEAR_HALF = sci(6), TRACK_STEP = sci(4), ROOM_STEP = sci(3), EDGE = sci(2);
   function spawnPoint(world, kind, x, y) {
     const K = { ...(SPAWN[kind] || SPAWN.trooper) }, W = world.width, H = world.height;
     const blocks = (xx, yy) => xx < 0 || yy < 0 || xx >= W || yy >= H || (phase[world.mat[yy * W + xx] & ID_MASK] >= POWDER && !passable[world.mat[yy * W + xx] & ID_MASK]);
@@ -388,23 +408,23 @@
     };
     const fits = (cx, f) => {
       // (room for its height over it, its width clear)
-      for (let yy = f - K.height; yy < f; yy += 1) for (let xx = cx - Math.min(K.half, 6); xx <= cx + Math.min(K.half, 6); xx += 1) if (blocks(xx, yy)) return false;
+      for (let yy = f - K.height; yy < f; yy += 1) for (let xx = cx - Math.min(K.half, CLEAR_HALF); xx <= cx + Math.min(K.half, CLEAR_HALF); xx += 1) if (blocks(xx, yy)) return false;
       if (kind !== 'tank') { for (let xx = cx - K.half; xx <= cx + K.half; xx += 1) if (floorAt(xx, f - 1) < 0) return false; return true; }
       // (a tank: the ground under its tracks, end to end, bearing it - no steeper than it climbs, no
       // gap it would tip into)
       const tanMax = Math.tan((PW.tanks ? PW.tanks.MAX_SLOPE : 43) * Math.PI / 180);
       let lo = f, hi = f;
-      for (let u = -K.half; u <= K.half; u += 4) {
+      for (let u = -K.half; u <= K.half; u += TRACK_STEP) {
         const g = floorAt(cx + u, f - 1);
         if (g < 0) return false;
         lo = Math.min(lo, g); hi = Math.max(hi, g);
-        for (let yy = g - K.height; yy < g; yy += 3) if (blocks(cx + u, yy)) return false;
+        for (let yy = g - K.height; yy < g; yy += ROOM_STEP) if (blocks(cx + u, yy)) return false;
       }
       return (hi - lo) <= K.step || (hi - lo) / (2 * K.half) <= tanMax;
     };
-    for (let d = 0; d <= SPAWN_REACH; d += 2) for (const s of d ? [-1, 1] : [1]) {
+    for (let d = 0; d <= SPAWN_REACH; d += SPAWN_STEP) for (const s of d ? [-1, 1] : [1]) {
       const cx = Math.round(x) + s * d;
-      if (cx < K.half + 2 || cx > W - K.half - 3) continue;
+      if (cx < K.half + EDGE || cx > W - K.half - EDGE - 1) continue;
       const f = floorAt(cx, y);
       if (f < 0 || !fits(cx, f)) continue;
       return { x: cx, y: kind === 'tank' ? f : f - 1 };
@@ -417,8 +437,9 @@
   // Where each of a group comes up round (x, y), a core spawner's point: each at its own spawnPoint,
   // the biggest first, none overlapping another - [{ kind, x, y }] in the order given, or null where
   // one of them has no room. (The game makes them, and marks each with the group's key: u.group.)
-  const GROUP_GAP = 10;         // cells between two of a group, side by side
-  const halfOf = (kind) => (kind === 'tank' ? (SPAWN.tank.half || 58) : kind === 'mech' ? (PW.mechs ? PW.mechs.HALF : SPAWN.mech.half) : SPAWN.trooper.half);
+  const GROUP_GAP = sci(10);    // cells between two of a group, side by side
+  const GROUP_ROWS = sc(40);    // (one this much higher or lower stands clear of it, on another floor)
+  const halfOf = (kind) => (kind === 'tank' ? SPAWN.tank.half : kind === 'mech' ? (PW.mechs ? PW.mechs.HALF : SPAWN.mech.half) : SPAWN.trooper.half);
   function spawnGroup(world, side, kinds, x, y, dir = side === 'right' ? -1 : 1) {
     const order = kinds.map((kind, k) => ({ kind, k })).sort((a, b) => halfOf(b.kind) - halfOf(a.kind));
     const placed = [], out = new Array(kinds.length);
@@ -431,7 +452,7 @@
       for (let n = 0; n < 48 && !got; n += 1) {
         const off = (n < 24 ? n : 23 - n) * dir * (2 * h + GROUP_GAP);
         const p = spawnPoint(world, kind, x + off, y);
-        if (p && placed.every((q) => Math.abs(q.x - p.x) >= h + q.h + GROUP_GAP || Math.abs(q.y - p.y) > 40)) got = p;
+        if (p && placed.every((q) => Math.abs(q.x - p.x) >= h + q.h + GROUP_GAP || Math.abs(q.y - p.y) > GROUP_ROWS)) got = p;
       }
       if (!got) return null;
       placed.push({ x: got.x, y: got.y, h });
@@ -442,7 +463,7 @@
   // (a group on the move keeps together: its tank or mech waits while its men are more than
   // GROUP_LAG behind it the way it goes, till they are within GROUP_CLOSE - but not for a man who has
   // not got on for GROUP_STUCK ticks: one who cannot come holds the whole group, and those behind it)
-  const GROUP_LAG = 300, GROUP_CLOSE = 150, GROUP_STUCK = 600;
+  const GROUP_LAG = sc(300), GROUP_CLOSE = sc(150), GROUP_STUCK = 600, GOT_ON = sc(8);   // (lengths over k; ticks)
   let groupsAt = -1, groups = new Map();
   function groupOf(world, u) {
     if (!u.group) return null;
@@ -460,7 +481,7 @@
     for (const v of g) {
       if (v === u || v.kind !== 'trooper') continue;
       // (where each man last got on from, and when)
-      if (!v.groupMoved || Math.abs(v.x - v.groupMoved.x) > 8) v.groupMoved = { x: v.x, at: now };
+      if (!v.groupMoved || Math.abs(v.x - v.groupMoved.x) > GOT_ON) v.groupMoved = { x: v.x, at: now };
       if (now - v.groupMoved.at > GROUP_STUCK) continue;
       lag = Math.max(lag, (u.x - v.x) * dir);
     }

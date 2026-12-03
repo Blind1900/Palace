@@ -9,6 +9,11 @@
 (function () {
   const PW = window.PW;
   const { M, ID_MASK } = PW;
+  // (the game's scale for the plants' physics - pw-core's PW.SCALE: every length and speed in cells
+  // is today's over k, sc a float, sci whole cells never under 1; k = 1 as before. A plant's size is
+  // in today's cells at any scale - it is drawn at today's detail and reduced - so what is reckoned
+  // from it as a length is over k here; a girth, measured in the world's cells, is a length already)
+  const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
 
   const rgb = (r, g, b) => PW.abgr(r, g, b);
   const LEAF = { deep: [26, 46, 28], shadow: [36, 64, 34], base: [52, 90, 44], light: [74, 118, 56], high: [98, 142, 70] };
@@ -599,8 +604,9 @@
   // of it a puff of sawdust), so a tree blown apart lies as a litter, not a heap. (A trunk is round:
   // three quarters of its column is wood - and what flies from it in the world's depth spreads that
   // way too, not only along the ground as a heap drawn in cells does: about half of that lies here.)
-  const TWIG_CHIPS = 1 / 30, BOUGH_CHIPS = 1 / 6, TRUNK_CHIPS = 0.35;
-  const chips = (across) => (across <= 2 ? TWIG_CHIPS : across < 6 ? BOUGH_CHIPS : TRUNK_CHIPS);
+  // (a twig TWIG_ACROSS cells across at most, a bough under BOUGH_ACROSS: girths, over k)
+  const TWIG_CHIPS = 1 / 30, BOUGH_CHIPS = 1 / 6, TRUNK_CHIPS = 0.35, TWIG_ACROSS = sc(2), BOUGH_ACROSS = sc(6);
+  const chips = (across) => (across <= TWIG_ACROSS ? TWIG_CHIPS : across < BOUGH_ACROSS ? BOUGH_CHIPS : TRUNK_CHIPS);
   function shed(particles, x, y, color, vx, vy, hard = true, world = null, across = 0) {
     const F = PW.PARTICLE;
     if (!particles || !F) return;
@@ -625,8 +631,11 @@
   // spreading as they go, carried along on the wind, like a heavy gas settling - never left
   // hanging in the air. (cells: [x, y, ...] of plant cells to let go; charred ones crumble. `from`:
   // a blast that tore them off - the wave throws them out from it.)
-  const LEAVES_MAX = 1500;      // leaves let go at a time as falling leaves (of a bigger mass, every
-                                // second, third... of them)
+  const LEAVES_MAX = 1500 / (K * K);   // leaves let go at a time as falling leaves (of a bigger mass, every
+                                // second, third... of them) - an area's cells: over k^2
+  // (they sink LEAF_SINK + some cells/s; a blast throws them LEAF_THROW at most, LEAF_FLING / (cells
+  // from it + LEAF_NEAR): speeds over k, a speed x a length over k^2, a length over k)
+  const LEAF_THROW = sc(160), LEAF_FLING = 4500 / (K * K), LEAF_NEAR = sc(40);
   function fallLeaves(world, particles, cells, from = null) {
     const F = PW.PARTICLE, n = cells.length / 2, stride = Math.max(1, Math.ceil(n / LEAVES_MAX));
     for (let j = 0; j < n; j += 1) {
@@ -636,9 +645,9 @@
         if (flags & PW.FLAG.CHARRED) charcoal(world, particles, x, y, color, 0, 0);
         else if (j % stride === 0) {
           const wind = world.air && world.air.wind ? world.air.wind(x, y)[0] : 0;
-          let vx = wind * 0.3, vy = 4 + (PW.hash2(x, y) & 7);
+          let vx = wind * 0.3, vy = sc(4 + (PW.hash2(x, y) & 7));
           if (from && from.power) {
-            const dx = x + 0.5 - from.x, dy = y + 0.5 - from.y, d = Math.hypot(dx, dy) || 1, v = Math.min(160, from.power * 4500 / (d + 40));
+            const dx = x + 0.5 - from.x, dy = y + 0.5 - from.y, d = Math.hypot(dx, dy) || 1, v = Math.min(LEAF_THROW, from.power * LEAF_FLING / (d + LEAF_NEAR));
             vx += dx / d * v; vy += dy / d * v * 0.5 - v * 0.2;
           }
           particles.spawn(x + 0.5, y + 0.5, vx, vy, 0, color, F.LEAF, 2 + (PW.hash2(y, x) & 3) * 0.5);
@@ -672,7 +681,7 @@
         PW.setLayer(world, 'deco', wx, wy, 0);
         n += 1;
         const height = Math.max(0, record.row - wy), r = (PW.hash3(wx, wy, 7) & 255) / 255 - 0.5;
-        shed(particles, wx, wy, color, side * height * (1.2 + r * 0.6) + r * 30, -10 - (PW.hash3(wx, wy, 9) & 31), false, world);
+        shed(particles, wx, wy, color, side * height * (1.2 + r * 0.6) + r * sc(30), -sc(10 + (PW.hash3(wx, wy, 9) & 31)), false, world);
         PW.setFlag(world, wx, wy, PW.FLAG.FLORA | PW.FLAG.CHARRED | PW.FLAG.WOOD, false);
       }
     }
@@ -708,12 +717,16 @@
   // cross-section): a twig pressed into the ground by a falling tree bends up out of it to lie
   // along it, a branch a little, a bough or a trunk not at all. A stem one cell thick bends
   // BEND_REACH cells, one g thick BEND_REACH / g^2; leaves are pressed aside LEAF_BEND.
-  const BEND_REACH = 12, LEAF_BEND = 10;
+  // (at the scale: a reach over a girth squared is a length cubed - BEND_REACH over k^3, the girth in
+  // the world's cells; leaves' a length, over k)
+  const BEND_REACH = 12 / (K * K * K), LEAF_BEND = sci(10);
   const bendReach = (g) => Math.floor(BEND_REACH / Math.max(1, g * g));
   // Air drag on a plant, per cell of it (wood and leaves) over its weight (its wood): what the wind
   // pushes it with, and what holds a falling one back - a leafy twig flutters down, a tree falls
   // nearly free. (The falling pieces feel the same: see pw-fragments.)
-  const AIR_DRAG = 6e-4;
+  // (at the scale: cells over weight is the same share, the speed through the air over k - so k
+  // times this keeps the drag's rate a second, and the wind's lean on a crown, the same)
+  const AIR_DRAG = 6e-4 * K;
   // (what holds a plant up: anything powder or heavier - ground, rock, a rubble heap)
   const holds = (world, x, y) => PW.mat.phase[PW.get(world, x, y) & ID_MASK] >= PW.PHASE.POWDER;
   // (what a fallen plant lies on: ground or rubble - or water, which its wood floats on; a plant
@@ -798,7 +811,9 @@
     return data;
   }
   // (a whole tree's foot: the wood at the bottom of its trunk; a lying one's, its thickest wood)
-  const trunkFoot = (record, box, ks) => footOf(box, ks, record.anchorX - box.left + 0.5, record.row - box.top - 1, Math.max(3, Math.round((record.size || 60) * 0.035)));
+  // (its reach: a share of the plant's size, today's cells - over k - FOOT_MIN at least)
+  const FOOT_MIN = sc(3);
+  const trunkFoot = (record, box, ks) => footOf(box, ks, record.anchorX - box.left + 0.5, record.row - box.top - 1, Math.max(FOOT_MIN, Math.round((record.size || 60) * 0.035 / K)));
   function thickest(box, ks) {
     const girth = box.girth || (box.girth = girthOf(box.kind, box.w, box.h));
     let best = -1;
@@ -982,7 +997,10 @@
     return drop.length / 2;
   }
   // (the box a plant takes up, and a little round it)
-  const looseAround = (world, particles, r) => loose(world, particles, r.x - 3, r.y - 3, r.x + r.width + 3, r.y + r.height + 3);
+  // (lengths at the scale, whole cells: the box's margin, how near the standing wood a break is
+  // looked for, the slope a plant leans down - LEAN_RUN either side, LEAN_RISE over it)
+  const AROUND = sci(3), JOINT_NEAR = sci(3), LEAN_RUN = sci(24), LEAN_RISE = sc(2);
+  const looseAround = (world, particles, r) => loose(world, particles, r.x - AROUND, r.y - AROUND, r.x + r.width + AROUND, r.y + r.height + AROUND);
   // Where each piece cut off a plant was joined to the wood still standing (label 1): the middle of
   // its wood within a few cells of that - the break. (label -> [x, y] in the plant's box)
   function joints(label, kind, w, h) {
@@ -993,8 +1011,8 @@
       // (only its edge can be at a break)
       if (x > 0 && y > 0 && x < w - 1 && y < h - 1 && kind[k - 1] === 1 && kind[k + 1] === 1 && kind[k - w] === 1 && kind[k + w] === 1) continue;
       let near = false;
-      for (let dy = -3; dy <= 3 && !near; dy += 1) {
-        for (let dx = -3; dx <= 3; dx += 1) {
+      for (let dy = -JOINT_NEAR; dy <= JOINT_NEAR && !near; dy += 1) {
+        for (let dx = -JOINT_NEAR; dx <= JOINT_NEAR; dx += 1) {
           const nx = x + dx, ny = y + dy;
           if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
           const j = ny * w + nx;
@@ -1012,9 +1030,14 @@
   // (which way a plant leans to fall: down its slope, or as it happens to lean)
   function lean(world, record) {
     const x = record.anchorX, W = world.width;
-    const a = world.groundTop[Math.max(0, x - 24)], b = world.groundTop[Math.min(W - 1, x + 24)];
-    return b > a + 2 ? 1 : a > b + 2 ? -1 : (PW.hash2(record.anchorX, record.row) & 1 ? 1 : -1);
+    const a = world.groundTop[Math.max(0, x - LEAN_RUN)], b = world.groundTop[Math.min(W - 1, x + LEAN_RUN)];
+    return b > a + LEAN_RISE ? 1 : a > b + LEAN_RISE ? -1 : (PW.hash2(record.anchorX, record.row) & 1 ? 1 : -1);
   }
+  // (lengths at the scale: the trunk's least half-width; wood this near its row stands on its
+  // roots; what stands counts above its stump, STUMP cells; a leaf hangs on wood LEAF_REACH_MIN
+  // cells off at least (and a share of the plant's size, today's cells, over k); leaves blown off
+  // thrown LEAVES_OFF_V aside, LEAVES_OFF_UP up; a break's foot FOOT_NEAR round it)
+  const TRUNK_MIN = sci(2), ROOTED = sc(6), STUMP = sc(8), LEAF_REACH_MIN = sci(16), LEAVES_OFF_V = sc(10), LEAVES_OFF_UP = sc(4), FOOT_NEAR = sc(3);
   function settle(world, particles, record, from = null) {
     if (record.felled) return 0;
     let box = null;
@@ -1026,7 +1049,8 @@
     // the wind and what it lands on turn it).
     let adrift = false, tip = 0;
     if (!record.fallen && record.kind === 'tree' && record.foot) {
-      const tw = Math.max(2, Math.round((record.size || 60) * 0.03));
+      // (its trunk's half-width: a share of its size, today's cells - over k - TRUNK_MIN at least)
+      const tw = Math.max(TRUNK_MIN, Math.round((record.size || 60) * 0.03 / K));
       let trunk = 0, held = 0, x0 = Infinity, x1 = -Infinity;
       for (let k = 0; k < record.foot.length; k += 1) {
         if (record.foot[k] < 0) continue;
@@ -1050,7 +1074,7 @@
     for (let k = 0; k < n; k += 1) {
       if (kind[k] !== 1 || adrift) continue;
       const wx = left + (k % w), wy = top + ((k / w) | 0);
-      if (record.fallen ? bears(world, wx, wy + 1) : wy >= record.row - 6 && holds(world, wx, wy + 1)) { label[k] = 1; queue.push(k); }
+      if (record.fallen ? bears(world, wx, wy + 1) : wy >= record.row - ROOTED && holds(world, wx, wy + 1)) { label[k] = 1; queue.push(k); }
     }
     const spread = (q0, test) => {
       for (let q = q0; q < queue.length; q += 1) {
@@ -1074,7 +1098,7 @@
     // (leaves, nearest wood first: one sweep out from all the wood at once. A leaf grows on wood a
     // few cells from it: one further than that from any wood - its twig gone - is held by nothing,
     // and drops)
-    const reach = record.kind === 'bush' || record.kind === 'reeds' ? 255 : Math.max(16, Math.round((record.size || 120) * 0.11));
+    const reach = record.kind === 'bush' || record.kind === 'reeds' ? 255 : Math.max(LEAF_REACH_MIN, Math.round((record.size || 120) * 0.11 / K));
     const far = new Uint8Array(n);
     for (let q = 0; q < queue.length; q += 1) {
       const k = queue[q], x = k % w, y = (k / w) | 0;
@@ -1093,7 +1117,7 @@
       if (!kind[k]) continue;
       if (label[k] === 1) {
         // (what stands counts only above its stump: roots and a stump alone are a felled tree)
-        if (record.fallen || top + ((k / w) | 0) < record.row - 8) held += 1;
+        if (record.fallen || top + ((k / w) | 0) < record.row - STUMP) held += 1;
         continue;
       }
       let list = pieces.get(label[k]);
@@ -1110,7 +1134,7 @@
         if (!from) { fallLeaves(world, particles, ks.flatMap((k) => [left + (k % w), top + ((k / w) | 0)])); continue; }
         for (const k of ks) {
           const wx = left + (k % w), wy = top + ((k / w) | 0);
-          if (particles) shed(particles, wx, wy, PW.getLayer(world, 'deco', wx, wy), side * 10, -4, false, world);
+          if (particles) shed(particles, wx, wy, PW.getLayer(world, 'deco', wx, wy), side * LEAVES_OFF_V, -LEAVES_OFF_UP, false, world);
           PW.setLayer(world, 'deco', wx, wy, 0);
           PW.setFlag(world, wx, wy, PW.FLAG.FLORA | PW.FLAG.CHARRED | PW.FLAG.WOOD, false);
         }
@@ -1118,7 +1142,7 @@
       }
       // (its foot: where it broke off; or, cut loose all round, its end nearest the plant's foot)
       const joint = at && at.get(id);
-      const foot = joint ? footOf(box, ks, joint[0], joint[1], 3) : record.fallen ? thickest(box, ks) : trunkFoot(record, box, ks);
+      const foot = joint ? footOf(box, ks, joint[0], joint[1], FOOT_NEAR) : record.fallen ? thickest(box, ks) : trunkFoot(record, box, ks);
       // (it comes apart by branch, each going its own way)
       for (const part of branches(box, ks, foot)) fall(world, particles, lift(world, box, part.ks, part.foot), from, side);
     }
@@ -1133,6 +1157,9 @@
   // leant (`side`: its slope, its crown) starts it over, and its weight, once it lands, takes it
   // on over. (With no falling-piece system, it is drawn back where it lands at once.)
   const LEAN_SPIN = 0.06;       // rad/s a tall piece cut loose sets off turning, the way it leant
+  // (a blast flings it FLUNG_V at most, FLUNG / (cells from it + FLUNG_NEAR) - as pw-fragments'
+  // tear: a speed over k, a speed x a length over k^2, a length over k)
+  const FLUNG_V = sc(240), FLUNG = 9000 / (K * K), FLUNG_NEAR = sc(40);
   function fall(world, particles, data, from, side = 0) {
     if (!world.fragments) { land(world, particles, data, null); return; }
     let mx = 0, my = 0, m = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -1145,7 +1172,7 @@
     mx /= m || 1; my /= m || 1;
     if (from && from.power) {
       const dx = mx - from.x, dy = my - from.y, d = Math.hypot(dx, dy) || 1;
-      const v = Math.min(240, from.power * 9000 / (d + 40));
+      const v = Math.min(FLUNG_V, from.power * FLUNG / (d + FLUNG_NEAR));
       const omega = (PW.hash2(mx | 0, 7) & 1 ? 1 : -1) * (0.5 + (PW.hash2(my | 0, 9) & 7) * 0.15);
       world.fragments.spawn({ data, flora: true, vx: dx / d * v, vy: dy / d * v * 0.5 - v * 0.3, omega, generation: 0 });
     } else world.fragments.spawn({ data, flora: true, vx: 0, vy: 0, omega: y1 - y0 > x1 - x0 ? side * LEAN_SPIN : 0 });
@@ -1186,8 +1213,14 @@
   // rings down and is put back as it grew. (One limb of a plant swings at a time.)
   const BEND_FROM = 0.12;       // a blow this share of what would snap the wood bends it
   const BEND_SPIN = 2.2;        // rad/s a blow that would just snap a twig sets it swinging at
-  const BEND_LEAVES = 6;        // cells out from its wood its leaves go with it
+  const BEND_LEAVES = sci(6);   // cells out from its wood its leaves go with it
   const BENDS_PER_TICK = 4;
+  // (at the scale: the trunk is TRUNK_GIRTH cells across at least - a girth, over k; a limb reaches
+  // LIMB_REACH cells from its joint and 8 more a cell of its girth (cells a cell: as it is); one of
+  // fewer than LIMB_CELLS cells does not swing, and its swing is slowed by its cells over LIMB_SPIN
+  // (an area's: over k^2); how fast it rings, by its girth in cells - k times as much a cell, as
+  // pw-fragments' limbs)
+  const TRUNK_GIRTH = sc(3), LIMB_REACH = sc(14), LIMB_CELLS = 14 / (K * K), LIMB_SPIN = 40 / (K * K), RING_GIRTH = 2.5 * K;
   function bend(world, record, x, y, share, fx, fy) {
     if (!world.fragments || record.felled || record.fallen) return;
     if (world.bendTick !== world.tick) { world.bendTick = world.tick; world.bends = 0; }
@@ -1205,7 +1238,7 @@
     let most = 1;
     for (const k of woodKs) if (stemAt[k] > most) most = stemAt[k];
     const g0 = Math.max(1, stemAt[kh]);
-    if (g0 >= Math.max(3, most * 0.67)) return;   // (the trunk does not bend so)
+    if (g0 >= Math.max(TRUNK_GIRTH, most * 0.67)) return;   // (the trunk does not bend so)
     // (out from the struck cell towards the foot, along ever-stouter wood, to where the stem is
     // half again as stout: the joint)
     let joint = kh, guard = 0;
@@ -1221,7 +1254,7 @@
       joint = best; g = bestG;
     }
     // (the limb: its wood out from the joint no stouter than it, then its leaves)
-    const jx = joint % w, jy = (joint / w) | 0, reach2 = (14 + 8 * g0) ** 2;
+    const jx = joint % w, jy = (joint / w) | 0, reach2 = (LIMB_REACH + 8 * g0) ** 2;
     const mine = new Uint8Array(n), ks = [joint];
     mine[joint] = 1;
     for (let q = 0; q < ks.length; q += 1) {
@@ -1232,7 +1265,7 @@
         mine[j] = 1; ks.push(j);
       }
     }
-    if (ks.length < 14) return;
+    if (ks.length < LIMB_CELLS) return;
     const wood = ks.length;
     // (its leaves: those within a few cells of its wood - a crown's leaves all touch, so not all
     // that touch it)
@@ -1253,8 +1286,8 @@
     // stiffer the limb - and how fast it rings, the faster the stiffer)
     const px = left + jx + 0.5, py = top + jy + 0.5, rx = x + 0.5 - px, ry = y + 0.5 - py;
     const turn = Math.sign(rx * fy - ry * fx) || 1;
-    const omega = turn * Math.min(3, BEND_SPIN * share * 3 / Math.max(1, Math.sqrt(wood / 40)));
-    const ring = Math.max(5, Math.min(16, 3 + 2.5 * g0));
+    const omega = turn * Math.min(3, BEND_SPIN * share * 3 / Math.max(1, Math.sqrt(wood / LIMB_SPIN)));
+    const ring = Math.max(5, Math.min(16, 3 + RING_GIRTH * g0));
     const data = lift(world, box, ks, [joint]);
     data.record = record;
     record.flexing = world.fragments.spawn({ data, flora: true, pivot: { x: px, y: py }, flex: { spring: ring * ring, damp: 2 * 0.22 * ring }, omega });
@@ -1276,26 +1309,31 @@
     }
   }
   // The wood at (x, y): how far it runs across and up, and which is its thickness.
+  // (looked along STEM_LOOK cells each way - whole cells, over k)
+  const STEM_LOOK = sci(12);
   function stem(world, x, y) {
     let h = 1, v = 1;
     for (const d of [-1, 1]) {
-      for (let k = 1; k < 12 && isWood(world, x + d * k, y); k += 1) h += 1;
-      for (let k = 1; k < 12 && isWood(world, x, y + d * k); k += 1) v += 1;
+      for (let k = 1; k < STEM_LOOK && isWood(world, x + d * k, y); k += 1) h += 1;
+      for (let k = 1; k < STEM_LOOK && isWood(world, x, y + d * k); k += 1) v += 1;
     }
     return { h, v, across: Math.min(h, v), upright: v >= h };
   }
   // Snap the stem at (x, y): two rows across an upright stem, two columns across a lying bough,
   // thrown off as splinters (charcoal crumbles to ash and dust).
+  // (CUT_ROWS rows - whole cells, over k - its splinters thrown up to CUT_V either way, CUT_UP up:
+  // speeds, over k)
+  const CUT_ROWS = sci(2), CUT_V = sc(0.5), CUT_UP = sc(8);
   function cut(world, particles, x, y) {
     // (its splinters by how thick the stem is there: see shed, N85)
     const { upright, across } = stem(world, x, y);
-    for (let a = 0; a < 2; a += 1) {
+    for (let a = 0; a < CUT_ROWS; a += 1) {
       for (const d of [-1, 1]) {
-        for (let k = d < 0 ? 0 : 1; k < 12; k += 1) {
+        for (let k = d < 0 ? 0 : 1; k < STEM_LOOK; k += 1) {
           const cx = upright ? x + d * k : x + a, cy = upright ? y + a : y + d * k;
           if (!isWood(world, cx, cy)) break;
           const color = PW.getLayer(world, 'deco', cx, cy);
-          if (particles && (PW.hash2(cx, cy) & 1) === 0) shed(particles, cx, cy, color, ((PW.hash3(cx, cy, 3) & 63) - 32) * 0.5, -8, false, world, across);
+          if (particles && (PW.hash2(cx, cy) & 1) === 0) shed(particles, cx, cy, color, ((PW.hash3(cx, cy, 3) & 63) - 32) * CUT_V, -CUT_UP, false, world, across);
           PW.setLayer(world, 'deco', cx, cy, 0);
           PW.setFlag(world, cx, cy, PW.FLAG.FLORA | PW.FLAG.CHARRED | PW.FLAG.WOOD, false);
         }
@@ -1348,7 +1386,7 @@
   // A plant stamped with unveil grows into view a few cells a tick: the wood from the base
   // upward - trunk, boughs, branches - then the leaves filling the crown, the same pattern the
   // buildings grow by (N23F). Struck, felled or uprooted part-grown, it stops where it stands.
-  const UNVEIL_BUDGET = 32;
+  const UNVEIL_BUDGET = Math.max(1, Math.round(32 / (K * K)));   // (cells a tick: an area's, over k^2 - a plant grows in as long)
   function unveilStep(world) {
     const list = world.floraUnveiling;
     if (!list || !list.length) return;
@@ -1421,8 +1459,10 @@
   // (Drawn by the renderer's leaf pass: for each leaf cell it takes leafSway once - how far it can
   // sway, how its swing is timed - and each frame looks up where it is in swayTable: in cells, a
   // packed (dx + 1) | (dy + 1) << 2, dx and dy each -1, 0 or 1.)
-  const SWAY_CALM = 5;          // cells/s of wind under which nothing sways (a breath of air)
-  const SWAY_FULL = 20;         // cells/s of wind (about 1.4 m/s) a crown sways fully in
+  // (at the scale: the wind's speeds over k; a crown's height and a blade's, lengths over k)
+  const SWAY_CALM = sc(5);      // cells/s of wind under which nothing sways (a breath of air)
+  const SWAY_FULL = sc(20);     // cells/s of wind (about 1.4 m/s) a crown sways fully in
+  const SWAY_TALL = sc(70), SWAY_LOW = sc(6), BLADE_FOOT = sc(2), BLADE_SWAY = 2 * K;
   const SWAY_HZ = 0.55;         // swings a second
   const SWAY = new Uint8Array(16 * 256), SINE = new Float32Array(256);
   for (let k = 0; k < 256; k += 1) SINE[k] = Math.sin(k / 256 * Math.PI * 2);
@@ -1436,10 +1476,10 @@
     if (!r) {
       // (a tuft: its blade from the ground up - the tip swings, the foot stays)
       const up = world.groundTop[x] - y;
-      return up < 2 ? 0 : Math.min(15, 4 + up * 2) << 8 | ((x * 5 + flutter) & 255);
+      return up < BLADE_FOOT ? 0 : Math.min(15, 4 + up * BLADE_SWAY) << 8 | ((x * 5 + flutter) & 255);
     }
-    const tall = Math.max(6, r.row - r.y), up = Math.max(0, r.row - y), share = Math.min(1, up / tall);
-    const amp = Math.round(15 * share * Math.sqrt(share) * Math.min(1, 0.35 + tall / 70));
+    const tall = Math.max(SWAY_LOW, r.row - r.y), up = Math.max(0, r.row - y), share = Math.min(1, up / tall);
+    const amp = Math.round(15 * share * Math.sqrt(share) * Math.min(1, 0.35 + tall / SWAY_TALL));
     return amp << 8 | ((r.anchorX * 3 + (PW.hash2(r.anchorX, 31) & 63) + flutter) & 255);
   }
   // (the table for this frame, by the wind and the time t, in seconds)
@@ -1468,6 +1508,7 @@
   // off comes down with the ground. Grass and flowers left in the air drop too.
   // (tufts: the box grass and flowers are looked at in, when it is smaller than the plants' - a
   // slide's reaches far up for tall trees, but a tuft stands only a few cells over its ground)
+  const TRUNK_STEP = sc(3);     // (cells between the looks along a trunk for the air through it: over k)
   function afterBlast(world, particles, box, from = null, tufts = box) {
     if (!world.flora) return 0;
     let felled = 0;
@@ -1483,7 +1524,7 @@
       if (!shaken && record.rest) shaken = heldBy(world, record) < record.rest.length / 2;
       if (!shaken && record.trunk) {
         const { x0, y0, x1, y1 } = record.trunk;
-        const steps = Math.max(2, Math.round(Math.abs(y1 - y0) / 3));
+        const steps = Math.max(2, Math.round(Math.abs(y1 - y0) / TRUNK_STEP));
         const open = (x, y) => (mat[y * W + x] & ID_MASK) === M.AIR && !PW.getLayer(world, 'deco', x, y);
         for (let s = 0; s <= steps && !shaken; s += 1) {
           const x = Math.round(x0 + (x1 - x0) * s / steps), y = Math.round(y0 + (y1 - y0) * s / steps);
@@ -1515,9 +1556,11 @@
   // boughs snap where the blast reached them. A blast at its base that its trunk cannot bear there
   // (the push on it there over its thickness) snaps it off its roots. Otherwise it stands. What is
   // snapped off comes apart by branch and is flung away (see settle and fall).
-  const BASE_SNAP = 6;          // a push of 1 snaps a trunk this many cells across at its base
+  // (at the scale: girths and lengths over k - BLAST_GRID the cells between the places looked at in
+  // its reach, the base looked at BASE_LOW to BASE_HIGH cells over the roots)
+  const BASE_SNAP = sc(6);      // a push of 1 snaps a trunk this many cells across at its base
   const push = (from, d) => from.power * from.r / (d + from.r * 0.5);
-  const LOG_LENGTH = 30, TRUNK_ACROSS = 6;
+  const LOG_LENGTH = sci(30), TRUNK_ACROSS = sc(6), BLAST_GRID = sci(6), BASE_LOW = sci(3), BASE_HIGH = sci(8);
   function blastTree(world, particles, record, from) {
     const nx = Math.max(record.x, Math.min(record.x + record.width, from.x)), ny = Math.max(record.y, Math.min(record.y + record.height, from.y));
     const d = Math.hypot(from.x - nx, from.y - ny), near = d < from.r * 0.6 && from.power >= 1;
@@ -1528,7 +1571,7 @@
       for (let k = 0; k < n; k += 1) {
         if (kind[k] !== 1) continue;
         const x = left + (k % w), y = top + ((k / w) | 0);
-        if (x % 6 || y % 6 || Math.hypot(x - from.x, y - from.y) > from.r) continue;
+        if (x % BLAST_GRID || y % BLAST_GRID || Math.hypot(x - from.x, y - from.y) > from.r) continue;
         // (its boughs snapped all through; its trunk - stout enough to stand the heart of the blast
         // whole - broken into logs a couple of metres long, N85)
         if (isWood(world, x, y) && (y % LOG_LENGTH === 0 || stem(world, x, y).across < TRUNK_ACROSS)) cut(world, particles, x, y);
@@ -1536,7 +1579,7 @@
     }
     if (!record.fallen && record.kind === 'tree' && record.foot) {
       // (the trunk a little over its roots)
-      for (let y = record.row - 3; y >= record.row - 8; y -= 1) {
+      for (let y = record.row - BASE_LOW; y >= record.row - BASE_HIGH; y -= 1) {
         if (!isWood(world, record.anchorX, y)) continue;
         if (push(from, Math.hypot(record.anchorX - from.x, y - from.y)) * BASE_SNAP >= stem(world, record.anchorX, y).across) cut(world, particles, record.anchorX, y);
         break;
@@ -1550,6 +1593,9 @@
   // girth lets them (see bendReach); what cannot bend so far is broken off, splintered. Its wood
   // lies over other plants' leaves.
   const REST_POINTS = 24;       // places it lies on, kept to look at again (see footing)
+  // (wood lies up to LIE_UP cells up on what it is pressed into - whole cells, over k; what breaks
+  // off is thrown LIE_SPLINTER_UP up, a speed over k)
+  const LIE_UP = sci(2), LIE_SPLINTER_UP = sc(10);
   function land(world, particles, data, piece) {
     const { mat, width: W, height: H } = world;
     // (one come to rest floating lies in the water as it floated, its wood and leaves part under
@@ -1570,11 +1616,11 @@
       let y = data.y[j];
       if (!room(x, y, wood)) {
         // (any wood lies a cell or two up on what it came to rest pressed into: it stays whole)
-        const reach = wood ? Math.max(2, bendReach(data.girth ? data.girth[j] || 1 : 1)) : LEAF_BEND;
+        const reach = wood ? Math.max(LIE_UP, bendReach(data.girth ? data.girth[j] || 1 : 1)) : LEAF_BEND;
         let d = 1;
         while (d <= reach && !room(x, y - d, wood)) d += 1;
         if (d > reach) {
-          if (particles && wood && (j & 3) === 0) particles.spawn(x + 0.5, y - 0.5, ((PW.hash2(x, y) & 63) - 32) * 0.5, -10, WOOD_DEBRIS, data.color[j], PW.PARTICLE.LAND, 6);
+          if (particles && wood && (j & 3) === 0) particles.spawn(x + 0.5, y - 0.5, ((PW.hash2(x, y) & 63) - 32) * CUT_V, -LIE_SPLINTER_UP, WOOD_DEBRIS, data.color[j], PW.PARTICLE.LAND, 6);
           continue;
         }
         y -= d;
@@ -1608,6 +1654,7 @@
   }
   // Grass blades and flowers whose ground is gone (no plant cell or solid ground under them, and
   // not part of a tree or bush) drop away as leaves.
+  const TUFT_TALL = sci(30);    // (a tuft's height at most: whole cells, over k)
   function dropTufts(world, particles, box) {
     const { mat, width: W } = world;
     const inPlant = (x, y) => (world.flora || []).some((r) => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height);
@@ -1624,11 +1671,11 @@
         const below = mat[(y + 1) * W + x] & ID_MASK;
         if (PW.mat.phase[below] >= PW.PHASE.POWDER || PW.getLayer(world, 'deco', x, y + 1) || inPlant(x, y)) continue;
         // (the whole tuft above it goes)
-        for (let k = y; k >= y - 30 && (PW.getFlags(world, x, k) & PW.FLAG.FLORA) && PW.getLayer(world, 'deco', x, k); k -= 1) {
+        for (let k = y; k >= y - TUFT_TALL && (PW.getFlags(world, x, k) & PW.FLAG.FLORA) && PW.getLayer(world, 'deco', x, k); k -= 1) {
           const color = PW.getLayer(world, 'deco', x, k);
           PW.setLayer(world, 'deco', x, k, 0);
           PW.setFlag(world, x, k, PW.FLAG.FLORA | PW.FLAG.WOOD | PW.FLAG.CHARRED, false);
-          if (particles && F && (PW.hash2(x, k) & 3) === 0) particles.spawn(x + 0.5, k + 0.5, ((PW.hash2(k, x) & 63) - 32), -10, 0, color, F.LEAF, 1.5);
+          if (particles && F && (PW.hash2(x, k) & 3) === 0) particles.spawn(x + 0.5, k + 0.5, sc((PW.hash2(k, x) & 63) - 32), -LIE_SPLINTER_UP, 0, color, F.LEAF, 1.5);
         }
       }
     }
