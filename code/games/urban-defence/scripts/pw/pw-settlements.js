@@ -279,24 +279,28 @@
   };
   function paveRunway(world, from, direction, length, padY, style = 'modern') {
     const R = RUNWAY[style] || RUNWAY.modern;
+    // (the rescale: laid in PAVE_W world rows; its slabs, repairs and markings read at today's grain -
+    // row, column and length times k - so the strip keeps its look; as it was at the default)
+    const LEN = length * SCALE_K;
     for (let i = 0; i < length; i += 1) {
       const x = from + direction * i;
-      for (let row = 0; row < 4; row += 1) {
-        const y = padY + row;
-        let color = row === 3 ? R.base : R.top;
-        if (R.slab && row < 3 && mod(x, R.slab) === 0) color = R.seam;                             // slab joints
-        if (R.patched && row < 2 && (PW.hash2(Math.floor(x / 14), 3) % 4) === 0) color = tone(R.top, 0.82);   // repairs
-        if (row === 0 && i % 60 < 30 && i > 20 && i < length - 40) color = R.centre;               // centre line
-        if (row === 0 && i > length - 30 && i % 6 < 3) color = R.mark;                              // threshold bars
-        if (R.patched && row === 0 && color === R.mark && (PW.hash2(x, 9) & 3) === 0) color = tone(R.mark, 0.7);   // worn paint
-        if (row === 1 && (PW.hash2(x, y) & 7) === 0) color = tone(color, 1.12);
+      const xi = x * SCALE_K, ii = i * SCALE_K;
+      for (let row = 0; row < PAVE_W; row += 1) {
+        const y = padY + row, pr = row * SCALE_K;
+        let color = pr === 3 ? R.base : R.top;
+        if (R.slab && pr < 3 && mod(xi, R.slab) === 0) color = R.seam;                             // slab joints
+        if (R.patched && pr < 2 && (PW.hash2(Math.floor(xi / 14), 3) % 4) === 0) color = tone(R.top, 0.82);   // repairs
+        if (pr === 0 && ii % 60 < 30 && ii > 20 && ii < LEN - 40) color = R.centre;               // centre line
+        if (pr === 0 && ii > LEN - 30 && ii % 6 < 3) color = R.mark;                              // threshold bars
+        if (R.patched && pr === 0 && color === R.mark && (PW.hash2(xi, 9) & 3) === 0) color = tone(R.mark, 0.7);   // worn paint
+        if (pr === 1 && (PW.hash2(x, y) & 7) === 0) color = tone(color, 1.12);
         PW.set(world, x, y, row === 0 ? M.ASPHALT : M.ROADBED, { quiet: true });
         PW.setLayer(world, 'paint', x, y, rgb(color));
         PW.setFlag(world, x, y, FLAG.ROAD);
       }
-      for (let y = padY - 60; y < padY; y += 1) PW.setLayer(world, 'deco', x, y, 0);
+      for (let y = padY - Li(60); y < padY; y += 1) PW.setLayer(world, 'deco', x, y, 0);
       // Edge lights on short posts.
-      if (i % 30 === 6) { PW.setLayer(world, 'deco', x, padY - 1, rgb([40, 40, 44])); PW.setLayer(world, 'deco', x, padY - 2, rgb(R.light)); }
+      if (SCALE_K === 1 ? i % 30 === 6 : i % Li(30) === Li(6)) { PW.setLayer(world, 'deco', x, padY - 1, rgb([40, 40, 44])); PW.setLayer(world, 'deco', x, padY - 2, rgb(R.light)); }
     }
   }
   const mod = (a, n) => ((a % n) + n) % n;
