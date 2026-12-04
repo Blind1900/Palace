@@ -20,9 +20,10 @@
     SLOT: 26,         // spacing between guard positions
     // N121 (the user's: surface doorways as tall as the mountain road tunnels - raised): a ground
     // storey that is a vehicle GATE HALL stands HALL clear (the road tunnels' 96), its floors above
-    // raised by HALL_RAISE over the plain pitch (the hall's 37 rows, slab absorbed, plus this)
+    // raised by HALL_RAISE over the plain pitch (the hall's FLOOR - SLAB + 1 rows, slab absorbed,
+    // plus this - 41 + 55: the storey's 44 left the hall as tall as before, the tunnels' 96)
     HALL: 96,
-    HALL_RAISE: 59,
+    HALL_RAISE: 55,
   });
 
   // Faction styles from the building style lab (frame colour, ornament colour, lamp light).
