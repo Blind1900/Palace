@@ -847,11 +847,17 @@
     // over it - is BREACH or more destroyed (rounds chip it - PS's pw-shots - and a grenade opens it
     // outright); opened, any hit on it destroys it (deathWatch's blast). Its vault rebuilt by the
     // crews, it seals again.
+    // (where a core's matter can lie: its unit's column and its vault box together - a ball wider than
+    // the column left cells of it the building's, read sealed: PS's find, seed 7)
+    const coreSpan = (core) => {
+      const c = columnOf(core), v = core.vault;
+      return v ? { x0: Math.min(c.x0, v.x0), x1: Math.max(c.x1, v.x1), top: Math.min(c.top, v.lid), bottom: Math.max(c.bottom, v.bottom) } : c;
+    };
     function breachCore(b, core) {
       if (!b || !core || core.orb || core.standing || core.lost || core.dead || core.breach) return false;
       core.breach = tick;
       stats.breached = (stats.breached || 0) + 1;
-      const c = columnOf(core);
+      const c = coreSpan(core);
       for (let y = c.top; y <= c.bottom; y += 1) for (let x = c.x0; x <= c.x1; x += 1) {
         if ((PW.get(world, x, y) & ID_MASK) === M.CORE && PW.getOwner(world, x, y) === b.id) PW.setOwner(world, x, y, 0);
       }
@@ -871,7 +877,7 @@
     }
     // (sealed again: the core's cells the building's once more)
     function reseal(b, core) {
-      const c = columnOf(core);
+      const c = coreSpan(core);
       for (let y = c.top; y <= c.bottom; y += 1) for (let x = c.x0; x <= c.x1; x += 1) {
         if ((PW.get(world, x, y) & ID_MASK) === M.CORE && !PW.getOwner(world, x, y)) PW.setOwner(world, x, y, b.id);
       }
@@ -889,8 +895,65 @@
         }
       }
     }
+    // A building of a city whose cores the bundle no longer links to its city's main - every line it
+    // is threaded on broken between them, or its threads gone - is cut off: it no longer counts
+    // towards the win (pw-game's livingCore) and its cores decay where they stand, 30 to 60 s on, to
+    // rugged ground troops can cross (rubble). Linked again before then, it lives on. (Only one ever
+    // threaded is judged: a building no bundle reaches - the labs - is no cut-off.)
+    const DECAY_MIN = 30 * 60, DECAY_SPAN = 30 * 60;
+    function decay(b) {
+      for (const core of b.cores || []) {
+        if (core.orb || core.dead || core.lost) continue;
+        core.dead = true; core.decayed = tick;   // (quietly: deathWatch blasts only a core it saw die)
+        const c = columnOf(core);
+        for (let y = c.top; y <= c.bottom; y += 1) for (let x = c.x0; x <= c.x1; x += 1) {
+          if ((PW.get(world, x, y) & ID_MASK) !== M.CORE) continue;
+          PW.set(world, x, y, M.RUBBLE | ((PW.hash2(x, y) & 3) << 6), { quiet: true });
+          PW.setOwner(world, x, y, 0);
+        }
+      }
+      b.decayed = tick;
+      stats.decayed = (stats.decayed || 0) + 1;
+      if (world.onDamage) world.onDamage(b.id);
+    }
+    function cutWatch() {
+      const eng = world.capitalGrowth, P = world.pipes;
+      if (!eng || !eng.cities || !P || !P.lines) return;
+      for (const city of eng.cities) {
+        if (!city.main || !city.main.owner || city.fallen) continue;
+        const mainId = city.main.owner, mainOn = new Map();
+        for (const line of P.lines) {
+          const xs = line.cores.filter((q) => q.building === mainId).map((q) => q.x);
+          if (xs.length) mainOn.set(line, xs);
+        }
+        // (a main on no line - not yet threaded, or a town the bundle never reached - judges no one)
+        if (!mainOn.size) continue;
+        for (const lot of [...((city.rings && city.rings.left) || []), ...((city.rings && city.rings.right) || [])]) {
+          const b = lot && lot.owner ? (world.buildings || [])[lot.owner - 1] : null;
+          if (!b || !b.cores || b.ruined || b.underConstruction || b.decayed || b.id === mainId) continue;
+          let threaded = false, linked = false;
+          for (const line of P.lines) {
+            const mine = line.cores.filter((q) => q.building === b.id);
+            if (!mine.length) continue;
+            threaded = true;
+            const mx = mainOn.get(line);
+            if (!mx) continue;
+            const len = line.broken.length;
+            const a = Math.max(0, Math.min(mine[0].x, mx[0]) - line.x0), z = Math.min(len - 1, Math.max(mine[0].x, mx[0]) - line.x0);
+            let cut = false;
+            for (let k = a; k <= z && !cut; k += 1) if (line.broken[k]) cut = true;
+            if (!cut) { linked = true; break; }
+          }
+          if (threaded) b.wasThreaded = true;
+          const off = !!b.wasThreaded && !linked;
+          if (off && !b.cutOff) { b.cutOff = tick; b.decayAt = tick + DECAY_MIN + (PW.hash2(b.id, city.id) % (DECAY_SPAN + 1)); }
+          else if (!off && b.cutOff) { b.cutOff = 0; b.decayAt = 0; }
+          if (b.cutOff && tick >= b.decayAt) decay(b);
+        }
+      }
+    }
     const step0 = step;
-    const stepAll = (...a) => { const r = step0(...a); if (tick % 30 === 23) breachWatch(); return r; };
+    const stepAll = (...a) => { const r = step0(...a); if (tick % 30 === 23) breachWatch(); if (tick % 60 === 41) cutWatch(); return r; };
     const api = { step: stepAll, expose, exposed, supportLost, stats, draw, open: breachCore };
     world.cores = api;
     return api;

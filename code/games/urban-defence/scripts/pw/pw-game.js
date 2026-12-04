@@ -138,6 +138,9 @@
   // A core lives while any of its cells does, where it is now (risen, floating or home): the cores'
   // own death watch passes over a standing one, so the cells are read here.
   function livingCore(b, world) {
+    // (the user's, 2026-11-29: a building cut off from its city's main by the bundle is decaying - it
+    // no longer counts towards the win; pw-cores' cutWatch)
+    if (b.cutOff || b.decayed) return false;
     return (b.cores || []).some((c) => {
       if (c.dead || c.lost) return false;
       if (!world) return true;
