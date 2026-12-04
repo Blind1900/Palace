@@ -50,7 +50,10 @@
   // stepWells, world.wells 'none' - grows its own to a lake, comes up under its bed and drinks through
   // it, a cell at the miners' pace, k^2 of today's water a cell; while one of its tips drinks, the
   // farm is watered - WGM's stepWells asks PW.roots.watered)
-  const WATER_SENSE = sc(2400); // cells: how far a farm's tip feels for a lake (WGM's WELL_REACH)
+  // (how far a farm's tip feels for a lake: any distance - with the aquifers gone, every farm had a well
+  // under its site, and at ?scale=2 the map holds four lakes: a neutral farm of seed 7's lies 1452
+  // cells from the nearest, past WGM's WELL_REACH. A far farm's roots are long in coming, not never)
+  const WATER_SENSE = Infinity;
   const WATER_REACH = COVER + REACH;   // cells: a tip this near water grips it - through the bed, or a bank's COVER
   const DRINK_TIME = 0.55 * K * K;     // s a gripping tip takes to drink a cell of water
   const WATER_PER = K * K;      // water a cell is worth (k^2 of today's at k)
