@@ -456,12 +456,18 @@
   // denser (r.jungle: the biomes' - see PW.flora), JUNGLE_CATCH. Interceptors, laid for a threat in
   // the air, fly on (prox); rifle and cannon rounds go by brush, as before.
   const TREE_CATCH = 0.3, JUNGLE_CATCH = 0.6;
+  // (its fuze armed only ARMED cells out from its tube - a length, over k: a launcher set down under a
+  // tree fires up through its crown, and a rocket of its salvo caught there burst over it, on it -
+  // k = 1 seed 7, the launcher's own rocket 14 cells behind it)
+  const ARMED = sc(150);
   function treeCatch(world, s, x, y, lx, ly) {
     const f = PW.getFlags(world, x, y), owner = PW.getOwner(world, x, y);
     if (!(f & PW.FLAG.FLORA) || (owner > 0 && owner < 50000) || !PW.getLayer(world, 'deco', x, y)) return false;
     const r = PW.flora && PW.flora.recordAt ? PW.flora.recordAt(world, x, y) : null;
     if (!r || r.kind !== 'tree' || s.treeTried === r) return false;
     s.treeTried = r;
+    // (not yet armed - the crown it was fired up through, or one as near: it flies on through that tree)
+    if (s.run < ARMED) return false;
     if (chance(s, r.x, r.y, 4) >= (r.jungle ? JUNGLE_CATCH : TREE_CATCH)) return false;
     stats.byTrees = (stats.byTrees || 0) + 1;
     stats.treeCaught = (stats.treeCaught || 0) + 1;
