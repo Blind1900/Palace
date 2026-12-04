@@ -97,7 +97,8 @@ else {
   for (let t = 0; t < 60 * 8; t += 1) {
     pwApp.stepWorld(1);
     const F = particles.F;
-    for (let i = 0; i < particles.count; i += 1) if ((particles.flags[i] & F.FIRE) && particles.py[i] >= y + TOP && particles.py[i] < y + TOP + 1) flameFar = Math.max(flameFar, particles.px[i]);
+    // (flames are effects, in their own pool: scan looks at both)
+    particles.scan((i) => { if ((particles.flags[i] & F.FIRE) && particles.py[i] >= y + TOP && particles.py[i] < y + TOP + 1) flameFar = Math.max(flameFar, particles.px[i]); });
     // (how far along the lane, either way, beyond where it was put)
     for (let xx = x - sci(20); xx <= p0; xx += 1) if (id(xx, y + TOP) === M.SMOKE) smokeFar = Math.max(smokeFar, xx > s1 ? xx - s1 : xx < s0 ? s0 - xx : 0);
   }
@@ -127,7 +128,7 @@ else {
   const burnt = PW.boreBurn(world, lumpX, y + MID);
   const hot1 = PW.heatAt(world, lumpX, y + MID);
   let flames = 0;
-  { const F = particles.F; for (let i = 0; i < particles.count; i += 1) if ((particles.flags[i] & F.FIRE) && Math.abs(particles.px[i] - lumpX) < 3 && Math.abs(particles.py[i] - (y + MID)) < 3) flames += 1; }
+  { const F = particles.F; particles.scan((i) => { if ((particles.flags[i] & F.FIRE) && Math.abs(particles.px[i] - lumpX) < 3 && Math.abs(particles.py[i] - (y + MID)) < 3) flames += 1; }); }
   check(burnt && id(lumpX, y + MID) !== M.DEBRIS && hot1 > hot0 + 300 && flames > 0 && !PW.boreBurn(world, lumpX, y),
     `debris pushed to a core comes apart and catches (PW.boreBurn): the lump is gone in ${flames} flame pixels, its cell ${PW.mat.names[id(lumpX, y + MID)]} at ${hot1.toFixed(0)} C; the casing is never burnt`);
   pwApp.stepWorld(60 * 3);

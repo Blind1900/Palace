@@ -190,9 +190,11 @@ let duel = null;
     // (laid on the middle of its hull)
     T.aimAt(a, b.x, b.y - sc(20));
     run(1.5);
-    const v0 = a.v, before = st0(), frags0 = world.fragments ? world.fragments.list.length : 0, p0 = pwApp.particles.count;
+    // (its report - flash and smoke - effects, in their own pool: both pools counted)
+    const inFlight = () => pwApp.particles.count + (pwApp.particles.effects || 0);
+    const v0 = a.v, before = st0(), frags0 = world.fragments ? world.fragments.list.length : 0, p0 = inFlight();
     const r1 = T.fire(world, a);
-    const kicked = a.v < v0 && a.recoil > 0 && a.reload > 0, report = pwApp.particles.count - p0;
+    const kicked = a.v < v0 && a.recoil > 0 && a.reload > 0, report = inFlight() - p0;
     run(0.4);
     const hp1 = b.hp, scars = b.scars.length, smoking = b.hp < 60;
     const holes = b.holes ? b.holes.hull.reduce((n, v) => n + v, 0) + b.holes.turret.reduce((n, v) => n + v, 0) : 0;

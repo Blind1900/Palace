@@ -285,7 +285,8 @@ check(movingAfter && restFar, `what waits on a wreck to come to rest can ask (st
     }
     deep = nd ? deep / nd : 0; high = na ? high / na : 0; wHigh = nw ? wHigh / nw : 0;
     let afloat = 0;
-    for (let i = 0; i < P.stats.count; i += 1) if (P.flags[i] & F.FLOAT) afloat += 1;
+    // (a leaf is an effect, in its own pool: scan looks at both)
+    P.scan((i) => { if (P.flags[i] & F.FLOAT) afloat += 1; });
     // (a few flakes of ash may drift off on the wind as it falls)
     check(nd >= n && na >= Math.floor(n * 0.95) && deep > sc(20) && high < 1 && pwApp.countWater() + drunk() === water0,
       `in a lake debris sinks to the bed and ash floats, and no water is lost (${nd} debris and rubble cells on average ${deep.toFixed(0)} cells down, ${na} ash ${(-high).toFixed(0)} cells above the surface, water ${water0} -> ${pwApp.countWater()})`);

@@ -81,13 +81,20 @@
 
   function createParticles(world, capacity = 32768) {
     const { mat, width: W, height: H } = world;
-    const px = new Float32Array(capacity), py = new Float32Array(capacity);
-    const vx = new Float32Array(capacity), vy = new Float32Array(capacity);
-    const life = new Float32Array(capacity), age = new Float32Array(capacity);
-    const cell = new Uint8Array(capacity), flags = new Uint16Array(capacity);
-    const color = new Uint32Array(capacity), owner = new Uint16Array(capacity);
-    const painted = new Uint8Array(capacity);   // carries its own colour (a piece of a building)
-    const temp = new Float32Array(capacity);    // °C
+    // Two pools in one store (the user's yes, 2026-12-04 - the storm tick's effects pool): matter -
+    // what carries a cell of the world: grains, lumps, drops, chunks - in [0, count); the effects -
+    // smoke, flame, sparks, leaves, bubbles, carrying none - in [E0, E0 + ecount), EFFECTS of them at
+    // most. An effect never takes matter's place nor renumbers it, nothing the world does counts it
+    // (count is matter's), and it writes nothing to the world - so how many effects there are, or
+    // how finely they are drawn, never changes what happens.
+    const EFFECTS = capacity >> 1, E0 = capacity, SIZE = capacity + EFFECTS;
+    const px = new Float32Array(SIZE), py = new Float32Array(SIZE);
+    const vx = new Float32Array(SIZE), vy = new Float32Array(SIZE);
+    const life = new Float32Array(SIZE), age = new Float32Array(SIZE);
+    const cell = new Uint8Array(SIZE), flags = new Uint16Array(SIZE);
+    const color = new Uint32Array(SIZE), owner = new Uint16Array(SIZE);
+    const painted = new Uint8Array(SIZE);   // carries its own colour (a piece of a building)
+    const temp = new Float32Array(SIZE);    // °C
     // Shock energy of strikes, gathered over 16x16-cell tiles until the vibration system takes it.
     // (at the scale as it comes: a cell's weight times its speed in cells/s squared - what
     // pw-stability weighs it against is its own - over tiles IMPACT_TILE cells a side: a length,
@@ -99,18 +106,18 @@
       for (const [key, energy] of impacts) fn((key % 4096) * IMPACT_TILE + IMPACT_TILE / 2, (key / 4096 | 0) * IMPACT_TILE + IMPACT_TILE / 2, energy);
       impacts.clear();
     }
-    let count = 0;
+    let count = 0, ecount = 0;
     const listeners = { chip: null, hitUnit: null };
     // (and the counts kept only once something happens, on it from the start: a key added mid-blast
     // throws away the step compiled against it - see pw-core's createWorld)
-    const stats = { count: 0, landed: 0, chipped: 0, chunks: 0,
+    const stats = { count: 0, effects: 0, landed: 0, chipped: 0, chunks: 0,
       grains: undefined, chunkCells: undefined, maxChunk: undefined, bigChunks: undefined, shattered: undefined, cracked: undefined,
       lumps: undefined, lumpCells: undefined, gasLost: undefined, evicted: undefined, effectsHalf: undefined };
 
     // A chunk: a particle that is a clump of cells flying together (see breakage). Its cells are
     // kept as offsets from its anchor (its bottom row, in the middle), the particle's position.
     const CHUNKS = 2048, CHUNK_CELLS = 256;
-    const chunkOf = new Int16Array(capacity).fill(-1);
+    const chunkOf = new Int16Array(SIZE).fill(-1);
     const chunkN = new Uint16Array(CHUNKS);
     const chunkDx = new Int8Array(CHUNKS * CHUNK_CELLS), chunkDy = new Int8Array(CHUNKS * CHUNK_CELLS);
     const chunkColor = new Uint32Array(CHUNKS * CHUNK_CELLS), chunkByte = new Uint8Array(CHUNKS * CHUNK_CELLS);
@@ -131,34 +138,17 @@
       return spawnNow(x, y, svx, svy, byte, rgba, fl, lifeSeconds, own, heat);
     }
     const heatHere = (x, y) => PW.heatAt(world, x | 0, y | 0);
-    // Matter before show: the pool full, a grain, a lump or a drop - what carries a cell of the world
-    // - takes the place of a flame, a puff of smoke, a spark, a leaf, a bubble (what carries none:
-    // `effects` of them in the pool), the next one along from where the last was taken; with none
-    // of them near, it is laid in the grid as before. (A blast's fireball and smoke, and the smoke
-    // already over a town, filled the pool, and every splinter and clod a blast threw was laid where
-    // it was thrown from - in a tree's crown, straight down to its foot: a heap, as high as the
-    // world was busy.)
-    const EVICT_LOOK = 512;
-    let effects = 0, evictAt = 0;
-    function evict() {
-      if (!effects) return -1;
-      for (let n = 0; n < EVICT_LOOK; n += 1) {
-        if (evictAt >= count) evictAt = 0;
-        const k = evictAt++;
-        if (cell[k] === 0 && chunkOf[k] < 0) { effects -= 1; stats.evicted = (stats.evicted || 0) + 1; return k; }
-      }
-      return -1;
-    }
-    // (a place in the pool for a particle carrying `byte`: the next free one, or one taken from an
-    // effect for matter; -1 if none)
-    const slotFor = (byte, fl) => (count < capacity ? count++ : byte && (fl & (F.LAND | F.WATER)) ? evict() : -1);
+    // (a place for a particle carrying `byte`: matter in its pool, an effect in its own - see SIZE; -1
+    // if its pool is full. Matter never waits on an effect, nor an effect on matter)
+    const slotFor = (byte) => (byte ? (count < capacity ? count++ : -1) : (ecount < EFFECTS ? E0 + ecount++ : -1));
     function spawnNow(x, y, svx, svy, byte, rgba, fl, lifeSeconds = 6, own = 0, heat = 0) {
       if (!heat) heat = fl & F.FIRE ? FIRE_HOT : fl & (F.SMOKE | F.LEAF | F.BUBBLE) ? AMBIENT : heatHere(x, y);
-      const i = slotFor(byte, fl);
+      const i = slotFor(byte);
       if (i < 0) {
         // Over capacity: settle land particles straight into the grid, drop cosmetic ones. (Water
-        // is never dropped: shut in, it goes to the nearest open cell.)
-        if ((fl & (F.LAND | F.WATER)) && !deposit(x, y, byte, fl, rgba, heat) && (fl & F.WATER)) depositNear(x, y, byte, fl, rgba, heat);
+        // is never dropped: shut in, it goes to the nearest open cell.) An effect over its pool's
+        // room is not made.
+        if (byte && (fl & (F.LAND | F.WATER)) && !deposit(x, y, byte, fl, rgba, heat) && (fl & F.WATER)) depositNear(x, y, byte, fl, rgba, heat);
         return -1;
       }
       put(i, x, y, svx, svy, byte, rgba, fl, lifeSeconds, own, heat);
@@ -168,7 +158,6 @@
       px[i] = x; py[i] = y; vx[i] = svx; vy[i] = svy;
       cell[i] = byte; flags[i] = fl; color[i] = rgba || paletteColor(byte, x, y); painted[i] = rgba ? 1 : 0;
       life[i] = lifeSeconds; age[i] = 0; owner[i] = own; chunkOf[i] = -1; temp[i] = heat;
-      if (cell[i] === 0) effects += 1;
     }
 
     // ---- Breakage ---------------------------------------------------------------------------------
@@ -325,7 +314,7 @@
         }
       }
       if (!keep.length) return;
-      // (a chunk takes one place in the pool - an effect's, the pool full: see slotFor)
+      // (a chunk takes one place in matter's pool - see slotFor)
       const i = keep.length > 1 && freeChunks.length ? slotFor(pend.byte[keep[0]], F.LAND) : -1;
       if (i < 0) {
         stats.grains = (stats.grains || 0) + keep.length;
@@ -430,8 +419,8 @@
     }
     function kill(i) {
       if (chunkOf[i] >= 0) { freeChunks.push(chunkOf[i]); chunkOf[i] = -1; }
-      if (cell[i] === 0) effects -= 1;
-      const last = --count;
+      // (the last of its own pool takes its place: an effect's death never renumbers matter)
+      const last = i >= E0 ? E0 + --ecount : --count;
       if (i === last) return;
       px[i] = px[last]; py[i] = py[last]; vx[i] = vx[last]; vy[i] = vy[last];
       life[i] = life[last]; age[i] = age[last]; cell[i] = cell[last]; flags[i] = flags[last];
@@ -507,6 +496,8 @@
     }
     // Particle i comes to rest at (x, y) in the grid (a chunk, all its cells).
     function land(i, x, y) {
+      // (an effect comes to rest as nothing: it writes nothing to the world - see SIZE)
+      if (i >= E0) return true;
       if (chunkOf[i] >= 0) { depositChunk(i, Math.floor(x), Math.floor(y)); return true; }
       return deposit(x, y, cell[i], flags[i], painted[i] ? color[i] : 0, temp[i]);
     }
@@ -731,11 +722,13 @@
       // moves in its own step, not in this one - asked once, not of every particle)
       const air = world.air || null, airBusy = air !== null && air.busy();
       airWind = air !== null && air.wind ? air.wind : null;
-      for (let i = count - 1; i >= 0; i -= 1) {
+      // (one particle's tick - matter's, then the effects', each pool from its last down, as one pool
+      // was: a death takes the last's place, already stepped)
+      const one = (i) => {
         const fl = flags[i];
         // (at half rate, an effect steps every other tick, with the two ticks' time - see HALF_ON)
-        const slow = half && cell[i] === 0 && chunkOf[i] < 0;
-        if (slow && ((i + parity) & 1) === 1) continue;
+        const slow = half && i >= E0;
+        if (slow && ((i + parity) & 1) === 1) return;
         const dt = slow ? dtStep * 2 : dtStep;
         age[i] += dt;
         life[i] -= dt;
@@ -750,7 +743,7 @@
           if (cx > 0 && cy > 0 && cx < W - 1 && cy < H - 1 && (mat[cy * W + cx] & ID_MASK) === M.AIR) {
             PW.set(world, cx, cy, M.STEAM | 3 << 6); PW.setHeat(world, cx, cy, temp[i]);
             kill(i);
-            continue;
+            return;
           }
         }
         if (fl & (F.SMOKE | F.FIRE)) {
@@ -761,10 +754,10 @@
               life[i] = SMOKE_LIFE[0] + (PW.hash2(i, count) & 255) / 255 * (SMOKE_LIFE[1] - SMOKE_LIFE[0]);
               vx[i] *= 0.5; vy[i] *= 0.5;
             } else kill(i);
-            continue;
+            return;
           }
           stepGas(i, fl, dt);
-          continue;
+          return;
         }
         if (fl & F.BUBBLE) {
           // Rise towards terminal speed, wobbling; water currents are not modelled per cell.
@@ -784,17 +777,17 @@
           }
           px[i] = nx; py[i] = ny;
           if (here !== M.WATER || life[i] <= 0) kill(i);   // reached air: pop
-          continue;
+          return;
         }
         // (a leaf on the water rides it: see floatLeaf)
-        if (fl & F.FLOAT) { floatLeaf(i, dt); continue; }
+        if (fl & F.FLOAT) { floatLeaf(i, dt); return; }
         // (a leaf lying on something - stopped dead there - stays till its time is up, unless what
         // it lies on is gone)
         if ((fl & F.LEAF) && vx[i] === 0 && vy[i] === 0) {
           const cx = px[i] | 0, cy = (py[i] | 0) + 1;
           if (cy >= H || cx < 1 || cx >= W - 1 || !open(mat[cy * W + cx] & ID_MASK, fl)) {
             if (life[i] <= 0) kill(i);
-            continue;
+            return;
           }
         }
         // What it is, and what it is flying through. In a liquid the weight of what it pushes
@@ -805,8 +798,9 @@
         const ax = px[i] | 0, ay = py[i] | 0;
         const around = ay >= 0 && ay < H && ax >= 0 && ax < W ? mat[ay * W + ax] & ID_MASK : M.AIR;
         const inLiquid = phase[around] === PW.PHASE.LIQUID;
-        // (a hot lump in water is quenched: its heat goes into the water about it, which boils)
-        if (inLiquid && temp[i] > 100) { PW.addHeat(world, px[i] | 0, py[i] | 0, (temp[i] - 100) * 0.5); temp[i] = 100 + (temp[i] - 100) * 0.5; }
+        // (a hot lump in water is quenched: its heat goes into the water about it, which boils - a
+        // spark, an effect, is only put out: it writes nothing to the world, see SIZE)
+        if (inLiquid && temp[i] > 100) { if (i < E0) PW.addHeat(world, px[i] | 0, py[i] | 0, (temp[i] - 100) * 0.5); temp[i] = 100 + (temp[i] - 100) * 0.5; }
         let g = GRAVITY * (fl & F.LEAF ? 0.25 : 1);
         if (inLiquid && ownWeight && !(fl & F.WATER)) g *= 1 - weight[around] / ownWeight;
         const buoyant = g < 0;
@@ -883,7 +877,7 @@
             // hatch - drips straight down out of it: the grating breaks its run - see pw-sim's grate)
             if (id === M.PLATFORM || hatch) vx[i] = 0;
             // Fast heavy debris knocks down plants and smashes lamps and fittings it flies through.
-            if ((fl & F.DAMAGE) && (Math.abs(vx[i]) + Math.abs(vy[i])) > SMASH && decoAt(deco, cx, cy)) {
+            if ((fl & F.DAMAGE) && i < E0 && (Math.abs(vx[i]) + Math.abs(vy[i])) > SMASH && decoAt(deco, cx, cy)) {
               // (the blow: its speed and weight - a fast lump of rubble about 1.5)
               const blow = Math.hypot(vx[i], vy[i]) / BLOW_UNIT * Math.max(0.2, weight[cell[i] & ID_MASK] / 80);
               if (!(PW.flora && PW.flora.strike(world, api, cx, cy, blow, vx[i], vy[i]))) {
@@ -900,11 +894,11 @@
           // lands (its kinetic energy: the weight of what struck, times its speed squared).
           const speed = Math.hypot(vx[i], vy[i]);
           // (a chunk's shock is its grains', struck as it shatters: it is not counted twice)
-          if (fl & (F.LAND | F.DAMAGE) && speed > SHOCK_FROM && chunkOf[i] < 0) {
+          if (fl & (F.LAND | F.DAMAGE) && i < E0 && speed > SHOCK_FROM && chunkOf[i] < 0) {
             const key = impactKey(cx, cy);
             impacts.set(key, (impacts.get(key) || 0) + speed * speed * (PW.mat.weight[cell[i] & ID_MASK] / 80) / 40);
           }
-          if ((fl & F.DAMAGE) && speed > CHIP_FROM && structural[id] && id !== M.CORE) chip(cx, cy, id, speed, i);   // (cores break only to blasts)
+          if ((fl & F.DAMAGE) && i < E0 && speed > CHIP_FROM && structural[id] && id !== M.CORE) chip(cx, cy, id, speed, i);   // (cores break only to blasts)
           const blockedX = Math.floor(x + sx) !== Math.floor(x) && !(open(mat[Math.floor(y) * W + cx] & ID_MASK, fl) && !shut(Math.floor(y) * W + cx));
           // A chunk striking something gently enough for its stuff comes to rest whole, a lump;
           // harder, it cracks into smaller chunks that bounce on; a small one shatters, its grains
@@ -948,7 +942,7 @@
             const run = braking ? Math.abs(vx[i]) * FLAT_KEEP : Math.max(Math.abs(vx[i]) * SLIDE_KEEP, RUN_FROM + Math.min(RUN_FROM, Math.abs(vy[i]) * 0.1));
             vx[i] = downhill * run; vy[i] = RUN_DROP;
             x = cx + 0.5 + downhill; y = cy - 0.5;
-            if (run > DUST_RUN && (PW.hash3(cx, cy, age[i] * 60 | 0) & 7) === 0 && open(mat[(cy - DUST_UP) * W + cx] & ID_MASK, fl) && (mat[(cy - DUST_UP) * W + cx] & ID_MASK) === M.AIR && !shut((cy - DUST_UP) * W + cx)) {
+            if (run > DUST_RUN && i < E0 && (PW.hash3(cx, cy, age[i] * 60 | 0) & 7) === 0 && open(mat[(cy - DUST_UP) * W + cx] & ID_MASK, fl) && (mat[(cy - DUST_UP) * W + cx] & ID_MASK) === M.AIR && !shut((cy - DUST_UP) * W + cx)) {
               PW.set(world, cx, cy - DUST_UP, M.DUST | 2 << 6, { quiet: true });
             }
             break;
@@ -960,24 +954,26 @@
           if (!(fl & (F.LAND | F.WATER)) && speed < FIZZLE) { kill(i); removed = true; }
           break;
         }
-        if (removed || floated) continue;
+        if (removed || floated) return;
         px[i] = x; py[i] = y;
         if (life[i] <= 0) {
           // (a leaf still in the air drifts on down until it comes to the ground: nothing hangs in
           // the air, nor goes before it lands)
           if ((fl & F.LEAF) && age[i] < 30) {
             const cx = Math.floor(x), cy = Math.floor(y) + 1;
-            if (cy < H && cx > 0 && cx < W - 1 && OPEN[mat[cy * W + cx] & ID_MASK] && !shut(cy * W + cx)) { life[i] = 0.5; continue; }
+            if (cy < H && cx > 0 && cx < W - 1 && OPEN[mat[cy * W + cx] & ID_MASK] && !shut(cy * W + cx)) { life[i] = 0.5; return; }
           }
           // (a drop of water shut in where it ends - buried by a heap, closed in by what was built
           // over it - comes out into the nearest open cell round it; with none, it waits and
           // tries again: the water is never lost)
-          if ((fl & F.WATER) && !land(i, x, y) && !landNear(i, x, y)) { life[i] = 1; continue; }
+          if ((fl & F.WATER) && !land(i, x, y) && !landNear(i, x, y)) { life[i] = 1; return; }
           if ((fl & F.LAND) && !(fl & F.WATER)) land(i, x, y);
           kill(i);
         }
-      }
-      stats.count = count;
+      };
+      for (let i = count - 1; i >= 0; i -= 1) one(i);
+      for (let i = E0 + ecount - 1; i >= E0; i -= 1) one(i);
+      stats.count = count; stats.effects = ecount;
       // (whether the next step takes the effects at half rate: see HALF_ON)
       if (!PW.DETERMINISTIC) { const ms = performance.now() - t0; effectsHalf = effectsHalf ? ms > HALF_OFF : ms > HALF_ON; stats.effectsHalf = effectsHalf; }
     }
@@ -1059,10 +1055,12 @@
     // Every particle in view (x0, y0)-(x1, y1), as the cells it covers in its colour now: put(c, x, y).
     function plot(put, x0, y0, x1, y1) {
       const effects = detail.effects;
-      for (let i = 0; i < count; i += 1) {
+      // (matter's pool, then the effects': see SIZE)
+      for (let n = 0, all = count + ecount; n < all; n += 1) {
+        const i = n < count ? n : E0 + n - count;
         const x = px[i], y = py[i];
         if (x < x0 - 64 || x > x1 + 64 || y < y0 - 64 || y > y1 + 64) continue;
-        if (effects < 1 && cell[i] === 0 && chunkOf[i] < 0 && (effects <= 0 || (i & 1) === 1)) continue;
+        if (effects < 1 && i >= E0 && (effects <= 0 || (i & 1) === 1)) continue;
         if (chunkOf[i] >= 0) {
           // (a chunk: each of its cells, on the grid)
           const c = chunkOf[i], base = c * CHUNK_CELLS, ax = Math.floor(x), ay = Math.floor(y);
@@ -1100,7 +1098,10 @@
       for (let i = 0; i < count; i += 1) if ((flags[i] & F.WATER) && px[i] >= x0 && px[i] <= x1 + 1 && py[i] >= y0 && py[i] <= y1 + 1) n += 1;
       return n;
     };
-    const api = { spawn, hold, step, draw, drainImpacts, flush: flushDebris, F, stats, listeners, get count() { return count + pend.n + held.n; }, airWater, capacity, px, py, vx, vy, flags, detail };
+    // (every particle in flight, matter's and the effects': fn(i) - for what looks at them all, the
+    // tests; what the world does counts matter alone - count)
+    const scan = (fn) => { for (let i = 0; i < count; i += 1) fn(i); for (let i = E0; i < E0 + ecount; i += 1) fn(i); };
+    const api = { spawn, hold, step, draw, drainImpacts, flush: flushDebris, F, stats, listeners, get count() { return count + pend.n + held.n; }, get effects() { return ecount; }, scan, airWater, capacity, px, py, vx, vy, flags, detail };
     return api;
   }
 

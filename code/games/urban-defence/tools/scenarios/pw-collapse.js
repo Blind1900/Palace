@@ -162,7 +162,8 @@ if (ruined.length) await view('co-cores-risen', ruined[0].cores[0].x, ruined[0].
 const smokeIn = (x0, x1, y0, y1) => {
   const P = pwApp.particles, F = PW.PARTICLE;
   let n = countIn(x0, x1, y0, y1, [M.SMOKE]);
-  for (let i = 0; i < P.stats.count; i += 1) if ((P.flags[i] & F.SMOKE) && P.px[i] >= x0 && P.px[i] <= x1 && P.py[i] >= y0 && P.py[i] <= y1) n += 1;
+  // (smoke is an effect, in its own pool: scan looks at both)
+  P.scan((i) => { if ((P.flags[i] & F.SMOKE) && P.px[i] >= x0 && P.px[i] <= x1 && P.py[i] >= y0 && P.py[i] <= y1) n += 1; });
   return n;
 };
 const smoke30 = smokeIn(A.body.left - sci(600), A.body.right + sci(600), A.ground - sci(900), A.ground);
