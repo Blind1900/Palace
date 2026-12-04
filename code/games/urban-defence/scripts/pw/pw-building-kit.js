@@ -7,13 +7,13 @@
 
   const S = Object.freeze({
     TROOPER: 25,      // standing trooper height (GIF art, 1:1)
-    FLOOR: 40,        // floor-to-floor pitch (about 2.9 m)
+    FLOOR: 44,        // floor-to-floor pitch (about 3.1 m - the user's real-world storey, 2026-12-04: about 22 cells at the game's scale 2)
     SLAB: 4,          // floor slab thickness
-    CLEAR: 36,        // clear height inside a storey
+    CLEAR: 40,        // clear height inside a storey (20 at scale 2)
     WALL: 6,          // exterior wall thickness (lower storeys)
     WALL_UPPER: 5,    // exterior wall thickness (upper half of tall towers)
     DOOR_H: 30,       // door opening height
-    STAIR_RUN: 40,    // a flight rises one storey over 40 columns (45 degrees)
+    STAIR_RUN: 44,    // a flight rises one storey over 44 columns (45 degrees)
     STEP: 4,          // step rise and tread
     STAIR_THICK: 4,
     LANDING: 10,
