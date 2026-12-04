@@ -114,8 +114,11 @@
     const natural = (x) => nat[Math.max(0, Math.min(nat.length - 1, x - nx0))];
     // (the ground beside the lot, the lowest of its next few columns: a spike there - a lump a re-seat's
     // backfill left - is not a hillside to wall in; the wall cut against one stood proud over the
-    // street beyond it, a step no hull could climb: k=2 seed 7, the lab's lot 9)
+    // street beyond it, a step no hull could climb: k=2 seed 7, the lab's lot 9. The old scale (?scale=1)
+    // keeps its one column: there the wider call changed which hillsides are walled, and an enemy hull
+    // ramming in on seed 3 met "no room" in a house it used to crush through)
     const outside = (side) => {
+      if (SCALE_K === 1) return natural(side < 0 ? x0 - 1 : x1 + 1);
       let g = -Infinity;
       for (let d = 1; d <= Li(6); d += 1) g = Math.max(g, natural(side < 0 ? x0 - d : x1 + d));
       return g;
