@@ -827,7 +827,10 @@
     const dy = new Int16Array(n);
     const hold = new Uint8Array(n);   // 1: this column's floor stays at G
     const ROLE = PW.buildingKit.ROLE;
-    const bandTop = canvas.ground - S.FLOOR + S.SLAB;
+    // (the rescale: the kit's storey is in today's rows - over the canvas's own reduction; at k=2 the
+    // whole-storey band reached up over the low wing's roof and walked its turret plate diagonal)
+    const ks = canvas.scaled || 1;
+    const bandTop = canvas.ground - Math.round(S.FLOOR / ks) + Math.round(S.SLAB / ks);
     const holdSpan = (a, b) => { for (let x = Math.max(x0, a); x <= Math.min(x1, b); x += 1) hold[x - x0] = 1; };
     // walls and frames hold the line (their courses stay level; their feet already run down)
     for (let cx = 0; cx < canvas.width; cx += 1) {
@@ -875,8 +878,11 @@
   // glow and the floor finish ride with their rows.
   function applyFloorFollow(canvas, follow, worldX) {
     const S = PW.buildingKit.S;
+    // (the storey and a hall's raise in today's rows - the meta is never reduced - over the canvas's
+    // own reduction, as in floorProfile)
+    const ks = canvas.scaled || 1;
     const raise = (canvas.meta && canvas.meta.hallRaise) || 0;
-    const bandTop = canvas.ground - (S.FLOOR + raise) + S.SLAB;
+    const bandTop = canvas.ground - Math.round((S.FLOOR + raise) / ks) + Math.round(S.SLAB / ks);
     const bandBot = Math.min(canvas.height - 1, canvas.ground + Li(2));   // the floor's own embed rows
     const c = { ...canvas, mat: canvas.mat.slice(), paint: canvas.paint.slice(), back: canvas.back.slice(),
       deco: canvas.deco.slice(), role: canvas.role.slice(),
