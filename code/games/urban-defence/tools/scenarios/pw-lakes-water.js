@@ -81,6 +81,9 @@ if (lake) {
   const city = r && r.city;
   if (city) {
     const water0 = pwApp.countWater();
+    // (past the flip the farms' water roots drink from the lakes - PS's: each cell they take is gone
+    // from the lake on purpose; what they drank meanwhile is counted back)
+    const drunk = () => (world.roots && world.roots.stats ? world.roots.stats.drunk || 0 : 0), drunk0 = drunk();
     while (city.level < 5) eng._levelUp(city);
     for (let s = 0; s < 300 && !(world.bridgeWorks || []).some((br) => br.x0 < lake.x && br.x1 > lake.x); s += 1) secs(1);
     const br = (world.bridgeWorks || []).find((q) => q.x0 < lake.x && q.x1 > lake.x);
@@ -90,7 +93,7 @@ if (lake) {
       check(br.built, `its mini cores lay the deck out from both banks till it stands (${br.laid.filter(Boolean).length}/${br.laid.length} columns)`);
       // (PS's find, 2026-11-25: the old deck write deleted the lake cells it was laid into)
       secs(4);
-      check(pwApp.countWater() >= water0 - area(60), `the legs push the lake's water aside, never delete it (${water0} -> ${pwApp.countWater()} water cells)`);
+      check(pwApp.countWater() + (drunk() - drunk0) >= water0 - area(60), `the legs push the lake's water aside, never delete it (${water0} -> ${pwApp.countWater()} water cells${drunk() > drunk0 ? `, ${drunk() - drunk0} drunk by the farms' roots` : ''})`);
       await view('n136-bridge', (br.x0 + br.x1) / 2, br.y - sci(30), 3);
       // the town falls: the bridge stays
       city.fallen = true;

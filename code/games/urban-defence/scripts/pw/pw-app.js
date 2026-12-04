@@ -52,6 +52,10 @@
         // (the roots run wherever the retirement is on - they are its income - and on ?roots=1 alone
         // for PS's tests at any scale)
         if (PW.ROOTS === undefined) PW.ROOTS = PW.RETIRED || (rootsOn && !!PW.roots);
+        // (the underground lakes and their wells go with the mines once the farms' water roots are
+        // in - PS's: a farm with no lake in reach grows them to the nearest; flags=DRY_AQUIFERS:0
+        // keeps them)
+        if (PW.DRY_AQUIFERS === undefined) PW.DRY_AQUIFERS = !!PW.RETIRED && !!(PW.roots && PW.roots.watered);
         const chunks = (n) => Math.max(PW.CHUNK, Math.round(n / PW.CHUNK) * PW.CHUNK);
         world = SC.world > 1 ? PW.createWorld(chunks((opts.width || 36096) / SC.world), chunks(4096 / SC.world))
           : PW.createWorld(opts.width || 36096, 4096);
