@@ -949,7 +949,7 @@
     for (let k = 0; k < 64; k += 1) ROOM[k] = OPEN[k] || phase[k] === PW.PHASE.LIQUID ? 1 : 0;
     const finished = (b) => !!(b && b.body && b.canvas && (b.health === undefined || b.health >= 1) && !b.ruined && !b.site && !b.siteWanted
       && !(PW.isGrowing && PW.isGrowing(world, b)));
-    let clearAt = 0;
+    let clearAt = 0, soonAt = 0;
     // (the owner of cell (x, y), read straight from its chunk: the clearing looks at many)
     const OWNERS = world.owner, CX = world.chunksX;
     // (a look over building b begun again - in its last look's arrays, the same size; or, that look
@@ -1023,10 +1023,13 @@
       const clearing = world.clearing || (world.clearing = new Map());
       // (first those being cleared, looked over again - what is in them moved since - and those told
       // of lately - struck, pushed, a neighbour come down on them; half the looking at most, the round
-      // below the rest)
-      let soon = CLEAR_LOOK / 2;
-      for (let n = 0; n < all.length && soon > 0; n += 1) {
-        const b = all[n];
+      // below the rest - each tick begun past the one the last tick's ran out at: the first being
+      // cleared in the list had it all, tick after tick, looked over again and again, and one after it
+      // waited on it - a stone slid back into a tower lay there 15 s, its look never done: seed 3 at
+      // ?scale=2)
+      let soon = CLEAR_LOOK / 2, n = 0;
+      for (; n < all.length && soon > 0; n += 1) {
+        const b = all[(soonAt + n) % all.length];
         if (b && b.clear && b.clear.phase !== 'carry' && clearing.has(b.id)) {
           if (!finished(b)) { b.clear = null; continue; }
           const u = lookOver(b, b.clear, soon); soon -= u; look -= u;
@@ -1038,6 +1041,7 @@
         const u = lookOver(b, b.clear, soon); soon -= u; look -= u;
         if (b.clear.phase === 'carry') b.clearSoon = false;
       }
+      if (soon <= 0) soonAt = (soonAt + n) % all.length;
       // (then looking over: one building at a time, round them all - how long a round takes kept)
       for (let n = 0; n < all.length && look > 0; n += 1) {
         if (clearAt % all.length === 0) { stats.clearRound = tick - (stats.clearRoundAt ?? tick); stats.clearRoundAt = tick; }
