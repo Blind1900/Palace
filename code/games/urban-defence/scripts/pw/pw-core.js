@@ -1000,14 +1000,16 @@
   // all at once. PW.sc(n): today's n at this scale; PW.sci(n): the same in whole cells, never under 1;
   // PW.mci(n): a mech's, in whole cells.
   // (the user's correction, 2026-12-03: "the pixels used are 4x less, and the map is 3.5x smaller, not
-  // 5x" - 4x fewer pixels to a unit is 2 to a side: ?scale=2, the map 3.5 as the 5 it replaces. Mechs
-  // are open: till they are ruled, the same share of the rest's as at 4 (3.3 of 4). ?world= and ?mech=
-  // set either for a test)
+  // 5x" - 4x fewer pixels to a unit is 2 to a side: ?scale=2, the map 3.5 as the 5 it replaces, in its
+  // width and its height (the user's, 2026-12-03). The mechs at ?scale=2 2x smaller, as everything else
+  // (the user's pick b, 2026-12-03, on PS's test of the three: at 1.65 a mech stood a cell over a base's
+  // hall, at full size it stepped over the walls meant to stop it); at 4 the 3.3 ruled before. ?world=
+  // and ?mech= set either for a test)
   {
     const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
     const asked = q ? Number(q.get('scale')) : 0, askedWorld = q ? Number(q.get('world')) : 0, askedMech = q ? Number(q.get('mech')) : 0;
-    const k = asked > 1 ? asked : 1, WORLD = { 2: 3.5, 4: 5 };
-    const mech = k === 1 ? 1 : askedMech > 0 ? askedMech : k * 3.3 / 4;
+    const k = asked > 1 ? asked : 1, WORLD = { 2: 3.5, 4: 5 }, MECH = { 2: 2, 4: 3.3 };
+    const mech = k === 1 ? 1 : askedMech > 0 ? askedMech : MECH[k] || k * 3.3 / 4;
     const world = k === 1 ? 1 : askedWorld > 0 ? askedWorld : WORLD[k] || k * 5 / 4;
     PW.SCALE = Object.freeze({ k, mech, world });
     // (a ground's cohesion is a length - the cells it holds out over a void: k times fewer of the
