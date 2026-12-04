@@ -151,6 +151,38 @@
   }
 
   // ---- Moving ----------------------------------------------------------------------------------------
+  // ---- Out from under a building coming down (the user's, 2026-12-04: "soldiers should be aware
+  // that a nearby building is going to fall on top of them and will move out of the way") ----------
+  // A building about to come down - a tank waiting to push it over (see pw-tank's buildingHold), its
+  // frame giving way (pw-structure) - is said to be falling: world.fallZones, where it may come down,
+  // out from its body as far as it is tall either way. A man in one walks out past its nearer end
+  // and, out of it, does not walk back in while it is coming down; then he goes on his way (his
+  // route is kept). A man in hand goes where he is told.
+  const FALL_PAD = sci(10);     // cells: out of a falling building's reach, a man keeps this far off its edge
+  const FALL_SAY = 30;          // ticks a warning holds (said again each tick it is still coming down)
+  function fallZone(b) {
+    const ground = b.ground ?? b.body.bottom, tall = Math.max(sci(20), ground - b.body.top);
+    return { x0: b.body.left - tall, x1: b.body.right + tall, y0: b.body.top - sci(20), y1: ground + sci(20) };
+  }
+  function warn(world, b, ticks = FALL_SAY) {
+    if (!b || !b.body) return;
+    const zones = world.fallZones || (world.fallZones = []), until = (world.tick || 0) + ticks;
+    const z = zones.find((q) => q.by === b.id);
+    if (z) { Object.assign(z, fallZone(b)); z.until = Math.max(z.until, until); } else zones.push({ by: b.id, until, ...fallZone(b) });
+  }
+  function dodgeFall(world, t) {
+    const zones = world.fallZones;
+    if (!zones || !zones.length || t === held || t.climbing || t.drilling) { t.dodging = false; return; }
+    const now = world.tick || 0;
+    for (const z of zones) {
+      if (z.until < now || t.y < z.y0 || t.y > z.y1) continue;
+      // (in it: out past its nearer end)
+      if (t.x >= z.x0 && t.x <= z.x1) { t.walk = t.x - z.x0 < z.x1 - t.x ? -1 : 1; t.crouch = false; t.dodging = true; return; }
+      // (just out of it: not back in)
+      if ((t.walk > 0 && t.x < z.x0 && t.x >= z.x0 - FALL_PAD) || (t.walk < 0 && t.x > z.x1 && t.x <= z.x1 + FALL_PAD)) { t.walk = 0; t.dodging = true; return; }
+    }
+    t.dodging = false;
+  }
   function stepOne(world, t, dt) {
     if (t.dead) { t.deadFor += dt; return; }
     if (t.reload > 0) { t.reload -= dt; if (t.reload <= 0) { const n = Math.min(MAG - t.mag, t.ammo); t.mag += n; t.ammo -= n; } }
@@ -160,6 +192,7 @@
     wade(world, t);
     if (t.buried || buriedNow(world, t)) { dig(world, t, dt); return; }
     if (t.route) follow(world, t, dt);
+    dodgeFall(world, t);
     if (t.working) workStep(world, t, dt);
     if (t.drilling) drillStep(world, t, dt);
     if (!t.drill && world.pickups && world.pickups.length) pickUp(world, t);
@@ -540,8 +573,9 @@
   function follow(world, t, dt) {
     const r = t.route, w = r.legs[r.at];
     if (!w) { t.route = null; t.walk = 0; t.wantUp = 0; t.arrived = true; return; }
-    // (held up: no headway for a while - it looks for the way again from where it is)
-    if (Math.abs(t.x - r.lastX) + Math.abs(t.y - r.lastY) > sc(1.5)) { r.lastX = t.x; r.lastY = t.y; r.idle = 0; }
+    // (held up: no headway for a while - it looks for the way again from where it is; not while it
+    // waits out a building coming down - see dodgeFall)
+    if (Math.abs(t.x - r.lastX) + Math.abs(t.y - r.lastY) > sc(1.5) || t.dodging) { r.lastX = t.x; r.lastY = t.y; r.idle = 0; }
     else if ((r.idle += dt) > REPLAN_IDLE) {
       const tries = r.tries + 1;
       if (tries > REPLAN_TRIES || !goTo(world, t, r.goal.x, r.goal.y)) { t.route = null; t.walk = 0; t.lost = true; return; }
@@ -912,6 +946,8 @@
   function step(world, dt) {
     if (PW.shots && PW.shots.addTarget && !target.added) { PW.shots.addTarget(target); target.added = true; }
     const list = world.troops;
+    // (warnings of buildings no longer coming down let go - see warn)
+    if (world.fallZones && world.fallZones.length) world.fallZones = world.fallZones.filter((z) => z.until >= (world.tick || 0));
     if (list && list.length) {
       current = world;
       for (const t of list) {
@@ -1118,6 +1154,6 @@
   // (driving it by code, as the keys do: walk -1 / 0 / +1)
   function walk(t, dir) { t.route = null; stopDrill(t); t.walk = Math.sign(dir); if (dir) { t.climbing = false; t.wantUp = 0; } }
 
-  PW.troops = { create, step, draw, walk, goTo, plan, underground, inBore, fire, throwGrenade, reload, drill, stopDrill, items, select, use, work, hurt, blast, touches, struck, target, tool, key, click, release, hold, held: () => held, stats,
+  PW.troops = { create, step, draw, walk, goTo, plan, underground, inBore, fire, throwGrenade, reload, drill, stopDrill, items, select, use, work, hurt, blast, touches, struck, target, tool, key, click, release, hold, held: () => held, stats, warn, fallZone,
     clear, blocks, HEIGHT, CROUCH, HALF, WALK, STEP_UP, STEP_DOWN, FALL_SAFE, SAFE_DROP, HP, MAG, GRENADES, DIG_HARD, DRILL_H, SHAFT_W, UNITS };
 })();

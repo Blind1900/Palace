@@ -592,6 +592,33 @@
     }
     return false;
   }
+  // (the user's, 2026-12-04: "a tank will wait until the friendly soldiers are out of the way" - a
+  // building it would push over the way it drives - another side's, or a ruin: the cells ram would
+  // crush, just ahead of its nose - is said to be coming down (PW.troops.warn: the men near it get out
+  // from under it), and with its own side's men still where it may come down, it holds short of it
+  // till they are clear. Pushed over on them, a neutral town's tower going up came down on a group's
+  // own men walking by its tank - three of them, seed 7 at ?scale=2)
+  function buildingHold(world, t, dir) {
+    if (!dir || !t.side || !world.buildings || !PW.troops || !PW.troops.warn) return false;
+    const { mat, width: W, height: H } = world, seen = new Set();
+    let hold = false;
+    // (as far ahead as a tree it holds for: room to brake before its nose is in it)
+    for (let u = dir * sci(56); Math.abs(u) <= sci(90); u += dir) for (let v = -t.art.height; v <= sci(6); v += sci(2)) {
+      const [wx, wy] = toWorld(t, u, v), x = Math.floor(wx), y = Math.floor(wy);
+      if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) continue;
+      const m = mat[y * W + x];
+      if (!isSupport(m) || meets(world, t, x, y, m) !== RAMS) continue;
+      const o = PW.getOwner(world, x, y);
+      if (!(o > 0 && o < 50000) || seen.has(o)) continue;
+      seen.add(o);
+      const b = world.buildings[o - 1];
+      if (!b || !b.body) continue;
+      PW.troops.warn(world, b);
+      const z = PW.troops.fallZone(b);
+      if ((world.troops || []).some((mm) => !mm.dead && mm.side === t.side && mm.x >= z.x0 && mm.x <= z.x1 && mm.y >= z.y0 && mm.y <= z.y1)) hold = true;
+    }
+    return hold;
+  }
   function ram(world, t) {
     const fr = world.fragments, dir = Math.sign(t.v);
     if (!fr || !fr.crush || !dir) return;
@@ -780,6 +807,7 @@
       }
       let goal = want;
       if (want && treeHold(world, t, Math.sign(want))) goal = 0;
+      if (goal && buildingHold(world, t, Math.sign(goal))) { goal = 0; t.waiting = 'its men'; } else t.waiting = null;
       if (t.blocked) {
         const room = Math.max(0, t.room), safe = Math.sqrt(2 * BRAKE * grip * room);
         if (Math.abs(goal) > safe) goal = room < 1 ? 0 : Math.sign(want) * safe;   // (room: whole columns - 1 at any scale)

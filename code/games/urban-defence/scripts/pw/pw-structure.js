@@ -94,6 +94,7 @@
   const DECK = sci(4);          // cells: a raised base's deck, its style not saying
   const LADDER_PAD = sci(3);    // columns either side of a gate hall's ladder its hatch takes
   const LADDER_ROOF = sci(8);   // rows over a ladder's top its hatch may lie in (the floor it comes up through)
+  const FALL_WARN = 180;        // ticks the men near a building giving way are warned off it (its pieces falling)
 
   function createStructure(world, fragments) {
     const { mat, width: W, height: H } = world;
@@ -841,6 +842,9 @@
     // pw-fragments' strike, crumple and breaks).
     function collapse(b, fail, S, state) {
       const { at } = S;
+      // (coming down: the men near it know, and get out from under it while its pieces fall - the
+      // user's, 2026-12-04; see PW.troops.warn)
+      if (PW.troops && PW.troops.warn) PW.troops.warn(world, b, FALL_WARN);
       const yf = fail.y;
       const piece = [], band = [];
       const jags = new Int8Array(S.fx1 - S.fx0 + 1);
