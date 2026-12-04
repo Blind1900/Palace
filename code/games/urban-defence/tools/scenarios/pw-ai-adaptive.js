@@ -63,6 +63,9 @@ if (PW.mechs) {
 // (its town's own guns held, as a hack holds them: N155's watch-tower base stands its hall turret at
 // the town's front, and its rounds at the man finished the hurt tank behind him first - seed 3)
 for (const u of world.defence || []) if (!u.dead && u.side === 'right' && Math.abs(u.x - hx) < sci(900) && PW.units && PW.units.disable) PW.units.disable(u, 10);
+// (and nothing of the part before still in the air: at k=2 on seed 11 the mech's missile, loosed at
+// the tank just set dead, was still over hx and struck the new one before its commander looked - PS's)
+for (const s of world.shots || []) s.done = true;
 const hurt = PW.tanks.create(world, { style: 'modern', side: 'right', x: hx, facing: -dirR });
 hurt.game = { side: 'right', kind: 'tank', order: { type: 'auto' }, goal: null, born: m.clock };
 hurt.hp = (PW.tanks.ARMOUR || 100) * 0.26;   // (under the commander's 0.3 - and a hit or two from gone)
