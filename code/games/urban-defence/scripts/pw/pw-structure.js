@@ -93,6 +93,7 @@
   const FIT_FLING = sc(60), FIT_HOP = sc(10);   // cells/s a fitting coming down is flung sideways (at most) and up
   const DECK = sci(4);          // cells: a raised base's deck, its style not saying
   const LADDER_PAD = sci(3);    // columns either side of a gate hall's ladder its hatch takes
+  const LADDER_ROOF = sci(8);   // rows over a ladder's top its hatch may lie in (the floor it comes up through)
 
   function createStructure(world, fragments) {
     const { mat, width: W, height: H } = world;
@@ -980,7 +981,11 @@
     const STAIR_ROLE = PW.buildingKit && PW.buildingKit.ROLE ? PW.buildingKit.ROLE.STAIR : -1;
     const treadAt = (b, x, y) => { const c = b.canvas, cx = x - b.ox, cy = y - b.oy; return !!c.role && cx >= 0 && cy >= 0 && cx < c.width && cy <= c.ground && c.role[cy * c.width + cx] === STAIR_ROLE; };
     // (column x under a ladder of building b's - a gate hall's, up through the hatch in its ceiling)
-    const ladderAt = (b, x) => (b.canvas.ladders || []).some((l) => x >= l.x0 + b.ox - LADDER_PAD && x <= l.x1 + b.ox + LADDER_PAD);
+    // (by its rows too: the ladder's own, and the floor over its top its hatch is in - a stairwell's
+    // opening in the same columns storeys higher is an opening, not its hatch; at ?scale=2 a tower's
+    // openings over the gate hall's ladder were taken for hatches, and what was carried dropped down
+    // through every floor of it past the flights)
+    const ladderAt = (b, x, y) => (b.canvas.ladders || []).some((l) => x >= l.x0 + b.ox - LADDER_PAD && x <= l.x1 + b.ox + LADDER_PAD && y >= l.y0 + b.oy - LADDER_ROOF && y <= l.y1 + b.oy);
     // What is carried goes through the stairs and the floors' openings as one carrying it walks (the
     // user's, 2026-11-25: over the stairs, not through them) - each cell of them in the look, a GRATE:
     // - HATCH_WAY: a roof's drain hatch, a gate hall's ladder hatch: carried down through it, as water
@@ -1067,7 +1072,7 @@
           const id = mat[i] & ID_MASK, loose = LOOSE[id] === 1 && !designed(b, x, y, id);
           if (!ROOM[id] && !loose) {
             // (the stairs and the floors' openings - see GRATE: a hatch, an opening, a tread)
-            const kind = !grateAt(x, y, id) ? 0 : treadAt(b, x, y) ? TREAD : id === M.PLATFORM && !ladderAt(b, x) ? OPENING : HATCH_WAY;
+            const kind = !grateAt(x, y, id) ? 0 : treadAt(b, x, y) ? TREAD : id === M.PLATFORM && !ladderAt(b, x, y) ? OPENING : HATCH_WAY;
             if (kind) { dist[c.k] = 0x3fffffff; grates[c.k] = kind; } else dist[c.k] = -1;
             c.roofed[kx] = 1;
             continue;
