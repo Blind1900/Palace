@@ -146,7 +146,9 @@ await view('roots-5-overview', sys.ox, sys.oy + sc(80), 2);
   const lakeWater = (l = lake) => { let n = 0; const x0 = Math.max(1, Math.round(l.x - l.half * 1.3)), x1 = Math.min(W - 2, Math.round(l.x + l.half * 1.3)); for (let y = 1; y < world.height - 1; y += 1) for (let x = x0; x <= x1; x += 1) if ((PW.get(world, x, y) & 63) === M.WATER) n += 1; return n; };
   // (the farm: a record of its own, as a farm's lot stands - no water by it: its well record 'none')
   const fg = world.groundTop[fx], id = world.buildings.length + 1;
-  const farm = { id, type: 'farm', faction: city.faction || 'modern', side: city.faction || 'modern', body: { left: fx - sci(30), right: fx + sci(30), top: fg - sci(20), bottom: fg - 1 }, ground: fg, cores: [] };
+  // (a side of its own: the lab's capital draws on its side's stock the while, and what the farm
+  // hands in is read there alone)
+  const farm = { id, type: 'farm', faction: 'roots-test', side: 'roots-test', body: { left: fx - sci(30), right: fx + sci(30), top: fg - sci(20), bottom: fg - 1 }, ground: fg, cores: [] };
   world.buildings.push(farm);
   (world.wells || (world.wells = new Map())).set(id, { by: 'none' });
   const w0 = lakeWater(), d0 = R.stats.drunk || 0, t1 = world.tick;
