@@ -94,15 +94,19 @@ check(smokeLeft < 150 / (K * K), `the smoke thins away once the fire is out (${s
 const lake = layout.lakes.filter((l) => !l.pond && l.left !== undefined)[0] || layout.lakes.filter((l) => l.left !== undefined)[0];
 // (its level a row of cells: the map's layout at the scale may give it in parts of one)
 const lx = Math.round(lake.x), ly = Math.round(lake.level);
-const waterBefore = pwApp.countWater();
+// (the world's water whole: its cells, the drops in flight, and what the farms' water roots drank
+// meanwhile - into their side's stock, not lost; past the flip they drink from the lakes the while)
+const drunk = () => (world.roots && world.roots.stats && world.roots.stats.drunk) || 0;
+const allWater = () => pwApp.countWater() + pwApp.particles.airWater() + drunk();
+const waterBefore = allWater();
 for (let k = 0; k < 20; k += 1) { heat.heatDisc(lx, ly + sci(3), sc(10), 900); pwApp.stepWorld(3); }
 const steam = count(lx - sci(120), ly - sci(300), lx + sci(120), ly + sci(20), [M.STEAM]);
 check(steam > 20 / (K * K), `heated lake water boils into steam (${steam} steam cells)`);
 await view('fire-steam', lx, ly - sci(30), 5);
 pwApp.stepWorld(60 * 20);
 const steamLeft = count(lx - sci(400), ly - sci(800), lx + sci(400), ly + sci(20), [M.STEAM]);
-const waterAfter = pwApp.countWater();
-check(steamLeft < steam * 0.2 && waterAfter === waterBefore, `steam condenses back into water, none lost (${steam} -> ${steamLeft} steam; water ${waterBefore} -> ${waterAfter})`);
+const waterAfter = allWater();
+check(steamLeft < steam * 0.2 && waterAfter === waterBefore, `steam condenses back into water, none lost (${steam} -> ${steamLeft} steam; water ${waterBefore} -> ${waterAfter}, ${drunk()} drunk by the farms' roots in all)`);
 
 // 3. Gases never block water: rain falls through a smoke cloud.
 const sx = fx + sci(500), sy = world.groundTop[sx] - sci(60);
