@@ -336,6 +336,9 @@
             PW.set(world, x, y, (d < Li(2) ? M.GRASS : d < Li(10) ? M.TOPSOIL : M.SOIL) | ((PW.hash2((x * SCALE_K) >> 3, (y * SCALE_K) >> 3) & 3) << 6), Q);
           }
           PW.refreshGroundTop(world, x);
+          // (kept with the lot, to be taken up when it goes - option A: left behind, every re-seat
+          // banked against the last one's bank, an age-up's chain re-seating every lot)
+          (lot.fill || (lot.fill = [])).push([x, target, g, world.surface0 ? world.surface0[x] : g]);
           if (world.surface0) world.surface0[x] = world.groundTop[x];
           filled = true;
         }
@@ -461,6 +464,33 @@
       for (let y = p.y0; y <= p.y1; y += 1) for (let x = p.x0; x <= p.x1; x += 1) wipe(x, y);
     }
 
+    // Option A (the user's, 2026-12-01; ordered done 2026-12-04): a lot's banks go with it - apronFill's
+    // record - from the top down while each is still its own earth, to the first cell a road, a pipe
+    // or works has taken since. A column another bank has covered since (its top moved) is left be.
+    function takeUpBanks(lot) {
+      const st = world.bankTakeUp || (world.bankTakeUp = { cols: 0, cells: 0, kept: 0 });
+      for (let i = lot.fill.length - 1; i >= 0; i -= 1) {
+        const [x, top, bottom] = lot.fill[i];
+        PW.refreshGroundTop(world, x);
+        if (world.groundTop[x] !== top) { st.kept += 1; continue; }
+        let y = top;
+        for (; y < bottom; y += 1) {
+          const id = PW.get(world, x, y) & 63;
+          if ((id !== M.GRASS && id !== M.TOPSOIL && id !== M.SOIL) || PW.getOwner(world, x, y) || (PW.getFlags(world, x, y) & FLAG.ROAD)) break;
+          PW.set(world, x, y, M.AIR, Q);
+          PW.setLayer(world, 'deco', x, y, 0);
+          st.cells += 1;
+        }
+        st.cols += 1;
+        PW.refreshGroundTop(world, x);
+        if (world.surface0) world.surface0[x] = world.groundTop[x];
+      }
+      lot.fill = null;
+      for (const c of cities) for (const l of [c.main, ...c.rings.left, ...c.rings.right]) {
+        if (l && l !== lot && l.placed && l.groundSig !== undefined) l.groundSig = apronSig(l.placed);
+      }
+    }
+
     // Take a building out of the world and regrow the natural ground under it, so it can be
     // seated again (a level-up, or the centre tightening - N43).
     function eraseLot(lot) {
@@ -494,6 +524,7 @@
         PW.setOwner(world, x, y, 0);
         PW.setFlag(world, x, y, FLAG.LADDER | FLAG.FIXTURE | FLAG.HATCH | FLAG.NOBUILD | FLAG.CARVED, false);
       }
+      if (lot.fill && !PW.NO_BANK_TAKEUP) takeUpBanks(lot);
       // (where the line ran through made ground the lot stood on - above the land's first surface -
       // its trench is backfilled too, so the re-lay below has ground to carve its lanes in)
       const trench = (x) => {

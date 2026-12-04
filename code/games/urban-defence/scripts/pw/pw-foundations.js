@@ -103,6 +103,31 @@
     if (owner) PW.setOwner(world, x, y, owner);
   }
   const ground = (world, x) => world.groundTop[Math.max(0, Math.min(world.width - 1, x))];
+  // The LAND a lot is planned on (the user's option A, 2026-12-01: building generation must not
+  // raise the land). groundTop counts whatever stands on a column - a neighbour's works, a heap, a
+  // bank left by an earlier seat, the capital's terraces - and a lot planned on it was founded up
+  // over its neighbours (k=2 seed 7: lots 50 rows apart on level land, stairs and stage piers on
+  // the lane). The land is the column's first unowned earth that is not a loose heap (rubble,
+  // debris, wreck, slumped soil). (A clamp to the land the world was made with was tried and
+  // dropped: suites and the growth itself legitimately raise land - a sculpted hill, a regraded
+  // terrace - and the clamp planned lots on the land under them.)
+  const PIPE_OWNERS = 60000;   // (pw-pipes' OWNER_BASE: owners from here up are the supply lines)
+  const LOOSE_TOP = new Uint8Array(64);
+  for (const id of [M.RUBBLE, M.DEBRIS, M.RUIN, M.WRECK, M.LOOSE_SOIL, M.LOOSE_STONE]) if (id !== undefined) LOOSE_TOP[id] = 1;
+  function landAt(world, x) {
+    x = Math.max(0, Math.min(world.width - 1, x));
+    if (PW.NO_LAND_AT) return world.groundTop[x];
+    // (a column under another's works reads as the surface record - its basement is not the
+    // lot's ground, and reading down through it would sink the floor)
+    let y = world.groundTop[x];
+    while (y < world.height - 2) {
+      if (PW.getOwner(world, x, y)) return world.surface0 ? world.surface0[x] : world.groundTop[x];
+      const id = PW.get(world, x, y) & ID_MASK;
+      if (PW.mat.phase[id] > PW.PHASE.GAS && !LOOSE_TOP[id]) break;
+      y += 1;
+    }
+    return y;
+  }
 
   // ---- Plan -----------------------------------------------------------------------------------------
   // Where the floor goes for a canvas placed at worldX, and what each side needs. Returns null if
@@ -113,13 +138,15 @@
     let gMin = Infinity, gMax = -Infinity;
     const rows = [];
     for (let x = x0; x <= x1; x += 1) {
-      const g = ground(world, x);
-      if ((PW.get(world, x, g) & ID_MASK) === M.WATER) return null;
+      if ((PW.get(world, x, ground(world, x)) & ID_MASK) === M.WATER) return null;
+      const g = landAt(world, x);
       rows.push(g); gMin = Math.min(gMin, g); gMax = Math.max(gMax, g);
     }
     const sorted = rows.slice().sort((a, b) => a - b);
-    // The ground as it was before any cutting, for the walls and structures around the lot.
-    const nx0 = Math.max(0, x0 - REACH), nat = world.groundTop.slice(nx0, Math.min(world.width, x1 + REACH + 1));
+    // The ground as it was before any cutting, for the walls and structures around the lot - the
+    // land, as above, not what stands on it.
+    const nx0 = Math.max(0, x0 - REACH), nx1 = Math.min(world.width, x1 + REACH + 1), nat = new Int32Array(nx1 - nx0);
+    for (let x = nx0; x < nx1; x += 1) nat[x - nx0] = landAt(world, x);
     const natural = (x) => nat[Math.max(0, Math.min(nat.length - 1, x - nx0))];
     // (the ground beside the lot, the lowest of its next few columns: a spike there - a lump a re-seat's
     // backfill left - is not a hillside to wall in; the wall cut against one stood proud over the
@@ -822,7 +849,10 @@
         const g = ground(world, x);
         if (lineY >= g + 1) break;                 // met the land: the ramp is home
         const go = PW.getOwner(world, x, g);
-        if (go && go !== owner) break;             // a neighbour's works: theirs to keep
+        // a neighbour's works: theirs to keep - but not the supply line: a bundle bared by a bank's
+        // take-up (option A) is buried again under the ramp, its own cells left be (k=1 seed 3: the
+        // ramp stopped at the bared line and a 23-row drop stood at the works' edge)
+        if (go && go !== owner && go < PIPE_OWNERS) break;
         for (let y = lineY; y <= Math.min(world.height - 2, g + Li(2)); y += 1) {
           const id = PW.get(world, x, y) & ID_MASK;
           if (PW.mat.structural[id] || id === M.ORE || id === M.BEDROCK) continue;
@@ -995,6 +1025,11 @@
     const stamp = options.grow ? stampGift(world, canvas, worldX, G, owner)
       : PW.stampBuilding(world, canvas, worldX, G, { owner });
     if (stamp && under && under.posts) stamp.posts = under.posts;   // (N124: see underStructure)
+    // Option A: the canvas's street margin beside the body is stamped at the floor's line, and with
+    // floors planned on the land that line can stand a row or few over the land beside the body - a
+    // paved lid over an open seam, 'no room' to a hull (k=1 seed 7: two rows of asphalt over a one-row
+    // gap at 1798). The seam under a margin's paving is bedded down to the ground.
+    if (!PW.NO_MARGIN_BED) bedMargins(world, canvas, worldX, G, owner, p);
     const beds =canvas.cores.filter((k) => !k.standing && k.vault)
       .map((k) => ({ x0: worldX + k.vault.x0, x1: worldX + k.vault.x1, bottom: G + k.vault.bottom - canvas.ground + Li(11) })).sort((u, v) => u.x0 - v.x0);
     bedUnderbody(world, beds, G, p.natural, owner);
@@ -1005,6 +1040,31 @@
     const cores = canvas.cores.map((c) => ({ x: worldX + c.x, y: G + c.y - canvas.ground }));
     return { stamp, plan: p, walls, under, cores,
       works: [extent.left - (rampReach ? rampReach[0] : 0), extent.right + (rampReach ? rampReach[1] : 0)], grown: !!options.grow };
+  }
+
+  // (see place: what the margin paved, bedded down to the ground - at most a storey's slab deep; a
+  // deeper fall beside a body is the apron ramp's)
+  function bedMargins(world, canvas, worldX, G, owner, p) {
+    const ox = Math.round(worldX), band0 = G - Li(3), DEEP = Li(12);
+    for (let wx = ox; wx < ox + canvas.width; wx += 1) {
+      if (wx >= p.x0 && wx <= p.x1) continue;
+      if (wx < 1 || wx >= world.width - 1) continue;
+      // (the paving's first cell from the floor's line up, then down through it to its last: a street
+      // slab is laid at and under the line)
+      const paved = (y) => PW.getOwner(world, wx, y) === owner && !PW.mat.open[PW.get(world, wx, y) & ID_MASK];
+      let low = -1;
+      for (let y = band0; y <= G + Li(2) && low < 0; y += 1) if (paved(y)) low = y;
+      if (low < 0) continue;
+      while (low < world.height - 3 && paved(low + 1)) low += 1;
+      let y = low + 1;
+      while (y < world.height - 2 && y - low <= DEEP && PW.mat.open[PW.get(world, wx, y) & ID_MASK] && !(PW.getFlags(world, wx, y) & (PW.FLAG.TUNNEL | PW.FLAG.HOLLOW))) y += 1;
+      if (y - low > DEEP || y === low + 1) continue;
+      for (let yy = low + 1; yy < y; yy += 1) {
+        if ((PW.get(world, wx, yy) & ID_MASK) === M.WATER) break;
+        put(world, wx, yy, M.FOUNDATION, [118, 116, 110], owner);
+      }
+      PW.refreshGroundTop(world, wx);
+    }
   }
 
   // N154: a re-found building's blueprint, re-followed on the ground it stands on NOW - the heap it
