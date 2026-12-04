@@ -288,8 +288,10 @@
     if (FENCE && b && (PW.getFlags(world, x, y) & FENCE)) return t && t.side && (b.faction || b.side) === t.side ? GHOST : RAMS;
     // (a ruined building's own cells standing out beyond its body - its wreck, still answering to it,
     // a stub of it proud of the street - are a ruin to every tank, its own side's too: rammed, as
-    // little in its way as a ruin is)
-    if (b && b.ruined && b.body && (x < b.body.left || x > b.body.right)) return id !== M.CORE && hardness[id] <= RAM_HARD ? RAMS : PLAIN;
+    // little in its way as a ruin is). Not a site going up: a building a quarter built reads as
+    // ruined (pw-structure's health is what of it stands), and its own side's tanks rammed their
+    // town's new tower over their own men walking by - seed 7's assault group at ?scale=2
+    if (b && b.ruined && !b.site && !b.underConstruction && b.body && (x < b.body.left || x > b.body.right)) return id !== M.CORE && hardness[id] <= RAM_HARD ? RAMS : PLAIN;
     if (!b || !(y < b.ground) || !b.body || x < b.body.left || x > b.body.right) return PLAIN;
     if (t && t.side && (b.faction || b.side) === t.side) return GHOST;
     return id !== M.CORE && hardness[id] <= RAM_HARD ? RAMS : PLAIN;
