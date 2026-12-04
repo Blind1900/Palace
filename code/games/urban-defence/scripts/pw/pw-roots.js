@@ -294,12 +294,12 @@
         tip.target = null; return 0;
       }
       let tx = n.x, ty = n.y;
-      // (a water tip: deep, WATER_RUN under the ground, to under its lake's near shore, then up under
-      // the bed - nearer and nearer to each in turn: its best reckoned afresh when it turns)
+      // (a water tip: down to WATER_RUN under the ground where it is, and on at that depth to under its
+      // lake's near shore - then up under the bed. Its best reckoned afresh when it turns up)
       if (n.lake) {
         const half = Math.max(1, Math.round(n.lake.half || 0)), edge = Math.max(0, Math.min(W - 1, Math.round(n.x + (Math.sign(tip.x - n.x) || 1) * half)));
         const under = Math.abs(tip.x - n.x) <= half;
-        if (!under) { tx = edge; ty = Math.max(n.y, world.groundTop[edge] + WATER_RUN); }
+        if (!under) { tx = edge; ty = Math.max(n.y, world.groundTop[Math.max(0, Math.min(W - 1, tip.x))] + WATER_RUN); }
         if (tip.under !== under) { tip.under = under; tip.best = Math.hypot(tx - tip.x, ty - tip.y); tip.since = 0; }
       }
       const wander = tip.since >= STUCK;
