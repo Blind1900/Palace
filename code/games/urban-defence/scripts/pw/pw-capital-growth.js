@@ -2716,6 +2716,7 @@
           if (!A.placed || !B.placed || A.jointWith || B.jointWith) continue;
           if (A.level < 2 || B.level < 2) continue;
           if (stillBuilding(A) || stillBuilding(B)) continue;   // N73: joints weld finished towers
+          if (heaped(A) || heaped(B)) continue;   // (nor one still coming down off its heap: welded at its height, it held it there)
           const [L2, R2] = A.placed.worksR < B.placed.worksR ? [A, B] : [B, A];
           const gap = R2.placed.worksL - L2.placed.worksR - 1;
           if (gap < JOINT_MIN || gap > JOINT_MAX) continue;

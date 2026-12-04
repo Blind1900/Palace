@@ -59,6 +59,25 @@
     // wall parts around the pipe; the pipe sleeves on through the works.
     const was = PW.get(world, x, y) & ID_MASK;
     if (was === M.PIPE || (PW.getFlags(world, x, y) & PW.FLAG.HOLLOW)) return;
+    // (water where the works go is never destroyed: it is lifted to the top of its column, as the
+    // crews' restore does - PS's find: a lot by the shore laid its under-structure over 21 cells of
+    // the lake on seed 7 at k=2. Past the default only, till the flip: at k=1 it moves the capital
+    // lab's growth from 90 s on, seed 7)
+    // (shut in under works already laid over it, it goes to the lake's surface beside, nearest first)
+    if (SCALE_K > 1 && was === M.WATER) {
+      const cell = PW.get(world, x, y);
+      for (let d = 0; d <= Li(96); d += 1) {
+        let done = false;
+        for (const cx of d ? [x - d, x + d] : [x]) {
+          if (cx < 1 || cx >= world.width - 1) continue;
+          let top = y;
+          if ((PW.get(world, cx, top) & ID_MASK) !== M.WATER && cx !== x) continue;
+          while (top > 1 && (PW.get(world, cx, top - 1) & ID_MASK) === M.WATER) top -= 1;
+          if ((PW.get(world, cx, top - 1) & ID_MASK) === M.AIR) { PW.set(world, cx, top - 1, cell, { quiet: true }); done = true; break; }
+        }
+        if (done) break;
+      }
+    }
     PW.set(world, x, y, mat, { quiet: true });
     PW.setLayer(world, 'paint', x, y, rgb(color));
     PW.setLayer(world, 'deco', x, y, 0);
@@ -94,7 +113,16 @@
     // The ground as it was before any cutting, for the walls and structures around the lot.
     const nx0 = Math.max(0, x0 - REACH), nat = world.groundTop.slice(nx0, Math.min(world.width, x1 + REACH + 1));
     const natural = (x) => nat[Math.max(0, Math.min(nat.length - 1, x - nx0))];
-    const outside = (side) => natural(side < 0 ? x0 - 1 : x1 + 1);
+    // (the ground beside the lot, the lowest of its next few columns: a spike there - a lump a re-seat's
+    // backfill left - is not a hillside to wall in; the wall cut against one stood proud over the
+    // street beyond it, a step no hull could climb: k=2 seed 7, the lab's lot 9. Past the default
+    // only - today's worlds keep their one column until the flip)
+    const outside = (side) => {
+      if (SCALE_K === 1) return natural(side < 0 ? x0 - 1 : x1 + 1);
+      let g = -Infinity;
+      for (let d = 1; d <= Li(6); d += 1) g = Math.max(g, natural(side < 0 ? x0 - d : x1 + d));
+      return g;
+    };
     // A hangar's floor is set at the ground outside its door so vehicles drive out at grade (the
     // building is dug into the hill behind it instead).
     const hangarSide = canvas.hangar ? (canvas.hangar.door.x > (canvas.body.left + canvas.body.right) / 2 ? 1 : -1) : 0;
