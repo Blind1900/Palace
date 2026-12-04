@@ -501,6 +501,11 @@
       if (pipeSide && world.pipes && world.pipes.releaseBuilding) world.pipes.releaseBuilding(pipeSide, lot.owner);
       // N73: a build job still working this lot dies with it (its coordinates go stale).
       if (world.repair && world.repair.jobs) world.repair.jobs.delete(lot.owner);
+      // (and its mounted turret goes with it, quietly - the mounts' sweep seats one again on the new
+      // plate once it stands. Left for the sweep's next look, a second away, the defence's own base
+      // check found the plate gone first and dropped the head as a wreck across the lane - seed 7 at
+      // k=2, a 400-cell slab in pw-vehicle's way for good)
+      if (world.mountUnits) for (const [key, u] of world.mountUnits) if (key.startsWith(`b${lot.owner}:`) && !u.dead) { u.dead = true; u.hp = 0; }
       // A wing's welds go with it (they live OUTSIDE the lot's own box).
       if (lot.weldL) clearWeld(lot, 'weldL');
       if (lot.weldR) clearWeld(lot, 'weldR');
