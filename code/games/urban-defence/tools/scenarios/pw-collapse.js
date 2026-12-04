@@ -172,9 +172,14 @@ check(dust10 > 1500 / (K * K), `the collapse throws up a dust cloud that hangs (
 check(smoke30 > 200 / (K * K) && (world.smoulders || []).length > 0, `the ruins keep smoking for a while (${smoke30} smoke cells and plume pixels after 30 s, ${(world.smoulders || []).length} smouldering spots)`);
 // ...but not for ever, nor in one standing column: the smouldering dies down within a minute or
 // two and the smoke drifts off and thins away.
+// (its own smouldering: the spots burning at 30 s - a neighbour's site coming down later in the live
+// town, two minutes on, lights its own: seed 11 at ?scale=2, a tower going up 60 cells off shed its
+// storeys at 131 s)
+const own30 = new Set(world.smoulders || []);
 pwApp.stepWorld(60 * 120);
 const smoke150 = smokeIn(A.body.left - sci(600), A.body.right + sci(600), A.ground - sci(900), A.ground);
-check((world.smoulders || []).length === 0 && smoke150 < Math.max(100 / (K * K), smoke30 * 0.2), `the smoke dies down and drifts away (${smoke150} smoke cells and plume pixels after 150 s, ${(world.smoulders || []).length} still smouldering)`);
+const still = (world.smoulders || []).filter((s) => own30.has(s)).length;
+check(still === 0 && smoke150 < Math.max(100 / (K * K), smoke30 * 0.2), `the smoke dies down and drifts away (${smoke150} smoke cells and plume pixels after 150 s, ${still} of its own still smouldering - ${(world.smoulders || []).length} in all)`);
 times.sort((a, b) => a - b);
 const p95 = times[Math.floor(times.length * 0.95)];
 check(p95 < 3, `collapse simulation stays in budget (p95 ${p95.toFixed(2)} ms, max ${times[times.length - 1].toFixed(2)} ms)`);
