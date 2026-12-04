@@ -54,6 +54,10 @@
   // under its site, and at ?scale=2 the map holds four lakes: a neutral farm of seed 7's lies 1452
   // cells from the nearest, past WGM's WELL_REACH. A far farm's roots are long in coming, not never)
   const WATER_SENSE = Infinity;
+  // (rows under the ground line a water root runs on its way to its lake - under the towns' footings
+  // and cellars - coming up to the bed only under the lake: at the least depth it may take, seed 7's
+  // ran into a building's foundations at ?scale=2, a pocket it had no way out of)
+  const WATER_RUN = sci(100);
   const WATER_REACH = COVER + REACH;   // cells: a tip this near water grips it - through the bed, or a bank's COVER
   const DRINK_TIME = 0.55 * K * K;     // s a gripping tip takes to drink a cell of water
   const WATER_PER = K * K;      // water a cell is worth (k^2 of today's at k)
@@ -190,7 +194,7 @@
       return false;
     };
     function newTip(sys, x, y, target) {
-      const tip = { x, y, target, grip: null, timer: 0, best: target ? Math.hypot(target.x - x, target.y - y) : Infinity, since: 0, steps: 0, done: false, visited: new Set(), neck: 0, link: false, own: new Set() };
+      const tip = { x, y, x0: x, y0: y, target, grip: null, timer: 0, best: target ? Math.hypot(target.x - x, target.y - y) : Infinity, since: 0, steps: 0, done: false, visited: new Set(), neck: 0, link: false, own: new Set() };
       sys.tips.push(tip);
       return tip;
     }
@@ -289,7 +293,16 @@
         if ((grips.get(n) || 0) < gripMax(n)) { tip.grip = n; grips.set(n, (grips.get(n) || 0) + 1); tip.timer = 0; return 0; }
         tip.target = null; return 0;
       }
-      const tx = n.x, ty = n.y, wander = tip.since >= STUCK;
+      let tx = n.x, ty = n.y;
+      // (a water tip: deep, WATER_RUN under the ground, to under its lake's near shore, then up under
+      // the bed - nearer and nearer to each in turn: its best reckoned afresh when it turns)
+      if (n.lake) {
+        const half = Math.max(1, Math.round(n.lake.half || 0)), edge = Math.max(0, Math.min(W - 1, Math.round(n.x + (Math.sign(tip.x - n.x) || 1) * half)));
+        const under = Math.abs(tip.x - n.x) <= half;
+        if (!under) { tx = edge; ty = Math.max(n.y, world.groundTop[edge] + WATER_RUN); }
+        if (tip.under !== under) { tip.under = under; tip.best = Math.hypot(tx - tip.x, ty - tip.y); tip.since = 0; }
+      }
+      const wander = tip.since >= STUCK;
       let bx = 0, by = 0, bd = Infinity;
       for (const [dx, dy] of DIRS) {
         const x = tip.x + dx, y = tip.y + dy;
@@ -297,7 +310,9 @@
         const d = Math.hypot(tx - x, ty - y) + (wander ? (PW.hash3(x, y, tip.steps) & 15) : 0);
         if (d < bd) { bd = d; bx = x; by = y; }
       }
-      if (bd === Infinity) { tip.done = true; return 0; }
+      // (boxed in - its own way back the only way: the cells it walked are a dead end, and the next tip
+      // sprouts elsewhere - see sprout)
+      if (bd === Infinity) { tip.done = true; const dead = sys.dead || (sys.dead = new Set()); dead.add(tip.y0 * W + tip.x0); for (const i of tip.visited) dead.add(i); return 0; }
       const c = lay(sys, bx, by);
       if (tip.link) for (let dy = -HALF; dy <= HALF; dy += 1) for (let dx = -HALF; dx <= HALF; dx += 1) tip.own.add((by + dy) * W + bx + dx);
       tip.visited.add(by * W + bx);
@@ -438,7 +453,9 @@
         // (the best body for the whole of it: from the core's place, then its nearest root cell)
         target = aimFor(sys, sys.ox, sys.oy + FAR);
         if (!target) return;
+        // (never from a dead end a tip was boxed in at)
         for (const i of sys.cells) {
+          if (sys.dead && sys.dead.has(i)) continue;
           const x = i % W, y = (i / W) | 0, d = Math.hypot(target.x - x, target.y - y);
           if (d < bd) { bd = d; from = [x, y]; }
         }
