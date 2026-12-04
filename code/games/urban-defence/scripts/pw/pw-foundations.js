@@ -61,10 +61,9 @@
     if (was === M.PIPE || (PW.getFlags(world, x, y) & PW.FLAG.HOLLOW)) return;
     // (water where the works go is never destroyed: it is lifted to the top of its column, as the
     // crews' restore does - PS's find: a lot by the shore laid its under-structure over 21 cells of
-    // the lake on seed 7 at k=2. Past the default only, till the flip: at k=1 it moves the capital
-    // lab's growth from 90 s on, seed 7)
+    // the lake on seed 7 at k=2)
     // (shut in under works already laid over it, it goes to the lake's surface beside, nearest first)
-    if (SCALE_K > 1 && was === M.WATER) {
+    if (was === M.WATER) {
       const cell = PW.get(world, x, y);
       for (let d = 0; d <= Li(96); d += 1) {
         let done = false;
@@ -115,10 +114,8 @@
     const natural = (x) => nat[Math.max(0, Math.min(nat.length - 1, x - nx0))];
     // (the ground beside the lot, the lowest of its next few columns: a spike there - a lump a re-seat's
     // backfill left - is not a hillside to wall in; the wall cut against one stood proud over the
-    // street beyond it, a step no hull could climb: k=2 seed 7, the lab's lot 9. Past the default
-    // only - today's worlds keep their one column until the flip)
+    // street beyond it, a step no hull could climb: k=2 seed 7, the lab's lot 9)
     const outside = (side) => {
-      if (SCALE_K === 1) return natural(side < 0 ? x0 - 1 : x1 + 1);
       let g = -Infinity;
       for (let d = 1; d <= Li(6); d += 1) g = Math.max(g, natural(side < 0 ? x0 - d : x1 + d));
       return g;

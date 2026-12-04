@@ -103,7 +103,8 @@ const out = path.join(os.tmpdir(), 'claude-scratch', 'shots');
 function run(suite, attempt = 1) {
   return new Promise((resolve) => {
     const started = Date.now();
-    // (--scale=4: every suite on the rescaled game, PW.SCALE {4, 3.3, 5}; none given, today's.
+    // (--scale=N: every suite at that scale - none given, the game's default, scale 2 (the user's,
+    // 2026-12-04); --scale=1 the old scale, the identity gate's.
     // --flags=RETIRED passes engine switches through to every suite the same way.)
     const params = (suite.params ? `${suite.params}&seed=${seed}` : `seed=${seed}`) + (args.scale ? `&scale=${args.scale}` : '') + (args.flags ? `&flags=${args.flags}` : '');
     const cap = suite.limit || limit;   // (a long match suite may take more than the usual cap)

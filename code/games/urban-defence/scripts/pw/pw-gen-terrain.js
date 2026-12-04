@@ -1122,7 +1122,7 @@
     }
     // Depth bands, deepest (largest) first so they get their room.
     // (the rescale: the bottom trim leaves the land's line far less ground under it than the bands'
-    // 2000 rows - past the default they are drawn in, in proportion, into the depth there is, so every
+    // 2000 rows - past k=1 they are drawn in, in proportion, into the depth there is, so every
     // band still lies under the flats and the mother lodes are not left to the mountains alone)
     const SCW = (PW.SCALE && PW.SCALE.world) || 1;
     const deep = SCW > 1 ? Math.min(1, (world.height - 90 - layout.baseY) / 2000) : 1;

@@ -44,9 +44,9 @@
       { name: 'allocate', label: 'Laying out the map', run() {
         // 2.2 times the first map's width (16384), in whole chunks: room for the towns to spread into.
         // (the rescale, PW.SCALE: the map's extent over its world factor, in whole chunks - 36096 x
-        // 4096 becomes 7168 x 768 at ?scale=4; at the default nothing changes)
+        // 4096 becomes 10368 x 1152 at the default scale 2 and 7168 x 768 at ?scale=4; ?scale=1 the old map)
         const SC = PW.SCALE || { k: 1, world: 1 };
-        // (the retirement, the user's pick a: on past the default scale once the roots - the economy's
+        // (the retirement, the user's pick a: on past k=1 - the default scale 2 - once the roots - the economy's
         // income after the mines - are in; flags=RETIRED forces it either way for the suites)
         if (PW.RETIRED === undefined) PW.RETIRED = SC.k > 1 && !!PW.roots;
         // (the roots run wherever the retirement is on - they are its income - and on ?roots=1 alone
@@ -361,7 +361,7 @@
   // its module, the box a click finds it by and the box its bracket frames. The small ones
   // come first - a trooper beside a tank is the one picked.
   // (the click boxes round each unit, at the game's scale - PW.SCALE: today's numbers over k, a
-  // mech's over its own factor; identical at the default)
+  // mech's over its own factor; as they were at ?scale=1)
   const us = (n) => (PW.sc ? PW.sc(n) : n), ms = (n) => (PW.SCALE ? n / PW.SCALE.mech : n);
   const defenceBox = (u) => {
     const half = ((PW.defence && PW.defence.TYPES[u.type]) || { length: us(100) }).length / 2;
