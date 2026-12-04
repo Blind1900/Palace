@@ -144,6 +144,8 @@ const town = pump.x < Math.min(...towns) ? Math.min(...towns) : Math.max(...town
 const cutX = Math.round(pump.x + (town - pump.x) * 0.5);
 const cutY = water.ys[cutX - water.x0] + HALF;
 const waterBefore = pwApp.countWater();
+// (past the flip the farms' water roots drink from the lakes on purpose - counted back, in cells)
+const drunk = () => (world.roots && world.roots.stats ? world.roots.stats.drunk || 0 : 0), drunk0 = drunk();
 // (retired: the crews' HM comes from the roots later - granted here, the regrowth itself is the test)
 if (PW.RETIRED) for (const s of ['left', 'right', 'neutral']) { if (world.stock && world.stock[s]) world.stock[s].hm = (world.stock[s].hm || 0) + 500; }
 pwApp.explode(cutX, cutY, sci(12), 1);
@@ -182,7 +184,7 @@ for (let x = cutX - sci(90); x < cutX + sci(90); x += 1) {
   }
 }
 check(steep === 0 && stray === 0, `the regrown bundle is smooth, steps welled, the old pipe taken up (${steep} unwelled steps, ${stray} stray cells)`);
-check(pwApp.countWater() >= waterBefore - 1, `the spilled water is real water, none lost (${waterBefore} -> ${pwApp.countWater()} cells)`);
+check(pwApp.countWater() + (drunk() - drunk0) >= waterBefore - 1, `the spilled water is real water, none lost (${waterBefore} -> ${pwApp.countWater()} cells${drunk() > drunk0 ? `, ${drunk() - drunk0} drunk by the farms' roots` : ''})`);
 await view('pp-repaired', cutX, cutY - sci(6), 6);
 
 // 5. A seed dropped in the wild plants a core, and the bundle grows out to thread it.
