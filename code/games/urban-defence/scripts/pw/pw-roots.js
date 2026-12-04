@@ -343,11 +343,14 @@
         deliverWater(sys, WATER_PER);
       }
     }
-    // (the water at the farm: its side's stock, as the lake pump's delivery is)
+    // (the water at the farm: its side's stock, whole - WGM's pick (b), 2026-12-03: not through the
+    // farm's own core into the line, a packet bound back to its own port; the root itself is what an
+    // enemy cuts, as the pump's line is)
     function deliverWater(sys, n) {
       stats.water += n;
-      const st = world.stock && world.stock[sys.side];
-      if (st) st.water = (st.water || 0) + n;
+      const stock = world.stock || (world.stock = {});
+      const st = stock[sys.side] || (stock[sys.side] = { sm: 0, hm: 0, water: 0 });
+      st.water = (st.water || 0) + n;
     }
     function release(tip) {
       if (!tip.grip) return;

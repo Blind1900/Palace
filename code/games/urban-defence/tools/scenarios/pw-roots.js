@@ -157,11 +157,15 @@ await view('roots-5-overview', sys.ox, sys.oy + sc(80), 2);
   if (farmSys) await view('roots-6-water-roots', (fx + lx) / 2, fg + sc(40), 3);
   // (the drinking: over 20 s, a cell each DRINK_TIME a tip at most; the lake the lower by them all)
   const drinking = farmSys && farmSys.tips.find((t) => t.grip), from = drinking && drinking.grip.lake ? drinking.grip.lake : lake;
-  const d1 = R.stats.drunk || 0, w1 = lakeWater(from);
+  // (what it drinks goes to its side's stock whole - WGM's pick (b))
+  const stockWater = () => ((world.stock || {})[farm.faction] || {}).water || 0;
+  const d1 = R.stats.drunk || 0, w1 = lakeWater(from), s1 = stockWater();
   for (let s = 0; s < 20 * 60; s += 1) pwLab.stepWorld(1);
-  const drunk = (R.stats.drunk || 0) - d1, lost = w1 - lakeWater(from), tipsDrinking = farmSys ? farmSys.tips.filter((t) => t.grip).length || 1 : 1;
-  check(drunk > 0 && drunk <= tipsDrinking * 20 / R.DRINK_TIME + 1 && Math.abs(lost - drunk) <= Math.max(2, drunk * 0.1) && (R.stats.water || 0) >= (drunk + d1 - d0) * K * K,
-    `it drinks the lake through its bed: ${drunk} cells in 20 s by ${tipsDrinking} tip(s) - no faster than ${(1 / R.DRINK_TIME).toFixed(2)} a tip - and the lake is ${lost} cells the lower (${w0} at first); ${R.stats.water} water handed in`);
+  const drunk = (R.stats.drunk || 0) - d1, lost = w1 - lakeWater(from), tipsDrinking = farmSys ? farmSys.tips.filter((t) => t.grip).length || 1 : 1, stocked = stockWater() - s1;
+  check(drunk > 0 && drunk <= tipsDrinking * 20 / R.DRINK_TIME + 1 && Math.abs(lost - drunk) <= Math.max(2, drunk * 0.1) && stocked >= drunk * K * K,
+    `it drinks the lake through its bed: ${drunk} cells in 20 s by ${tipsDrinking} tip(s) - no faster than ${(1 / R.DRINK_TIME).toFixed(2)} a tip - and the lake is ${lost} cells the lower (${w0} at first); its side's stock ${stocked} water the richer (${K * K} a cell)`);
+  // (WGM's stepWells reads the roots for a farm with no well: watered, its field is not dry)
+  info(`the farm's field while its roots drink: ${farm.dry === false ? 'watered (b.dry false)' : farm.dry === true ? 'dry (b.dry true - stepWells not reading the roots yet)' : 'b.dry unset'}`);
   // (the farm gone: its roots die back, and it is watered no more)
   farm.ruined = true;
   for (let s = 0; s < 8 * 60; s += 1) pwLab.stepWorld(1);
