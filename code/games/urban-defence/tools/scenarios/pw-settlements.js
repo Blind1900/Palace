@@ -17,9 +17,12 @@ check(settlements.length === 4, `4 settlements (got ${settlements.length})`);
   const L = pwApp.layout, W = world.width, [fl, fr] = L.flatEnd;
   const intrude = L.mountains.filter((m) => m.x - m.half < fl || m.x + m.half > fr);
   check(Math.abs(fl - W * 0.22) < 2 && intrude.length === 0, `no mountain within 22% of either end (${fl} and ${W - fr} cells of open country; ${intrude.length} intruding)`);
+  // (the land as generated - the open country's own lie, before the bases' lots are cut into it:
+  // at k=2 their cut pits alone, 18 rows deep, read as steep steps on seed 11)
+  const land = (x) => (L.surface ? Math.round(L.surface[x]) : world.groundTop[x]);
   let flatL = 0, flatR = 0;
-  for (let x = 80; x < fl; x += 16) if (Math.abs(world.groundTop[x] - world.groundTop[x - 16]) <= 12) flatL += 1;
-  for (let x = W - 80; x > fr; x -= 16) if (Math.abs(world.groundTop[x] - world.groundTop[x + 16]) <= 12) flatR += 1;
+  for (let x = 80; x < fl; x += 16) if (Math.abs(land(x) - land(x - 16)) <= 12) flatL += 1;
+  for (let x = W - 80; x > fr; x -= 16) if (Math.abs(land(x) - land(x + 16)) <= 12) flatR += 1;
   const nL = Math.floor((fl - 80) / 16), nR = Math.floor((W - 80 - fr) / 16);
   check(flatL > nL * 0.85 && flatR > nR * 0.85, `and it is flat: ${Math.round(flatL / nL * 100)}% / ${Math.round(flatR / nR * 100)}% of its 16-cell steps rise 12 or less`);
   const c = L.centre;
