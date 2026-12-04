@@ -252,8 +252,10 @@ check(movingAfter && restFar, `what waits on a wreck to come to rest can ask (st
     // (poured k / 2 times as long at k > 2: a cell let go there is in the stream's way till the
     // sim's step moves it on - each chunk stepped every k-th tick - so the stream is a k-th of today's
     // in cells, and k = 4's heap, 16 cells high, read its flanks a cell's run at a time: 27 degrees
-    // was a cell off 28. Poured so it is k = 2's in cells - an angle is the same at any scale)
-    for (let t = 0; t < 60 * 10 * Math.max(1, K / 2); t += 1) {
+    // was a cell off 28. Poured so it is k = 2's in cells - an angle is the same at any scale; and at
+    // k = 2 half as long again: its heap of 24 cells, a chunk or two settled on its flank as a shelf,
+    // read 27 on seed 7 - a cell's run more than the heap)
+    for (let t = 0; t < 60 * 10 * (K === 1 ? 1 : Math.max(1.5, K / 2)); t += 1) {
       for (let k = -1; k <= 1; k += 1) if (id(rx + k, rg - sci(200)) === M.AIR) PW.set(world, rx + k, rg - sci(200), M.DEBRIS);
       pwApp.stepWorld(1);
     }
