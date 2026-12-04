@@ -138,7 +138,13 @@
     const looseAt = (x, y) => LOOSE[PW.get(world, x, y) & ID_MASK] === 1 && !PW.getOwner(world, x, y);
     const openAt = (x, y) => PW.mat.phase[PW.get(world, x, y) & ID_MASK] <= PW.PHASE.GAS && !PW.getOwner(world, x, y);
     // (what the bed may come down into: open air, loose wreck, the mound, the bundle - re-laid after)
-    const giveAt = (b, x, y) => !tunnelAt(x, y) && (openAt(x, y) || looseAt(x, y) || bundleAt(x, y)
+    // (open air the bundle holds - the clearance round its bore, re-laid with it after - gives too: at
+    // k=2 on seed 3 one such cell held the whole come-down 39 rows up)
+    const lineAir = (x, y) => {
+      const o = PW.getOwner(world, x, y);
+      return !!o && PW.mat.phase[PW.get(world, x, y) & ID_MASK] <= PW.PHASE.GAS && !!(world.pipes && world.pipes.lines && world.pipes.lines.some((l) => l.owner === o));
+    };
+    const giveAt = (b, x, y) => !tunnelAt(x, y) && (openAt(x, y) || looseAt(x, y) || bundleAt(x, y) || lineAir(x, y)
       || ((PW.get(world, x, y) & ID_MASK) === M.FILL && !PW.getOwner(world, x, y))
       // (the heap's loose stone settled to gravel - PS's physics settles it in time - is still the
       // heap: in the mound's columns over the ground it first stood on. At k=2 on seed 3 a few
