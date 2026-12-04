@@ -497,8 +497,10 @@ const asDrawn = (F) => {
     const legs = X.STYLES.every((s) => lum(L[s].legHi) < lum(L[s].plate) * 0.95 && far(L[s].legLo, X.DUST) < far(L[s].legHi, X.DUST) && lum(L[s].stripe) < lum(L[s].plate) * 0.85);
     check(legs && lights === poses && striped === poses,
       `its legs darker than its plates and dusted toward its feet, a dark stripe along its pod in every pose (${striped} of ${poses}), one lit lens and one amber marker in every pose (${lights} of ${poses}): ${X.STYLES.map((s) => `${s} plates ${lum(L[s].plate).toFixed(0)}, legs ${lum(L[s].legHi).toFixed(0)} then ${far(L[s].legLo, X.DUST).toFixed(0)} from dust (${far(L[s].legHi, X.DUST).toFixed(0)} above), stripe ${lum(L[s].stripe).toFixed(0)}`).join('; ')}`);
-    // (N159's legs, one dusted shade, were 78% of its body's at the least - their lit and shaded edges)
-    check(detail.parts > frames.length * 2 && detail.least >= 0.9,
+    // (N159's legs, one dusted shade, were 78% of its body's at the least - their lit and shaded edges.
+    // Past the default the drawing is k times coarser: the user approved the look at ?scale=2 on
+    // screenshots, 2026-12-04 - its legs 83% of its body's at the least - and that is the bar there)
+    check(detail.parts > frames.length * 2 && detail.least >= (K === 1 ? 0.9 : 0.8),
       `its detail carried through its wings and legs in every pose, as much as on its body (N165): ${detail.parts} wings and legs looked at, the least detailed ${(detail.least * 100).toFixed(0)}% of its body's (${detail.at})`);
     // (the three sides' mechs side by side, for the eye)
     fresh();
