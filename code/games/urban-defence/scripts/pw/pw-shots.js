@@ -67,7 +67,7 @@
   const BREAK_COST = 0.02;      // punch a broken cell costs beyond its hardness
   const CHIP = 1 / (K * K);     // chance a round stopped in a cell breaks it out, past k = 1 (an area's: see bore)
 
-  const stats = { fired: 0, flying: 0, struck: 0, units: 0, broke: 0, glanced: 0, splashed: 0, glass: 0, burst: 0, sank: 0, gone: 0 };
+  const stats = { fired: 0, flying: 0, struck: 0, units: 0, broke: 0, glanced: 0, splashed: 0, glass: 0, burst: 0, sank: 0, gone: 0, coresHit: 0, vaultChips: 0 };
   // (deterministic: no two rounds fly quite alike, the same in every run)
   let seq = 0;
   const rnd = () => (PW.hash3(seq++, 0x5107, 0x2c3) & 0xffff) / 65536;
@@ -327,6 +327,14 @@
   function bore(world, s, x, y, id) {
     const h = hardness[id], particles = world.particles, fl = F();
     const sp = Math.hypot(s.vx, s.vy) || 1;
+    // (the user's enemy cores, 2026-11-29 - the calls are WGM's PW.cores: a core out in the open dies
+    // to any hit - see coreHit; a round into a sealed core's vault - its walls, floor and grating -
+    // chips its share of it - see chipVault)
+    if (PW.cores && PW.cores.vaultAt) {
+      const vault = PW.cores.vaultAt(world, x, y);
+      if (id === M.CORE && openCore(world, x, y, vault)) { coreHit(world, s, x, y); return 'stop'; }
+      if (vault) { chipVault(world, s, x, y, vault); return 'stop'; }
+    }
     // (bedrock and the god's metal take anything; a building going up shrugs off all but a blast)
     const proof = h >= 0.95 || id === M.CORE || (PW.growing && PW.growing(world, x, y));
     // (what a cell costs it is by its length: a cell k times longer, k times the cost - the same
@@ -365,6 +373,73 @@
       puff(particles, x + 0.5 - s.vx / sp, y + 0.5 - s.vy / sp, -s.vx / sp, -s.vy / sp, s.kind === 'bullet' ? 3 : 10, id);
     }
     return 'stop';
+  }
+  // A core out in the open - its vault breached or its building a ruin: unowned core matter, no planted
+  // seed's (PW.cores.exposedAt) - struck by any round is destroyed: all of it there, joined to the
+  // cell struck (CORE_MAX cells at most - an area's, over k^2), goes, and its death blast follows
+  // (pw-cores' deathWatch, the core's cells gone from round its middle).
+  const CORE_MAX = 4000 / (K * K);
+  // (core matter of a core out in the open: unowned and no seed's - or still its building's, in a
+  // vault breached open: what of the ball the breach left the building's is the same ball)
+  const openCore = (world, x, y, vault = PW.cores.vaultAt(world, x, y)) => (vault ? !!vault.core.breach : PW.cores.exposedAt(world, x, y));
+  // (a standing building's core breached open: its matter is all the core matter in its place - the
+  // vault, and the core's own span over and under its middle, pw-cores' columnOf - the ball and what of
+  // it stands over the plate it lies on, the plate between them)
+  const CORE_UP = sci(17), CORE_DOWN = sci(11);
+  function breachedAt(world, x, y) {
+    for (const b of world.buildings || []) {
+      if (!b || !b.cores || !b.body || x < b.body.left - 1 || x > b.body.right + 1) continue;
+      for (const core of b.cores) {
+        const v = core.vault;
+        if (v && core.breach && x >= v.x0 && x <= v.x1 && y >= Math.min(v.lid, core.y - CORE_UP) && y <= Math.max(v.bottom, core.y + CORE_DOWN)) return core;
+      }
+    }
+    return null;
+  }
+  function coreHit(world, s, x, y) {
+    const { width: W } = world, seen = new Set([y * W + x]), todo = [x, y];
+    let n = 0;
+    const core = breachedAt(world, x, y), v = core && core.vault;
+    if (core) {
+      for (let yy = Math.min(v.lid, core.y - CORE_UP); yy <= Math.max(v.bottom, core.y + CORE_DOWN); yy += 1) {
+        for (let xx = v.x0; xx <= v.x1; xx += 1) if ((PW.get(world, xx, yy) & ID_MASK) === M.CORE) { PW.set(world, xx, yy, M.AIR); n += 1; }
+      }
+      todo.length = 0;
+    }
+    // (a ruin's core, risen into the open: the ball the struck cell is of, cell to cell)
+    while (todo.length && n < CORE_MAX) {
+      const cy = todo.pop(), cx = todo.pop();
+      PW.set(world, cx, cy, M.AIR);
+      n += 1;
+      for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
+        const nx = cx + dx, ny = cy + dy, j = ny * W + nx;
+        if ((dx || dy) && !seen.has(j) && (PW.get(world, nx, ny) & ID_MASK) === M.CORE && openCore(world, nx, ny)) { seen.add(j); todo.push(nx, ny); }
+      }
+    }
+    if (world.particles) sparks(world.particles, x + 0.5, y + 0.5, -s.vx * 0.06, -s.vy * 0.06, 8);
+    stats.coresHit += 1;
+  }
+  // A round into a sealed core's vault (PW.cores.vaultAt: { b, core, cells }) breaks out CORE_CHIP of
+  // its foundation - the blueprint's cells there still standing as the building's own, the nearest
+  // the hit first - and stops in it: 4 rounds through the foundation, and the core opens at
+  // PW.cores.BREACH (the user's: "3-4 rounds to break through the foundation"; WGM's breachWatch).
+  const CORE_CHIP = 0.06;
+  function chipVault(world, s, x, y, { b, core, cells }) {
+    const v = core.vault, c = b.canvas;
+    const want = Math.ceil(CORE_CHIP * cells);
+    if (!v || !c || !want) return;
+    const near = [];
+    for (let yy = v.lid; yy <= v.bottom; yy += 1) for (let xx = v.x0; xx <= v.x1; xx += 1) {
+      const lx = xx - b.ox, ly = yy - b.oy;
+      if (lx < 0 || ly < 0 || lx >= c.width || ly >= c.height) continue;
+      const m = c.mat[ly * c.width + lx] & ID_MASK;
+      if (!m || m === M.CORE || PW.getOwner(world, xx, yy) !== b.id || (PW.get(world, xx, yy) & ID_MASK) !== m) continue;
+      near.push([(xx - x) * (xx - x) + (yy - y) * (yy - y), xx, yy, m]);
+    }
+    near.sort((p, q) => p[0] - q[0]);
+    for (let k = 0; k < want && k < near.length; k += 1) breakOut(world, s, near[k][1], near[k][2], near[k][3], 0.12);
+    if (world.particles) sparks(world.particles, x + 0.5, y + 0.5, -s.vx * 0.06, -s.vy * 0.06, 3);
+    stats.vaultChips += 1;
   }
   // (a cell broken out by a round: thrown on ahead as debris - in its own colours - the building it
   // was part of told it is hurt)

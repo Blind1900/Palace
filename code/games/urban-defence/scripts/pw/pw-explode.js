@@ -350,7 +350,26 @@
     // of Life's cells it reaches are blown away)
     PW.stir(world, cx - r * 2, cy - r * 2, cx + r * 2, cy + r * 2, 120);
     if (world.lifeGame) world.lifeGame.clear(cx - r * 1.6, cy - r * 1.6, cx + r * 1.6, cy + r * 1.2);
+    breachVaults(world, cx, cy, r, power);
     return { removed, damaged };
+  }
+  // (the user's enemy cores, 2026-11-29: "one grenade breaks a core open" - a blast of a grenade's
+  // power or more whose reach takes in a sealed core's vault - walls, floor, grating: WGM's
+  // core.vault box, lid to bottom - opens it there: PW.cores.open. A smaller burst - an autocannon
+  // round's - only breaks what it breaks, its share of the foundation counted as the rounds' is)
+  const BREACH_POWER = 0.8;
+  function breachVaults(world, cx, cy, r, power) {
+    if (power < BREACH_POWER || !PW.cores || !PW.cores.open) return;
+    for (const b of world.buildings || []) {
+      if (!b || !b.cores || !b.body || b.ruined) continue;
+      if (cx + r < b.body.left || cx - r > b.body.right) continue;
+      for (const core of b.cores) {
+        const v = core.vault;
+        if (!v || core.breach || core.orb || core.lost || core.dead || core.standing) continue;
+        const nx = Math.max(v.x0, Math.min(cx, v.x1 + 1)), ny = Math.max(v.lid, Math.min(cy, v.bottom + 1));
+        if ((nx - cx) ** 2 + (ny - cy) ** 2 <= r * r) PW.cores.open(world, b, core);
+      }
+    }
   }
 
   // ---- The blast as it looks ------------------------------------------------------------------------
