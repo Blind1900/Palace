@@ -140,6 +140,10 @@
     // (what the bed may come down into: open air, loose wreck, the mound, the bundle - re-laid after)
     const giveAt = (b, x, y) => !tunnelAt(x, y) && (openAt(x, y) || looseAt(x, y) || bundleAt(x, y)
       || ((PW.get(world, x, y) & ID_MASK) === M.FILL && !PW.getOwner(world, x, y))
+      // (the heap's loose stone settled to gravel - PS's physics settles it in time - is still the
+      // heap: in the mound's columns over the ground it first stood on. At k=2 on seed 3 a few
+      // such cells held the whole come-down 39 rows up)
+      || (!!b.mound && x >= b.mound.x0 && x <= b.mound.x1 && y < homeOf(b) && (PW.get(world, x, y) & ID_MASK) === M.GRAVEL && !PW.getOwner(world, x, y))
       // (N154: the street's own bed on the last rows home - a followed first seat keeps the road
       // bed beside its floor, and one such cell at home+2 held a whole come-down 33 rows up for
       // ever on seed 7. The town re-paves its street under a landed building as it always has.)

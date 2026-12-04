@@ -282,6 +282,15 @@
       const r = lot && lot.owner ? world.buildings[lot.owner - 1] : null;
       return !!(r && r.underConstruction);
     };
+    // (a building still up on the heap it came down in, its crews taking it home (N100): a re-seat
+    // would set it afresh on the heap and the come-down be forgotten - at k=2 on seed 7 an inner
+    // tower's age-up re-seated the chain outward and left one 32 rows over its old ground for good)
+    const heaped = (lot) => {
+      const r = lot && lot.owner ? world.buildings[lot.owner - 1] : null;
+      // (and home, until its crews have taken away the mound beside it: re-seated before, it was set
+      // down again on the mound)
+      return !!(r && ((r.homeGround !== undefined && r.ground < r.homeGround) || r.mound));
+    };
     // N132 (the user's): no building stands raised over the ground beside it - a lot set on falling
     // ground (a slope, the dip a road tunnel's approach or the supply line's trench left by a portal)
     // gets made ground banked up against it on each side, from its floor's level falling away at the
@@ -1812,6 +1821,8 @@
         if (city.blocked[lot.side] === 'edge') continue;   // pinned at the map's edge: no room to grow
         if (lot.placed && nearBlast(lot.placed.worksL, lot.placed.worksR)) continue;   // N60: never into a live collapse
         if (stillBuilding(lot)) continue;   // N73: a tower finishes rising before it ages
+        // (nor while it, or a lot its re-seat would move, is still coming down off its heap)
+        if (city.rings[lot.side].some((l) => l.ring >= lot.ring && heaped(l))) continue;
         const target = Math.min(MAX_LEVEL, city.level, 1 + Math.floor(lot.age / AGE_PER_LEVEL));
         if (target <= lot.level) continue;
         // N4: a tower coming of age is a level-up - it is paid for. An unfunded town stops
@@ -3019,7 +3030,10 @@
       if (city.kind === 'capital') {
         const lots = city.rings.left.length + city.rings.right.length;
         if (!manual && lots >= city.level * 2 && city.level < (city.levelCap || MAX_LEVEL)
-          && !nearBlast(city.edge.left, city.edge.right)) { if (!pay(city, 'level')) return false; return levelUp(city); }   // N60 fire gate; N4 paid; N33 rank cap; N116 by hand in a match
+          && !nearBlast(city.edge.left, city.edge.right)
+          // (nor while a building of it is still coming down off its heap: the level-up re-seats the
+          // rings and the come-down is forgotten - seed 7 at k=2)
+          && ![city.main, ...city.rings.left, ...city.rings.right].some(heaped)) { if (!pay(city, 'level')) return false; return levelUp(city); }   // N60 fire gate; N4 paid; N33 rank cap; N116 by hand in a match
         // The edge creeps out on its own slow clock; the towers level by age, not here (N48).
         const sides = city.rings.left.length <= city.rings.right.length ? ['left', 'right'] : ['right', 'left'];
         for (const s of sides) {
