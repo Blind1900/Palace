@@ -467,7 +467,7 @@
     world.air = world.barricades = world.bendTick = world.bends = world.blastLog = world.boreBits = world.bores = undefined;
     world.bridgeWorks = world.buildSpeed = world.buildings = world.bunkers = world.capitalGrowth = world.caveBases = undefined;
     world.clearing = world.colorAt = world.cores = world.craterSize = world.craterX = world.decoHits = world.defence = undefined;
-    world.defenceIssues = world.districts = world.effects = world.emitBubble = world.explosionPhase = world.fireByOwner = undefined;
+    world.defenceIssues = world.districts = world.effects = world.emitBubble = world.explosionPhase = world.fallZones = world.fireByOwner = undefined;
     world.flora = world.floraDirty = world.floraFooting = world.floraIndex = world.floraLost = world.floraUnveiling = undefined;
     world.floraYoung = world.fogSide = world.fragments = world.gallery = world.genTimings = world.grenades = world.growth = undefined;
     world.heatSystem = world.hits = world.hmDelivered = world.hmStores = world.jets = world.labBlasts = world.layout = undefined;
