@@ -72,8 +72,9 @@ check(props.filter((r) => r.setting === 'surface').length >= 2, `big surface bou
 let impassable = 0;
 for (const record of props) for (const index of record.cells) if (!passable[world.mat[index] & 63]) impassable += 1;
 check(impassable === 0, `units can walk through every cover cell (${impassable} blocking cells)`);
+let target = null;
 if (!PW.RETIRED) {
-const target = mineProps.find((r) => r.kind === 'mineCar') || mineProps[0];
+target = mineProps.find((r) => r.kind === 'mineCar') || mineProps[0];
 const floorRow = target.y1 + 1;
 // (the shot comes from open tunnel on whichever side of the cover has room)
 const openAt = (x, y) => PW.mat.open[PW.get(world, x, y) & 63] === 1;

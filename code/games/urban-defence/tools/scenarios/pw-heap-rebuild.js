@@ -41,6 +41,9 @@ const countLot = () => {
   for (let x = lx0; x <= lx1; x += 1) for (let y = home - sci(500); y < home - sci(2); y += 1) if (id(x, y) === M.FILL && !PW.getOwner(world, x, y)) n += 1;
   return n;
 };
+// (retired past the flip, the user's pick a: no mine feeds the bundle's HM - the roots will, in their
+// own time; granted here, the repair itself is the test)
+if (PW.RETIRED) for (const s of ['left', 'right', 'neutral']) { if (world.stock && world.stock[s]) world.stock[s].hm = (world.stock[s].hm || 0) + 2000; }
 const fill0 = countLot();
 await view('n100-0-before', mid, home - sci(120), 4);
 const stats0 = { eaten: repair.stats.eaten || 0, fromHeap: repair.stats.fromHeap || 0 };

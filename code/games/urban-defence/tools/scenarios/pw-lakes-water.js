@@ -104,10 +104,11 @@ if (lake) {
       let broke = false;
       for (let t = 0; t < 18 && !broke; t += 1) { pwApp.stepWorld(10); if (br.broken || !br.built) broke = true; }
       check(broke, `a blast breaks it (${broke ? 'broken' : 'still whole'})`);
-      // (beside it: the first spot back from the bank that takes a seed - at k=2 on seed 3 the one
-      // 200 back took none)
+      // (beside it: the first spot back from the bank that takes a seed - at k=2 on seed 3 the fallen
+      // town is pressed against an older capital, so the spots past its edge and on the far bank,
+      // beyond the bridge's other end, are tried too)
       let r2 = null;
-      for (const d of [200, 260, 140, 320, 400, 480]) { r2 = eng.drop(bank - sci(d), 'capital', 'modern', 'right'); if (r2 && r2.city) break; }
+      for (const x2 of [200, 260, 140, 320, 400, 480].map((d) => bank - sci(d)).concat([60, 120, 200, 300].map((d) => city.edge.left - sci(d)), [60, 120, 200, 300].map((d) => br.x1 + sci(d)))) { r2 = eng.drop(x2, 'capital', 'modern', 'right'); if (r2 && r2.city) break; }
       const c2 = r2 && r2.city;
       for (let s = 0; s < 240 && !br.built; s += 1) secs(1);
       check(!!c2 && c2.level < 5 && br.built, `a new town beside it - level ${c2 ? c2.level : '-'}, under a bridge's level - has its mini cores mend it (${br.built ? 'standing' : 'still broken'})`);

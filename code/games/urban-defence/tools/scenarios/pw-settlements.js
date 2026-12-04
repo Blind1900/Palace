@@ -116,7 +116,7 @@ for (const s of settlements) {
 }
 const left = settlements.find((s) => s.side === 'left');
 for (const [index, b] of left.buildings.entries()) await view(`set-left-${index}-${b.type}`, (b.body.left + b.body.right) / 2, b.ground - 150, 5);
-await view('set-left-mine', left.core.mine.drift.x0 + 100, left.core.mine.drift.top, 5);
+if (left.core.mine) await view('set-left-mine', left.core.mine.drift.x0 + 100, left.core.mine.drift.top, 5);
 const neutral = settlements.find((s) => s.side === 'neutral');
 await view('set-neutral-close', (neutral.streetLeft + neutral.streetRight) / 2, neutral.padY - 160, 5);
 return { checks, districts: (world.districts || []).map((d) => `${d.gap}: ${d.props.join(', ')}`), shots: shots.length,

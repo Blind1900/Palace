@@ -26,7 +26,9 @@ const shading = nodes.filter((n) => n.amount > 200).map((n) => {
   return v;
 });
 check(shading.length > 0 && shading.every((v) => v[0] > 0 && v[1] > 0 && v[2] > 0 && v[3] > 0), `the big ones are shaded as solid bodies - rim, lit, shadowed and bright (${shading.slice(0, 4).map((v) => v.join('/')).join(', ')})`);
-check(nodes.every((n) => n.amount >= 20), `every deposit holds ore (smallest ${Math.min(...nodes.map((n) => n.amount))} cells, at least 20)`);
+// (the rescale: a deposit is drawn at today's detail and its amount carried over as an area, over k^2)
+const K = (PW.SCALE && PW.SCALE.k) || 1, MIN = 20 / (K * K);
+check(nodes.every((n) => n.amount >= MIN), `every deposit holds ore (smallest ${Math.min(...nodes.map((n) => n.amount))} cells, at least ${MIN})`);
 // Ore grows with depth: the deep bands hold more per deposit than the shallow ones.
 const mean = (tier) => { const list = nodes.filter((n) => n.tier === tier); return list.length ? list.reduce((s, n) => s + n.amount, 0) / list.length : 0; };
 check(mean('stringer') < mean('vein') && mean('vein') < mean('lode') && mean('lode') < mean('mother lode'),

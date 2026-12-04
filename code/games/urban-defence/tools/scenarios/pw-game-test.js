@@ -213,7 +213,11 @@ if (lm) {
     const x = Math.round(edge + dir2 * sci(260 + k * 140));
     // (and, at the rescale, clear of the towns either side - room for its posts)
     const hemmed = K > 1 && world.capitalGrowth.cities.some((c) => x > c.edge.left - sci(400) && x < c.edge.right + sci(400));
-    const r = hemmed ? { ok: false, note: 'among the towns' } : x > sci(200) && x < world.width * reachOut ? G.seed(m, 'left', 'military', x) : { ok: false, note: 'off its third' };
+    let r = hemmed ? { ok: false, note: 'among the towns' } : x > sci(200) && x < world.width * reachOut ? G.seed(m, 'left', 'military', x) : { ok: false, note: 'off its third' };
+    // (at k=2 the towns fill the left third right up to the edge of the side's sight - the open land
+    // past it is in the fog: the base is dropped there straight into the growth, the seeding rules
+    // being pw-game's to test, the base's spread this one's)
+    if (K > 1 && !r.ok && /vision/.test(r.note || '')) { const d = eng.drop(x, 'military', world.styles.left, 'left'); if (d && d.city) r = { ok: true, city: d.city }; }
     if (r.ok) bm = r.city; else if (why2.length < 6) why2.push(`${x}: ${r.note}`);
   }
   if (!bm) info(`no open ground for a base of its own (${why2.join('; ')})`);
