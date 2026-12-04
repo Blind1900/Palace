@@ -627,8 +627,23 @@
       if (x < W - 1) setBore(world, index + 1, false);
       if (y > 0) setBore(world, index - W, false);
       if (y < world.height - 1) setBore(world, index + W, false);
+      // (past the default the bore has no dividers - three lanes between its two casings, WGM's pipes
+      // at the scale: a lane by neither casing is by no break. A cut through the line - the casing
+      // across from this one broken too - opens the bore across it there, every lane: walked from the
+      // break across the bore, BORE_LANES cells at most, to a cell neither bore nor casing. Along a
+      // riser's bore the walk finds no end so near, and opens nothing more. At k = 1 every lane lies by
+      // a casing or a divider, and the cells by the break are all a break opens, as before)
+      if (PW.SCALE && PW.SCALE.k > 1) {
+        for (const step of [-W, W, -1, 1]) {
+          let j = index + step, n = 0;
+          while (n < BORE_LANES && j >= 0 && j < world.mat.length && (getFlags(world, j % W, (j / W) | 0) & FLAG.HOLLOW)) { j += step; n += 1; }
+          if (n === 0 || n >= BORE_LANES || !(j >= 0 && j < world.mat.length) || (world.mat[j] & ID_MASK) === M.PIPE) continue;
+          for (let k = 1; k <= n; k += 1) setBore(world, index + step * k, false);
+        }
+      }
     }
   }
+  const BORE_LANES = 4;   // (cells across a bore's lanes, and one: its three at the scale)
   // Sink column x by one cell between rows yTop and yBottom: everything in rows yTop..yBottom-1
   // moves down a row - its material, colours, back wall, pipe, owner, fittings and flags - into
   // yBottom (the hollow it sinks into, or ground pressed out from under it), and yTop opens. A
