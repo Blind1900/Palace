@@ -842,12 +842,125 @@
         else each(s.x, s.y, (s.x * 7 + s.y) & 1023);
       }
     }
-    const api = { step, expose, exposed, supportLost, stats, draw };
+    // ---- The user's enemy cores (2026-11-29) - WGM's half -------------------------------------------
+    // A core opens where it stands once its foundation - its vault: walls, floor and the grating
+    // over it - is BREACH or more destroyed (rounds chip it - PS's pw-shots - and a grenade opens it
+    // outright); opened, any hit on it destroys it (deathWatch's blast). Its vault rebuilt by the
+    // crews, it seals again.
+    function breachCore(b, core) {
+      if (!b || !core || core.orb || core.standing || core.lost || core.dead || core.breach) return false;
+      core.breach = tick;
+      stats.breached = (stats.breached || 0) + 1;
+      const c = columnOf(core);
+      for (let y = c.top; y <= c.bottom; y += 1) for (let x = c.x0; x <= c.x1; x += 1) {
+        if ((PW.get(world, x, y) & ID_MASK) === M.CORE && PW.getOwner(world, x, y) === b.id) PW.setOwner(world, x, y, 0);
+      }
+      const v = core.vault;
+      if (v) for (let y = v.lid; y < v.top; y += 1) for (let x = v.x0; x <= v.x1; x += 1) {
+        if ((PW.get(world, x, y) & ID_MASK) !== M.PLATFORM || PW.getOwner(world, x, y) !== b.id) continue;
+        PW.set(world, x, y, M.AIR);
+        PW.setLayer(world, 'paint', x, y, 0);
+        PW.setOwner(world, x, y, 0);
+        if (particles && F && (x + y) % 3 === 0) {
+          const h = PW.hash2(x, y);
+          particles.spawn(x + 0.5, y - 0.5, (((h & 127) - 64) * 0.8) / SCALE_K, (-60 - (h >>> 7 & 63)) / SCALE_K, M.DEBRIS | 3 << 6, 0, F.LAND | F.DAMAGE, 5);
+        }
+      }
+      if (world.onDamage) world.onDamage(b.id);
+      return true;
+    }
+    // (sealed again: the core's cells the building's once more)
+    function reseal(b, core) {
+      const c = columnOf(core);
+      for (let y = c.top; y <= c.bottom; y += 1) for (let x = c.x0; x <= c.x1; x += 1) {
+        if ((PW.get(world, x, y) & ID_MASK) === M.CORE && !PW.getOwner(world, x, y)) PW.setOwner(world, x, y, b.id);
+      }
+      core.breach = 0;
+    }
+    // Every half second, standing buildings' vaults are looked over (a ruin's cores are expose()'s).
+    function breachWatch() {
+      for (const b of world.buildings || []) {
+        if (!b || !b.canvas || !b.cores || b.ruined || b.coresOpen || b.underConstruction) continue;
+        for (const core of b.cores) {
+          if (!core.vault || core.orb || core.standing || core.lost || core.dead) continue;
+          const loss = vaultLoss(world, b, core);
+          if (!core.breach && loss >= BREACH) breachCore(b, core);
+          else if (core.breach && loss < BREACH / 2) reseal(b, core);
+        }
+      }
+    }
+    const step0 = step;
+    const stepAll = (...a) => { const r = step0(...a); if (tick % 30 === 23) breachWatch(); return r; };
+    const api = { step: stepAll, expose, exposed, supportLost, stats, draw, open: breachCore };
     world.cores = api;
     return api;
   }
 
   PW.createCores = createCores;
+
+  // The foundation the breach rule counts: the blueprint's cells inside the core's vault box (lid to
+  // bottom) - its walls, floor and grating - the core's own ball left out. Counted once per placing
+  // of the building (re-seat and re-found move it).
+  const BREACH = 0.24;
+  function vaultCells(b, core) {
+    const key = `${b.ox},${b.oy},${b.canvas && b.canvas.width}`;
+    if (core.vaultKey === key) return core.vaultN;
+    const v = core.vault, c = b.canvas, M = PW.M, ID_MASK = PW.ID_MASK;
+    let n = 0;
+    if (v && c) for (let y = v.lid; y <= v.bottom; y += 1) for (let x = v.x0; x <= v.x1; x += 1) {
+      const lx = x - b.ox, ly = y - b.oy;
+      if (lx < 0 || ly < 0 || lx >= c.width || ly >= c.height) continue;
+      const m = c.mat[ly * c.width + lx] & ID_MASK;
+      if (m && m !== M.CORE) n += 1;
+    }
+    core.vaultKey = key; core.vaultN = n;
+    return n;
+  }
+  // The share of that foundation gone: a blueprint cell not standing as the building's own (of its
+  // material) is gone.
+  function vaultLoss(world, b, core) {
+    const total = vaultCells(b, core);
+    if (!total) return 0;
+    const v = core.vault, c = b.canvas, M = PW.M, ID_MASK = PW.ID_MASK;
+    let have = 0;
+    for (let y = v.lid; y <= v.bottom; y += 1) for (let x = v.x0; x <= v.x1; x += 1) {
+      const lx = x - b.ox, ly = y - b.oy;
+      if (lx < 0 || ly < 0 || lx >= c.width || ly >= c.height) continue;
+      const m = c.mat[ly * c.width + lx] & ID_MASK;
+      if (!m || m === M.CORE) continue;
+      if (PW.getOwner(world, x, y) === b.id && (PW.get(world, x, y) & ID_MASK) === m) have += 1;
+    }
+    return 1 - have / total;
+  }
+  // The shared calls (PS's pw-shots reads these, one call a hit):
+  //   exposedAt - a core cell out in the open: unowned core matter that is no planted seed's
+  //   vaultAt   - the vault a struck cell belongs to: { b, core, cells } while the building holds it
+  //   open      - a grenade's breach of a sealed core
+  PW.cores = {
+    BREACH,
+    open: (world, b, core) => !!(world && world.cores && world.cores.open && world.cores.open(b, core)),
+    exposedAt(world, x, y) {
+      if ((PW.get(world, x, y) & PW.ID_MASK) !== PW.M.CORE || PW.getOwner(world, x, y)) return false;
+      for (const s of world.seedCores || []) {
+        if (s.building || !s.box) continue;
+        if (x >= s.box.x0 && x <= s.box.x1 && y >= s.box.y0 && y <= s.box.y1) return false;
+      }
+      return true;
+    },
+    vaultAt(world, x, y) {
+      const owner = PW.getOwner(world, x, y);
+      const b = owner ? (world.buildings || [])[owner - 1] : null;
+      if (!b || b.id !== owner || !b.cores) return null;
+      for (const core of b.cores) {
+        const v = core.vault;
+        if (!v || core.orb || core.lost || core.dead) continue;
+        if (x >= v.x0 && x <= v.x1 && y >= v.lid && y <= v.bottom) return { b, core, cells: vaultCells(b, core) };
+      }
+      return null;
+    },
+    vaultLoss,
+    vaultCells,
+  };
 
   // ---- The core hierarchy (step D) ---------------------------------------------------------------
   // MAIN cores are each base's genesis (the orb in the core bunker's pit); DESCENDANT cores sit in
