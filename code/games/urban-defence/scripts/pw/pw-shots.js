@@ -382,16 +382,18 @@
   // (core matter of a core out in the open: unowned and no seed's - or still its building's, in a
   // vault breached open: what of the ball the breach left the building's is the same ball)
   const openCore = (world, x, y, vault = PW.cores.vaultAt(world, x, y)) => (vault ? !!vault.core.breach : PW.cores.exposedAt(world, x, y));
-  // (a standing building's core breached open: its matter is all the core matter in its place - the
-  // vault, and the core's own span over and under its middle, pw-cores' columnOf - the ball and what of
-  // it stands over the plate it lies on, the plate between them)
-  const CORE_UP = sci(17), CORE_DOWN = sci(11);
+  // (a standing building's core breached open: its matter is all the core matter in its place - its
+  // vault box and pw-cores' column over and under its middle, together (WGM's: core matter lies only
+  // there) - the ball and what of it stands over the plate it lies on, the plate between them)
+  const CORE_UP = sci(17), CORE_DOWN = sci(11), CORE_SIDE = sci(13);
+  const placeOf = (core) => { const v = core.vault; return { x0: Math.min(v.x0, core.x - CORE_SIDE), x1: Math.max(v.x1, core.x + CORE_SIDE), y0: Math.min(v.lid, core.y - CORE_UP), y1: Math.max(v.bottom, core.y + CORE_DOWN) }; };
   function breachedAt(world, x, y) {
     for (const b of world.buildings || []) {
-      if (!b || !b.cores || !b.body || x < b.body.left - 1 || x > b.body.right + 1) continue;
+      if (!b || !b.cores || !b.body || x < b.body.left - CORE_SIDE || x > b.body.right + CORE_SIDE) continue;
       for (const core of b.cores) {
-        const v = core.vault;
-        if (v && core.breach && x >= v.x0 && x <= v.x1 && y >= Math.min(v.lid, core.y - CORE_UP) && y <= Math.max(v.bottom, core.y + CORE_DOWN)) return core;
+        if (!core.vault || !core.breach) continue;
+        const p = placeOf(core);
+        if (x >= p.x0 && x <= p.x1 && y >= p.y0 && y <= p.y1) return core;
       }
     }
     return null;
@@ -399,10 +401,11 @@
   function coreHit(world, s, x, y) {
     const { width: W } = world, seen = new Set([y * W + x]), todo = [x, y];
     let n = 0;
-    const core = breachedAt(world, x, y), v = core && core.vault;
+    const core = breachedAt(world, x, y);
     if (core) {
-      for (let yy = Math.min(v.lid, core.y - CORE_UP); yy <= Math.max(v.bottom, core.y + CORE_DOWN); yy += 1) {
-        for (let xx = v.x0; xx <= v.x1; xx += 1) if ((PW.get(world, xx, yy) & ID_MASK) === M.CORE) { PW.set(world, xx, yy, M.AIR); n += 1; }
+      const p = placeOf(core);
+      for (let yy = p.y0; yy <= p.y1; yy += 1) {
+        for (let xx = p.x0; xx <= p.x1; xx += 1) if ((PW.get(world, xx, yy) & ID_MASK) === M.CORE) { PW.set(world, xx, yy, M.AIR); n += 1; }
       }
       todo.length = 0;
     }
