@@ -1000,17 +1000,17 @@
   // PW.mci(n): a mech's, in whole cells.
   // (the user's correction, 2026-12-03: "the pixels used are 4x less, and the map is 3.5x smaller, not
   // 5x" - 4x fewer pixels to a unit is 2 to a side: ?scale=2, the map 3.5 as the 5 it replaces, in its
-  // width and its height (the user's, 2026-12-03). The mechs at ?scale=2 3.5x fewer pixels where
-  // everything else has 4x fewer - the root of 3.5 to a side, 1.87: a mech 32 cells tall (the user's,
-  // 2026-12-04, over the 2x of 12-03; at 1.65 a mech stood a cell over a base's hall, at full size it
-  // stepped over the walls meant to stop it); at 4 the 3.3 ruled before. ?world= and ?mech= set either
+  // width and its height (the user's, 2026-12-03). The mechs at ?scale=2 42 cells tall - about 3.2
+  // troopers, a trooper 13 (the user's, 2026-12-04, over the 32 of the root of 3.5 the same day): its
+  // 60 over 42, 1.43 to a side - its hangar's hall 50 rows clear, a gate hall's and a road tunnel's 48;
+  // at 4 the 3.3 ruled before. ?world= and ?mech= set either
   // for a test). The game is at ?scale=2 unless asked otherwise (the user's, 2026-12-04); ?scale=1 is
   // the game as it was, cell for cell.
   const DEFAULT_K = 2;
   {
     const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
     const asked = q ? Number(q.get('scale')) : 0, askedWorld = q ? Number(q.get('world')) : 0, askedMech = q ? Number(q.get('mech')) : 0;
-    const k = asked >= 1 ? asked : DEFAULT_K, WORLD = { 2: 3.5, 4: 5 }, MECH = { 2: Math.sqrt(3.5), 4: 3.3 };
+    const k = asked >= 1 ? asked : DEFAULT_K, WORLD = { 2: 3.5, 4: 5 }, MECH = { 2: 60 / 42, 4: 3.3 };
     const mech = k === 1 ? 1 : askedMech > 0 ? askedMech : MECH[k] || k * 3.3 / 4;
     const world = k === 1 ? 1 : askedWorld > 0 ? askedWorld : WORLD[k] || k * 5 / 4;
     PW.SCALE = Object.freeze({ k, mech, world });
