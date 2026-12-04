@@ -464,6 +464,34 @@
       for (let y = p.y0; y <= p.y1; y += 1) for (let x = p.x0; x <= p.x1; x += 1) wipe(x, y);
     }
 
+    // N120: a tree felled after a lot was cleared - its ground dug from under it by a neighbour's works,
+    // a blast - can come down across the building; the crews carry a log out of the body (above its
+    // floor) as they work. One look a second per city; a log on the works or the apron is left lying.
+    function clearLogs(city) {
+      const list = world.flora;
+      if (!list || !list.length) return;
+      for (const lot of [city.main, ...city.rings.left, ...city.rings.right]) {
+        const rec = lot && lot.placed && lot.owner ? world.buildings[lot.owner - 1] : null;
+        if (!rec || !rec.body || !Number.isFinite(rec.ground)) continue;
+        const L = rec.body.left, R = rec.body.right, T = rec.body.top ?? lot.placed.y0, G = rec.ground;
+        for (let i = list.length - 1; i >= 0; i -= 1) {
+          const r = list[i];
+          if (!r || !r.fallen || r.width === undefined) continue;
+          if (r.x > R || r.x + r.width <= L || r.y >= G || r.y + r.height <= T) continue;
+          for (let k = 0; k < r.width * r.height; k += 1) {
+            if (r.mask && !(r.mask[k >> 3] >> (k & 7) & 1)) continue;
+            const x = r.x + (k % r.width), y = r.y + ((k / r.width) | 0);
+            if (!(PW.getFlags(world, x, y) & FLAG.FLORA)) continue;
+            PW.setLayer(world, 'deco', x, y, 0);
+            PW.setFlag(world, x, y, FLAG.FLORA | FLAG.WOOD | FLAG.CHARRED, false);
+          }
+          list.splice(i, 1);
+          world.floraIndex = null;
+          if (world.floraDirty) world.floraDirty.delete(r);
+        }
+      }
+    }
+
     // Option A (the user's, 2026-12-01; ordered done 2026-12-04): a lot's banks go with it - apronFill's
     // record - from the top down while each is still its own earth, to the first cell a road, a pipe
     // or works has taken since. A column another bank has covered since (its top moved) is left be.
@@ -3542,6 +3570,7 @@
           for (const side of ['left', 'right']) for (const l of city.rings[side]) l.age += dt * feed;
         }
         if (!PW.NO_CORE_SHAFT && (stepTick + city.id) % 20 === 0) coreShaft(city);   // N129
+        if ((stepTick + city.id) % 60 === 0) clearLogs(city);   // N120
         laneKeep(city);   // N141: the lane keeps itself (self-gated on PW.NO_LANE_BANK)
         city.jointClock += dt;
         if (city.jointClock >= JOINT_EVERY) {   // N58: close neighbours join through a merge point
