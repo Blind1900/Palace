@@ -272,9 +272,9 @@
     }
     // (come down on to the ground this tick with less than a cell left to fall - land never called
     // in the loop above: at k > 1 a long fall moves about a cell a tick, and a fall of 10 m left a
-    // man unhurt nine times in ten. K > 1 only: at k = 1, four cells a tick, about one hard landing
-    // in five is missed the same way, kept as it was till the game is at the scale)
-    if (K > 1 && t.onGround && !wasGround && t.vy > 0) land(world, t);
+    // man unhurt nine times in ten; at k = 1, four cells a tick, about one hard landing in five was
+    // missed the same way)
+    if (t.onGround && !wasGround && t.vy > 0) land(world, t);
     if (t.onGround) { if (t.vy > 0) t.vy = 0; t.accY = 0; t.fallFrom = t.y; t.dropping = false; }
   }
   function land(world, t) {
