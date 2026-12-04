@@ -7,6 +7,9 @@ const { M } = PW;
 // (the game's scale - pw-core's PW.SCALE: lengths and speeds in cells are today's over k, sc a float,
 // sci whole cells never under 1; a count of cells over an area over k^2. k = 1 as before)
 const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
+// (the water the farms' roots have drunk - into their side's stock, not lost: counted with the world's
+// where the world's water is counted whole. Nothing at k = 1, where the roots do not run)
+const drunk = () => (world.roots && world.roots.stats && world.roots.stats.drunk) || 0;
 // (N139: the towns' crews keep the old pace here - their faster clock made the world round the
 // tree stand busier, and the litter of section 4b, the same physics, came out a row over its line
 // on seed 3: the sections measure the physics, not the building; as pw-sandbox does - PS's call,
@@ -262,7 +265,7 @@ check(movingAfter && restFar, `what waits on a wreck to come to rest can ask (st
   if (lake) {
     const lx = Math.round(lake.x), level = world.groundTop[lx];
     touched.push([lx, lake.half + sci(600)]);
-    const water0 = pwApp.countWater();
+    const water0 = pwApp.countWater() + drunk();
     // (each a block 20 across and 10 deep, 60 over the water - its cells, n)
     const y0 = level - sci(60), y1 = y0 + sci(10), n = sci(20) * sci(10);
     for (let y = y0; y < y1; y += 1) for (let x = lx - sci(30); x < lx - sci(30) + sci(20); x += 1) PW.set(world, x, y, M.DEBRIS);
@@ -282,7 +285,7 @@ check(movingAfter && restFar, `what waits on a wreck to come to rest can ask (st
     let afloat = 0;
     for (let i = 0; i < P.stats.count; i += 1) if (P.flags[i] & F.FLOAT) afloat += 1;
     // (a few flakes of ash may drift off on the wind as it falls)
-    check(nd >= n && na >= Math.floor(n * 0.95) && deep > sc(20) && high < 1 && pwApp.countWater() === water0,
+    check(nd >= n && na >= Math.floor(n * 0.95) && deep > sc(20) && high < 1 && pwApp.countWater() + drunk() === water0,
       `in a lake debris sinks to the bed and ash floats, and no water is lost (${nd} debris and rubble cells on average ${deep.toFixed(0)} cells down, ${na} ash ${(-high).toFixed(0)} cells above the surface, water ${water0} -> ${pwApp.countWater()})`);
     check(nw >= Math.floor(n * 0.95) && wHigh < 1 && afloat >= 100,
       `tree debris floats: wood splinters lie on the surface and leaves ride it (${nw} wood cells ${(-wHigh).toFixed(0)} cells above the surface on average; ${afloat} leaves afloat, 120 dropped)`);
@@ -359,7 +362,7 @@ for (let s = 0; s < 75 && stability.busy(); s += 1) pwApp.stepWorld(60);
   if (T && T2) {
     const P = pwApp.particles;
     const spray = () => P.airWater();
-    const water = () => pwApp.countWater() + spray();
+    const water = () => pwApp.countWater() + spray() + drunk();
     const flood = (b, h) => { for (let x = b.body.left - sci(70); x <= b.body.left - sci(2); x += 1) for (let y = b.ground - h, top = world.groundTop[x]; y < top; y += 1) if (id(x, y) === M.AIR) PW.set(world, x, y, M.WATER); };
     const water0 = water();
     flood(T, sci(140));
@@ -666,7 +669,7 @@ putOut();
     const box = { x0: T.body.left - sci(300), x1: T.body.right + sci(300) };
     // (the world's water, steam and drops in flight: a box round the tower is crossed by the town's
     // streams and run-off - see the flood above, counted the same way)
-    const P = pwApp.particles, water = () => pwApp.countWater() + P.airWater();
+    const P = pwApp.particles, water = () => pwApp.countWater() + P.airWater() + drunk();
     const wetIn = (y0, y1) => { let n = 0; for (let y = y0; y <= y1; y += 1) for (let x = box.x0; x <= box.x1; x += 1) if (id(x, y) === M.WATER) n += 1; return n; };
     // (the ceiling of its ground storey: the lowest row over it closed across most of the tower -
     // water standing in it is not)
