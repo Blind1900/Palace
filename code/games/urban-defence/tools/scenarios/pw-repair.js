@@ -44,10 +44,11 @@ await view('rp-hole', wx, b.ground - sci(40), 4);
   const vents = (b.vents && b.vents.list) || [];
   const flagged = vents.filter((v) => PW.getFlags(world, v.x, v.roof) & PW.FLAG.VENT).length;
   let puffs = 0;
-  for (let i = 0; i < P.stats.count; i += 1) {
-    if (!(P.flags[i] & F.SMOKE)) continue;
+  // (smoke is an effect - its own pool since PS's af91000: walked with both through scan)
+  P.scan((i) => {
+    if (!(P.flags[i] & F.SMOKE)) return;
     if (vents.some((v) => Math.abs(P.px[i] - v.x) < sci(30) && P.py[i] < v.y + sci(2) && P.py[i] > v.y - sci(120))) puffs += 1;
-  }
+  });
   check(vents.length >= 1 && flagged === vents.length && world.vents && world.vents.size >= vents.length,
     `its roof has vents (${vents.map((v) => `${v.x},${v.roof}`).join(' ')}), each flagged the air's outlet`);
   check(puffs > 0, `the work's gas rises out of them as the crews work (${puffs} puffs over the roof)`);

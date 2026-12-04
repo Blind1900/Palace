@@ -3073,7 +3073,10 @@
         const fl = world.fragments.list();
         if (fl && fl.length > 0) return true;
       }
-      if (world.particles && world.particles.count > 6000) return true;
+      // (matter only since PS's effects pool - about 4% of a storm's particles, bursty: PS's measure,
+      // seed 7 at k=2 - its 100 is "a battle is on" as the old 6000 of both was, 80% of a storm against
+      // 92%. The effects never gate the world: the detail level may cut them)
+      if (world.particles && world.particles.count > 100) return true;
       if (world.labBlasts && world.labBlasts.length) {
         const last = world.labBlasts[world.labBlasts.length - 1];
         if ((world.tick || 0) - last.t < 240) return true;
@@ -3476,7 +3479,7 @@
       if (stepTick % 30 === 15) stepBridgeWorks();   // N136: built and mended by their mini cores
       if (stepTick % 60 === 17 && !PW.NO_FARM_WATER) stepWells();   // N136
       const storm = stormy();
-      const heavyMax = storm ? 0 : (world.particles && world.particles.count > 1500 ? 1 : 3);
+      const heavyMax = storm ? 0 : (world.particles && world.particles.count > 60 ? 1 : 3);   // (matter only: the old 1500 of both - 82% of a storm against 98%)
       let heavy = 0;
       for (const city of cities) {
         if (city.fallen) continue;   // (N6: nothing grows from a fallen city)
