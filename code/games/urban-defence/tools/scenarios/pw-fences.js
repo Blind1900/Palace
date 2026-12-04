@@ -18,13 +18,16 @@ const { world, layout } = pwApp;
 const eng = world.capitalGrowth, M = PW.M, FENCE = PW.FLAG.FENCE || 0;
 const view = async (name, x, y, z) => { pwApp.focus(x, y, z); for (let t = 0; t < 6; t += 1) await sleep(100); shots.push(await shot(name)); };
 const id = (x, y) => PW.get(world, x, y) & 63;
-const DT = 1 / 60, FENCE_H = 13;
+// (the game's scale, PW.SCALE: lengths today's over k - the barriers' height WGM's Li(13); their
+// thickness, three cells and one, as WGM lays them at any scale; places on the map over its extent)
+const sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n), W = (PW.SCALE && PW.SCALE.world) || 1;
+const DT = 1 / 60, FENCE_H = sci(13);
 world.buildSpeed = 8;
 if (world.stock && world.stock.left) { world.stock.left.hm = 1e6; world.stock.left.sm = 1e5; }
 const secs = (s) => { for (let k = 0; k < s; k += 1) pwApp.stepWorld(60); };
 let base = null;
 if (eng) for (let k = 0; k < 24 && !base; k += 1) {
-  const x = Math.round(layout.sites[0].x1 + 1400 + k * 160);
+  const x = Math.round(layout.sites[0].x1 + 1400 / W + k * 160 / W);
   const r = eng.drop(x, 'military', 'modern', 'left');
   if (r && r.city && r.city.setting !== 'mountain') base = r.city;
 }
@@ -36,21 +39,23 @@ else {
   const rec = world.buildings[base.main.owner - 1];
   const real = Object.values(base.fences || {}).filter(Boolean);
   info(`base ${rec.id} (${rec.faction || rec.side}) at ${base.x}; its perimeter: ${real.map((f) => `${f.wall ? 'T-wall' : 'gate'} at ${f.x}`).join(', ') || 'none yet'}`);
-  // (a stretch of the wilds 700 wide, away from the base: cleared over its highest ground, stone under)
+  // (a stretch of the wilds 700 wide, away from the base: cleared over its highest ground, stone under -
+  // from a whole cell: at the game's scale the wilds' bounds may fall between cells)
   let x0 = -1;
-  for (const z of layout.wilds) for (let x = z.x0 + 100; x0 < 0 && x + 800 < z.x1; x += 50) if (Math.abs(x + 350 - base.x) > 2500) x0 = x;
+  const LEN = sci(700);
+  for (const z of layout.wilds) for (let x = Math.ceil(z.x0) + sci(100); x0 < 0 && x + sci(800) < z.x1; x += sci(50)) if (Math.abs(x + sci(350) - base.x) > sc(2500)) x0 = x;
   if (x0 < 0) check(false, 'a stretch of the wilds for the barriers');
   else {
     let g = Infinity;
     const tops = [];
-    for (let x = x0; x <= x0 + 700; x += 1) { tops.push(world.groundTop[x]); g = Math.min(g, world.groundTop[x]); }
-    for (let x = x0; x <= x0 + 700; x += 1) {
-      for (let y = g - 200; y < g; y += 1) { PW.set(world, x, y, M.AIR, { quiet: true }); PW.setLayer(world, 'deco', x, y, 0); PW.setLayer(world, 'back', x, y, 0); }
-      for (let y = g; y <= Math.max(tops[x - x0], g + 30); y += 1) if (y < g + 30 || PW.mat.open[id(x, y)]) { PW.set(world, x, y, M.STONE, { quiet: true }); PW.setLayer(world, 'deco', x, y, 0); }
+    for (let x = x0; x <= x0 + LEN; x += 1) { tops.push(world.groundTop[x]); g = Math.min(g, world.groundTop[x]); }
+    for (let x = x0; x <= x0 + LEN; x += 1) {
+      for (let y = g - sci(200); y < g; y += 1) { PW.set(world, x, y, M.AIR, { quiet: true }); PW.setLayer(world, 'deco', x, y, 0); PW.setLayer(world, 'back', x, y, 0); }
+      for (let y = g; y <= Math.max(tops[x - x0], g + sci(30)); y += 1) if (y < g + sci(30) || PW.mat.open[id(x, y)]) { PW.set(world, x, y, M.STONE, { quiet: true }); PW.setLayer(world, 'deco', x, y, 0); }
     }
-    for (let k = (world.flora || []).length - 1; k >= 0; k -= 1) if (world.flora[k].anchorX >= x0 - 10 && world.flora[k].anchorX <= x0 + 710) world.flora.splice(k, 1);
+    for (let k = (world.flora || []).length - 1; k >= 0; k -= 1) if (world.flora[k].anchorX >= x0 - sci(10) && world.flora[k].anchorX <= x0 + LEN + sci(10)) world.flora.splice(k, 1);
     PW.rebuildGroundTop(world);
-    const bx = x0 + 350;
+    const bx = x0 + sci(350);
     // (the base's barrier across it, at bx: a T-wall block or a run of chain-link - laid afresh)
     let laid = [];
     const lay = (wall) => {
@@ -67,30 +72,30 @@ else {
         }
         rec.gates.push({ x, y0: g - FENCE_H, y1: g - 1, fence: 'n89-test' });
       }
-      PW.wakeArea(world, bx - 10, g - 30, bx + 10, g + 2);
+      PW.wakeArea(world, bx - sci(10), g - sci(30), bx + sci(10), g + sci(2));
       secs(1);   // (the units' gate spans - see PW.tanks.gatesOf - kept a second)
     };
     const whole = () => laid.filter(([x, y]) => (PW.getFlags(world, x, y) & FENCE) && PW.mat.structural[id(x, y)]).length;
     // 1. Troopers: its own goes through its T-wall, the enemy's is stopped at it.
     lay(true);
-    await view('n89-twall', bx, g - 20, 7);
+    await view('n89-twall', bx, g - sc(20), 7);
     const U = PW.troops;
     const walk = (side) => {
       world.troops = [];
-      const t = U.create(world, { x: bx + 80.5, y: g - 1, side });
-      if (!U.goTo(world, t, bx - 80, g - 1)) t.walk = -1;
+      const t = U.create(world, { x: bx + sci(80) + 0.5, y: g - 1, side });
+      if (!U.goTo(world, t, bx - sci(80), g - 1)) t.walk = -1;
       for (let k = 0; k < 60 * 6; k += 1) U.step(world, DT);
       const x = t.x; world.troops = [];
       return x;
     };
     const ownX = walk('left'), foeX = walk('right');
-    check(ownX < bx - 40 && foeX > bx + 2,
+    check(ownX < bx - sci(40) && foeX > bx + 2,
       `its own trooper goes through its T-wall (${Math.round(bx - ownX)} cells past it); the enemy's is stopped at it (${Math.round(foeX - bx - 3)} cells short of it)`);
     // 2. Tanks: its own drives through it, the wall whole; the enemy's runs it down, the base unpushed.
     const T = PW.tanks;
     const drive = (side) => {
       world.tanks = [];
-      const t = T.create(world, { style: 'modern', side, x: bx + 160, y: g, facing: -1 });
+      const t = T.create(world, { style: 'modern', side, x: bx + sci(160), y: g, facing: -1 });
       T.drive(t, -1);
       for (let k = 0; k < 60 * 7; k += 1) T.step(world, DT);
       const x = t.x; world.tanks = [];
@@ -100,15 +105,15 @@ else {
     const ownT = drive('left'), afterOwn = whole();
     const foeT = drive('right'), afterFoe = whole();
     secs(3);
-    check(ownT < bx - 60 && afterOwn === before,
+    check(ownT < bx - sci(60) && afterOwn === before,
       `its own tank drives through its T-wall (${Math.round(bx - ownT)} cells past it), the wall left whole (${afterOwn} of ${before} cells)`);
-    check(foeT < bx - 60 && afterFoe < before * 0.5 && (rec.failed || []).length === failed0 && (rec.health ?? 1) >= health0 - 0.01,
+    check(foeT < bx - sci(60) && afterFoe < before * 0.5 && (rec.failed || []).length === failed0 && (rec.health ?? 1) >= health0 - 0.01,
       `the enemy's tank runs it down (${before - afterFoe} of ${before} cells crushed, ${Math.round(bx - foeT)} cells past it) - the base's buildings not pushed by it (health ${(rec.health ?? 1).toFixed(2)}, ${(rec.failed || []).length - failed0} given way)`);
-    await view('n89-twall-run-down', bx, g - 20, 6);
+    await view('n89-twall-run-down', bx, g - sc(20), 6);
     // 3. Rounds: through its chain-link; at its T-wall, stopped.
     const shoot = () => {
       world.shots = [];
-      const s = PW.shots.fire(world, { kind: 'bullet', x: bx + 60.5, y: g - 6.5, dx: -1, dy: 0, side: 'right', spread: 0 });
+      const s = PW.shots.fire(world, { kind: 'bullet', x: bx + sci(60) + 0.5, y: g - FENCE_H / 2, dx: -1, dy: 0, side: 'right', spread: 0 });
       let far = s.x;
       for (let k = 0; k < 90 && !s.done; k += 1) { PW.shots.step(world, DT); far = s.x; }
       world.shots = [];
@@ -118,29 +123,30 @@ else {
     const through = shoot();
     lay(true);
     const stopped = shoot();
-    check(through < bx - 20 && stopped > bx - 2,
+    check(through < bx - sci(20) && stopped > bx - 2,
       `a round goes through its chain-link (${Math.round(bx - through)} cells past it); one at its T-wall stops there (${Math.round(stopped - bx)} cells from it)`);
     // 4. Mechs: its own walks through a wall of its base too tall to hop (the watch tower's foot, say -
     // its gate span 40 rows up); the enemy's, walking, is stopped at it.
     for (const [x, y] of laid) { PW.set(world, x, y, M.AIR, { quiet: true }); PW.setFlag(world, x, y, FENCE, false); PW.setOwner(world, x, y, 0); }
     rec.gates = (rec.gates || []).filter((q) => q.fence !== 'n89-test');
     laid = [];
+    const TALL = sci(40);
     for (let k = 0; k < 3; k += 1) {
-      for (let y = g - 40; y < g; y += 1) { PW.set(world, bx + k, y, M.CONCRETE, { quiet: true }); PW.setOwner(world, bx + k, y, rec.id); laid.push([bx + k, y]); }
-      rec.gates.push({ x: bx + k, y0: g - 40, y1: g - 1, fence: 'n89-test' });
+      for (let y = g - TALL; y < g; y += 1) { PW.set(world, bx + k, y, M.CONCRETE, { quiet: true }); PW.setOwner(world, bx + k, y, rec.id); laid.push([bx + k, y]); }
+      rec.gates.push({ x: bx + k, y0: g - TALL, y1: g - 1, fence: 'n89-test' });
     }
     secs(1);
     const X = PW.mechs;
     const stride = (side) => {
       world.mechs = [];
-      const m = X.create(world, { x: bx + 120, y: g - 1, side, facing: -1 });
+      const m = X.create(world, { x: bx + sci(120), y: g - 1, side, facing: -1 });
       X.walk(m, -1);
       for (let k = 0; k < 60 * 6; k += 1) PW.tanks.step(world, DT);
       const x = m.x; world.mechs = [];
       return x;
     };
     const ownM = stride('left'), foeM = stride('right');
-    check(ownM < bx - 30 && foeM > bx + 2,
+    check(ownM < bx - sci(30) && foeM > bx + 2,
       `its own mech walks through its base's wall too tall to hop (${Math.round(bx - ownM)} cells past it); the enemy's, walking, is stopped at it (${Math.round(foeM - bx - 3)} cells short of it)`);
     for (const [x, y] of laid) { PW.set(world, x, y, M.AIR, { quiet: true }); PW.setOwner(world, x, y, 0); }
     rec.gates = (rec.gates || []).filter((q) => q.fence !== 'n89-test');

@@ -46,6 +46,10 @@
     LATTICE: 46,
     // ...and the same of timber - a porch's posts, a coop's legs: it burns as wood does.
     LATTICE_WOOD: 47,
+    // A DMG root (the user's, 2026-11-30, PLAY.md 2026-12-02): the dead god machine's metal, grown from
+    // a city's main core through the ground to the ore it harvests (pw-roots) - it lies in the ground
+    // as a pipe does, black metal, Life crawling white along its casing (drawn: see pw-roots).
+    ROOT: 48,
   });
   // Gases sit between air and liquids: anything heavier moves through them as through air.
   const PHASE = Object.freeze({ AIR: 0, GAS: 1, LIQUID: 2, POWDER: 3, SOLID: 4 });
@@ -157,6 +161,8 @@
     [[132, 130, 124], [126, 124, 118], [138, 136, 129], [120, 118, 113]]);
   define(M.PIPE, 'pipe', { ground: true, hardness: 0.5, breaksTo: debris(DEBRIS_KIND.METAL) },
     [[120, 124, 92], [112, 116, 86], [128, 132, 98], [106, 110, 82]]);
+  define(M.ROOT, 'root', { ground: true, hardness: 0.5, breaksTo: debris(DEBRIS_KIND.METAL) },
+    [[26, 26, 30], [20, 20, 24], [34, 34, 38], [16, 16, 20]]);
   define(M.CORE, 'core', { structural: true, hardness: 0.85, breaksTo: debris(DEBRIS_KIND.METAL) },
     [[255, 164, 20], [236, 148, 16], [255, 186, 60], [222, 136, 14]]);
   define(M.PLATFORM, 'platform', { structural: true, hardness: 0.4, breaksTo: debris(DEBRIS_KIND.CONCRETE) },
@@ -181,7 +187,7 @@
   define(M.COURSE, 'brick course', { ground: true, hardness: 0.55, breaksTo: debris(DEBRIS_KIND.BRICK) },
     [[124, 84, 66], [116, 78, 62], [130, 90, 70], [110, 74, 58]]);
   for (const id of [M.GRASS, M.TOPSOIL, M.SOIL, M.CLAY, M.GRAVEL, M.STONE, M.BEDROCK, M.SAND, M.ORE, M.WATER,
-    M.LOOSE_SOIL, M.LOOSE_STONE, M.RUBBLE, M.ASPHALT, M.ROADBED, M.LINING, M.PIPE, M.REINFORCED, M.FILL, M.SLAB, M.COURSE]) skyline[id] = 1;
+    M.LOOSE_SOIL, M.LOOSE_STONE, M.RUBBLE, M.ASPHALT, M.ROADBED, M.LINING, M.PIPE, M.ROOT, M.REINFORCED, M.FILL, M.SLAB, M.COURSE]) skyline[id] = 1;
   for (const id of [M.AIR, M.WATER, M.COVER_ROCK, M.COVER_WOOD, M.COVER_METAL, M.COVER_SAND, M.LATTICE, M.LATTICE_WOOD]) passable[id] = 1;
   // Gases: smoke from fires and blasts, steam from boiling water (it condenses back into water,
   // so water is never lost), dust thrown up by blasts and collapses. Ash is what fire leaves.
@@ -214,7 +220,7 @@
   } };
   thermal([M.AIR, M.SMOKE, M.STEAM, M.DUST], { conduct: 0.22 });
   thermal([M.WATER], { conduct: 0.14 });
-  thermal([M.STEEL, M.BRIDGE, M.PIPE, M.COVER_METAL, M.CORE, M.WRECK, M.LATTICE], { conduct: 0.24 });
+  thermal([M.STEEL, M.BRIDGE, M.PIPE, M.ROOT, M.COVER_METAL, M.CORE, M.WRECK, M.LATTICE], { conduct: 0.24 });
   thermal([M.CONCRETE, M.MASONRY, M.FOUNDATION, M.PILLAR, M.REINFORCED, M.LINING, M.BRICK, M.TILE, M.PLATFORM, M.GLASS], { conduct: 0.08 });
   thermal([M.GRASS], { conduct: 0.05, ignite: 260, burn: 3, to: M.TOPSOIL });
   thermal([M.WOOD, M.LATTICE_WOOD], { conduct: 0.04, ignite: 380, burn: 40, to: M.ASH });
@@ -247,7 +253,7 @@
   //   Heavier sinks through lighter: grains sink through water unless lighter than it (ash floats),
   //   a gas rises through water and through a heavier gas. Anything with a long way to fall flies
   //   (gravity, drag and the wind, as the table says), and lands back in the grid.
-  const weight = new Uint8Array(64), blastResist = new Float32Array(64), cohesion = new Uint8Array(64);
+  const weight = new Uint8Array(64), blastResist = new Float32Array(64), cohesion = new Float32Array(64);   // (cohesion a length: over the scale - see PW.SCALE)
   const advection = new Float32Array(64), shake = new Float32Array(64);
   const slide = new Float32Array(64), settlesTo = new Int16Array(64).fill(-1);
   const reposeRise = new Uint8Array(64).fill(1), reposeRun = new Uint8Array(64).fill(1);
@@ -300,7 +306,7 @@
   physics([M.GLASS], { resist: 0.004 });
   physics([M.WOOD, M.COVER_WOOD, M.LATTICE_WOOD], { resist: 0.015 });
   physics([M.TILE], { resist: 0.02 });
-  physics([M.PIPE, M.PLATFORM], { resist: 0.03 });
+  physics([M.PIPE, M.ROOT, M.PLATFORM], { resist: 0.03 });
   physics([M.CORE], { resist: 0.1 });
   physics([M.COVER_ROCK], { resist: 0.065 }); physics([M.COVER_METAL], { resist: 0.04 }); physics([M.COVER_SAND], { resist: 0.03 });
   physics([M.LATTICE], { resist: 0.04 });
@@ -461,14 +467,14 @@
     world.air = world.barricades = world.bendTick = world.bends = world.blastLog = world.boreBits = world.bores = undefined;
     world.bridgeWorks = world.buildSpeed = world.buildings = world.bunkers = world.capitalGrowth = world.caveBases = undefined;
     world.clearing = world.colorAt = world.cores = world.craterSize = world.craterX = world.decoHits = world.defence = undefined;
-    world.defenceIssues = world.districts = world.effects = world.emitBubble = world.explosionPhase = world.fireByOwner = undefined;
+    world.defenceIssues = world.districts = world.effects = world.emitBubble = world.explosionPhase = world.fallZones = world.fireByOwner = undefined;
     world.flora = world.floraDirty = world.floraFooting = world.floraIndex = world.floraLost = world.floraUnveiling = undefined;
     world.floraYoung = world.fogSide = world.fragments = world.gallery = world.genTimings = world.grenades = world.growth = undefined;
     world.heatSystem = world.hits = world.hmDelivered = world.hmStores = world.jets = world.labBlasts = world.layout = undefined;
     world.lifeGame = world.madeGround = world.massifBottom = world.mechs = world.minePlans = world.miningClaims = undefined;
     world.miningOps = world.miningTrips = world.mountState = world.mountUnits = world.mounts = world.mountsAt = undefined;
     world.mountsSeeded = world.onDamage = world.outposts = world.pads = world.particles = world.pickups = world.pipes = undefined;
-    world.props = world.random = world.repair = world.roadClock = world.roadKeptAt = world.roadTunnels = world.ruins = undefined;
+    world.props = world.random = world.repair = world.roadClock = world.roadKeptAt = world.roadTunnels = world.roots = world.ruins = undefined;
     world.running = world.scorches = world.seedCores = world.settlements = world.shotHits = world.shots = undefined;
     world.smokeBursts = world.smoulders = world.soil = world.stability = world.stirred = world.stock = world.streetProps = undefined;
     world.structure = world.styles = world.surface0 = world.tanks = world.terrainTop = world.troops = world.tunnels = undefined;
@@ -621,8 +627,23 @@
       if (x < W - 1) setBore(world, index + 1, false);
       if (y > 0) setBore(world, index - W, false);
       if (y < world.height - 1) setBore(world, index + W, false);
+      // (past the default the bore has no dividers - three lanes between its two casings, WGM's pipes
+      // at the scale: a lane by neither casing is by no break. A cut through the line - the casing
+      // across from this one broken too - opens the bore across it there, every lane: walked from the
+      // break across the bore, BORE_LANES cells at most, to a cell neither bore nor casing. Along a
+      // riser's bore the walk finds no end so near, and opens nothing more. At k = 1 every lane lies by
+      // a casing or a divider, and the cells by the break are all a break opens, as before)
+      if (PW.SCALE && PW.SCALE.k > 1) {
+        for (const step of [-W, W, -1, 1]) {
+          let j = index + step, n = 0;
+          while (n < BORE_LANES && j >= 0 && j < world.mat.length && (getFlags(world, j % W, (j / W) | 0) & FLAG.HOLLOW)) { j += step; n += 1; }
+          if (n === 0 || n >= BORE_LANES || !(j >= 0 && j < world.mat.length) || (world.mat[j] & ID_MASK) === M.PIPE) continue;
+          for (let k = 1; k <= n; k += 1) setBore(world, index + step * k, false);
+        }
+      }
     }
   }
+  const BORE_LANES = 4;   // (cells across a bore's lanes, and one: its three at the scale)
   // Sink column x by one cell between rows yTop and yBottom: everything in rows yTop..yBottom-1
   // moves down a row - its material, colours, back wall, pipe, owner, fittings and flags - into
   // yBottom (the hollow it sinks into, or ground pressed out from under it), and yTop opens. A
@@ -978,11 +999,23 @@
   // { 1, 1, 1 } is the game as it was; ?scale=4 works at { 4, 3.3, 5 } until the game flips to it,
   // all at once. PW.sc(n): today's n at this scale; PW.sci(n): the same in whole cells, never under 1;
   // PW.mci(n): a mech's, in whole cells.
+  // (the user's correction, 2026-12-03: "the pixels used are 4x less, and the map is 3.5x smaller, not
+  // 5x" - 4x fewer pixels to a unit is 2 to a side: ?scale=2, the map 3.5 as the 5 it replaces, in its
+  // width and its height (the user's, 2026-12-03). The mechs at ?scale=2 3.5x fewer pixels where
+  // everything else has 4x fewer - the root of 3.5 to a side, 1.87: a mech 32 cells tall (the user's,
+  // 2026-12-04, over the 2x of 12-03; at 1.65 a mech stood a cell over a base's hall, at full size it
+  // stepped over the walls meant to stop it); at 4 the 3.3 ruled before. ?world= and ?mech= set either
+  // for a test)
   {
-    const asked = typeof location !== 'undefined' ? Number(new URLSearchParams(location.search).get('scale')) : 0;
-    const k = asked > 1 ? asked : 1;
-    const mech = k === 1 ? 1 : k * 3.3 / 4, world = k === 1 ? 1 : k * 5 / 4;
+    const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+    const asked = q ? Number(q.get('scale')) : 0, askedWorld = q ? Number(q.get('world')) : 0, askedMech = q ? Number(q.get('mech')) : 0;
+    const k = asked > 1 ? asked : 1, WORLD = { 2: 3.5, 4: 5 }, MECH = { 2: Math.sqrt(3.5), 4: 3.3 };
+    const mech = k === 1 ? 1 : askedMech > 0 ? askedMech : MECH[k] || k * 3.3 / 4;
+    const world = k === 1 ? 1 : askedWorld > 0 ? askedWorld : WORLD[k] || k * 5 / 4;
     PW.SCALE = Object.freeze({ k, mech, world });
+    // (a ground's cohesion is a length - the cells it holds out over a void: k times fewer of the
+    // bigger cells; 255, holding over any void, stays)
+    if (k > 1) for (let id = 0; id < 64; id += 1) if (cohesion[id] < 255) cohesion[id] /= k;
     PW.sc = (n) => n / k;
     PW.sci = (n) => Math.max(1, Math.round(n / k));
     PW.mci = (n) => Math.max(1, Math.round(n / mech));

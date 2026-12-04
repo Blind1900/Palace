@@ -25,6 +25,9 @@
   const { M, ID_MASK } = PW;
   const FENCE = PW.FLAG.FENCE || 0;   // (N89: a base's fences and T-walls - WGM's flag)
   const { hardness, breaksTo, phase, open } = PW.mat;
+  // (the game's scale - pw-core's PW.SCALE: every length and rate in cells is today's over k, sc a
+  // float, sci whole cells never under 1; k = 1 as before. The numbers in the comments are k = 1's)
+  const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
 
   // The rounds (speed: cells/s at the muzzle; drag: of its speed lost a second to the air; punch:
   // what it breaks through, in cells' hardness - see bore; blast: [radius, power] where it bursts;
@@ -32,41 +35,44 @@
   // colour and length in cells; life: seconds it flies at most).
   const KINDS = {
     // a rifle round (5.56 / 7.62 mm)
-    bullet: { speed: 2400, drag: 0.35, punch: 0.33, damage: 0, tracer: [255, 232, 160], len: 9, life: 2, brush: true },
+    bullet: { speed: sc(2400), drag: 0.35, punch: 0.33, damage: 0, tracer: [255, 232, 160], len: sc(9), life: 2, brush: true },
     // a tank's armour-piercing fin-stabilised dart (APFSDS): very fast, flat, boring through
-    ap: { speed: 5200, drag: 0.02, punch: 9, damage: 60, tracer: [255, 222, 150], len: 30, life: 5 },
+    ap: { speed: sc(5200), drag: 0.02, punch: 9, damage: 60, tracer: [255, 222, 150], len: sc(30), life: 5 },
     // a tank's high-explosive shell
-    he: { speed: 4000, drag: 0.04, blast: [9, 0.9], damage: 22, tracer: [255, 196, 120], len: 24, life: 6 },
+    he: { speed: sc(4000), drag: 0.04, blast: [sc(9), 0.9], damage: 22, tracer: [255, 196, 120], len: sc(24), life: 6 },
     // a mech's (or a turret's) autocannon round: a small high-explosive one
-    cannon: { speed: 3000, drag: 0.1, blast: [3.5, 0.45], damage: 4, tracer: [255, 210, 140], len: 14, life: 4, brush: true },
+    cannon: { speed: sc(3000), drag: 0.1, blast: [sc(3.5), 0.45], damage: 4, tracer: [255, 210, 140], len: sc(14), life: 4, brush: true },
     // (N142, the user's: missiles' and rockets' blasts medium - 32 cells, the medium blast)
     // a missile: thrown off its rail at `launch`, then flown on its motor (thrust, for burn seconds)
     // up to its speed, turning for its mark at up to `turn` rad/s; it leaves a trail of smoke
-    missile: { speed: 1500, launch: 340, thrust: 2600, burn: 4, turn: 3.2, drag: 0.05, blast: [32, 1.3], damage: 45, len: 7, life: 12, missile: true },
+    missile: { speed: sc(1500), launch: sc(340), thrust: sc(2600), burn: 4, turn: 3.2, drag: 0.05, blast: [sc(32), 1.3], damage: 45, len: sc(7), life: 12, missile: true },
     // a launcher's artillery rocket (a salvo's - Grad, MLRS): off its tube at its speed, flying
     // straight on its motor a moment, then on a high arc, unguided, to burst where it comes down
-    rocket: { speed: 1100, launch: 1100, thrust: 0, burn: 0.8, turn: 0, drag: 0.004, blast: [32, 1.1], damage: 40, len: 6, life: 30, missile: true },
+    rocket: { speed: sc(1100), launch: sc(1100), thrust: 0, burn: 0.8, turn: 0, drag: 0.004, blast: [sc(32), 1.1], damage: 40, len: sc(6), life: 30, missile: true },
     // interceptors (N90, the user's Iron Dome and Patriot): fast, turning hard for the threat they
     // were launched at - led, where it will be - and bursting beside it on their proximity fuse,
     // destroying it more often than not (kill: the share of their bursts that do). Each climbs off its
     // launcher as it was laid for `climb` seconds before it pitches over for its mark - clear of the
     // towers round a town's battery, as a vertical launch is
-    interceptor: { speed: 2000, launch: 500, thrust: 5000, burn: 4, turn: 7, drag: 0.02, blast: [5, 0.5], damage: 20, len: 6, life: 8, missile: true, prox: 16, kill: 0.85, climb: 0.45 },
-    patriot: { speed: 2400, launch: 400, thrust: 4000, burn: 6, turn: 4.5, drag: 0.01, blast: [9, 0.9], damage: 100, len: 9, life: 12, missile: true, prox: 22, kill: 0.85, climb: 0.45 },
+    interceptor: { speed: sc(2000), launch: sc(500), thrust: sc(5000), burn: 4, turn: 7, drag: 0.02, blast: [sc(5), 0.5], damage: 20, len: sc(6), life: 8, missile: true, prox: sc(16), kill: 0.85, climb: 0.45 },
+    patriot: { speed: sc(2400), launch: sc(400), thrust: sc(4000), burn: 6, turn: 4.5, drag: 0.01, blast: [sc(9), 0.9], damage: 100, len: sc(9), life: 12, missile: true, prox: sc(22), kill: 0.85, climb: 0.45 },
   };
-  const WATER_DRAG = 0.8;       // of a round's speed kept per cell of water it goes through
-  const SINKS = 260;            // cells/s: slower than this in water, it has stopped
+  // (water's drag is a share kept per cell: a cell k times longer keeps it k times over - 0.8 ** 1 is
+  // 0.8 exactly)
+  const WATER_DRAG = 0.8 ** K;  // of a round's speed kept per cell of water it goes through
+  const SINKS = sc(260);        // cells/s: slower than this in water, it has stopped
   const GLANCE = 0.3;           // a hard face struck at a slant shallower than this (sine) glances a round off
   const GLANCE_KEEP = 0.55;     // of its speed a glancing round keeps
   const GLASS_KEEP = 0.9;       // ... and one through a pane of glass
   const BREAK_COST = 0.02;      // punch a broken cell costs beyond its hardness
+  const CHIP = 1 / (K * K);     // chance a round stopped in a cell breaks it out, past k = 1 (an area's: see bore)
 
   const stats = { fired: 0, flying: 0, struck: 0, units: 0, broke: 0, glanced: 0, splashed: 0, glass: 0, burst: 0, sank: 0, gone: 0 };
   // (deterministic: no two rounds fly quite alike, the same in every run)
   let seq = 0;
   const rnd = () => (PW.hash3(seq++, 0x5107, 0x2c3) & 0xffff) / 65536;
   const F = () => PW.PARTICLE;
-  const G = () => PW.GRAVITY || 260;
+  const G = () => PW.GRAVITY || sc(260);
 
   // ---- Who can be hit ---------------------------------------------------------------------------
   // A target: { hit(world, shot, x0, y0, x1, y1) -> { f, x, y, ref, part } | null - the first of its
@@ -139,7 +145,7 @@
     s.px = s.x; s.py = s.y;
     if (travel(world, s, x1, y1) && !s.done) { s.x = x1; s.y = y1; }
     s.run += Math.hypot(s.x - s.px, s.y - s.py);
-    if (s.y > world.height + 20 || s.x < -200 || s.x > world.width + 200) { s.done = true; stats.gone += 1; }
+    if (s.y > world.height + sc(20) || s.x < -sc(200) || s.x > world.width + sc(200)) { s.done = true; stats.gone += 1; }
     // (an interceptor's proximity fuse: passing close enough to what it was launched at - the nearest
     // it came all this tick, the two closing faster than a tick's step - it bursts, and, a round of
     // the fuse's share, destroys it)
@@ -168,7 +174,7 @@
       }
     }
   }
-  const SELF_DESTRUCT = 150;    // cells over the ground an interceptor that has lost its mark must be to burst
+  const SELF_DESTRUCT = sc(150);  // cells over the ground an interceptor that has lost its mark must be to burst
   // (the way and speed of a mark: a round in flight, a jet, a tank driving, a trooper running)
   function velOf(t) {
     if (t.k) return [t.vx, t.vy];
@@ -185,7 +191,7 @@
     const [tvx, tvy] = velOf(t);
     if (tvx || tvy) {
       // (tau: when the two meet - |D + V tau| = S tau, S its own speed)
-      const Dx = tx - s.x, Dy = ty - s.y, S = Math.max(300, Math.hypot(s.vx, s.vy), s.fuel > 0 ? s.k.speed * 0.8 : 0);
+      const Dx = tx - s.x, Dy = ty - s.y, S = Math.max(sc(300), Math.hypot(s.vx, s.vy), s.fuel > 0 ? s.k.speed * 0.8 : 0);
       const a = tvx * tvx + tvy * tvy - S * S, b = 2 * (Dx * tvx + Dy * tvy), c = Dx * Dx + Dy * Dy;
       let tau = a < -1e-6 ? (-b - Math.sqrt(Math.max(0, b * b - 4 * a * c))) / (2 * a) : Math.sqrt(c) / S;
       tau = Math.max(0, Math.min(3, tau));
@@ -200,9 +206,9 @@
     if (t.done) return;
     t.done = true; t.intercepted = true;
     stats.intercepted = (stats.intercepted || 0) + 1;
-    if (PW.explode) PW.explode(world, world.particles, { x: t.x, y: t.y, radius: 5, power: 0.5 });
+    if (PW.explode) PW.explode(world, world.particles, { x: t.x, y: t.y, radius: sc(5), power: 0.5 });
     const particles = world.particles, fl = F();
-    if (particles) for (let k = 0; k < 8; k += 1) particles.spawn(t.x, t.y, t.vx * 0.2 + (rnd() - 0.5) * 120, t.vy * 0.2 - rnd() * 60, M.DEBRIS | PW.DEBRIS_KIND.METAL << 6, 0, fl.LAND, 6);
+    if (particles) for (let k = 0; k < 8; k += 1) particles.spawn(t.x, t.y, t.vx * 0.2 + (rnd() - 0.5) * sc(120), t.vy * 0.2 - rnd() * sc(60), M.DEBRIS | PW.DEBRIS_KIND.METAL << 6, 0, fl.LAND, 6);
   }
   // A missile on its motor: turning for its mark, speeding up to its speed, its smoke trailing.
   function steer(world, s, dt) {
@@ -240,18 +246,20 @@
   // (the smoke it leaves all along the way it flew this tick - a ribbon of smoke pixels, rising and
   // drifting on the wind, thinning - and the flame at its tail)
   const TRAIL_TONES = [[200, 197, 192], [176, 172, 167], [150, 146, 141]];
+  // (kept at k: one smoke pixel - a cell - to so many cells of its path, the ribbon as dense in cells)
   const TRAIL_EVERY = 1.6;      // cells of its path to each pixel of its smoke
+  const MISSILE_LEN = sci(6), FLAME_LEN = sci(2);   // cells: a missile's body drawn, and its flame behind it
   function trail(world, s, dt) {
     const particles = world.particles;
     if (!particles) return;
     const sp = Math.hypot(s.vx, s.vy) || 1, ux = s.vx / sp, uy = s.vy / sp, fl = F();
     const run = sp * dt, n = Math.min(40, Math.ceil(run / TRAIL_EVERY));
     for (let q = 0; q < n; q += 1) {
-      const back = 6 + run * q / n, t = TRAIL_TONES[Math.floor(rnd() * 3)], w = (rnd() - 0.5) * 2.2;
-      particles.spawn(s.x - ux * back - uy * w, s.y - uy * back + ux * w, (rnd() - 0.5) * 10, -3 - rnd() * 6, 0,
+      const back = MISSILE_LEN + run * q / n, t = TRAIL_TONES[Math.floor(rnd() * 3)], w = (rnd() - 0.5) * sc(2.2);
+      particles.spawn(s.x - ux * back - uy * w, s.y - uy * back + ux * w, (rnd() - 0.5) * sc(10), -sc(3) - rnd() * sc(6), 0,
         PW.abgr(t[0], t[1], t[2], 200), fl.SMOKE | fl.THIN, 2.5 + rnd() * 3);
     }
-    particles.spawn(s.x - ux * 4, s.y - uy * 4, -ux * 60, -uy * 60, 0, PW.abgr(255, 214, 120), fl.GLOW, 0.06, 0, 1100);
+    particles.spawn(s.x - ux * sc(4), s.y - uy * sc(4), -ux * sc(60), -uy * sc(60), 0, PW.abgr(255, 214, 120), fl.GLOW, 0.06, 0, 1100);
   }
 
   // Its path this tick, (s.x, s.y) to (x1, y1), cell by cell - each cell it enters, in order, and
@@ -321,10 +329,15 @@
     const sp = Math.hypot(s.vx, s.vy) || 1;
     // (bedrock and the god's metal take anything; a building going up shrugs off all but a blast)
     const proof = h >= 0.95 || id === M.CORE || (PW.growing && PW.growing(world, x, y));
-    if (!proof && s.e >= h * (0.6 + rnd() * 0.8)) {
+    // (what a cell costs it is by its length: a cell k times longer, k times the cost - the same
+    // metres bored at any scale. A round without the punch left for the whole of the cell stops in
+    // it, breaking it out - at k = 1 always; at the game's scale, a cell k^2 times the area, one time
+    // in k^2 (CHIP): the same area chipped out a round, not a 28 cm cell each time)
+    const cost = (h + BREAK_COST) * K;
+    if (!proof && s.e >= h * (0.6 + rnd() * 0.8) && !(K > 1 && s.e < cost && rnd() >= CHIP)) {
       breakOut(world, s, x, y, id, 0.12);
       const e0 = s.e;
-      s.e -= h + BREAK_COST;
+      s.e -= cost;
       const keep = Math.sqrt(Math.max(0, s.e) / e0);
       s.vx *= keep; s.vy *= keep;
       // (a dart's hole is ragged: now and then the cell beside its path goes too)
@@ -360,7 +373,7 @@
     const owner = PW.getOwner(world, x, y), paint = PW.getLayer(world, 'paint', x, y);
     PW.set(world, x, y, M.AIR);
     PW.clearPaintAt(world, x, y);
-    if (particles) particles.spawn(x + 0.5, y + 0.5, s.vx * share + (rnd() - 0.5) * 50, s.vy * share - 20 - rnd() * 30, breaksTo[id] || M.DEBRIS, paint || 0, F().LAND, 5, owner);
+    if (particles) particles.spawn(x + 0.5, y + 0.5, s.vx * share + (rnd() - 0.5) * sc(50), s.vy * share - sc(20) - rnd() * sc(30), breaksTo[id] || M.DEBRIS, paint || 0, F().LAND, 5, owner);
     stats.broke += 1;
     if (owner > 0 && owner < 50000 && world.onDamage) world.onDamage(owner, 1, x, y);
     // (a blow: what the round cut loose of it comes down - see PW structure's urgent)
@@ -391,7 +404,16 @@
   // DECO_STOP chance a cell, chipped now and then; its own side's rounds pass it, as they pass the
   // building (see PW.game.cover). Street furniture of no side, and tank shells, missiles and rockets,
   // pass as before. (Which round is stopped is its own, the same every run.)
-  const WOOD_COST = 0.07, WOOD_BURST = 3, LEAF_STOP = 0.004, DECO_STOP = 0.2;
+  // (by the cell, k = 1's; at k a cell is k times longer: k times the wood's cost, the wood's cells to
+  // a burst over k, and a stopping chance per cell that keeps the chance per metre - k = 1's own
+  // number exactly at k = 1, as 1 - (1 - p) is not always p)
+  const WOOD_COST_BASE = 0.07, LEAF_STOP_BASE = 0.004, DECO_STOP_BASE = 0.2;
+  const WOOD_COST = WOOD_COST_BASE * K, WOOD_BURST = sci(3);
+  const LEAF_STOP = K === 1 ? LEAF_STOP_BASE : 1 - (1 - LEAF_STOP_BASE) ** K;
+  const DECO_STOP = K === 1 ? DECO_STOP_BASE : 1 - (1 - DECO_STOP_BASE) ** K;
+  // (the chance the leaf or ornament cell that stopped a round is knocked off: a cell k^2 times the
+  // area at the game's scale, k^2 times less likely - the same area of it knocked off a round)
+  const KNOCK_OFF = 0.5 / (K * K);
   // (each round its own: by its number among all fired - two fired alike still fare apart)
   const chance = (s, x, y, salt) => (PW.hash3(s.id * 7 + salt, x, y) & 0xffff) / 65536;
   function brush(world, s, x, y, lx, ly) {
@@ -423,8 +445,8 @@
     if (burstNow) { burst(world, s, lx + 0.5, ly + 0.5); return true; }
     // (a chip of what stopped it, flying back; a leaf or an ornament's cell now and then knocked off)
     const particles = world.particles, colour = PW.getLayer(world, 'deco', x, y);
-    if (particles && colour) particles.spawn(x + 0.5, y + 0.5, -s.vx * 0.02 + (rnd() - 0.5) * 50, -20 - rnd() * 40, 0, colour, (f & fl.WOOD) ? 0 : F().LEAF, (f & fl.WOOD) ? 0.6 : 1.5);
-    if (!(f & fl.WOOD) && chance(s, x, y, 3) < 0.5) PW.setLayer(world, 'deco', x, y, 0);
+    if (particles && colour) particles.spawn(x + 0.5, y + 0.5, -s.vx * 0.02 + (rnd() - 0.5) * sc(50), -sc(20) - rnd() * sc(40), 0, colour, (f & fl.WOOD) ? 0 : F().LEAF, (f & fl.WOOD) ? 0.6 : 1.5);
+    if (!(f & fl.WOOD) && chance(s, x, y, 3) < KNOCK_OFF) PW.setLayer(world, 'deco', x, y, 0);
     s.done = true; s.x = lx + 0.5; s.y = ly + 0.5;
     return true;
   }
@@ -452,7 +474,7 @@
     const paint = PW.getLayer(world, 'paint', x, y), owner = PW.getOwner(world, x, y);
     PW.set(world, x, y, M.AIR);
     PW.clearPaintAt(world, x, y);
-    if (particles) for (let n = 0; n < 2; n += 1) particles.spawn(x + 0.5, y + 0.5, s.vx * 0.05 + (rnd() - 0.5) * 60, s.vy * 0.05 - rnd() * 30, breaksTo[M.GLASS] || M.DEBRIS, paint || 0, F().LAND, 4, owner);
+    if (particles) for (let n = 0; n < 2; n += 1) particles.spawn(x + 0.5, y + 0.5, s.vx * 0.05 + (rnd() - 0.5) * sc(60), s.vy * 0.05 - rnd() * sc(30), breaksTo[M.GLASS] || M.DEBRIS, paint || 0, F().LAND, 4, owner);
     s.vx *= GLASS_KEEP; s.vy *= GLASS_KEEP;
     stats.glass += 1;
     if (owner > 0 && owner < 50000 && world.onDamage) world.onDamage(owner, 1, x, y);
@@ -462,7 +484,7 @@
     const particles = world.particles;
     if (!particles) return;
     const big = s.k.blast ? 10 : s.kind === 'bullet' ? 3 : 7;
-    for (let n = 0; n < big; n += 1) particles.spawn(x + 0.5 + (rnd() - 0.5) * 2, y - 0.5, (rnd() - 0.5) * 40 + s.vx * 0.02, -60 - rnd() * 90 * (big / 5), M.WATER, 0, F().WATER, 4);
+    for (let n = 0; n < big; n += 1) particles.spawn(x + 0.5 + (rnd() - 0.5) * sc(2), y - 0.5, (rnd() - 0.5) * sc(40) + s.vx * 0.02, -sc(60) - rnd() * sc(90) * (big / 5), M.WATER, 0, F().WATER, 4);
   }
   // (the user's: missile blasts get larger at later city levels - each level past the first adds a quarter
   // to both the blast's reach and its power)
@@ -493,8 +515,8 @@
   const SPARK_TONES = [[255, 250, 220], [255, 222, 120], [255, 170, 60]];
   function sparks(particles, x, y, vx, vy, n) {
     for (let k = 0; k < n; k += 1) {
-      const t = SPARK_TONES[k % 3], a = rnd() * Math.PI * 2, sp = 60 + rnd() * 160;
-      particles.spawn(x, y, vx + Math.cos(a) * sp, vy + Math.sin(a) * sp - 30, 0, PW.abgr(t[0], t[1], t[2]), F().GLOW, 0.08 + rnd() * 0.22, 0, 1200);
+      const t = SPARK_TONES[k % 3], a = rnd() * Math.PI * 2, sp = sc(60) + rnd() * sc(160);
+      particles.spawn(x, y, vx + Math.cos(a) * sp, vy + Math.sin(a) * sp - sc(30), 0, PW.abgr(t[0], t[1], t[2]), F().GLOW, 0.08 + rnd() * 0.22, 0, 1200);
     }
   }
   // (a puff of what it struck: dust off earth, grit off stone and brick - out of the face)
@@ -502,36 +524,37 @@
   function puff(particles, x, y, nx, ny, n, id) {
     const tones = PW.mat.terrain[id] ? DUST_TONES : GRIT_TONES;
     for (let k = 0; k < n; k += 1) {
-      const t = tones[k % 3], sp = 20 + rnd() * 50;
-      particles.spawn(x, y, nx * sp + (rnd() - 0.5) * 30, ny * sp - 10 - rnd() * 15, 0, PW.abgr(t[0], t[1], t[2], 170), F().SMOKE | F().THIN, 0.6 + rnd() * 0.9);
+      const t = tones[k % 3], sp = sc(20) + rnd() * sc(50);
+      particles.spawn(x, y, nx * sp + (rnd() - 0.5) * sc(30), ny * sp - sc(10) - rnd() * sc(15), 0, PW.abgr(t[0], t[1], t[2], 170), F().SMOKE | F().THIN, 0.6 + rnd() * 0.9);
     }
   }
   // A gun's report at its muzzle: the flash, the smoke blown out ahead of it and, near the ground,
-  // the dust its blast kicks up (`size`: 1 a rifle, about 6 a tank's gun).
+  // the dust its blast kicks up (`size`: 1 a rifle, about 6 a tank's gun - the same at any scale: its
+  // counts by it, its reach in cells L, over k).
   function report(world, x, y, dx, dy, size = 1) {
     const particles = world.particles;
     if (!particles) return;
-    const fl = F(), d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
+    const fl = F(), d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, L = sc(size);
     for (let k = 0, n = Math.round(2 + size * 3); k < n; k += 1) {
-      const t = SPARK_TONES[k % 3], a = (rnd() - 0.5) * 0.9, sp = (40 + rnd() * 90) * Math.sqrt(size);
+      const t = SPARK_TONES[k % 3], a = (rnd() - 0.5) * 0.9, sp = (sc(40) + rnd() * sc(90)) * Math.sqrt(size);
       const c = Math.cos(a), s = Math.sin(a), vx = (ux * c - uy * s) * sp, vy = (ux * s + uy * c) * sp;
-      particles.spawn(x + ux * rnd() * size, y + uy * rnd() * size, vx, vy, 0, PW.abgr(t[0], t[1], t[2]), fl.GLOW, 0.04 + rnd() * 0.06 * Math.sqrt(size), 0, 1300);
+      particles.spawn(x + ux * rnd() * L, y + uy * rnd() * L, vx, vy, 0, PW.abgr(t[0], t[1], t[2]), fl.GLOW, 0.04 + rnd() * 0.06 * Math.sqrt(size), 0, 1300);
     }
     for (let k = 0, n = Math.round(size * size * 2); k < n; k += 1) {
-      const t = GRIT_TONES[k % 3], sp = (20 + rnd() * 70) * Math.sqrt(size), a = (rnd() - 0.5) * 1.4;
+      const t = GRIT_TONES[k % 3], sp = (sc(20) + rnd() * sc(70)) * Math.sqrt(size), a = (rnd() - 0.5) * 1.4;
       const c = Math.cos(a), s = Math.sin(a);
-      particles.spawn(x + ux * size * rnd() * 2, y + uy * size * rnd() * 2, (ux * c - uy * s) * sp, (ux * s + uy * c) * sp - 6, 0,
+      particles.spawn(x + ux * L * rnd() * 2, y + uy * L * rnd() * 2, (ux * c - uy * s) * sp, (ux * s + uy * c) * sp - sc(6), 0,
         PW.abgr(t[0], t[1], t[2], 200), fl.SMOKE | fl.THIN, 1.5 + rnd() * 2 * Math.sqrt(size));
     }
     // (the ground under a big gun's muzzle: dust blown off it to both sides)
     if (size >= 3) {
       const { width: W, groundTop } = world, gx = Math.max(0, Math.min(W - 1, Math.round(x)));
       const g = groundTop[gx];
-      if (g - y < size * 5 && g >= y) {
+      if (g - y < L * 5 && g >= y) {
         const tones = PW.mat.terrain[PW.get(world, gx, g) & ID_MASK] ? DUST_TONES : GRIT_TONES;
         for (let k = 0, n = Math.round(size * 4); k < n; k += 1) {
           const t = tones[k % 3], side = k & 1 ? 1 : -1;
-          particles.spawn(x + side * rnd() * size * 2, g - 1 - rnd() * 3, side * (40 + rnd() * 90), -10 - rnd() * 25, 0, PW.abgr(t[0], t[1], t[2], 180), fl.SMOKE | fl.THIN, 1.5 + rnd() * 2);
+          particles.spawn(x + side * rnd() * L * 2, g - 1 - rnd() * sc(3), side * (sc(40) + rnd() * sc(90)), -sc(10) - rnd() * sc(25), 0, PW.abgr(t[0], t[1], t[2], 180), fl.SMOKE | fl.THIN, 1.5 + rnd() * 2);
         }
       }
     }
@@ -598,14 +621,19 @@
       if (s.k.missile) {
         ctx.fillStyle = 'rgb(84,88,86)';
         ctx.beginPath();
-        for (let q = 0; q < 6; q += 1) cell(s.x - ux * q, s.y - uy * q);
+        for (let q = 0; q < MISSILE_LEN; q += 1) cell(s.x - ux * q, s.y - uy * q);
         ctx.fill();
         ctx.fillStyle = 'rgb(200,204,198)';
         ctx.beginPath(); cell(s.x, s.y); ctx.fill();
-        if (s.fuel > 0) { ctx.fillStyle = 'rgb(255,230,150)'; ctx.beginPath(); cell(s.x - ux * 6.5, s.y - uy * 6.5); cell(s.x - ux * 7.5, s.y - uy * 7.5); ctx.fill(); }
+        // (its flame: the cells behind its body - 6.5 and 7.5 back at k = 1)
+        if (s.fuel > 0) {
+          ctx.fillStyle = 'rgb(255,230,150)'; ctx.beginPath();
+          for (let q = 0; q < FLAME_LEN; q += 1) { const back = MISSILE_LEN + 0.5 + q; cell(s.x - ux * back, s.y - uy * back); }
+          ctx.fill();
+        }
         continue;
       }
-      const [r, g, b] = s.k.tracer, len = Math.min(s.k.len, s.run + 1, Math.max(3, sp / 60 * 2));
+      const [r, g, b] = s.k.tracer, len = Math.min(s.k.len, s.run + 1, Math.max(sc(3), sp / 60 * 2));
       for (let q = 0, n = Math.ceil(len); q < n; q += 1) {
         const a = 1 - q / n;
         ctx.fillStyle = `rgba(${r},${g},${b},${(0.25 + 0.75 * a).toFixed(2)})`;

@@ -12,12 +12,21 @@
 // in each column it crosses), worked out afresh every quarter second of world time.
 (function () {
   const PW = window.PW;
+  // (the game's scale - pw-core's PW.SCALE: lengths in cells are today's over k, so every sight
+  // reaches as many metres; k = 1 as before. A tile keeps about its metres too, a power of two so
+  // a chunk holds whole tiles)
+  const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n);
+  const R = (o) => { for (const key of Object.keys(o)) o[key] = sc(o[key]); return o; };
 
   // Sight radius in cells, by holding (troop < tank < mech < military antenna < drone).
-  const RANGE = { troop: 300, tank: 380, mech: 470, military: 600, jet: 720, building: 470, farm: 360, core: 260, defence: 520, city: 470 };
-  const HEIGHT = { troop: 25, tank: 34, mech: 60, jet: 0, defence: 20 };
+  const RANGE = R({ troop: 300, tank: 380, mech: 470, military: 600, jet: 720, building: 470, farm: 360, core: 260, defence: 520, city: 470 });
+  const HEIGHT = R({ troop: 25, tank: 34, mech: 60, jet: 0, defence: 20 });
   const UNIT_LISTS = [['troops', 'troop'], ['tanks', 'tank'], ['mechs', 'mech'], ['jets', 'jet'], ['defence', 'defence']];
-  const TILE = 16;
+  const TILE = K === 1 ? 16 : Math.max(1, 2 ** Math.round(Math.log2(16 / K)));
+  // (eyes: an antenna EYE_UP over a building's top, a city's CITY_UP over its ground, a seed's
+  // SEED_UP over its core; a unit's height over the ground counts up to RISE_MAX; the surface
+  // looked at SURFACE_UP over the ground's top - lengths, over k)
+  const EYE_UP = sc(6), CITY_UP = sc(20), SEED_UP = sc(10), RISE_MAX = sc(400), SURFACE_UP = sc(4);
   const EVERY = 15;   // ticks between workings-out
 
   const same = (a, b) => (a || null) === (b || null);
@@ -52,7 +61,7 @@
       const kind = b.type === 'military' ? 'military' : b.type === 'farm' ? 'farm' : b.type === 'core' ? 'building' : 'building';
       // (the higher the antenna, the further it sees: its reach over the ground is its range
       // however tall the tower - the circle grows by the eye's height over the ground)
-      const eye = b.body.top - 6;
+      const eye = b.body.top - EYE_UP;
       out.push([(b.body.left + b.body.right) / 2, eye, RANGE[kind] + Math.max(0, (b.ground ?? eye) - eye)]);
       seats.add(b.id);
     }
@@ -63,19 +72,19 @@
         if (!same(c.faction, side) || c.fallen) continue;
         const l = Math.min(c.edge.left, c.capEdge ? c.capEdge.left : c.x), r = Math.max(c.edge.right, c.capEdge ? c.capEdge.right : c.x);
         const mid = Math.round((l + r) / 2);
-        out.push([mid, (world.groundTop[mid] || 0) - 20, RANGE.city + Math.max(0, (r - l) / 2)]);
+        out.push([mid, (world.groundTop[mid] || 0) - CITY_UP, RANGE.city + Math.max(0, (r - l) / 2)]);
       }
     }
     void seats;
-    for (const q of world.seedCores || []) if (same(q.side, side)) out.push([q.x, (q.y ?? world.groundTop[Math.round(q.x)]) - 10, RANGE.core]);
+    for (const q of world.seedCores || []) if (same(q.side, side)) out.push([q.x, (q.y ?? world.groundTop[Math.round(q.x)]) - SEED_UP, RANGE.core]);
     for (const g of world.visionExtra || []) if (same(g.side, side)) cols.push([g.x0, g.x1]);
     for (const [list, kind] of UNIT_LISTS) {
-      const R = RANGE[kind], h = (kind === 'mech' && PW.mechs && PW.mechs.HEIGHT) || HEIGHT[kind] || 0;
+      const reach = RANGE[kind], h = (kind === 'mech' && PW.mechs && PW.mechs.HEIGHT) || HEIGHT[kind] || 0;
       for (const u of world[list] || []) {
         if (!u || u.dead || !same(u.side, side)) continue;
         const g = world.groundTop[Math.max(0, Math.min(world.width - 1, Math.round(u.x)))] || 0;
         const eye = (u.y ?? g) - h - (u.lift || 0);
-        out.push([u.x, eye, R + Math.max(0, Math.min(400, g - eye))]);
+        out.push([u.x, eye, reach + Math.max(0, Math.min(RISE_MAX, g - eye))]);
       }
     }
   }
@@ -134,7 +143,7 @@
   function sees(world, side, x, y) {
     if (side === null || side === undefined) return true;   // a sideless hand is not fogged
     const g = gridOf(world), s = work(world, side);
-    const yy = y === undefined ? (world.groundTop[Math.max(0, Math.min(world.width - 1, Math.round(x)))] || 0) - 4 : y;
+    const yy = y === undefined ? (world.groundTop[Math.max(0, Math.min(world.width - 1, Math.round(x)))] || 0) - SURFACE_UP : y;
     const tx = Math.floor(x / TILE), ty = Math.floor(yy / TILE);
     if (tx < 0 || tx >= g.tw) return false;
     return !!s.vis[tx * g.th + Math.max(0, Math.min(g.th - 1, ty))];
@@ -154,7 +163,7 @@
     const out = [];
     for (let c = 0; c < g.tw; c += 1) {
       const gy = world.groundTop[Math.min(world.width - 1, c * TILE + (TILE >> 1))] || 0;
-      const ty = Math.max(0, Math.min(g.th - 1, Math.floor((gy - 4) / TILE)));
+      const ty = Math.max(0, Math.min(g.th - 1, Math.floor((gy - SURFACE_UP) / TILE)));
       if (!s.vis[c * g.th + ty]) continue;
       const a = c * TILE, b = a + TILE - 1, last = out[out.length - 1];
       if (last && last[1] >= a - 1) last[1] = b; else out.push([a, b]);

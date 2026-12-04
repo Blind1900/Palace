@@ -22,28 +22,33 @@
   const { M, ID_MASK } = PW;
   const { phase, passable } = PW.mat;
   const POWDER = PW.PHASE.POWDER;
+  // (the game's scale - pw-core's PW.SCALE: every length and rate in cells is today's over k, sc a
+  // float, sci whole cells never under 1; k = 1 as before. The numbers in the comments are k = 1's.
+  // Its drawing is made in the design's - k = 1's - cells and laid down over k: see artOf)
+  const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
 
-  const LENGTH = 62;            // cells, nose to tail (13.4 m at a third of the trooper's scale)
-  const HALF_SPAN = 46;         // cells, body to wing tip
-  const CRUISE = 210, VMAX = 300, STALL = 90;   // cells/s
-  const DIVE_V = 360;           // cells/s it strikes at, at most
-  const THRUST = 300;           // cells/s^2 at full throttle (more than its weight: it climbs a mountain's flank)
+  const LENGTH = sc(62);        // cells, nose to tail (13.4 m at a third of the trooper's scale)
+  const SPAN_DESIGN = 46;       // the design's cells, body to wing tip (its drawing's - see artOf)
+  const HALF_SPAN = sc(SPAN_DESIGN);   // cells, body to wing tip
+  const CRUISE = sc(210), VMAX = sc(300), STALL = sc(90);   // cells/s
+  const DIVE_V = sc(360);       // cells/s it strikes at, at most
+  const THRUST = sc(300);       // cells/s^2 at full throttle (more than its weight: it climbs a mountain's flank)
   const DRAG = THRUST / (VMAX * VMAX);
   const BOOST = 1.2;            // s the booster burns
-  const BOOST_ACC = 440;        // cells/s^2 it pushes with, along its way (burnt out, it is at about VMAX)
+  const BOOST_ACC = sc(440);    // cells/s^2 it pushes with, along its way (burnt out, it is at about VMAX)
   const WING_AFTER = 0.12, WING_OPEN = 0.3;     // s out of the tube its wings start to open; s they take
   const PITCH_RATE = 0.9, DIVE_RATE = 1.7;      // rad/s it pitches at, roaming and diving
   const CLIMB_MAX = 50;         // degrees it climbs or dives at, roaming or told by the keys, at most
   const CLIMB_RATE = 60;        // degrees a second its climb steepens while a key is held, or levels out
   const TURN = 1.6;             // s it takes to turn about, on the flat
-  const ALT = 260;              // cells it keeps over the highest of the ground ahead of it
-  const LOOK_AHEAD = 1600;      // cells ahead it looks at the ground (a mountain's flank, climbed in time)
-  const EDGE = 500;             // cells from the world's end it turns about
+  const ALT = sc(260);          // cells it keeps over the highest of the ground ahead of it
+  const LOOK_AHEAD = sc(1600);  // cells ahead it looks at the ground (a mountain's flank, climbed in time)
+  const EDGE = sc(500);         // cells from the world's end it turns about
   const ARMOUR = 60;
   const DAMAGE = { bullet: 3, cannon: 12, he: 60, ap: 60, missile: 100, rocket: 60, interceptor: 60, patriot: 100 };
-  const WARHEAD = { radius: 32, power: 1.4 };   // what it brings down on what it strikes (N142: the medium blast)
-  const WRECKED = { radius: 14, power: 1.1 };   // ... shot down, where it falls
-  const G = () => PW.GRAVITY || 260;
+  const WARHEAD = { radius: sc(32), power: 1.4 };   // what it brings down on what it strikes (N142: the medium blast)
+  const WRECKED = { radius: sc(14), power: 1.1 };   // ... shot down, where it falls
+  const G = () => PW.GRAVITY || sc(260);
   const deg = Math.PI / 180;
   const stats = { created: 0, launched: 0, boosters: 0, struck: 0, shotDown: 0, crashed: 0 };
   let current = null, seq = 0;
@@ -87,7 +92,9 @@
   // Its drawing in a pose - wings open w (0 folded back along it, 1 open), turned yaw from side on
   // (0) to head-on (pi/2), its booster under it or not - made once and kept: every point of it - its
   // body, nose, sensor ball, wings, fins - put where it is seen (x along it, y down, z towards us,
-  // turned by yaw, seen from ELEV above), the nearest at each cell.
+  // turned by yaw, seen from ELEV above), the nearest at each cell. (Every point of it is in the
+  // design's - k = 1's - cells, laid down over k into the world's: at the game's scale the k x k of
+  // its points over a cell give it its nearest's colour)
   const arts = new Map();
   function artOf(style, w, yaw, booster) {
     const key = `${style}|${w}|${yaw}|${booster ? 1 : 0}`;
@@ -95,7 +102,7 @@
     const st = STYLES[style] || STYLES.modern;
     const cy = Math.cos(yaw), sy = Math.sin(yaw), se = Math.sin(ELEV);
     const pts = [];
-    const put = (x, y, z, col) => { const xs = x * cy - z * sy, zs = x * sy + z * cy; pts.push(xs, y + zs * se, zs, col); };
+    const put = (x, y, z, col) => { const xs = x * cy - z * sy, zs = x * sy + z * cy; pts.push(xs / K, (y + zs * se) / K, zs, col); };
     const paint = (x, y, k) => rgb(camo(x, y) ? st.camo : st.base, k);
     // (the body: its cross-section an ellipse, a little narrower than it is deep, lit from above)
     for (let u = -31; u <= 31; u += 0.5) {
@@ -123,8 +130,8 @@
     for (const side of [1, -1]) {
       const phi = side * fold, c = Math.cos(phi), s = Math.sin(phi), px = 4, pz = side * 2.5;
       const dx = -Math.sin(SWEEP), dz = side * Math.cos(SWEEP);
-      for (let r = 0; r <= HALF_SPAN; r += 0.5) {
-        const chord = 13 + (4.2 - 13) * r / HALF_SPAN, lx = 10 + dx * r, lz = pz + dz * r;
+      for (let r = 0; r <= SPAN_DESIGN; r += 0.5) {
+        const chord = 13 + (4.2 - 13) * r / SPAN_DESIGN, lx = 10 + dx * r, lz = pz + dz * r;
         for (let k = 0; k <= chord; k += 0.5) {
           const x0 = lx - k - px, z0 = lz - pz;
           const x = px + x0 * c - z0 * s, z = pz + x0 * s + z0 * c;
@@ -173,7 +180,7 @@
   function create(world, spec) {
     const style = STYLES[spec.style] ? spec.style : 'modern';
     const j = { kind: 'jet', drone: true, style, side: spec.side || null, x: spec.x, y: spec.y, facing: spec.facing === -1 ? -1 : 1,
-      pitch: (spec.pitch || 0) * (spec.radians ? 1 : deg), v: spec.speed ?? (spec.pod || spec.boost ? 60 : CRUISE), throttle: 1, want: spec.facing === -1 ? -1 : 1,
+      pitch: (spec.pitch || 0) * (spec.radians ? 1 : deg), v: spec.speed ?? (spec.pod || spec.boost ? sc(60) : CRUISE), throttle: 1, want: spec.facing === -1 ? -1 : 1,
       climb: 0, yaw: 0, wing: spec.pod || spec.boost ? 0 : 1, boost: spec.boost ? BOOST : 0, booster: !!(spec.pod || spec.boost), out: spec.pod ? 0 : LENGTH,
       pod: spec.pod || null, age: 0, hp: ARMOUR, dead: false, down: false, spin: 0, strike: null, loiter: null, hurtBy: '', smoke: 0, glow: 0, seed: ++seq,
       // (for what reads a unit's kit: it has none)
@@ -216,9 +223,9 @@
   // (the highest of the ground - and what stands on it, a town's towers - under the way ahead)
   function ceilingAhead(world, j) {
     const W = world.width, dir = Math.cos(j.yaw) * j.facing >= 0 ? 1 : -1;
-    const a = Math.min(j.x - dir * 100, j.x + dir * LOOK_AHEAD), b = Math.max(j.x - dir * 100, j.x + dir * LOOK_AHEAD);
+    const a = Math.min(j.x - dir * sc(100), j.x + dir * LOOK_AHEAD), b = Math.max(j.x - dir * sc(100), j.x + dir * LOOK_AHEAD);
     let hi = world.height;
-    for (let x = Math.max(0, Math.round(a)); x <= Math.min(W - 1, Math.round(b)); x += 20) hi = Math.min(hi, world.groundTop[x]);
+    for (let x = Math.max(0, Math.round(a)); x <= Math.min(W - 1, Math.round(b)); x += sci(20)) hi = Math.min(hi, world.groundTop[x]);
     for (const q of world.buildings || []) if (q.body && q.body.right >= a && q.body.left <= b && !q.ruined) hi = Math.min(hi, q.body.top);
     return hi;
   }
@@ -256,17 +263,18 @@
     if (j.strike) j.glow += dt;
     // What it flies into - the ground, a building, a mountain: its warhead goes off there.
     if (j.out >= LENGTH * 0.6) {
+      // (its nose, chin, belly, tail and fin tip - in the design's cells)
       for (const [u, v] of [[33, 0.5], [24, 3], [0, 3.5], [-24, 2], [0, -4], [-24, -10]]) {
-        const [wx, wy] = toWorld(j, u, v);
+        const [wx, wy] = toWorld(j, sc(u), sc(v));
         if (blocks(world, Math.floor(wx), Math.floor(wy))) { detonate(world, j, wx, wy); return; }
       }
     }
     // (sent at a spot: there, it goes off - over open ground, a roof, wherever it was sent)
     if (j.strike) {
-      const [nx, ny] = toWorld(j, 31, 0);
-      if (Math.hypot(nx - j.strike.x, ny - j.strike.y) < 6) { detonate(world, j, nx, ny); return; }
+      const [nx, ny] = toWorld(j, sc(31), 0);
+      if (Math.hypot(nx - j.strike.x, ny - j.strike.y) < sc(6)) { detonate(world, j, nx, ny); return; }
     }
-    if (j.y > world.height || j.x < -400 || j.x > world.width + 400) j.dead = true;
+    if (j.y > world.height || j.x < -sc(400) || j.x > world.width + sc(400)) j.dead = true;
   }
   // Where it goes: sent at a spot, it turns to it and dives into it; told to circle a spot, it
   // goes back and forth over it; else it roams - on its way, turning about at the world's ends, as
@@ -275,13 +283,13 @@
     const W = world.width;
     if (j.strike) {
       const T = j.strike, dx = T.x - j.x;
-      if (!j.yaw && Math.sign(dx) !== j.facing && Math.abs(dx) > 40) j.yaw = 1e-4;
+      if (!j.yaw && Math.sign(dx) !== j.facing && Math.abs(dx) > sc(40)) j.yaw = 1e-4;
       const want = Math.max(-85 * deg, Math.min(45 * deg, Math.atan2(-(T.y - j.y), Math.abs(dx))));
       j.pitch += Math.max(-DIVE_RATE * dt, Math.min(DIVE_RATE * dt, want - j.pitch));
       j.throttle = 1;
       return;
     }
-    if (j.loiter && Math.abs(j.loiter.x - j.x) > 240) j.want = Math.sign(j.loiter.x - j.x);
+    if (j.loiter && Math.abs(j.loiter.x - j.x) > sc(240)) j.want = Math.sign(j.loiter.x - j.x);
     if (j.x < EDGE) j.want = 1; else if (j.x > W - EDGE) j.want = -1;
     if (!j.yaw && j.want !== j.facing) j.yaw = 1e-4;
     let climb;
@@ -290,14 +298,15 @@
       j.climb += Math.abs(d) <= s ? d : Math.sign(d) * s;
       climb = j.climb;
     } else {
-      const goal = Math.max(60, ceilingAhead(world, j) - ALT);
-      climb = Math.max(-CLIMB_MAX * 0.6, Math.min(CLIMB_MAX, (j.y - goal) * 0.2));
+      // (0.2 degrees of climb a cell off its height - a cell k times as tall at the game's scale)
+      const goal = Math.max(sc(60), ceilingAhead(world, j) - ALT);
+      climb = Math.max(-CLIMB_MAX * 0.6, Math.min(CLIMB_MAX, (j.y - goal) * 0.2 * K));
     }
     // (too slow: its nose down until it has its speed again)
     if (j.v < STALL) j.stalled = true; else if (j.v > STALL * 1.4) j.stalled = false;
     const target = j.stalled ? -0.5 : climb * deg;
     j.pitch += Math.max(-PITCH_RATE * dt, Math.min(PITCH_RATE * dt, target - j.pitch));
-    j.throttle = Math.max(0.15, Math.min(1, 0.5 + (CRUISE - j.v) / 80));
+    j.throttle = Math.max(0.15, Math.min(1, 0.5 + (CRUISE - j.v) / sc(80)));
   }
   // (waiting in its launcher's pod: carried there as the pod is raised, out of sight)
   function inPod(j) {
@@ -305,7 +314,7 @@
     if (!u || u.dead) { j.dead = true; return; }
     if (PW.defence && PW.defence.tubeOf) {
       const t = PW.defence.tubeOf(u), a = u.el ?? 0, f = u.headF ?? u.facing;
-      j.x = t.x - Math.cos(a) * f * (LENGTH / 2 + 2); j.y = t.y + Math.sin(a) * (LENGTH / 2 + 2);
+      j.x = t.x - Math.cos(a) * f * (LENGTH / 2 + sc(2)); j.y = t.y + Math.sin(a) * (LENGTH / 2 + sc(2));
       j.facing = f; j.pitch = a;
     }
   }
@@ -313,7 +322,7 @@
   // tube at a, on its booster - coming out of the tube a cell at a time as it goes.
   function leavePod(world, j, mouth, a, f) {
     if (!j || j.dead) return null;
-    j.pod = null; j.facing = f; j.want = f; j.pitch = a; j.v = 60; j.boost = BOOST; j.booster = true; j.out = 0; j.age = 0; j.wing = 0;
+    j.pod = null; j.facing = f; j.want = f; j.pitch = a; j.v = sc(60); j.boost = BOOST; j.booster = true; j.out = 0; j.age = 0; j.wing = 0;
     j.x = mouth.x - Math.cos(a) * f * (LENGTH / 2); j.y = mouth.y + Math.sin(a) * (LENGTH / 2);
     stats.launched += 1;
     if (PW.shots && PW.shots.report) PW.shots.report(world, mouth.x, mouth.y, -Math.cos(a) * f, Math.sin(a), 3);
@@ -322,13 +331,14 @@
   // (its booster burning: flame and white smoke out of its nozzle, back along the way it goes)
   function exhaust(world, j, dt) {
     const particles = world.particles, F = PW.PARTICLE;
-    if (!particles || !F || j.out < 16) return;
-    j.smoke += dt * 90;
+    if (!particles || !F || j.out < sc(16)) return;
+    // (puffs a second - over k^2 at the game's scale, as thick over the same metres: pw-tank's)
+    j.smoke += dt * 90 / (K * K);
     const hd = heading(j), bx = -Math.cos(hd), by = Math.sin(hd);
     while (j.smoke >= 1) {
       j.smoke -= 1;
-      const h = PW.hash3(j.seed, (j.age * 997) | 0, j.smoke * 31 | 0), [x, y] = toWorld(j, -15, 4.6);
-      const sv = 40 + (h & 63), jx = ((h >>> 6 & 31) - 16) * 0.8, jy = ((h >>> 11 & 31) - 16) * 0.8;
+      const h = PW.hash3(j.seed, (j.age * 997) | 0, j.smoke * 31 | 0), [x, y] = toWorld(j, sc(-15), sc(4.6));
+      const sv = sc(40 + (h & 63)), jx = sc(((h >>> 6 & 31) - 16) * 0.8), jy = sc(((h >>> 11 & 31) - 16) * 0.8);
       if (h >>> 16 & 1) particles.spawn(x, y, bx * sv * 2 + jx, by * sv * 2 + jy, 0, PW.abgr(255, 200, 90, 230), F.FIRE, 0.15 + (h >>> 17 & 7) * 0.02);
       else particles.spawn(x, y, bx * sv + jx, by * sv + jy, 0, PW.abgr(214, 212, 206, 200), F.SMOKE | F.THIN, 1.8 + (h >>> 17 & 7) * 0.3);
     }
@@ -340,10 +350,11 @@
     const fr = world.fragments;
     if (!fr) return;
     const xs = [], ys = [], cs = [];
-    // (its cells, three rows deep - a piece that big falls whole: see pw-fragments' CHUNK_MIN)
+    // (its cells, three rows deep - a piece that big falls whole: see pw-fragments' CHUNK_MIN; the
+    // design's cells, over k into the world's - the same cell twice taken once)
     const seen = new Set();
     for (let u = -14; u <= 2; u += 1) for (let v = 3.5; v <= 5.5; v += 1) {
-      const [x, y] = toWorld(j, u, v), rx = Math.round(x), ry = Math.round(y);
+      const [x, y] = toWorld(j, sc(u), sc(v)), rx = Math.round(x), ry = Math.round(y);
       if (seen.has(ry * world.width + rx)) continue;
       seen.add(ry * world.width + rx);
       xs.push(rx); ys.push(ry); cs.push(rgb(u < -12 ? NOZZLE : BOOSTER, v < 4 ? 1.05 : v > 5 ? 0.75 : 0.9));
@@ -356,12 +367,13 @@
   function trail(world, j, dt, burning) {
     const particles = world.particles, F = PW.PARTICLE;
     if (!particles || !F) return;
-    j.smoke += dt * (burning ? 60 : 16);
+    // (puffs a second - over k^2 at the game's scale, as thick over the same metres: pw-tank's)
+    j.smoke += dt * (burning ? 60 : 16) / (K * K);
     while (j.smoke >= 1) {
       j.smoke -= 1;
-      const h = PW.hash3(j.seed, (j.smoke * 1000) | 0, (world.tick || 0)), [x, y] = toWorld(j, -31 - (h & 3), (h >>> 3 & 3) - 1.5);
-      if (burning && (h >>> 6 & 1)) particles.spawn(x, y, ((h >>> 7 & 31) - 16), -10, 0, PW.abgr(46, 42, 40, 220), F.FIRE, 0.3 + (h >>> 12 & 7) * 0.05);
-      else { const k = burning ? 40 : 120; particles.spawn(x, y, ((h >>> 7 & 31) - 16) * 0.5, -6, 0, PW.abgr(k, k - 2, k - 4, 210), F.SMOKE | F.THIN, 2.2 + (h >>> 12 & 7) * 0.35); }
+      const h = PW.hash3(j.seed, (j.smoke * 1000) | 0, (world.tick || 0)), [x, y] = toWorld(j, sc(-31 - (h & 3)), sc((h >>> 3 & 3) - 1.5));
+      if (burning && (h >>> 6 & 1)) particles.spawn(x, y, sc((h >>> 7 & 31) - 16), -sc(10), 0, PW.abgr(46, 42, 40, 220), F.FIRE, 0.3 + (h >>> 12 & 7) * 0.05);
+      else { const k = burning ? 40 : 120; particles.spawn(x, y, sc(((h >>> 7 & 31) - 16) * 0.5), -sc(6), 0, PW.abgr(k, k - 2, k - 4, 210), F.SMOKE | F.THIN, 2.2 + (h >>> 12 & 7) * 0.35); }
     }
   }
 
@@ -395,7 +407,7 @@
   function wreck(world, j) {
     const fr = world.fragments, { mat, width: W, height: H } = world;
     if (!fr) return;
-    const xs = [], ys = [], cs = [], r = 40, P = poseOf(j);
+    const xs = [], ys = [], cs = [], r = sc(40), P = poseOf(j);
     for (let y = Math.max(1, Math.floor(j.y - r)); y <= Math.min(H - 2, Math.ceil(j.y + r)); y += 1) {
       for (let x = Math.max(1, Math.floor(j.x - r)); x <= Math.min(W - 2, Math.ceil(j.x + r)); x += 1) {
         // (its body only, its wings torn away in the blast)
@@ -407,8 +419,8 @@
     if (!xs.length) return;
     const n = xs.length;
     fr.spawn({ data: { x: Int32Array.from(xs), y: Int32Array.from(ys), color: Uint32Array.from(cs), byte: new Uint8Array(n).fill(M.STEEL), solid: new Uint8Array(n).fill(1) },
-      vx: 0, vy: -60, omega: j.facing * 2, wreck: true });
-    if (PW.addSmoulder) PW.addSmoulder(world, j.x, j.y, 30, 60);
+      vx: 0, vy: -sc(60), omega: j.facing * 2, wreck: true });
+    if (PW.addSmoulder) PW.addSmoulder(world, j.x, j.y, 30, sci(60));
   }
   function hurt(world, j, amount, cause) {
     if (j.dead || j.down || !(amount > 0)) return;
@@ -427,7 +439,7 @@
   function blast(world, cx, cy, r, power = 1) {
     for (const j of world.jets || []) {
       if (j.dead || j.pod) continue;
-      const d = Math.max(0, Math.hypot(j.x - cx, j.y - cy) - LENGTH / 3), reach = r * 2 + 20;
+      const d = Math.max(0, Math.hypot(j.x - cx, j.y - cy) - LENGTH / 3), reach = r * 2 + sc(20);
       if (d < reach) hurt(world, j, 90 * power * (1 - d / reach), 'blast');
     }
   }
@@ -441,7 +453,7 @@
       for (const j of list) {
         if (j.dead || j.pod || j === s.from) continue;
         const f0 = Math.max(0, Math.min(1, ((j.x - x0) * sx + (j.y - y0) * sy) / (sx * sx + sy * sy || 1)));
-        if (Math.hypot(x0 + sx * f0 - j.x, y0 + sy * f0 - j.y) > HALF_SPAN + 8) continue;
+        if (Math.hypot(x0 + sx * f0 - j.x, y0 + sy * f0 - j.y) > HALF_SPAN + sc(8)) continue;
         const P = poseOf(j);
         for (let q = 0; q <= n; q += 1) {
           const f = q / n;
@@ -476,7 +488,7 @@
     const { ctx, camera, view } = renderer;
     const z = camera.zoom, skip = Math.max(1, Math.floor(1 / z));
     const vx0 = camera.x, vy0 = camera.y, vx1 = vx0 + view.width / z, vy1 = vy0 + view.height / z;
-    const R = HALF_SPAN + 12;
+    const R = HALF_SPAN + sc(12);
     for (const j of list) {
       if (j.dead || j.pod) continue;
       const P = poseOf(j);
@@ -499,22 +511,22 @@
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(canvas, 0, 0, iw, ih, Math.round((x0 - vx0) * z), Math.round((y0 - vy0) * z), Math.round(iw * skip * z), Math.round(ih * skip * z));
       // (its booster's flame, out of its nozzle while it burns)
-      if (j.boost > 0 && j.out > 16) {
-        const [fx, fy] = toWorld(j, -15, 4.6), hd = heading(j);
+      if (j.boost > 0 && j.out > sc(16)) {
+        const [fx, fy] = toWorld(j, sc(-15), sc(4.6)), hd = heading(j);
         for (let k = 0; k < 12; k += 1) {
           ctx.fillStyle = k < 4 ? 'rgba(255,240,180,0.95)' : 'rgba(255,160,60,0.8)';
-          const r = Math.max(1, z * (2.6 - k * 0.18));
-          ctx.fillRect(Math.round((fx - Math.cos(hd) * k * 1.5 - vx0) * z - r / 2), Math.round((fy + Math.sin(hd) * k * 1.5 - vy0) * z - r / 2), r, r);
+          const r = Math.max(1, z * sc(2.6 - k * 0.18));
+          ctx.fillRect(Math.round((fx - Math.cos(hd) * k * sc(1.5) - vx0) * z - r / 2), Math.round((fy + Math.sin(hd) * k * sc(1.5) - vy0) * z - r / 2), r, r);
         }
       }
       // (sent: its nose glowing red, brighter as it closes - after the user's film of one)
       if (j.strike && !j.down) {
-        const [nx, ny] = toWorld(j, 29, 0.5), pulse = 0.55 + 0.35 * Math.sin(j.glow * 14);
+        const [nx, ny] = toWorld(j, sc(29), sc(0.5)), pulse = 0.55 + 0.35 * Math.sin(j.glow * 14);
         ctx.fillStyle = `rgba(255,60,40,${pulse.toFixed(2)})`;
-        const r = Math.max(2, z * 4);
+        const r = Math.max(2, z * sc(4));
         ctx.fillRect(Math.round((nx - vx0) * z - r / 2), Math.round((ny - vy0) * z - r / 2), r, r);
         ctx.fillStyle = `rgba(255,200,160,${(pulse * 0.9).toFixed(2)})`;
-        const r2 = Math.max(1, z * 1.6);
+        const r2 = Math.max(1, z * sc(1.6));
         ctx.fillRect(Math.round((nx - vx0) * z - r2 / 2), Math.round((ny - vy0) * z - r2 / 2), r2, r2);
       }
     }
@@ -548,8 +560,8 @@
     const dir = Math.sign(r.to - r.from) || 1, a = 55 * deg;
     let s = side;
     if (!s) for (const st of world.settlements || []) if (st.runway === r) s = st.side || null;
-    const j = create(world, { x: r.from + dir * 40, y: r.y - 30, facing: dir, style, side: s, boost: true });
-    return leavePod(world, j, { x: r.from + dir * 40 + Math.cos(a) * dir * LENGTH / 2, y: r.y - 8 - Math.sin(a) * LENGTH / 2 }, a, dir);
+    const j = create(world, { x: r.from + dir * sc(40), y: r.y - sc(30), facing: dir, style, side: s, boost: true });
+    return leavePod(world, j, { x: r.from + dir * sc(40) + Math.cos(a) * dir * LENGTH / 2, y: r.y - sc(8) - Math.sin(a) * LENGTH / 2 }, a, dir);
   }
 
   // ---- By hand -------------------------------------------------------------------------------------------------
@@ -563,7 +575,7 @@
     if (hit) { held = hit === held ? null : hit; return held; }
     if (held && !shift) { click(world, x, y, 0); return held; }
     const style = ['modern', 'asian', 'gothic'][dropN++ % 3];
-    const near = (world.defence || []).find((u) => u.type === 'launcher' && !u.dead && Math.abs(u.x - x) < 120 && Math.abs(u.y - y) < 120);
+    const near = (world.defence || []).find((u) => u.type === 'launcher' && !u.dead && Math.abs(u.x - x) < sc(120) && Math.abs(u.y - y) < sc(120));
     if (near) { held = launchFrom(world, near, { style: near.style, side: near.side }); return held; }
     held = create(world, { x, y, facing: 1, style });
     return held;

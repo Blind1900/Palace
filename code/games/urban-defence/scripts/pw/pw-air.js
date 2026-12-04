@@ -9,8 +9,16 @@
 (function () {
   const PW = window.PW;
   const { M, ID_MASK } = PW;
+  // (the game's scale - pw-core's PW.SCALE: every length and rate in cells is today's over k, sc a
+  // float, sci whole cells never under 1; k = 1 as before. An air cell keeps its size in metres - S
+  // world cells over k - so all the air's own numbers, in air cells and passes, stay as they are:
+  // its wave runs out as many metres a second, and its winds, S cells to the air cell, come out in
+  // world cells/s over k by themselves)
+  const sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
+  const K = (PW.SCALE && PW.SCALE.k) || 1;
 
-  const S = 8;                 // world cells per air cell (each way)
+  const S = sci(8);            // world cells per air cell (each way)
+  const SAMPLE = S >= 4 ? 2 : 1;   // (a wall looked for every SAMPLE cells, each way)
   const TILE = 16;             // air cells per tile (each way): tiles are what is worked
   const PUSH = 0.6;            // how strongly a pressure difference drives the air
   const SPREAD = 0.5;          // how strongly moving air carries pressure on (with PUSH, a wave
@@ -45,10 +53,10 @@
     // Is an air cell mostly solid ground or structure? (looked at again whenever its tile wakes)
     function measureWall(ax, ay) {
       let solid = 0;
-      for (let y = ay * S; y < Math.min(H, ay * S + S); y += 2) for (let x = ax * S; x < Math.min(W, ax * S + S); x += 2) {
+      for (let y = ay * S; y < Math.min(H, ay * S + S); y += SAMPLE) for (let x = ax * S; x < Math.min(W, ax * S + S); x += SAMPLE) {
         if (phase[mat[y * W + x] & ID_MASK] >= PW.PHASE.POWDER) solid += 1;
       }
-      wall[ay * AW + ax] = solid > (S * S / 4) * 0.6 ? 1 : 0;
+      wall[ay * AW + ax] = solid > ((S / SAMPLE) ** 2) * 0.6 ? 1 : 0;
       glassless[ay * AW + ax] = 0;
     }
     // Start working a tile (its walls are looked at again). A tile that is solid all through is not
@@ -196,28 +204,32 @@
         if ((mat[i] & ID_MASK) !== GLASS) continue;
         const owner = PW.getOwner(world, x, y);
         PW.set(world, x, y, M.AIR);
-        if (particles && (PW.hash2(x, y) & 3) === 0) particles.spawn(x + 0.5, y + 0.5, wx + ((PW.hash3(x, y, 1) & 63) - 32), wy - 20, M.DEBRIS | PW.DEBRIS_KIND.METAL << 6, PW.abgr(170, 210, 230), PW.PARTICLE.LAND | PW.PARTICLE.DAMAGE, 4, owner);
+        if (particles && (PW.hash2(x, y) & 3) === 0) particles.spawn(x + 0.5, y + 0.5, wx + sc((PW.hash3(x, y, 1) & 63) - 32), wy - SHARD_UP, M.DEBRIS | PW.DEBRIS_KIND.METAL << 6, PW.abgr(170, 210, 230), PW.PARTICLE.LAND | PW.PARTICLE.DAMAGE, 4, owner);
         stats.shattered += 1;
         if (owner && world.onDamage) world.onDamage(owner, 1, x, y);
       }
     }
+    // (shards thrown SHARD_UP more up; what a gust lifts from as far as LIFT_BELOW under its air cell,
+    // thrown LIFT_UP more up - cells, cells/s: over k - and LIFTS_MAX of it a tile a step, at most: its
+    // cells k^2 the stuff now)
+    const SHARD_UP = sc(20), LIFT_BELOW = sci(4), LIFT_UP = sc(30), LIFTS_MAX = 12 / (K * K);
     function lift(t) {
       if (!particles) return;
       const tx = t % TW, ty = (t / TW) | 0;
       let n = 0;
-      for (let ay = ty * TILE; ay < Math.min(AH, ty * TILE + TILE) && n < 12; ay += 1) for (let ax = tx * TILE; ax < Math.min(AW, tx * TILE + TILE) && n < 12; ax += 1) {
+      for (let ay = ty * TILE; ay < Math.min(AH, ty * TILE + TILE) && n < LIFTS_MAX; ay += 1) for (let ax = tx * TILE; ax < Math.min(AW, tx * TILE + TILE) && n < LIFTS_MAX; ax += 1) {
         const i = ay * AW + ax, gust2 = vx[i] * vx[i] + vy[i] * vy[i];
         if (gust2 < LIFT * LIFT || wall[i]) continue;
         const gust = Math.sqrt(gust2);
         // (the loose surface under this air cell)
-        const x = ax * S + (PW.hash3(ax, ay, stats.lifted) & 7);
+        const x = ax * S + (PW.hash3(ax, ay, stats.lifted) & 7) % S;
         if (x < 1 || x >= W - 1) continue;
         const y = world.groundTop[x];
-        if (y < ay * S || y >= ay * S + S + 4) continue;
+        if (y < ay * S || y >= ay * S + S + LIFT_BELOW) continue;
         const m = mat[y * W + x], id = m & ID_MASK;
         if (phase[id] !== PW.PHASE.POWDER || gust * advection[id] * 20 < LIFT) continue;
         PW.set(world, x, y, M.AIR);
-        particles.spawn(x + 0.5, y - 0.5, vx[i] * S * 3, vy[i] * S * 3 - 30, m, 0, PW.PARTICLE.LAND | PW.PARTICLE.LOOSE, 5);
+        particles.spawn(x + 0.5, y - 0.5, vx[i] * S * 3, vy[i] * S * 3 - LIFT_UP, m, 0, PW.PARTICLE.LAND | PW.PARTICLE.LOOSE, 5);
         stats.lifted += 1;
         n += 1;
       }
@@ -237,11 +249,11 @@
     function wind(x, y) {
       const top = world.groundTop[Math.max(0, Math.min(W - 1, x | 0))];
       const a = at(x, y);
-      WIND[0] = a[0] + (y < top ? (world.wind || 0) * Math.min(2.2, 1 + (top - y) / 300) : 0);
+      WIND[0] = a[0] + (y < top ? (world.wind || 0) * Math.min(2.2, 1 + (top - y) / WIND_RISE) : 0);
       WIND[1] = a[1];
       return WIND;
     }
-    const WIND = [0, 0];
+    const WIND = [0, 0], WIND_RISE = sc(300);   // (cells over the ground the weather's wind gains its own again: over k)
     return { blast, gust, step, at, wind, stats, busy: () => active.size > 0, S };
   }
 

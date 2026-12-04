@@ -9,7 +9,18 @@
 (function () {
   const PW = window.PW;
   const { M, FLAG, ID_MASK, CHUNK, CHUNK_SHIFT, CHUNK_MASK, AMBIENT } = PW;
-  const { conduct, ignite, burnTime, burnsTo, open, terrain, palettes } = PW.mat;
+  const { ignite, burnTime, burnsTo, open, terrain, palettes } = PW.mat;
+  // (the game's scale - pw-core's PW.SCALE: every length and rate in cells is today's over k, sc a
+  // float, sci whole cells never under 1; k = 1 as before. A fire goes as many metres a second: what
+  // carries heat from cell to cell - conduction (PW.mat's conduct, as COND here), water's quench, hot
+  // air rising, the wind's drift - and what lights the next cell - its catching, the creep along the
+  // bark - go k times slower a cell, k times the stuff being in each. What a cell does by itself
+  // stays: its losses to the air round it a second, and its fuel - a lit cell burns as one, so a tree
+  // or a wall burns as long as it did, cell or cells; its smoke and ash go by its cells, k^2 fewer)
+  const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
+  const COND = PW.mat.conduct.map((c) => c / K);
+  // (a share a tick, k times less: the same at k = 1, bit for bit)
+  const lessOften = (share, bits) => K === 1 ? (h) => (h & bits) < share * (bits + 1) : (h) => (h & 1023) < 1024 * share / K;
 
   const EVERY = 4;                  // simulation ticks per heat tick
   const DT = EVERY / 60;            // seconds per heat tick
@@ -29,7 +40,7 @@
   const CAP = new Float32Array(64).fill(1);
   for (const id of [M.AIR, M.SMOKE, M.STEAM, M.DUST]) CAP[id] = 0.1;
   CAP[M.WATER] = 2;
-  for (const id of [M.STEEL, M.BRIDGE, M.PIPE, M.COVER_METAL, M.CORE, M.LATTICE]) if (id !== undefined) CAP[id] = 1.5;
+  for (const id of [M.STEEL, M.BRIDGE, M.PIPE, M.ROOT, M.COVER_METAL, M.CORE, M.LATTICE]) if (id !== undefined) CAP[id] = 1.5;
   for (const id of [M.WOOD, M.COVER_WOOD, M.LATTICE_WOOD, M.GRASS, M.TOPSOIL, M.SOIL, M.LOOSE_SOIL, M.ASH, M.SAND]) if (id !== undefined) CAP[id] = 0.7;
   // (SHARE[a * 64 + b]: what a cell of a gives up, in degrees, for each degree of a flux to a
   // cell of b - 2 cb / (ca + cb); b gains SHARE[b * 64 + a] of it. Together the two always close
@@ -48,9 +59,13 @@
   // (KK[a * 64 + b]: the share of their difference a cell of a and one of b trade each heat tick -
   // the lesser conductivity, or QUENCH)
   const KK = new Float32Array(64 * 64);
-  for (let a = 0; a < 64; a += 1) for (let b = 0; b < 64; b += 1) KK[a * 64 + b] = quench(a, b) ? QUENCH : Math.min(conduct[a], conduct[b]);
-  const RISE = 0.3;                 // share of hot air's excess carried up per heat tick
+  for (let a = 0; a < 64; a += 1) for (let b = 0; b < 64; b += 1) KK[a * 64 + b] = quench(a, b) ? QUENCH / K : Math.min(COND[a], COND[b]);
+  const RISE = 0.3 / K;             // share of hot air's excess carried up per heat tick
+  const DRIFT_MAX = 0.25 / K;       // ...and downwind, at most (the wind's own speed in cells/s goes over k already)
   const SMOKE_CHANCE = 0.3;         // per burning cell per heat tick
+  // (a burning bough lights the wood next to it a quarter of its burn ticks; a cell hot enough to
+  // catch catches three heat ticks in eight - each k times less often at the scale: see lessOften)
+  const creeps = lessOften(0.25, 7), catches = lessOften(0.375, 7);
 
   function createHeat(world) {
     const { mat, width: W, height: H, chunksX } = world;
@@ -76,6 +91,7 @@
     }
 
     // ---- Ignition and burning -------------------------------------------------------------------
+    const FOOT = sc(10), SMOULDER_UP = sc(2);
     function igniteCell(x, y) {
       const i = y * W + x;
       if (burning.has(i)) return false;
@@ -117,9 +133,11 @@
           if (c[1] > c[0] + 8) { const k = 0.85 + (h & 3) * 0.06; PW.setLayer(world, 'deco', x, y, PW.abgr(70 * k, 53 * k, 38 * k)); }
           scorchBark(x, y, 0.4);
         }
-        if (timber && !plant.smouldered && y >= plant.row - 10 && PW.addSmoulder) {
+        // (its foot: the lowest FOOT cells of it; the smoulder SMOULDER_UP over the bark, a few
+        // cells wide - lengths, over k)
+        if (timber && !plant.smouldered && y >= plant.row - FOOT && PW.addSmoulder) {
           plant.smouldered = true;
-          if ((h >> 7 & 3) !== 0) PW.addSmoulder(world, x, y - 2, 40 + (h >> 9 & 63), 3 + (h >> 4 & 3));
+          if ((h >> 7 & 3) !== 0) PW.addSmoulder(world, x, y - SMOULDER_UP, 40 + (h >> 9 & 63), sc(3 + (h >> 4 & 3)));
         }
         stats.ignited += 1;
         return true;
@@ -150,11 +168,14 @@
       const f = PW.getFlags(world, x, y);
       return (f & FLAG.FLORA) !== 0 && (f & (FLAG.WOOD | FLAG.CHARRED)) !== 0;
     };
+    // (looked along WOOD_LOOK cells each way; it is thin under THIN_WOOD cells - THIN_CHARCOAL once
+    // charcoal: lengths, over k)
+    const WOOD_LOOK = sci(8), THIN_WOOD = sc(3), THIN_CHARCOAL = sc(5);
     function woodThickness(x, y) {
       let h = 1, v = 1;
       for (const d of [-1, 1]) {
-        for (let k = 1; k < 8 && isWood(x + d * k, y); k += 1) h += 1;
-        for (let k = 1; k < 8 && isWood(x, y + d * k); k += 1) v += 1;
+        for (let k = 1; k < WOOD_LOOK && isWood(x + d * k, y); k += 1) h += 1;
+        for (let k = 1; k < WOOD_LOOK && isWood(x, y + d * k); k += 1) v += 1;
       }
       return Math.min(h, v);
     }
@@ -170,7 +191,7 @@
       stats.burnedOut += 1;
       if (b.deco) {
         const h = PW.hash2(x, y);
-        const thin = b.wood && woodThickness(x, y) < (b.charred ? 5 : 3);
+        const thin = b.wood && woodThickness(x, y) < (b.charred ? THIN_CHARCOAL : THIN_WOOD);
         const plant = PW.flora ? PW.flora.recordAt(world, x, y) : null;
         if (!b.wood || thin) {
           PW.setLayer(world, 'deco', x, y, 0);
@@ -180,7 +201,7 @@
           // (a leaf leaves only a pinch of ash, a twig a little more: the ground gets a grey-white
           // dusting, not a heap)
           if ((h >> 3) % (b.wood ? 6 : 24) === 0 && world.particles) {
-            world.particles.spawn(x + 0.5, y + 0.5, ((h >> 5 & 15) - 7.5) * 1.5, -4, M.ASH | (h & 3) << 6, 0, PW.PARTICLE.LAND, 30);
+            world.particles.spawn(x + 0.5, y + 0.5, sc(((h >> 5 & 15) - 7.5) * 1.5), -sc(4), M.ASH | (h & 3) << 6, 0, PW.PARTICLE.LAND, 30);
           }
         } else {
           const k = 0.1 + (h & 3) * 0.03;
@@ -252,7 +273,7 @@
         if (b.owner) world.fireByOwner.set(b.owner, (world.fireByOwner.get(b.owner) || 0) + 1);
         // (fire creeps along the bark, down a trunk as well as up it: the wood next to burning wood
         // catches, so a crown fire works its way down the trunk and out along the boughs)
-        if (b.wood && (PW.hash3(x, y, tick + 3) & 7) < 2) {
+        if (b.wood && creeps(PW.hash3(x, y, tick + 3))) {
           const d = PW.hash3(x, y, tick) & 3, nx = x + (d === 0 ? -1 : d === 1 ? 1 : 0), ny = y + (d === 2 ? 1 : d === 3 ? -1 : 0);
           if (isWood(nx, ny) && !(PW.getFlags(world, nx, ny) & FLAG.CHARRED)) igniteCell(nx, ny);
         }
@@ -341,7 +362,7 @@
               if (a <= COLD && a >= -COLD && b <= COLD && b >= -COLD && d <= COLD && d >= -COLD) continue;
             }
             const id = mat[i] & ID_MASK;
-            const k = conduct[id];
+            const k = COND[id];
             // Right and down neighbours (inside this chunk directly, across edges via the core).
             // (heat is energy: what passes between two cells warms each by it over its own heat
             // capacity - hot air hardly warms the rock it touches, and is cooled by it at once;
@@ -370,12 +391,12 @@
             // Edges towards neighbours that hold no heat yet (they are not exchanging back).
             if (lx === 0 && x > 0 && !world.heat[c - 1]) {
               const j1 = mat[i - 1] & ID_MASK;
-              const flux = Math.min(k, conduct[j1]) * (t - AMBIENT);
+              const flux = Math.min(k, COND[j1]) * (t - AMBIENT);
               if (flux * SHARE[row | j1] > 0.5) { t -= flux * SHARE[row | j1]; PW.setHeat(world, x - 1, y, AMBIENT + flux * SHARE[j1 << 6 | id]); }
             }
             if (ly === 0 && y > 0 && !world.heat[c - chunksX]) {
               const j1 = mat[i - W] & ID_MASK;
-              const flux = Math.min(k, conduct[j1]) * (t - AMBIENT);
+              const flux = Math.min(k, COND[j1]) * (t - AMBIENT);
               if (flux * SHARE[row | j1] > 0.5) { t -= flux * SHARE[row | j1]; PW.setHeat(world, x, y - 1, AMBIENT + flux * SHARE[j1 << 6 | id]); }
             }
             let excess = t - AMBIENT;
@@ -391,7 +412,7 @@
                   if (ly > 0) T[li - CHUNK] += up; else PW.addHeat(world, x, y - 1, up);
                   const wind = world.wind || 0;
                   if (wind && y < world.groundTop[x]) {
-                    const side = wind > 0 ? 1 : -1, share = Math.min(0.25, Math.abs(wind) / 80) * excess;
+                    const side = wind > 0 ? 1 : -1, share = Math.min(DRIFT_MAX, Math.abs(wind) / 80) * excess;
                     if (open[mat[i + side] & ID_MASK]) {
                       t -= share;
                       const lxs = lx + side;
@@ -457,7 +478,7 @@
         PW.setHeat(world, x, y, t);
         stats.melted = (stats.melted || 0) + 1;
         if (owner > 0 && owner < 50000 && world.onDamage) world.onDamage(owner, 1, x, y);
-        if (id === M.PIPE && world.pipes && world.pipes.notifyDamage) world.pipes.notifyDamage(x - 2, x + 2);
+        if (id === M.PIPE && world.pipes && world.pipes.notifyDamage) world.pipes.notifyDamage(x - sci(2), x + sci(2));
         return;
       }
       if (t >= SCORCH && terrain[id] && !(PW.getFlags(world, x, y) & FLAG.SCORCH) && hasAir(i, x, y)) {
@@ -471,7 +492,7 @@
       // rubble of a building, cell after cell, heat tick after heat tick)
       if (t >= PLANT_IGNITE && (ignite[id] ? t >= ignite[id] : open[id] || woodRubble(i)) && !burning.has(i)) {
         // Catching is a little uneven, so fronts are ragged and sparse fuel lets a fire die.
-        if ((PW.hash3(x, y, tick) & 7) < 3) igniteCell(x, y);
+        if (catches(PW.hash3(x, y, tick))) igniteCell(x, y);
       }
     }
 

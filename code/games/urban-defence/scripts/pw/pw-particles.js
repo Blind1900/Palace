@@ -6,11 +6,15 @@
   const PW = window.PW;
   const { M, ID_MASK } = PW;
   const { phase, structural, hardness, breaksTo, palettes, weight, advection, byteWeight: BYTE_WEIGHT, LEAF_WEIGHT, reposeRise: REPOSE_RISE, reposeRun: REPOSE_RUN } = PW.mat;
+  // (the game's scale - pw-core's PW.SCALE: every length and rate in cells is today's over k, sc a
+  // float, sci whole cells never under 1; k = 1 as before. What other modules hand in - a blast's
+  // radius, PW.mat's values, the wind - is theirs, at the scale already)
+  const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
 
-  const GRAVITY = 260;      // cells/s^2 (about 1.9 g at 7 cm per cell: snappy but readable)
-  const MAX_SPEED = 1500;   // cells/s: nothing flies faster
+  const GRAVITY = sc(260);  // cells/s^2 (about 1.9 g at 7 cm per cell: snappy but readable) - PW.GRAVITY, at the scale
+  const MAX_SPEED = sc(1500); // cells/s: nothing flies faster
   const SLIDE_KEEP = 0.94;  // share of its speed rubble keeps each time it strikes the slope it runs down
-  const RUN_FROM = 30;      // cells/s a grain landing on a slope steeper than its heap's sets off down it at
+  const RUN_FROM = sc(30);  // cells/s a grain landing on a slope steeper than its heap's sets off down it at
   const FLAT_KEEP = 0.7;    // share of its speed along the ground it keeps each time it strikes the flat, or a gentle slope
   // BUBBLE: air in water. It rises (buoyancy against drag gives ~0.5 m/s), wobbles, slides along
   // anything solid above it and pops when it reaches open air. It never leaves the water.
@@ -32,7 +36,8 @@
   const SOAKED_LIFE = 10;                  // s a waterlogged leaf goes on sinking, at most
   const SOAKED_WEIGHT = 45;                // a waterlogged leaf, against water's 30: it sinks, slowly
   const FLOAT_DRIFT = 0.25;                // share of the wind's speed what floats drifts at (as pw-sim's)
-  const FIRE_RISE = 70, SMOKE_RISE = 16;   // cells/s each rises at, in still air
+  const FIRE_RISE = sc(70), SMOKE_RISE = sc(16);   // cells/s each rises at, in still air
+  const FIRE_JITTER = sc(16), SMOKE_JITTER = sc(30);   // cells/s^2: how restless each is (see stepGas)
   const GAS_BRAKE = 7, GAS_LOSS = 3;       // per s: how fast one thrown out loses its own speed, at first and then
   const SMOKE_LIFE = [2.4, 4.6];           // s: what a fire pixel's smoke lives
   // (the flame's colour over its life: white-hot first, dark red last)
@@ -49,7 +54,30 @@
   const FIRE_HOT = 1500, FIRE_END = 560, SMOKE_COOL = 500;
   const COOL_SPARK = 1.2, COOL_DEBRIS = 2.5;
   const AMBIENT = PW.AMBIENT, GLOW_FROM = PW.GLOW_FROM;
-  const BUBBLE_RISE = 7;    // cells/s terminal rise speed
+  const BUBBLE_RISE = sc(7);  // cells/s terminal rise speed
+  const BUBBLE_WOBBLE = sc(3);  // cells/s it sways from side to side at
+  // (a leaf on the water: cells/s it sways at, sinks at waterlogged, and drops off at with the water
+  // gone from under it; and cells under the surface it may lie and still be on it, and over it)
+  const FLOAT_SWAY = sc(1.5), SOAKED_SINK = sc(2), FLOAT_DROP = sc(1);
+  const SURFACE_DEEP = sci(4), SURFACE_OVER = sci(3);
+  // (a falling leaf's eddy: its phase per cell across and down - a rate per cell, k times a cell's
+  // at k - and its sway and flutter, cells/s^2; a grain's in water, cells/s^2)
+  const EDDY_X = 0.045 * K, EDDY_Y = 0.03 * K;
+  const LEAF_SWAY = sc(26), LEAF_FLUTTER = sc(8), LEAF_BOB = sc(14), WET_SWAY_X = sc(40), WET_SWAY_Y = sc(25);
+  // (speeds, cells/s: debris knocking down plants and fittings it flies through, and its blow's
+  // measure; a strike shaking the ground; one chipping a structure, and its measure there; slow
+  // enough to come to rest; a leaf to lie where it came down; an effect to go out against what it
+  // struck; rubble running fast enough to throw up dust, and how fast it drops onto the slope)
+  const SMASH = sc(110), BLOW_UNIT = sc(200), SHOCK_FROM = sc(40), CHIP_FROM = sc(90), CHIP_UNIT = sc(400);
+  const SETTLE = sc(45), LEAF_REST = sc(60), FIZZLE = sc(30), DUST_RUN = sc(110), RUN_DROP = sc(12);
+  const DUST_UP = sci(3);   // cells over the slope the dust it throws up is laid
+  // (whole cells: how far up a landing grain looks for room, and rolls down a heap at most; how tall
+  // a column of water it displaces may be; how far up, and to the side, gas is pushed out of its way)
+  const DEPOSIT_CLIMB = sci(400), ROLL_MAX = sci(160), COLUMN_MAX = sci(512), GAS_UP = sci(200), GAS_SIDE = sci(160);
+  // (a chipped cell's throw - its jitter, and up - and shrapnel's lift off a chunk; how hard its
+  // grains fly apart as a chunk shatters, at most; how fast cracked parts fly apart, and up; a drop
+  // of steam condensing, its fall; cells/s all)
+  const CHIP_JITTER = sc(40), CHIP_UP = sc(30), SHARD_UP = sc(15), KICK_MAX = sc(30), APART = sc(15), CRACK_UP = sc(10), STEAM_DROP = sc(20);
 
   function createParticles(world, capacity = 32768) {
     const { mat, width: W, height: H } = world;
@@ -61,9 +89,14 @@
     const painted = new Uint8Array(capacity);   // carries its own colour (a piece of a building)
     const temp = new Float32Array(capacity);    // °C
     // Shock energy of strikes, gathered over 16x16-cell tiles until the vibration system takes it.
+    // (at the scale as it comes: a cell's weight times its speed in cells/s squared - what
+    // pw-stability weighs it against is its own - over tiles IMPACT_TILE cells a side: a length,
+    // over k, so as many strikes go into each shock as did)
+    const IMPACT_TILE = sci(16);
+    const impactKey = (cx, cy) => Math.floor(cy / IMPACT_TILE) * 4096 + Math.floor(cx / IMPACT_TILE);
     const impacts = new Map();
     function drainImpacts(fn) {
-      for (const [key, energy] of impacts) fn(((key % 4096) << 4) + 8, ((key / 4096 | 0) << 4) + 8, energy);
+      for (const [key, energy] of impacts) fn((key % 4096) * IMPACT_TILE + IMPACT_TILE / 2, (key / 4096 | 0) * IMPACT_TILE + IMPACT_TILE / 2, energy);
       impacts.clear();
     }
     let count = 0;
@@ -167,17 +200,22 @@
     // share of tiles that hold together (the rest fall as grains); the share of cells that go as
     // dust, and thrown off as shrapnel or splinters (faster grains). And how hard a chunk of it
     // strikes something and still comes to rest whole, as a lump (cells/s): see the step.
+    // (`big` whole cells and `jag` cells at the scale, `lands` cells/s; the shares as they are)
     const BREAK = [];
-    BREAK[KIND.EARTH] = { big: 6, whole: 0.1, halves: 0.3, jag: 2, chunky: 0.1, dust: 0, shard: 0, lands: 60 };
-    BREAK[KIND.ROCK] = { big: 16, whole: 0.3, halves: 0.4, jag: 4, chunky: 0.92, dust: 0.1, shard: 0.05, lands: 170 };
-    BREAK[KIND.MASONRY] = { big: 16, whole: 0.3, halves: 0.4, jag: 3, chunky: 0.92, dust: 0.08, shard: 0.06, lands: 160 };
-    BREAK[KIND.METAL] = { big: 8, whole: 0.2, halves: 0.4, jag: 2, chunky: 0.3, dust: 0, shard: 0.6, lands: 200 };
-    BREAK[KIND.WOOD] = { big: 12, whole: 0.4, halves: 0.4, jag: 2, chunky: 0.92, dust: 0, shard: 0.1, lands: 150 };
-    const CRACK_MIN = 8;          // a chunk of this many cells or more cracks into chunks; smaller, into grains
+    BREAK[KIND.EARTH] = { big: sci(6), whole: 0.1, halves: 0.3, jag: sc(2), chunky: 0.1, dust: 0, shard: 0, lands: sc(60) };
+    BREAK[KIND.ROCK] = { big: sci(16), whole: 0.3, halves: 0.4, jag: sc(4), chunky: 0.92, dust: 0.1, shard: 0.05, lands: sc(170) };
+    BREAK[KIND.MASONRY] = { big: sci(16), whole: 0.3, halves: 0.4, jag: sc(3), chunky: 0.92, dust: 0.08, shard: 0.06, lands: sc(160) };
+    BREAK[KIND.METAL] = { big: sci(8), whole: 0.2, halves: 0.4, jag: sc(2), chunky: 0.3, dust: 0, shard: 0.6, lands: sc(200) };
+    BREAK[KIND.WOOD] = { big: sci(12), whole: 0.4, halves: 0.4, jag: sc(2), chunky: 0.92, dust: 0, shard: 0.1, lands: sc(150) };
+    // (cells of a chunk - an area: over k^2 - from which it cracks into chunks, smaller into grains;
+    // and from which into three, not two)
+    const CRACK_MIN = 8 / (K * K), CRACK_THREE = 60 / (K * K);
     const PEND_MAX = 32768;
     const pend = { n: 0, x: new Float32Array(PEND_MAX), y: new Float32Array(PEND_MAX), vx: new Float32Array(PEND_MAX), vy: new Float32Array(PEND_MAX),
       byte: new Uint8Array(PEND_MAX), rgba: new Uint32Array(PEND_MAX), fl: new Uint16Array(PEND_MAX), life: new Float32Array(PEND_MAX), own: new Uint16Array(PEND_MAX), heat: new Float32Array(PEND_MAX) };
-    const jag = (a, b, amp) => ((PW.hash2(Math.floor(a / 3), b) & 7) / 7 - 0.5) * amp;
+    // (a jagged line's run: cells along it each jag holds)
+    const JAG_RUN = sc(3);
+    const jag = (a, b, amp) => ((PW.hash2(Math.floor(a / JAG_RUN), b) & 7) / 7 - 0.5) * amp;
     // (the jagged tile the cell (x, y) of a kind breaks off in: its block, cut as the block is cut)
     function tileOf(x, y, kind, rule, out) {
       const jx = x + jag(y, 7, rule.jag), jy = y + jag(x, 9, rule.jag);
@@ -282,7 +320,7 @@
             const x = Math.floor(pend.x[k]), y = Math.floor(pend.y[k]);
             if (x > 0 && y > 0 && x < W - 1 && y < H - 1 && (mat[y * W + x] & ID_MASK) === M.AIR) PW.set(world, x, y, M.DUST | 2 << 6, { quiet: true });
           } else if (h < rule.dust + rule.shard) {
-            spawnNow(pend.x[k], pend.y[k], pend.vx[k] * 1.35, pend.vy[k] * 1.2 - 15, pend.byte[k], pend.rgba[k], pend.fl[k], pend.life[k], pend.own[k], pend.heat[k]);
+            spawnNow(pend.x[k], pend.y[k], pend.vx[k] * 1.35, pend.vy[k] * 1.2 - SHARD_UP, pend.byte[k], pend.rgba[k], pend.fl[k], pend.life[k], pend.own[k], pend.heat[k]);
           } else keep.push(k);
         }
       }
@@ -412,7 +450,7 @@
     // slope as a grain does. (The blow was the chunk's: its grains do no more damage.)
     function shatter(i, x, y, speed) {
       const c = chunkOf[i], base = c * CHUNK_CELLS, ax = Math.floor(x), ay = Math.floor(y);
-      const kick = Math.min(30, speed * 0.1);
+      const kick = Math.min(KICK_MAX, speed * 0.1);
       for (let q = 0; q < chunkN[c]; q += 1) {
         const [gx, gy] = cellOf(c, q, ax, ay);
         const h = PW.hash3(gx, gy, q);
@@ -430,7 +468,7 @@
       if (pend.n + m > PEND_MAX || freeChunks.length < 3) return false;
       const kind = kindOf(chunkByte[base]), rule = BREAK[kind];
       const h = PW.hash3(ax, ay, m), a = (h & 1023) / 1024 * Math.PI, nx = Math.cos(a), ny = Math.sin(a);
-      const parts = m >= 60 ? 3 : 2;
+      const parts = m >= CRACK_THREE ? 3 : 2;
       // (off a wall it bounces back; off the ground, up)
       const bvx = blockedX ? -vx[i] * 0.3 : vx[i] * 0.7, bvy = blockedX ? vy[i] * 0.7 : -Math.abs(vy[i]) * 0.3;
       // (its cells, as pending debris after the last of the tick's: see flushDebris)
@@ -452,8 +490,8 @@
       const groups = Array.from({ length: parts }, () => []);
       for (let q = 0; q < m; q += 1) groups[Math.min(parts - 1, Math.floor((t[q] - lo) / (hi - lo + 1e-6) * parts))].push(k0 + q);
       groups.forEach((g, p) => {
-        const apart = (p - (parts - 1) / 2) * (15 + speed * 0.12);
-        for (const k of g) { pend.vx[k] = bvx + nx * apart; pend.vy[k] = bvy + ny * apart - 10; }
+        const apart = (p - (parts - 1) / 2) * (APART + speed * 0.12);
+        for (const k of g) { pend.vx[k] = bvx + nx * apart; pend.vy[k] = bvy + ny * apart - CRACK_UP; }
         if (g.length) launch(g, kind, rule);
       });
       stats.cracked = (stats.cracked || 0) + 1;
@@ -474,7 +512,7 @@
     }
     const landNear = (i, x, y) => depositNear(x, y, cell[i], flags[i], painted[i] ? color[i] : 0, temp[i]);
     // (into the nearest open cell within NEAR_REACH round (x, y), ring by ring)
-    const NEAR_REACH = 48;
+    const NEAR_REACH = sci(48);
     function depositNear(x, y, byte, fl, paint, heat) {
       const cx = Math.floor(x), cy = Math.floor(y);
       for (let r = 1; r <= NEAR_REACH; r += 1) {
@@ -493,7 +531,7 @@
     // (false where the water is shut in and cannot rise)
     function displace(cx, cy) {
       let top = cy;
-      while (top > 0 && phase[mat[(top - 1) * W + cx] & ID_MASK] === PW.PHASE.LIQUID && cy - top < 512) top -= 1;
+      while (top > 0 && phase[mat[(top - 1) * W + cx] & ID_MASK] === PW.PHASE.LIQUID && cy - top < COLUMN_MAX) top -= 1;
       if (top === 0 || !OPEN[mat[(top - 1) * W + cx] & ID_MASK] || shut((top - 1) * W + cx)) return false;
       clearGas(cx, top - 1);
       PW.set(world, cx, top - 1, mat[cy * W + cx]);
@@ -507,11 +545,11 @@
       if (phase[there & ID_MASK] !== PW.PHASE.GAS) return;
       // (smoke may go into a supply line's bore; steam and dust not - see shut)
       const may = (j) => (mat[j] & ID_MASK) === M.AIR && ((there & ID_MASK) === M.SMOKE || !shut(j));
-      for (let up = cy - 1; up > 0 && cy - up <= 200; up -= 1) if (may(up * W + cx)) { PW.set(world, cx, up, there, { quiet: true }); return; }
-      for (let k = 1; k <= 160; k += 1) for (const sx of [cx - k, cx + k]) {
+      for (let up = cy - 1; up > 0 && cy - up <= GAS_UP; up -= 1) if (may(up * W + cx)) { PW.set(world, cx, up, there, { quiet: true }); return; }
+      for (let k = 1; k <= GAS_SIDE; k += 1) for (const sx of [cx - k, cx + k]) {
         if (sx > 0 && sx < W - 1 && may(cy * W + sx)) { PW.set(world, sx, cy, there, { quiet: true }); return; }
       }
-      if ((there & ID_MASK) === M.STEAM) { spawn(cx + 0.5, cy + 0.5, 0, -20, M.WATER, 0, F.WATER, 6); return; }
+      if ((there & ID_MASK) === M.STEAM) { spawn(cx + 0.5, cy + 0.5, 0, -STEAM_DROP, M.WATER, 0, F.WATER, 6); return; }
       stats.gasLost = (stats.gasLost || 0) + 1;
     }
     // Put a landed particle into the first open cell at or above (x, y): air, or water it is heavy
@@ -521,7 +559,7 @@
     const free = (x, y) => x >= 1 && x < W - 1 && y < H - 1 && OPEN[mat[y * W + x] & ID_MASK] && !shut(y * W + x);
     function deposit(x, y, byte, fl, paint = 0, heat = AMBIENT) {
       let cx = Math.max(1, Math.min(W - 2, Math.floor(x))), cy = Math.min(H - 1, Math.floor(y));
-      for (let k = 0; k < 400 && cy >= 0; k += 1, cy -= 1) {
+      for (let k = 0; k < DEPOSIT_CLIMB && cy >= 0; k += 1, cy -= 1) {
         const id = mat[cy * W + cx] & ID_MASK;
         const sinks = (fl & F.WATER) === 0 && phase[id] === PW.PHASE.LIQUID && weight[id] < BYTE_WEIGHT[byte];
         if ((OPEN[id] && !shut(cy * W + cx)) || (sinks && displace(cx, cy))) {
@@ -537,7 +575,7 @@
               for (let s = 1; s <= rise; s += 1) if (!free(cx + run * d, cy + s)) return false;
               return true;
             };
-            for (let roll = 0; roll < 160; roll += 1) {
+            for (let roll = 0; roll < ROLL_MAX; roll += 1) {
               if (free(cx, cy + 1)) { cy += 1; continue; }
               let moved = false;
               // (its first way, then the other - not a fresh pair of them made at every roll)
@@ -605,7 +643,7 @@
       // (a flame bursting out spreads first and rises as it slows: the heat lifts it once it has
       // stopped being thrown)
       const rise = fire ? FIRE_RISE * Math.min(1, age[i] * 2.5) * (0.4 + life[i] / (age[i] + life[i])) : SMOKE_RISE;
-      const h = PW.hash3(i, (age[i] * 20) | 0, 77), jitter = fire ? 16 : 30;
+      const h = PW.hash3(i, (age[i] * 20) | 0, 77), jitter = fire ? FIRE_JITTER : SMOKE_JITTER;
       const tx = wind[0], ty = wind[1] - rise;
       vx[i] = tx + (vx[i] - tx) * brake + ((h & 255) / 255 - 0.5) * jitter * dt;
       vy[i] = ty + (vy[i] - ty) * brake + ((h >>> 8 & 255) / 255 - 0.5) * jitter * dt;
@@ -640,10 +678,10 @@
     function surfaceNear(x, y) {
       if (isWet(x, y)) {
         let s = y;
-        while (s > 0 && y - s < 4 && isWet(x, s - 1)) s -= 1;
+        while (s > 0 && y - s < SURFACE_DEEP && isWet(x, s - 1)) s -= 1;
         return isWet(x, s - 1) ? -1 : s;
       }
-      for (let d = 1; d <= 3 && y + d < H; d += 1) {
+      for (let d = 1; d <= SURFACE_OVER && y + d < H; d += 1) {
         if (isWet(x, y + d)) return y + d;
         if (!OPEN[mat[(y + d) * W + x] & ID_MASK]) break;
       }
@@ -659,13 +697,13 @@
     }
     function floatLeaf(i, dt) {
       const x = px[i] | 0, s = surfaceNear(x, py[i] | 0);
-      if (s < 0) { flags[i] &= ~F.FLOAT; vx[i] = 0; vy[i] = 1; return; }
+      if (s < 0) { flags[i] &= ~F.FLOAT; vx[i] = 0; vy[i] = FLOAT_DROP; return; }
       if (life[i] <= 0) {
         flags[i] = (flags[i] & ~F.FLOAT) | F.SOAKED;
-        life[i] = SOAKED_LIFE * (0.6 + (i & 3) * 0.13); py[i] = s + 0.6; vy[i] = 2;
+        life[i] = SOAKED_LIFE * (0.6 + (i & 3) * 0.13); py[i] = s + 0.6; vy[i] = SOAKED_SINK;
         return;
       }
-      const target = (world.wind || 0) * FLOAT_DRIFT + Math.sin(age[i] * 1.3 + i * 2.1) * 1.5;
+      const target = (world.wind || 0) * FLOAT_DRIFT + Math.sin(age[i] * 1.3 + i * 2.1) * FLOAT_SWAY;
       vx[i] += (target - vx[i]) * Math.min(1, 2 * dt);
       const nx = px[i] + vx[i] * dt, ns = surfaceNear(nx | 0, s);
       if (ns >= 0 && Math.abs(ns - s) <= 1) { px[i] = nx; py[i] = ns + 0.2; }
@@ -731,7 +769,7 @@
         if (fl & F.BUBBLE) {
           // Rise towards terminal speed, wobbling; water currents are not modelled per cell.
           vy[i] += (-BUBBLE_RISE - vy[i]) * Math.min(1, 4 * dt);
-          vx[i] += (Math.sin(age[i] * 6 + i * 1.7) * 3 - vx[i]) * Math.min(1, 3 * dt);
+          vx[i] += (Math.sin(age[i] * 6 + i * 1.7) * BUBBLE_WOBBLE - vx[i]) * Math.min(1, 3 * dt);
           const ox = px[i], oy = py[i];
           let nx = ox + vx[i] * dt, ny = oy + vy[i] * dt;
           const at = (x, y) => (y < 0 || y >= H || x < 0 || x >= W) ? M.BEDROCK : mat[(y | 0) * W + (x | 0)] & ID_MASK;
@@ -781,13 +819,13 @@
         // of them comes down together like a heavy gas, swirling and spreading a little as it
         // settles; each flutters a little on its own as well.
         if (fl & F.LEAF) {
-          const eddy = age[i] * 2.2 + px[i] * 0.045 + py[i] * 0.03;
-          vx[i] += (Math.sin(eddy) * 26 + Math.sin(age[i] * 6 + i * 1.7) * 8) * dt;
-          vy[i] += Math.cos(eddy * 1.3) * 14 * dt;
+          const eddy = age[i] * 2.2 + px[i] * EDDY_X + py[i] * EDDY_Y;
+          vx[i] += (Math.sin(eddy) * LEAF_SWAY + Math.sin(age[i] * 6 + i * 1.7) * LEAF_FLUTTER) * dt;
+          vy[i] += Math.cos(eddy * 1.3) * LEAF_BOB * dt;
         }
         // (sinking or floating through water, each grain is turned this way and that by the
         // eddies it makes, so a mass of them spreads out)
-        else if (inLiquid && own) { vx[i] += Math.sin(age[i] * 4 + i * 1.7) * 40 * dt; vy[i] += Math.cos(age[i] * 3 + i * 2.3) * 25 * dt; }
+        else if (inLiquid && own) { vx[i] += Math.sin(age[i] * 4 + i * 1.7) * WET_SWAY_X * dt; vy[i] += Math.cos(age[i] * 3 + i * 2.3) * WET_SWAY_Y * dt; }
         // Light things ride the wind above ground.
         const ride = fl & F.LEAF ? 1.5 : own && !inLiquid ? 3 * advection[own] : 0;
         if (ride) {
@@ -845,9 +883,9 @@
             // hatch - drips straight down out of it: the grating breaks its run - see pw-sim's grate)
             if (id === M.PLATFORM || hatch) vx[i] = 0;
             // Fast heavy debris knocks down plants and smashes lamps and fittings it flies through.
-            if ((fl & F.DAMAGE) && (Math.abs(vx[i]) + Math.abs(vy[i])) > 110 && decoAt(deco, cx, cy)) {
+            if ((fl & F.DAMAGE) && (Math.abs(vx[i]) + Math.abs(vy[i])) > SMASH && decoAt(deco, cx, cy)) {
               // (the blow: its speed and weight - a fast lump of rubble about 1.5)
-              const blow = Math.hypot(vx[i], vy[i]) / 200 * Math.max(0.2, weight[cell[i] & ID_MASK] / 80);
+              const blow = Math.hypot(vx[i], vy[i]) / BLOW_UNIT * Math.max(0.2, weight[cell[i] & ID_MASK] / 80);
               if (!(PW.flora && PW.flora.strike(world, api, cx, cy, blow, vx[i], vy[i]))) {
                 PW.setLayer(world, 'deco', cx, cy, 0);
                 if (PW.streetProps) PW.streetProps.struck(world, cx, cy);
@@ -862,11 +900,11 @@
           // lands (its kinetic energy: the weight of what struck, times its speed squared).
           const speed = Math.hypot(vx[i], vy[i]);
           // (a chunk's shock is its grains', struck as it shatters: it is not counted twice)
-          if (fl & (F.LAND | F.DAMAGE) && speed > 40 && chunkOf[i] < 0) {
-            const key = (cy >> 4) * 4096 + (cx >> 4);
+          if (fl & (F.LAND | F.DAMAGE) && speed > SHOCK_FROM && chunkOf[i] < 0) {
+            const key = impactKey(cx, cy);
             impacts.set(key, (impacts.get(key) || 0) + speed * speed * (PW.mat.weight[cell[i] & ID_MASK] / 80) / 40);
           }
-          if ((fl & F.DAMAGE) && speed > 90 && structural[id] && id !== M.CORE) chip(cx, cy, id, speed, i);   // (cores break only to blasts)
+          if ((fl & F.DAMAGE) && speed > CHIP_FROM && structural[id] && id !== M.CORE) chip(cx, cy, id, speed, i);   // (cores break only to blasts)
           const blockedX = Math.floor(x + sx) !== Math.floor(x) && !(open(mat[Math.floor(y) * W + cx] & ID_MASK, fl) && !shut(Math.floor(y) * W + cx));
           // A chunk striking something gently enough for its stuff comes to rest whole, a lump;
           // harder, it cracks into smaller chunks that bounce on; a small one shatters, its grains
@@ -875,14 +913,14 @@
           if (chunkOf[i] >= 0) {
             const c = chunkOf[i], rule = BREAK[kindOf(chunkByte[c * CHUNK_CELLS])];
             const shock = () => {
-              const key = (cy >> 4) * 4096 + (cx >> 4);
+              const key = impactKey(cx, cy);
               impacts.set(key, (impacts.get(key) || 0) + speed * speed * (PW.mat.weight[chunkByte[c * CHUNK_CELLS] & ID_MASK] / 80) / 40 * chunkN[c]);
             };
-            if (speed < rule.lands) { if (speed > 40) shock(); if (land(i, x, y)) { kill(i); removed = true; break; } }
+            if (speed < rule.lands) { if (speed > SHOCK_FROM) shock(); if (land(i, x, y)) { kill(i); removed = true; break; } }
             if (chunkN[c] >= CRACK_MIN) { shock(); if (crack(i, x, y, speed, blockedX)) { kill(i); removed = true; break; } }
             shatter(i, x, y, speed); kill(i); removed = true; break;
           }
-          if ((fl & F.WATER) || ((fl & F.LAND) && speed < 45)) {
+          if ((fl & F.WATER) || ((fl & F.LAND) && speed < SETTLE)) {
             if (land(i, x, y)) { kill(i); removed = true; break; }
           }
           // Bounce: reflect the blocked component, keep some of the other.
@@ -908,18 +946,18 @@
             // it strikes - a grain dropped from high up starts down the slope no faster than one
             // set going there: the heap's own run, a little more for a hard knock)
             const run = braking ? Math.abs(vx[i]) * FLAT_KEEP : Math.max(Math.abs(vx[i]) * SLIDE_KEEP, RUN_FROM + Math.min(RUN_FROM, Math.abs(vy[i]) * 0.1));
-            vx[i] = downhill * run; vy[i] = 12;
+            vx[i] = downhill * run; vy[i] = RUN_DROP;
             x = cx + 0.5 + downhill; y = cy - 0.5;
-            if (run > 110 && (PW.hash3(cx, cy, age[i] * 60 | 0) & 7) === 0 && open(mat[(cy - 3) * W + cx] & ID_MASK, fl) && (mat[(cy - 3) * W + cx] & ID_MASK) === M.AIR && !shut((cy - 3) * W + cx)) {
-              PW.set(world, cx, cy - 3, M.DUST | 2 << 6, { quiet: true });
+            if (run > DUST_RUN && (PW.hash3(cx, cy, age[i] * 60 | 0) & 7) === 0 && open(mat[(cy - DUST_UP) * W + cx] & ID_MASK, fl) && (mat[(cy - DUST_UP) * W + cx] & ID_MASK) === M.AIR && !shut((cy - DUST_UP) * W + cx)) {
+              PW.set(world, cx, cy - DUST_UP, M.DUST | 2 << 6, { quiet: true });
             }
             break;
           }
           if (blockedX) { vx[i] = -vx[i] * 0.25; vy[i] *= 0.75; } else { vy[i] = -vy[i] * 0.25; vx[i] *= FLAT_KEEP; }
           // (a leaf come down onto something lies on it a while - the rest of its life - before
           // it is gone)
-          if ((fl & F.LEAF) && !blockedX && speed < 60) { vx[i] = 0; vy[i] = 0; life[i] = Math.max(life[i], 2 + (i & 3) * 0.5); break; }
-          if (!(fl & (F.LAND | F.WATER)) && speed < 30) { kill(i); removed = true; }
+          if ((fl & F.LEAF) && !blockedX && speed < LEAF_REST) { vx[i] = 0; vy[i] = 0; life[i] = Math.max(life[i], 2 + (i & 3) * 0.5); break; }
+          if (!(fl & (F.LAND | F.WATER)) && speed < FIZZLE) { kill(i); removed = true; }
           break;
         }
         if (removed || floated) continue;
@@ -945,15 +983,15 @@
     }
     // A fast heavy fragment breaks the structure cell it hits (harder cells resist).
     function chip(cx, cy, id, speed, i) {
-      const energy = speed / 400;
+      const energy = speed / CHIP_UNIT;
       if (energy < hardness[id] * (0.6 + (PW.hash2(cx, cy) & 255) / 640)) return;
       // (a building going up shrugs off flying rubble: only a heavy blow breaks into it)
       if (PW.growing(world, cx, cy)) return;
       const ownerId = PW.getOwner(world, cx, cy);
       PW.set(world, cx, cy, M.AIR);
       PW.clearPaintAt(world, cx, cy);
-      const jitter = ((PW.hash3(cx, cy, world.tick) & 255) / 255 - 0.5) * 40;
-      spawn(cx + 0.5, cy + 0.5, vx[i] * 0.4 + jitter, vy[i] * 0.3 - 30, breaksTo[id] || M.DEBRIS, 0, F.LAND, 5, ownerId);
+      const jitter = ((PW.hash3(cx, cy, world.tick) & 255) / 255 - 0.5) * CHIP_JITTER;
+      spawn(cx + 0.5, cy + 0.5, vx[i] * 0.4 + jitter, vy[i] * 0.3 - CHIP_UP, breaksTo[id] || M.DEBRIS, 0, F.LAND, 5, ownerId);
       stats.chipped += 1;
       if (listeners.chip) listeners.chip(ownerId, cx, cy);
       if (PW.debugHitboxes && PW.noteHit) PW.noteHit(ownerId, speed);   // (the hitbox debug view)

@@ -12,6 +12,9 @@ const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
 const shots = [];
 const { world } = pwApp;
 const m = pwApp.match(), G = PW.game;
+// (the game's scale - pw-core's PW.SCALE: every length in cells today's over k; the numbers in the
+// comments and the checks' words are k = 1's)
+const sc = PW.sc || ((n) => n);
 const step = (s) => pwApp.stepWorld(Math.round(s * 60));
 const view = async (name, x, y, z) => { pwApp.focus(x, y, z); for (let t = 0; t < 6; t += 1) await sleep(100); shots.push(await shot(name)); };
 step(1.5);
@@ -25,7 +28,7 @@ for (const key of ['assault', 'patrol']) {
   else check(false, `the ${key} group deployed (${r.note})`);
   step(6);
 }
-const LAG = 300, all = groups.flatMap((g) => g.units);
+const LAG = sc(300), all = groups.flatMap((g) => g.units);
 for (let t = 0; t < 160; t += 1) {
   step(0.5);
   for (const g of groups) {
@@ -34,13 +37,13 @@ for (let t = 0; t < 160; t += 1) {
     const rear = Math.min(...men.map((u) => u.x * dir));
     for (const k of g.units) if (k.kind === 'tank' && !k.dead) g.lead = Math.max(g.lead, k.x * dir - rear);
   }
-  if (t === 40) for (const g of groups) { const live = g.units.filter((u) => !u.dead); if (live.length) await view(`group-${g.key}-on-its-way`, live.reduce((s, u) => s + u.x, 0) / live.length, live[0].y - 40, 5); }
+  if (t === 40) for (const g of groups) { const live = g.units.filter((u) => !u.dead); if (live.length) await view(`group-${g.key}-on-its-way`, live.reduce((s, u) => s + u.x, 0) / live.length, live[0].y - sc(40), 5); }
 }
 for (const g of groups) { const live = g.units.filter((u) => !u.dead); g.at = live.length ? (live.reduce((s, u) => s + u.x, 0) / live.length - g.mean0) * dir : 0; }
-const stuck = all.filter((u) => !u.dead && Math.abs(u.x - groups.find((g) => g.units.includes(u)).x0[groups.find((g) => g.units.includes(u)).units.indexOf(u)]) < 100);
+const stuck = all.filter((u) => !u.dead && Math.abs(u.x - groups.find((g) => g.units.includes(u)).x0[groups.find((g) => g.units.includes(u)).units.indexOf(u)]) < sc(100));
 check(groups.length === 2 && groups[0].units.length === 8 && groups[1].units.length === 6 && !stuck.length,
   `the assault group (2 tanks, 6 men) and the patrol (a tank, 5 men) come up and every one of them gets out and on (${stuck.length} left where he came up)`);
-check(groups.length === 2 && groups.every((g) => g.at > 2000 && g.lead <= LAG + 80),
+check(groups.length === 2 && groups.every((g) => g.at > sc(2000) && g.lead <= LAG + sc(80)),
   `they advance on their own as one body - ${groups.map((g) => `the ${g.key} ${Math.round(g.at)} cells in 80 s, its tanks at most ${Math.round(g.lead)} ahead of its rearmost man`).join('; ')}`);
 const byDebris = all.filter((u) => u.dead && u.hurtBy === 'debris');
 check(byDebris.length === 0, `none of their men killed by what their own tanks knock down - the trees they go through (${byDebris.length} killed so; ${all.filter((u) => u.dead).length} of ${all.length} lost in all)`);

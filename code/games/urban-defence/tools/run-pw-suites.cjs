@@ -30,6 +30,8 @@ const SUITES = [
   { name: 'pw-vehicle', alone: true, page: 'capital-lab.html', ready: 'window.pwLab && pwLab.ready', params: 'det=1' },
   // N92: the tunnel and traversal lab - a squad finds its way through a course dug as it watches
   { name: 'pw-unit-lab', page: 'pw-unit-lab.html', ready: 'window.pwLab && pwLab.ready', params: 'det=1' },
+  // the DMG roots of the capitals (the mines' heirs): grown from a capital's main core to the ore, harvested, cut, regrown
+  { name: 'pw-roots', page: 'capital-lab.html', ready: 'window.pwLab && pwLab.ready', params: 'roots=1&det=1' },
   // (towns=1: the world made with its home towns and the match played from them - the match suites'
   // fixtures. N120's own opening - no territory, the first seed placed - is the game's, and is
   // pw-game-test's, pw-first-seed's and the menu runs')

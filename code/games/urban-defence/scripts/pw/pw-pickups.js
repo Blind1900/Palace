@@ -20,8 +20,32 @@
     G: [34, 34, 38], g: [72, 72, 78], Y: [222, 168, 38], y: [246, 206, 98], D: [168, 118, 26],
     M: [62, 64, 70], s: [190, 196, 204], T: [116, 120, 128],
   };
-  const PER_CELLS = 900;   // one drill per this many cells of a network's drifts and rooms...
+  // (the game's scale - pw-core's PW.SCALE: lengths in cells over k; the drawing k times coarser, a
+  // block of k x k of it to a cell - the block's commonest colour where half of it or more is drill,
+  // open where less - so it lies there its 85 cm long at any scale. k = 1 as before)
+  const K = (PW.SCALE && PW.SCALE.k) || 1, sci = PW.sci || ((n) => n);
+  const ART = K === 1 ? DRILL : (() => {
+    const rows = [];
+    for (let y = 0; y < DRILL.length; y += K) {
+      let row = '';
+      for (let x = 0; x < DRILL[0].length; x += K) {
+        const n = new Map();
+        let cells = 0, drill = 0;
+        for (let dy = 0; dy < K; dy += 1) for (let dx = 0; dx < K; dx += 1) {
+          const ch = (DRILL[y + dy] || '')[x + dx];
+          if (ch === undefined) continue;
+          cells += 1;
+          if (ch !== '.') { drill += 1; n.set(ch, (n.get(ch) || 0) + 1); }
+        }
+        row += drill * 2 >= cells && drill ? [...n].sort((a, b) => b[1] - a[1])[0][0] : '.';
+      }
+      rows.push(row);
+    }
+    return rows;
+  })();
+  const PER_CELLS = sci(900);   // one drill per this many cells of a network's drifts and rooms...
   const MOST = 3;          // ...and at most this many in one network
+  const SHORT = sci(60), LEAST = sci(150), END = sci(20), NEAR_OPS = sci(60), OPS_PAD = sci(10);   // (lengths, over k)
 
   // Lay drills along the tunnels: a few per network, in its drifts and storage rooms, on the floor
   // where nothing else stands (not on a ladder, not across a fitting).
@@ -31,18 +55,18 @@
     const list = world.pickups || (world.pickups = []);
     const byNet = new Map();
     for (const seg of T.segments) {
-      if (seg.kind === 'shaft' || seg.x1 - seg.x0 < 60) continue;
+      if (seg.kind === 'shaft' || seg.x1 - seg.x0 < SHORT) continue;
       (byNet.get(seg.net) || byNet.set(seg.net, []).get(seg.net)).push(seg);
     }
     let placed = 0;
     for (const segs of byNet.values()) {
       const length = segs.reduce((n, s) => n + s.x1 - s.x0, 0);
-      if (length < 150) continue;
-      let want = Math.min(MOST, 1 + Math.floor((length - 150) / PER_CELLS));
+      if (length < LEAST) continue;
+      let want = Math.min(MOST, 1 + Math.floor((length - LEAST) / PER_CELLS));
       for (let tries = 0; tries < 40 && want > 0; tries += 1) {
         const seg = segs[Math.floor(random() * segs.length)];
         const facing = random() < 0.5 ? 1 : -1;
-        const x = Math.round(seg.x0 + 20 + random() * (seg.x1 - seg.x0 - 40 - DRILL[0].length));
+        const x = Math.round(seg.x0 + END + random() * (seg.x1 - seg.x0 - 2 * END - ART[0].length));
         const p = put(world, x, seg.y1, facing);
         if (p) { list.push(p); want -= 1; placed += 1; }
       }
@@ -52,11 +76,11 @@
   // Draw a drill with its bottom row on row `floor` from column x (facing +1 right, -1 left), if
   // the place is clear.
   function put(world, x, floor, facing) {
-    const h = DRILL.length, w = DRILL[0].length, top = floor - h + 1;
+    const h = ART.length, w = ART[0].length, top = floor - h + 1;
     // (not where the miners work: across their belt and its rails, or in their face room)
     for (const op of world.miningOps || []) {
-      if (Math.abs(op.floor - floor) > 60) continue;
-      if (x + w >= Math.min(op.belt.a, op.room.x0) - 10 && x <= Math.max(op.belt.b, op.room.x1) + 10) return null;
+      if (Math.abs(op.floor - floor) > NEAR_OPS) continue;
+      if (x + w >= Math.min(op.belt.a, op.room.x0) - OPS_PAD && x <= Math.max(op.belt.b, op.room.x1) + OPS_PAD) return null;
     }
     for (let r = 0; r < h; r += 1) for (let c = 0; c < w; c += 1) {
       const wx = x + c, wy = top + r;
@@ -66,7 +90,7 @@
     for (let c = 0; c < w; c += 1) if (PW.mat.open[PW.get(world, x + c, floor + 1) & ID_MASK]) return null;
     const cells = [];
     for (let r = 0; r < h; r += 1) for (let c = 0; c < w; c += 1) {
-      const ch = DRILL[r][facing > 0 ? c : w - 1 - c];
+      const ch = ART[r][facing > 0 ? c : w - 1 - c];
       if (ch === '.') continue;
       const [cr, cg, cb] = COLORS[ch];
       const k = 0.94 + (PW.hash2(x + c, top + r) & 3) * 0.03;
@@ -87,5 +111,5 @@
     if (k >= 0) list.splice(k, 1);
   }
 
-  PW.pickups = { placeDrills, present, take, DRILL };
+  PW.pickups = { placeDrills, present, take, DRILL, ART };
 })();

@@ -117,7 +117,42 @@
     // The lamp cell (for the light cone), in native-facing coordinates.
     let lamp = null;
     if (L.lamp) for (let x = 0; x < w; x += 1) if (on(x, y0 + 1)) { lamp = { x, y: y0 + 1 }; break; }
-    return { canvas, footX: Math.round((bx0 + bx1) / 2), footY: y1, top: y0, width: w, height: h, lamp };
+    const full = { canvas, footX: Math.round((bx0 + bx1) / 2), footY: y1, top: y0, width: w, height: h, lamp };
+    const K = (PW.SCALE && PW.SCALE.k) || 1;
+    return K > 1 ? shrink(full, pixels, w, h, K) : full;
+  }
+  // At the game's scale (pw-core's PW.SCALE: k cells of today a cell) a frame is drawn k times smaller:
+  // each k x k block of the GIF's cells one cell, coloured as most of the block's body is - the
+  // body's cells counted by their colour, the most of them taking it; a block a quarter body or more
+  // is body, so a limb or the rifle's barrel a cell or two thin is kept. The feet stay on the bottom
+  // row, the figure's middle over the same column.
+  function shrink(s, pixels, w, h, K) {
+    // (the blocks laid so the foot's row is the last of its block, and its column the middle of one)
+    const ox = ((Math.floor(K / 2) - s.footX) % K + K) % K, oy = (K - (s.footY + 1) % K) % K;
+    const sw = Math.ceil((w + ox) / K), sh = Math.ceil((h + oy) / K);
+    const out = new Uint32Array(sw * sh);
+    const counts = new Map();
+    for (let by = 0; by < sh; by += 1) for (let bx = 0; bx < sw; bx += 1) {
+      counts.clear();
+      let body = 0, best = 0, colour = 0;
+      for (let dy = 0; dy < K; dy += 1) for (let dx = 0; dx < K; dx += 1) {
+        const x = bx * K + dx - ox, y = by * K + dy - oy;
+        if (x < 0 || y < 0 || x >= w || y >= h) continue;
+        const c = pixels[y * w + x];
+        if (!(c >>> 24)) continue;
+        body += 1;
+        const n = (counts.get(c) || 0) + 1;
+        counts.set(c, n);
+        if (n > best) { best = n; colour = c; }
+      }
+      if (body * 4 >= K * K) out[by * sw + bx] = colour;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = sw; canvas.height = sh;
+    canvas.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(out.buffer), sw, sh), 0, 0);
+    const at = (v, o) => Math.floor((v + o) / K);
+    return { canvas, footX: at(s.footX, ox), footY: at(s.footY, oy), top: at(s.top, oy), width: sw, height: sh,
+      lamp: s.lamp ? { x: at(s.lamp.x, ox), y: at(s.lamp.y, oy) } : null };
   }
 
   // assets/unit-reference.js declares a top-level const (not a window property).
@@ -159,7 +194,7 @@
     ctx.restore();
   }
   // Headlamp beam: a narrow cone of warm light in front of a miner, cell by cell.
-  function lampCone(renderer, s, x, y, facing, length = 46, tilt = 0.18) {
+  function lampCone(renderer, s, x, y, facing, length = PW.sci ? PW.sci(46) : 46, tilt = 0.18) {
     if (!s.lamp) return;
     const { ctx, camera } = renderer;
     const z = camera.zoom, size = Math.max(1, Math.round(z));

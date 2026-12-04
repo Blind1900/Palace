@@ -4,6 +4,9 @@
 // rubble stays and the site keeps smoking.
 const { world, structure, fragments } = pwApp;
 const { M, FLAG } = PW;
+// (the game's scale - pw-core's PW.SCALE: lengths and speeds in cells are today's over k, sc a float,
+// sci whole cells never under 1; a count of cells over an area over k^2. k = 1 as before)
+const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
 const shots = [];
@@ -16,12 +19,12 @@ const A = tallest('left'), B = tallest('right');
 const heightOf = (b) => b.ground - b.body.top;
 const countIn = (x0, x1, y0, y1, ids) => { let n = 0; for (let y = y0; y <= y1; y += 1) for (let x = x0; x <= x1; x += 1) if (ids.includes(id(x, y))) n += 1; return n; };
 // (a building's core cells wherever they are: in their vaults, or risen out of the ruins)
-const coresUnder = (b) => countIn(b.body.left - 12, b.body.right + 12, b.body.top - 40, b.ground + 40, [M.CORE]);
+const coresUnder = (b) => countIn(b.body.left - sci(12), b.body.right + sci(12), b.body.top - sci(40), b.ground + sci(40), [M.CORE]);
 const coresA = coresUnder(A), coresB = coresUnder(B);
 // (the world's keys before the blasts: see the shape check below)
 const worldKeys = new Set(Object.keys(world));
 const others = world.buildings.filter((b) => b !== A && b !== B);
-const decoBefore = (b) => { let n = 0; for (let y = b.ground - 120; y < b.ground; y += 1) for (let x = b.body.left - 300; x <= b.body.right + 300; x += 1) if (PW.getLayer(world, 'deco', x, y)) n += 1; return n; };
+const decoBefore = (b) => { let n = 0; for (let y = b.ground - sci(120); y < b.ground; y += 1) for (let x = b.body.left - sci(300); x <= b.body.right + sci(300); x += 1) if (PW.getLayer(world, 'deco', x, y)) n += 1; return n; };
 const decoA = decoBefore(A);
 // (every cell of another building that flying or falling debris breaks, as it happens: the
 // builders patch a struck neighbour within seconds, so its health afterwards says little)
@@ -32,8 +35,8 @@ pwApp.particles.listeners.chip = (owner, x, y) => { noteHit(owner); if (chipWas)
 world.onDamage = (owner, ...rest) => { noteHit(owner); if (damageWas) damageWas(owner, ...rest); };
 
 // A: the whole ground floor; B: the left half of its ground floor (whatever its width).
-for (let x = A.body.left + 6; x <= A.body.right - 6; x += 14) pwApp.explode(x, A.ground - 16, 14, 1.3);
-for (let x = B.body.left + 8; x <= (B.body.left + B.body.right) / 2; x += 12) pwApp.explode(x, B.ground - 16, 15, 1.3);
+for (let x = A.body.left + sci(6); x <= A.body.right - sci(6); x += sci(14)) pwApp.explode(x, A.ground - sci(16), sc(14), 1.3);
+for (let x = B.body.left + sci(8); x <= (B.body.left + B.body.right) / 2; x += sci(12)) pwApp.explode(x, B.ground - sci(16), sc(15), 1.3);
 const times = [];
 let maxPieces = 0;
 // (every 10 ticks: of each falling piece of a building, the share of its frame lying inside the
@@ -51,7 +54,7 @@ const sunkIn = () => {
       const k2 = id(x, y);
       if (PW.mat.terrain[k2] && k2 !== M.RUIN && PW.mat.phase[k2] === PW.PHASE.SOLID && PW.getOwner(world, x, y) !== p.owner) inside += 1;
     }
-    if (frame >= 20 && inside / frame > worstSunk) { worstSunk = inside / frame; sunkNote = `${inside} of ${frame} frame cells`; }
+    if (frame >= 20 / (K * K) && inside / frame > worstSunk) { worstSunk = inside / frame; sunkNote = `${inside} of ${frame} frame cells`; }
   }
 };
 // (the most whole pieces of the fallen towers lying about as ruins at once - the builders clear the
@@ -66,7 +69,7 @@ const ruinsNow = () => {
 const turned = new Map();
 const turning = () => {
   for (const p of fragments.list) {
-    if (p.flora || p.mass < 36) continue;
+    if (p.flora || p.mass < 36 / (K * K)) continue;
     const r = turned.get(p);
     if (!r) turned.set(p, { last: p.angle, total: 0 });
     else { r.total += Math.abs(p.angle - r.last); r.last = p.angle; }
@@ -79,8 +82,8 @@ await view('co-tip', (B.body.left + B.body.right) / 2, B.ground - heightOf(B) * 
 run(8.8);
 // (a falling building drives the air out ahead of it and from under it: its dust is carried well
 // out from where it came down)
-const dust10 = countIn(A.body.left - 900, A.body.right + 900, A.ground - 900, A.ground, [M.DUST])
-  + countIn(B.body.left - 900, B.body.right + 900, B.ground - 900, B.ground, [M.DUST]);
+const dust10 = countIn(A.body.left - sci(900), A.body.right + sci(900), A.ground - sci(900), A.ground, [M.DUST])
+  + countIn(B.body.left - sci(900), B.body.right + sci(900), B.ground - sci(900), B.ground, [M.DUST]);
 run(20);
 
 check(A.health < 0.25 && (A.failures || []).some((r) => r === 'pancake' || r === 'drop'), `a tower that loses its whole ground floor comes straight down (health ${A.health.toFixed(2)}, failures ${JSON.stringify(A.failures)})`);
@@ -115,9 +118,9 @@ for (const b of damaged) { const r = structure.analyse(b); detached += r ? r.det
 check(detached === 0 && orphans === 0, `nothing is left floating (${damaged.length} damaged buildings: ${detached} loose structure cells, ${orphans} loose back-wall or fitting cells)`);
 // The rubble stays: the fallen building lies as debris and rubble on and around its lot.
 const WRECK = [M.DEBRIS, M.RUBBLE, M.LOOSE_STONE, M.RUIN];
-const pile = (b) => countIn(b.body.left - heightOf(b), b.body.right + heightOf(b), b.ground - heightOf(b), b.ground + 4, WRECK);
+const pile = (b) => countIn(b.body.left - heightOf(b), b.body.right + heightOf(b), b.ground - heightOf(b), b.ground + sci(4), WRECK);
 const pileA = pile(A), pileB = pile(B);
-check(pileA > 4000 && pileB > 4000, `the fallen towers lie as rubble and ruins (${pileA} and ${pileB} cells)`);
+check(pileA > 4000 / (K * K) && pileB > 4000 / (K * K), `the fallen towers lie as rubble and ruins (${pileA} and ${pileB} cells)`);
 // Some of each comes to rest whole: pieces of the building, misplaced, as ruins.
 const ruins = (world.ruins || []).filter((r) => r.from === A.id || r.from === B.id);
 check(mostRuins >= 2, `whole pieces of the fallen towers lie about as ruins (at most ${mostRuins} at once, ${mostRuinCells} cells; ${ruins.length} left after 30 s, the rest cleared by the builders)`);
@@ -126,7 +129,7 @@ const spread = (b, dir) => {
   let far = 0;
   for (let k = 0; k < heightOf(b) * 1.5; k += 1) {
     const x = dir < 0 ? b.body.left - k : b.body.right + k;
-    for (let y = b.ground - 120; y < b.ground; y += 1) if (WRECK.includes(id(x, y))) { far = k; break; }
+    for (let y = b.ground - sci(120); y < b.ground; y += 1) if (WRECK.includes(id(x, y))) { far = k; break; }
   }
   return far;
 };
@@ -162,20 +165,20 @@ const smokeIn = (x0, x1, y0, y1) => {
   for (let i = 0; i < P.stats.count; i += 1) if ((P.flags[i] & F.SMOKE) && P.px[i] >= x0 && P.px[i] <= x1 && P.py[i] >= y0 && P.py[i] <= y1) n += 1;
   return n;
 };
-const smoke30 = smokeIn(A.body.left - 600, A.body.right + 600, A.ground - 900, A.ground);
-check(dust10 > 1500, `the collapse throws up a dust cloud that hangs (${dust10} dust cells after 10 s)`);
+const smoke30 = smokeIn(A.body.left - sci(600), A.body.right + sci(600), A.ground - sci(900), A.ground);
+check(dust10 > 1500 / (K * K), `the collapse throws up a dust cloud that hangs (${dust10} dust cells after 10 s)`);
 // (a plume over the ruins a while after: the smoke drifts and thins rather than hanging in one spot)
-check(smoke30 > 200 && (world.smoulders || []).length > 0, `the ruins keep smoking for a while (${smoke30} smoke cells and plume pixels after 30 s, ${(world.smoulders || []).length} smouldering spots)`);
+check(smoke30 > 200 / (K * K) && (world.smoulders || []).length > 0, `the ruins keep smoking for a while (${smoke30} smoke cells and plume pixels after 30 s, ${(world.smoulders || []).length} smouldering spots)`);
 // ...but not for ever, nor in one standing column: the smouldering dies down within a minute or
 // two and the smoke drifts off and thins away.
 pwApp.stepWorld(60 * 120);
-const smoke150 = smokeIn(A.body.left - 600, A.body.right + 600, A.ground - 900, A.ground);
-check((world.smoulders || []).length === 0 && smoke150 < Math.max(100, smoke30 * 0.2), `the smoke dies down and drifts away (${smoke150} smoke cells and plume pixels after 150 s, ${(world.smoulders || []).length} still smouldering)`);
+const smoke150 = smokeIn(A.body.left - sci(600), A.body.right + sci(600), A.ground - sci(900), A.ground);
+check((world.smoulders || []).length === 0 && smoke150 < Math.max(100 / (K * K), smoke30 * 0.2), `the smoke dies down and drifts away (${smoke150} smoke cells and plume pixels after 150 s, ${(world.smoulders || []).length} still smouldering)`);
 times.sort((a, b) => a - b);
 const p95 = times[Math.floor(times.length * 0.95)];
 check(p95 < 3, `collapse simulation stays in budget (p95 ${p95.toFixed(2)} ms, max ${times[times.length - 1].toFixed(2)} ms)`);
-await view('co-after-implode', (A.body.left + A.body.right) / 2, A.ground - 120, 3);
-await view('co-after-tip', (B.body.left + B.body.right) / 2, B.ground - 120, 3);
+await view('co-after-implode', (A.body.left + A.body.right) / 2, A.ground - sci(120), 3);
+await view('co-after-tip', (B.body.left + B.body.right) / 2, B.ground - sci(120), 3);
 // A small lump of building - too small to grind - come to lie pressed into the ground (as a chunk
 // broken off a piece that was) is worked back out of it, never sinking on into it (N40O: lumps
 // like this used to fall through the ground).
@@ -183,16 +186,19 @@ await view('co-after-tip', (B.body.left + B.body.right) / 2, B.ground - 120, 3);
   // (on dry, flat, firm natural ground, out in the wilds)
   const firm = (x) => { const k = id(x, world.groundTop[x]); return PW.mat.terrain[k] && PW.mat.phase[k] === PW.PHASE.SOLID; };
   let lx = -1;
-  for (const zone of pwApp.layout.wilds) for (let x = zone.x0 + 100; x < zone.x1 - 100 && lx < 0; x += 7) {
+  for (const zone of pwApp.layout.wilds) for (let x = zone.x0 + sci(100); x < zone.x1 - sci(100) && lx < 0; x += sci(7)) {
     let flat = true;
-    for (let d = -12; d <= 20 && flat; d += 1) flat = firm(x + d) && Math.abs(world.groundTop[x + d] - world.groundTop[x]) <= 2;
+    for (let d = -sci(12); d <= sci(20) && flat; d += 1) flat = firm(x + d) && Math.abs(world.groundTop[x + d] - world.groundTop[x]) <= sci(2);
     if (flat) lx = x;
   }
   const lg = world.groundTop[lx];
   const cells = [];
-  for (let y = lg - 140; y < lg - 133; y += 1) for (let x = lx; x < lx + 9; x += 1) { PW.set(world, x, y, M.CONCRETE, { quiet: true }); cells.push(y * world.width + x); }
-  const lump = fragments.spawn({ cells, vx: 0, vy: 30 });
-  if (lump) lump.py += 136;   // (3 of its 7 rows in the ground)
+  // (9 across, 7 rows, made 140 over the ground; set down with 3 of them in it)
+  // (3 x 3 at least: at k > 1 a smaller piece crumbles to debris - see pw-fragments' LEAST)
+  const rows = Math.max(sci(7), 3), sunk = sci(3);
+  for (let y = lg - sci(140); y < lg - sci(140) + rows; y += 1) for (let x = lx; x < lx + Math.max(sci(9), 3); x += 1) { PW.set(world, x, y, M.CONCRETE, { quiet: true }); cells.push(y * world.width + x); }
+  const lump = fragments.spawn({ cells, vx: 0, vy: sc(30) });
+  if (lump) lump.py += sci(140) - rows + sunk;   // (3 of its 7 rows in the ground)
   // (how far down its lowest cell goes, while it is a piece, against the ground's top there)
   let deepest = -Infinity;
   for (let k = 0; k < 60 * 3 && lump && fragments.list.includes(lump); k += 1) {
@@ -204,6 +210,6 @@ await view('co-after-tip', (B.body.left + B.body.right) / 2, B.ground - 120, 3);
       deepest = Math.max(deepest, Math.floor(lump.py + u * s + v * c) - lg);
     }
   }
-  check(!!lump && deepest <= 3, `a small lump lying pressed into the ground is worked back out of it, never sinking through (its lowest cell at most ${deepest} rows into the ground, from 3)`);
+  check(!!lump && deepest <= sunk, `a small lump lying pressed into the ground is worked back out of it, never sinking through (its lowest cell at most ${deepest} rows into the ground, from ${sunk})`);
 }
 return { checks, stats: { fragments: fragments.stats, structure: structure.stats } , shots: shots.length };
