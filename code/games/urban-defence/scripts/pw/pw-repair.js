@@ -134,7 +134,16 @@
     // in the mound's columns over the ground the building first stood on - b.mound, pw-cores)
     const moundAt = (b, x, y) => !!b.mound && x >= b.mound.x0 && x <= b.mound.x1 && y < homeOf(b) - Li(2)
       && (PW.get(world, x, y) & ID_MASK) === M.FILL && !PW.getOwner(world, x, y) && !byBore(x, y);
-    const heapAt = (b, x, y) => (HEAP[PW.get(world, x, y) & ID_MASK] === 1 && !PW.getOwner(world, x, y)) || moundAt(b, x, y);
+    // (and the street the town paved over the mound while the building stood up on it - its asphalt
+    // and bed, laid on the made ground: taken with the mound, the town paves again at the old level.
+    // At k=2 on seed 7 that cap held 157 cells of mound beside the tower for good)
+    const pavedMound = (b, x, y) => {
+      const id = PW.get(world, x, y) & ID_MASK;
+      if ((id !== M.ASPHALT && id !== M.ROADBED) || PW.getOwner(world, x, y) || !b.mound || x < b.mound.x0 || x > b.mound.x1 || y >= homeOf(b) - Li(2)) return false;
+      for (let d = 1; d <= Li(4); d += 1) if ((PW.get(world, x, y + d) & ID_MASK) === M.FILL) return true;
+      return false;
+    };
+    const heapAt = (b, x, y) => (HEAP[PW.get(world, x, y) & ID_MASK] === 1 && !PW.getOwner(world, x, y)) || moundAt(b, x, y) || pavedMound(b, x, y);
     const looseAt = (x, y) => LOOSE[PW.get(world, x, y) & ID_MASK] === 1 && !PW.getOwner(world, x, y);
     const openAt = (x, y) => PW.mat.phase[PW.get(world, x, y) & ID_MASK] <= PW.PHASE.GAS && !PW.getOwner(world, x, y);
     // (what the bed may come down into: open air, loose wreck, the mound, the bundle - re-laid after)
