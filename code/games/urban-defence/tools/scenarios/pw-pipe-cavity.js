@@ -64,7 +64,10 @@ for (let d = 0; d < Math.abs(town - pump.x) - 240 && !cutX; d += 1) {
 }
 check(cutX > 0, `a straight cased stretch to cut (${cutX})`);
 const air = () => (pwApp.particles && pwApp.particles.airWater ? pwApp.particles.airWater() : 0);
-const before = pwApp.countWater() + air();
+// (and what the farms' water roots drank meanwhile - into their side's stock, not lost: past the
+// aquifers' retirement they drink from the lakes the while)
+const drunk = () => (world.roots && world.roots.stats && world.roots.stats.drunk) || 0;
+const before = pwApp.countWater() + air() + drunk();
 const cutY = water.ys[cutX - water.x0] + 3;
 pwApp.explode(cutX, cutY, 12, 1);
 pwApp.stepWorld(60);
@@ -96,7 +99,7 @@ for (let x = cutX - 90; x <= cutX + 90; x += 1) {
 }
 check(strayPipe === 0 && strayCarve === 0,
   `the old tube is taken up whole - no stray casing, no stray carved voids (${strayPipe} pipe, ${strayCarve} carved)`);
-const after = pwApp.countWater() + air();
-check(after >= before - 2, `no water lost through the cut and the mend (${before} -> ${after} cells, spills may add)`);
+const after = pwApp.countWater() + air() + drunk();
+check(after >= before - 2, `no water lost through the cut and the mend (${before} -> ${after} cells, spills may add; ${drunk()} drunk by the farms' roots in all)`);
 await view('pc-repaired', cutX, cutY - 4, 7);
 return { checks, stats: pipes.stats, stock: world.stock, shots: shots.length };
