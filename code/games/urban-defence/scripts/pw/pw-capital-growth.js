@@ -1822,7 +1822,10 @@
         if (lot.placed && nearBlast(lot.placed.worksL, lot.placed.worksR)) continue;   // N60: never into a live collapse
         if (stillBuilding(lot)) continue;   // N73: a tower finishes rising before it ages
         // (nor while it, or a lot its re-seat would move, is still coming down off its heap)
-        if (city.rings[lot.side].some((l) => l.ring >= lot.ring && heaped(l))) continue;
+        // (nor while a building its re-seat would move is still going up: re-seated, a site starts
+        // again from its gift, and a town ageing every few seconds kept its new lots at 2% for good -
+        // pw-vehicle at k=2 on seed 7, once nothing else paused the growth)
+        if (city.rings[lot.side].some((l) => l.ring >= lot.ring && (heaped(l) || stillBuilding(l)))) continue;
         const target = Math.min(MAX_LEVEL, city.level, 1 + Math.floor(lot.age / AGE_PER_LEVEL));
         if (target <= lot.level) continue;
         // N4: a tower coming of age is a level-up - it is paid for. An unfunded town stops
@@ -3033,8 +3036,9 @@
         if (!manual && lots >= city.level * 2 && city.level < (city.levelCap || MAX_LEVEL)
           && !nearBlast(city.edge.left, city.edge.right)
           // (nor while a building of it is still coming down off its heap: the level-up re-seats the
-          // rings and the come-down is forgotten - seed 7 at k=2)
-          && ![city.main, ...city.rings.left, ...city.rings.right].some(heaped)) { if (!pay(city, 'level')) return false; return levelUp(city); }   // N60 fire gate; N4 paid; N33 rank cap; N116 by hand in a match
+          // rings and the come-down is forgotten - seed 7 at k=2; nor while one is still going up: the
+          // re-seat starts its site again from the gift)
+          && ![city.main, ...city.rings.left, ...city.rings.right].some((l) => heaped(l) || stillBuilding(l))) { if (!pay(city, 'level')) return false; return levelUp(city); }   // N60 fire gate; N4 paid; N33 rank cap; N116 by hand in a match
         // The edge creeps out on its own slow clock; the towers level by age, not here (N48).
         const sides = city.rings.left.length <= city.rings.right.length ? ['left', 'right'] : ['right', 'left'];
         for (const s of sides) {
