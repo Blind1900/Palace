@@ -30,8 +30,8 @@ const along = (x0, step, n) => Array.from({ length: n }, (_, k) => x0 + step * k
 // (a launcher in the open at the game's scale: the trees standing over it, within r, cleared - a
 // rocket fired through a tree's crown may burst in it, the user's 2026-12-02 rule, and the smaller
 // world sets some of these launchers down in a wood. Today's courses, k = 1, are left as they were)
-const clearTrees = (x, r = sc(120)) => {
-  if (K === 1) return;
+const clearTrees = (x, r = sc(120), always = false) => {
+  if (K === 1 && !always) return;
   for (const p of world.flora || []) {
     if (p.kind !== 'tree' || p.felled || p.x >= x + r || p.x + p.width <= x - r) continue;
     for (let y = p.y; y < p.y + p.height; y += 1) for (let xx = p.x; xx < p.x + p.width; xx += 1) {
@@ -199,6 +199,10 @@ const clearTrees = (x, r = sc(120)) => {
   });
   const R = D.create(world, { type: 'launcher', x: x + sci(2700), side: Z, facing: -1 });
   clearTrees(R.x);
+  // (its spots' sky cleared of trees at every scale: on seed 3 at k = 1 a crown over them had been
+  // blown down only by a rocket of a salvo before, burst in it over its launcher - its fuze armed
+  // now, the crown stood, and the Dome had nowhere to stand)
+  clearTrees(x + sci(560), sci(440), true);
   let B = placeClear({ type: 'dome', side: A, facing: 1 }, along(x + sci(160), sci(40), 20));
   world.stock[A].hm = 400;
   R.aim = { x: B ? B.x : x, y: g };
