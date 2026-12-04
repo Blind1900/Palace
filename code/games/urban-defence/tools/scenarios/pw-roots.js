@@ -166,8 +166,9 @@ await view('roots-5-overview', sys.ox, sys.oy + sc(80), 2);
   const drunk = (R.stats.drunk || 0) - d1, lost = w1 - lakeWater(from), tipsDrinking = farmSys ? farmSys.tips.filter((t) => t.grip).length || 1 : 1, stocked = stockWater() - s1;
   check(drunk > 0 && drunk <= tipsDrinking * 20 / R.DRINK_TIME + 1 && Math.abs(lost - drunk) <= Math.max(2, drunk * 0.1) && stocked >= drunk * K * K,
     `it drinks the lake through its bed: ${drunk} cells in 20 s by ${tipsDrinking} tip(s) - no faster than ${(1 / R.DRINK_TIME).toFixed(2)} a tip - and the lake is ${lost} cells the lower (${w0} at first); its side's stock ${stocked} water the richer (${K * K} a cell)`);
-  // (WGM's stepWells reads the roots for a farm with no well: watered, its field is not dry)
-  info(`the farm's field while its roots drink: ${farm.dry === false ? 'watered (b.dry false)' : farm.dry === true ? 'dry (b.dry true - stepWells not reading the roots yet)' : 'b.dry unset'}`);
+  // (WGM's stepWells reads the roots for a farm with no well (71f977f): watered, its field is not dry -
+  // pw-pipes' farmYield gives its SM again)
+  check(farm.dry === false, `the farm's field while its roots drink is watered - WGM's stepWells reads them (b.dry ${farm.dry})`);
   // (the farm gone: its roots die back, and it is watered no more)
   farm.ruined = true;
   for (let s = 0; s < 8 * 60; s += 1) pwLab.stepWorld(1);
