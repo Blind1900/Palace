@@ -65,6 +65,7 @@
     // (shut in under works already laid over it, it goes to the lake's surface beside, nearest first)
     if (was === M.WATER) {
       const cell = PW.get(world, x, y);
+      let lifted = false;
       for (let d = 0; d <= Li(96); d += 1) {
         let done = false;
         for (const cx of d ? [x - d, x + d] : [x]) {
@@ -74,7 +75,15 @@
           while (top > 1 && (PW.get(world, cx, top - 1) & ID_MASK) === M.WATER) top -= 1;
           if ((PW.get(world, cx, top - 1) & ID_MASK) === M.AIR) { PW.set(world, cx, top - 1, cell, { quiet: true }); done = true; break; }
         }
-        if (done) break;
+        if (done) { lifted = true; break; }
+      }
+      // (a pocket shut in all round - no open surface to it within reach: the cell goes up its own
+      // column to the first open cell over it, and falls back from there - never lost: pw-fire at k=2
+      // seed 7 with the 22-cell storey, 4 cells)
+      if (!lifted) {
+        for (let up = y - 1; up > 1 && y - up <= Li(400); up -= 1) {
+          if ((PW.get(world, x, up) & ID_MASK) === M.AIR) { PW.set(world, x, up, cell, { quiet: true }); break; }
+        }
       }
     }
     PW.set(world, x, y, mat, { quiet: true });
