@@ -800,9 +800,11 @@ else {
   if (!R || !PW.units || !PW.units.spawnPoint) check(false, 'a stretch of the wilds and PW.units.spawnPoint for the spawn');
   else {
     const { x0, g } = R, mx = x0 + sci(350);
-    // (a mountain 500 wide and 240 high, a hall 200 wide and 70 high in its foot)
+    // (a mountain 500 wide and 240 high, a hall 200 wide in its foot as high as a base's gate hall -
+    // the kit's HALL: room for the mech, 42 cells at ?scale=2, the user's 2026-12-04)
+    const HALL_H = sci((PW.buildingKit && PW.buildingKit.S.HALL) || 96);
     for (let x = x0 + sci(100); x <= x0 + sci(600); x += 1) { const h = Math.round(sc(240) * (1 - Math.abs(x - mx) / sci(250))); fill(x, g - h, x, g - 1, M.STONE); }
-    fill(mx - sci(100), g - sci(70), mx + sci(100), g - 1, M.AIR);
+    fill(mx - sci(100), g - HALL_H, mx + sci(100), g - 1, M.AIR);
     let top = 0; while (top < g && !(PW.mat.phase[PW.get(world, mx, top) & 63] >= PW.PHASE.POWDER)) top += 1;
     const spT = PW.units.spawnPoint(world, 'tank', mx, g - sci(30)), spM = PW.units.spawnPoint(world, 'mech', mx, g - sci(30)), spR = PW.units.spawnPoint(world, 'trooper', mx, g - sci(30));
     const rock = PW.units.spawnPoint(world, 'tank', mx, g - sci(150));
@@ -810,7 +812,7 @@ else {
     if (t) run(t, 1);
     const mm = spM && PW.mechs && PW.mechs.create(world, { x: spM.x + 0.5, y: spM.y, side: 'left', facing: 1 });
     const tr = spR && PW.troops && PW.troops.create(world, { x: spR.x + 0.5, y: spR.y, side: 'left', facing: 1 });
-    const inRoom = (y) => y > g - sci(70) && y <= g;
+    const inRoom = (y) => y > g - HALL_H && y <= g;
     await view('n131-spawn-in-the-mountain', mx, g - sci(90), 4);
     check(spT && spT.y === g && t && inRoom(t.y) && !t.falling && spM && spM.y === g - 1 && mm && inRoom(mm.y) && spR && spR.y === g - 1 && tr && inRoom(tr.y) && rock === null && top < g - sci(200),
       `where a unit comes up - at its core spawner, in a base's hall cut into the rock (the ground's top ${g - top} cells over the hall's floor): a tank, a mech and a man are given the hall's floor (${spT ? g - spT.y : '-'}, ${spM ? g - 1 - spM.y : '-'}, ${spR ? g - 1 - spR.y : '-'} off it) and stand in the hall (${t ? g - Math.round(t.y) : '-'} / ${mm ? g - 1 - Math.round(mm.y) : '-'} / ${tr ? g - 1 - Math.round(tr.y) : '-'}), never on the rock over it; with only solid rock round the point, nothing - the deploy refused (${rock ? `${rock.x},${rock.y}` : 'none'})`);
