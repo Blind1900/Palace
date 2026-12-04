@@ -877,6 +877,15 @@
     // it bends it keeps by wood that is there, and does not swing on by itself, apart from the
     // plant. The rest bends on as it did)
     const restKey = (u, v) => (u + 2048) * 4096 + (v + 2048);
+    // (a plant's cell k let go where it is: shed off it as it moves - see PW.flora's shed)
+    function shedCell(p, k) {
+      const { data, grid } = p, [c, s] = cosSin(p);
+      const [x, y] = toWorld(p, c, s, data.x[k] - p.ox0 + 0.5, data.y[k] - p.oy0 + 0.5);
+      if (PW.flora && PW.flora.shed) PW.flora.shed(particles, x, y, data.color[k], p.vx, p.vy, false, null);
+      const g = cellOf(p, data.x[k], data.y[k]);
+      if (g >= 0 && grid[g] === k + 1) grid[g] = 0;
+      data.solid[k] = 0; data.color[k] = 0;
+    }
     function relimb(p, l) {
       if (l.gone) return;
       const { data } = p, of = p.limbOf, { ks, up, rx, ry } = l, n = ks.length;
@@ -889,7 +898,18 @@
         if (!isWood(q) || !alive(q)) continue;
         if (q === 0 || held[up[q]]) held[q] = 1; else orphans += 1;
       }
-      if (!orphans || !held[0]) return;
+      // (its joint itself gone - crushed, sunk or crumbled off the plant - it bends no more: laid back
+      // as it grew, and what of it no longer hangs on the plant goes its own way when the plant is
+      // made over - see remake. Bent on about a joint not there, a twig's cell hung 6 cells off the
+      // plant for eight ticks: k = 1 seed 7)
+      if (!alive(0)) {
+        l.gone = true; l.theta = 0; l.omega = 0;
+        if (l.drawn) bendLimb(p, l);
+        Object.assign(l, { pts: new Int32Array(0), ptQ: new Int32Array(0) });
+        p.reshape = true;
+        return;
+      }
+      if (!orphans) return;
       // (each cell cut off from its joint, joined to one beside it that is held - out from those, a cell at a time)
       const rest = new Map();
       for (let q = 0; q < n; q += 1) if (isWood(q) && alive(q)) rest.set(restKey(rx[q], ry[q]), q);
@@ -904,6 +924,10 @@
           }
         }
       }
+      // (and wood cut off from its joint with none of it held beside it to be joined to comes off the
+      // plant where it is, a splinter falling - not swung on by itself in the air apart from it: k = 1
+      // seed 7, a twig's cell whose stem was shaken off hung 6 cells from it for eight ticks)
+      for (let q = 1; q < n; q += 1) if (isWood(q) && alive(q) && !held[q]) shedCell(p, ks[q]);
       if (!joined.length) return;
       // (renumbered: the rest in its order, then what was joined again, each after the cell it is joined to)
       const keep = [];
@@ -1005,6 +1029,13 @@
     // go with its wood, turned as it is turned there. (The grid is made bigger when a limb bends
     // out of it.)
     function bendLimb(p, l) {
+      // (wood of it cut off from its joint since it was last moved - its stem crushed, sunk or crumbled
+      // off the plant, not snapped or made over, which look again themselves: see relimb - joined
+      // again first, or let go)
+      for (let q = 1; q < l.ks.length; q += 1) {
+        const kp = l.up[q] >= 0 ? l.ks[l.up[q]] : -1;
+        if (kp >= 0 && p.data.solid[l.ks[q]] === 1 && !p.data.solid[kp]) { relimb(p, l); break; }
+      }
       const { data } = p, { ks, up, rx, ry, f } = l, n = ks.length;
       for (let q = 0; q < n; q += 1) {
         const k = ks[q], g = cellOf(p, data.x[k], data.y[k]);
@@ -1017,6 +1048,10 @@
         const g = cellOf(p, X, Y), there = g < 0 ? -1 : p.grid[g] - 1;
         return there < 0 || (data.solid[k] && !data.solid[there]);
       };
+      // (and wood out from a cell of it not drawn - nowhere to go - is not drawn either till that one is:
+      // drawn beside where it would be, it hung in the air by itself, the limb in two parts - k = 1 seed
+      // 7, a felled broadleaf's twig bent 0.85 rad, its one cell eight ticks apart from it)
+      const shown = new Uint8Array(n);
       for (let q = 0; q < n; q += 1) {
         const k = ks[q];
         if (!data.solid[k] && !data.color[k]) continue;
@@ -1036,7 +1071,8 @@
         data.x[k] = X; data.y[k] = Y;
         let g = cellOf(p, X, Y);
         if (g < 0) { growGrid(p, X, Y); g = cellOf(p, X, Y); }
-        if (room(k, X, Y)) p.grid[g] = k + 1;
+        const cut = data.solid[k] && kp >= 0 && data.solid[kp] && !shown[up[q]];
+        if (!cut && room(k, X, Y)) { p.grid[g] = k + 1; shown[q] = 1; }
       }
       const { points, faces, ptCell } = p;
       for (let q = 0; q < l.pts.length; q += 1) {
