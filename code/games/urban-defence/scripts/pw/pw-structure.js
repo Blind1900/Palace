@@ -370,6 +370,18 @@
     // it does not own - in `state`; [frame cells, anchored cells]. (A tower is a hundred thousand
     // cells, its rooms walled behind: its frame is searched in runs - unbroken stretches of a row -
     // each joined to the runs it touches, corners too, in the rows above and below.)
+    // (a core of its own breached open - the user's enemy cores, PW.cores - holds none of it up: its
+    // field holds the ball, out in the open, not the building round it; a raised tower blown off its
+    // legs with its cores opened stood on them, whole - k = 1, pw-base-legs. Its matter: the core's
+    // vault box and its column, as PW.cores keeps them)
+    const OPEN_SIDE = sci(13), OPEN_UP = sci(17), OPEN_DOWN = sci(11);
+    function openCoreAt(b, x, y) {
+      for (const c of b.cores || []) {
+        const v = c.vault;
+        if (c.breach && v && x >= Math.min(v.x0, c.x - OPEN_SIDE) && x <= Math.max(v.x1, c.x + OPEN_SIDE) && y >= Math.min(v.lid, c.y - OPEN_UP) && y <= Math.max(v.bottom, c.y + OPEN_DOWN)) return true;
+      }
+      return false;
+    }
     function anchor(b, S, state) {
       const { cls, at, gw } = S;
       const fy0 = S.fy0, fx0 = S.fx0, fx1 = S.fx1, runRows = S.fy1 - S.fy0 + 1;
@@ -381,7 +393,7 @@
       const support = (j, i) => {
         if (cls[j] & FRAME) return false;
         const id = mat[i] & ID_MASK;
-        return holds[id] === 1 && grounded(i);
+        return holds[id] === 1 && grounded(i) && !(id === M.CORE && openCoreAt(b, i % W, (i / W) | 0));
       };
       // The main base's armoured block floats over its pit, held up by its core's field for as
       // long as the core lives.
@@ -522,7 +534,8 @@
       const own = (x, y) => { const k = at(x, y); return (cls[k] & SOLID) !== 0 && state[k] === 1; };
       const now = bearing(b, (x) => state[at(x, G - 1)] === 1 || own(x, G), own, (i) => {
         const id = mat[i] & ID_MASK;
-        return id === M.CORE || (holds[id] === 1 && PW.getOwner(world, i % W, (i / W) | 0) !== b.id && grounded(i));
+        if (id === M.CORE) return !openCoreAt(b, i % W, (i / W) | 0);
+        return holds[id] === 1 && PW.getOwner(world, i % W, (i / W) | 0) !== b.id && grounded(i);
       });
       const built = bp.total / P.n, centre = loadX / load;
       const failed = (reason, dir, more) => ({ y: G + deckOf(b), dir, reason, load, support: now.n, built, builtSupport: P.n, under: true, base: P.deep, ...more });
