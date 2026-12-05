@@ -915,7 +915,10 @@ else {
   };
   const frame = (b) => { let n = 0; for (let y = b.body.top; y < b.ground; y += 2) for (let x = b.body.left; x <= b.body.right; x += 2) if (PW.getOwner(world, x, y) === b.id) n += 1; return n; };
   const sideOf = (b) => b.faction || b.side;
-  const whole = (b) => b && b.body && !b.ruined && !b.underConstruction && sideOf(b) && b.ground && approach(b);
+  // (finished: not a site going up again - a causeway laid over a site's cells is a blow to it, and a
+  // site struck lets go of what it put up ahead of its supports (N99): k=1 seed 3 on the hangar split,
+  // a tower re-founded at t304 still growing at t1440 dropped its 215-up storey as the friend came)
+  const whole = (b) => b && b.body && !b.ruined && !b.underConstruction && !b.site && sideOf(b) && b.ground && approach(b);
   // (the tallest last: a house a tank may shove over as it does a farm - a tower it can't)
   const towers = world.buildings.filter((b) => whole(b) && b.type === 'population').sort((a, b) => (a.ground - a.body.top) - (b.ground - b.body.top));
   const farm = world.buildings.find((b) => whole(b) && b.type === 'farm');
