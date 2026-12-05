@@ -79,8 +79,14 @@ check(foeBase.hackedUntil - m.clock > 40, 'it cannot be hacked again during its 
 const eng = world.capitalGrowth, engStep = eng.step;
 eng.step = () => {};
 const floorWhole = (p) => [-6, -3, 0, 3, 6].every((dx) => (PW.get(world, p.x + dx, p.y) & PW.ID_MASK) !== PW.M.AIR);
-const tower = world.buildings.filter((b) => G.ownerOf(b) === 'right' && b.type === 'population' && G.standing(b) && (b.panels || []).length && floorWhole(b.panels[0]))
+const pickTower = () => world.buildings.filter((b) => G.ownerOf(b) === 'right' && b.type === 'population' && G.standing(b) && (b.panels || []).length && floorWhole(b.panels[0]))
   .sort((p, q) => Math.abs(q.body.left - foeBase.body.left) - Math.abs(p.body.left - foeBase.body.left))[0];
+// (its towers may still be rising, their panel's floor not yet laid - k=2 seed 11 with the hangar split:
+// the crews finish one first, a minute at most)
+let tower = pickTower();
+for (let s = 0; s < 60 && !tower; s += 1) { step(1); tower = pickTower(); }
+check(!!tower, `the right side has a tower whose panel stands on a whole floor (${tower ? `#${tower.id}` : 'none in a minute'})`);
+if (!tower) return { checks };
 // (a place only the right side sees: its building furthest from the tower - a mountain post)
 const farB = world.buildings.filter((b) => G.ownerOf(b) === 'right' && b.body && !b.ruined)
   .sort((p, q) => Math.abs(q.body.left - tower.body.left) - Math.abs(p.body.left - tower.body.left))[0];
