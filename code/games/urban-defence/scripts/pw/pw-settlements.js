@@ -1289,10 +1289,14 @@
         // (the farm's own yard takes the first stretch of its land, before the field; a farm
         // without a leading field of its own still ploughs the open strip it was given)
         let length = lot.field ? (neutral ? Li(110) : Li(150)) : Li(90);
+        // (and short of a neighbour's works: a field never goes over what a building owns - with the
+        // gaps closed up for a runway (the user's rule), seed 7's farm 4 sowed on into tower 5's street
+        // and its paved columns stood inside the field unsown)
+        const others = settlement.buildings.filter((q) => q !== b && q.body).map((q) => [Math.min(q.body.left, (q.works || [q.body.left])[0]) - Li(4), Math.max(q.body.right, (q.works || [0, q.body.right])[1]) + Li(4)]);
         for (let d = 0; d <= length; d += 1) {
           const x = start + outward * d;
           // (it stops short of the shore: the lake guards a town on that side)
-          if (x < 40 || x > world.width - 40 || wetAt(x)) { length = d - 1; break; }
+          if (x < 40 || x > world.width - 40 || wetAt(x) || others.some(([a, c]) => x >= a && x <= c)) { length = d - 1; break; }
         }
         // The field follows the lie of the land, ploughed along the slope as fields on rolling
         // ground are: its surface is only eased of bumps and notches (a running mean over 13
