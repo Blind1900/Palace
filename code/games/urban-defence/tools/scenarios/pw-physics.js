@@ -9,7 +9,10 @@ const { M } = PW;
 const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
 // (the water the farms' roots have drunk - into their side's stock, not lost: counted with the world's
 // where the world's water is counted whole. Nothing at k = 1, where the roots do not run)
-const drunk = () => (world.roots && world.roots.stats && world.roots.stats.drunk) || 0;
+// (and less what the supply lines let in: a line cut with a pump's water in its span spills it into
+// the hole - water the pumps put in the line, not drawn from the world's. The hangar split at
+// ?scale=2 seed 7: the flood swept a tower whose line held two, and the tally came out 2 over)
+const drunk = () => ((world.roots && world.roots.stats && world.roots.stats.drunk) || 0) - ((world.pipes && world.pipes.stats && world.pipes.stats.waterSpilled) || 0);
 // (N139: the towns' crews keep the old pace here - their faster clock made the world round the
 // tree stand busier, and the litter of section 4b, the same physics, came out a row over its line
 // on seed 3: the sections measure the physics, not the building; as pw-sandbox does - PS's call,
