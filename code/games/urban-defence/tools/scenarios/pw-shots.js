@@ -464,7 +464,9 @@ let duel = null;
         // on, beyond the course, are not this one)
         const caught = (n = 100) => {
           const list = [];
-          for (let k = 0; k < n; k += 1) list.push(S.fire(world, { kind: 'rocket', side: 'left', x: x0 + sci(60), y: row + 0.5, dx: 1, dy: 0 }));
+          // (each as one come from far off, its fuze armed - see pw-shots' ARMED: fired here, a few
+          // hundred cells short of the crown, it would fly through unarmed)
+          for (let k = 0; k < n; k += 1) { const s = S.fire(world, { kind: 'rocket', side: 'left', x: x0 + sci(60), y: row + 0.5, dx: 1, dy: 0 }); if (s) s.run = 1e9; list.push(s); }
           fly(0.35); world.shots = [];
           return list.filter((s) => s && s.done && s.x >= t2.x - sci(2) && s.x <= t2.x + t2.width + sci(2)).length / n;
         };

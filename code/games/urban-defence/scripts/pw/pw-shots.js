@@ -458,8 +458,9 @@
   const TREE_CATCH = 0.3, JUNGLE_CATCH = 0.6;
   // (its fuze armed only ARMED cells out from its tube - a length, over k: a launcher set down under a
   // tree fires up through its crown, and a rocket of its salvo caught there burst over it, on it -
-  // k = 1 seed 7, the launcher's own rocket 14 cells behind it)
-  const ARMED = sc(150);
+  // k = 1 seed 7, the launcher's own rocket 14 cells behind it; and higher up a tall crown, 210 cells
+  // over the tubes - seed 11, at 150 cells out: a tall tree's height, and more)
+  const ARMED = sc(300);
   function treeCatch(world, s, x, y, lx, ly) {
     const f = PW.getFlags(world, x, y), owner = PW.getOwner(world, x, y);
     if (!(f & PW.FLAG.FLORA) || (owner > 0 && owner < 50000) || !PW.getLayer(world, 'deco', x, y)) return false;
