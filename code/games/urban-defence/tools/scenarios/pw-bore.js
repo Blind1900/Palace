@@ -111,7 +111,12 @@ else {
   // alone.) And a lump of debris caught in the line's bore does not move along it.
   // (the strip is the test's own apparatus, its cells counted in the water sums: placed by the
   // scale, sized as ever)
-  const sx0 = x - sci(70), sy = world.groundTop[sx0] - sci(40);
+  // (clear of every building's works: inside them its crews lay their own cells back over the strip -
+  // with the hangar split seed 7's core bunker reached over it, and the sand put on it was built over)
+  const inWorks = (a) => (world.buildings || []).some((b) => b && b.body && !b.ruined && a + 26 >= Math.min(b.body.left, (b.works || [b.body.left])[0]) - 4 && a - 3 <= Math.max(b.body.right, (b.works || [0, b.body.right])[1]) + 4);
+  let sx0 = x - sci(70);
+  for (let k = 0; k < 40 && inWorks(sx0); k += 1) sx0 -= sci(20);
+  const sy = world.groundTop[sx0] - sci(40);
   for (let yy = sy - 10; yy <= sy + 10; yy += 1) for (let xx = sx0 - 3; xx < sx0 + 23; xx += 1) { PW.set(world, xx, yy, M.AIR); PW.setLayer(world, 'deco', xx, yy, 0); }
   for (let xx = sx0; xx < sx0 + 20; xx += 1) PW.setFlag(world, xx, sy, FLAG.HOLLOW);
   for (let xx = sx0 + 1; xx < sx0 + 5; xx += 1) PW.set(world, xx, sy, M.WATER);
