@@ -1236,8 +1236,15 @@
       // (a farm's ground is field, never road: its lot, and the open strip its field grows into)
       const onFarm = (x) => farms.some((b) => (x >= b.works[0] - Li(2) && x <= b.works[1] + Li(2))
         || (b.plant && x >= Math.min(b.plant.x0, b.plant.x1) - Li(2) && x <= Math.max(b.plant.x0, b.plant.x1) + Li(2)));
-      const streetLeft = settlement.streetLeft = first.type === 'farm' ? first.works[1] + Li(3) : first.works[0] - Li(50);
-      const streetRight = settlement.streetRight = last.type === 'farm' ? last.works[0] - Li(3) : last.works[1] + Li(50);
+      // (a hangar's runway takes over from the street at its door: run on past it, the street was paved
+      // first and the runway graded over its end, a lid of runway over air and mixed courses under it -
+      // seed 11, with the runway welcome where the gaps close up for it)
+      const runFrom = (b, dir) => (b.type === 'military' && b.runway && Math.sign(b.runway.direction) === dir && !neutral ? b.runway.from : null);
+      let streetLeft = first.type === 'farm' ? first.works[1] + Li(3) : first.works[0] - Li(50);
+      let streetRight = last.type === 'farm' ? last.works[0] - Li(3) : last.works[1] + Li(50);
+      if (runFrom(first, -1) !== null) streetLeft = Math.max(streetLeft, runFrom(first, -1) + 1);
+      if (runFrom(last, 1) !== null) streetRight = Math.min(streetRight, runFrom(last, 1) - 1);
+      settlement.streetLeft = streetLeft; settlement.streetRight = streetRight;
       // Streets through the ground floors (style paving) and the runway. In a neutral town the
       // street follows the ground between the buildings' bases (which have their own paving,
       // stages and steps) and runs through each ground floor.
