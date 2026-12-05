@@ -480,7 +480,10 @@
       if ((id === M.TOPSOIL || id === M.SOIL) && !inField(x)) {
         // Bare soil sprouts a little green Life soup over it, beside grass now and then, and
         // rarely on its own (once its scorch has faded): the soup grasses it (see generation).
-        let near = false;
+        // (a meadow burnt over its living roots - the turf under the burnt top still grass - greens
+        // from them as from grass beside it: a scar burnt whole greened only in from its edges, one
+        // column in nineteen in five minutes - the hangar split's fire test at ?scale=2 seed 11)
+        let near = (PW.get(world, x, y + 1) & ID_MASK) === M.GRASS;
         for (let dx = -NEAR_GRASS; dx <= NEAR_GRASS && !near; dx += 1) {
           if (!dx || x + dx < 0 || x + dx >= W) continue;
           const g = world.groundTop[x + dx];
