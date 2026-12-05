@@ -224,14 +224,18 @@ const asDrawn = (F) => {
   }
 }
 
-// 6. Dodging: an armour-piercing round fired at it from in front, 900 cells off - it sees it and
+// 6. Dodging (the user's, 2026-12-05: "mechs can jump boost to glide in the air, and can also boost
+// dodge sideways while in the air. Mechs will dodge incoming fire to open up a counter-attack
+// opportunity"): an armour-piercing round fired at it from in front, 900 cells off - it sees it and
 // leaps it on its jets, alight at its ankles and under its wing, and its guns fire back the other
-// way; a second straight after, its dodge not ready again, strikes it; one from behind it does not see.
+// way; a second at it in the air it boosts aside from; a third straight after, its dodges spent,
+// strikes it; one from behind it does not see. A tank in its reach fires at it: it dodges toward the
+// tank and answers with a missile off the top of its dodge.
 {
   const S = site(sci(1400));
   if (!S) check(false, 'a stretch of the wilds for the dodging');
   else {
-    const { x0 } = S;
+    const { x0, g } = S;
     fresh();
     const m = X.create(world, { x: x0 + sci(300), side: 'left', facing: 1, style: 'asian' });
     run(0.2);
@@ -249,11 +253,17 @@ const asDrawn = (F) => {
     const near = (pts, [x, y], r) => pts.some(([u, v]) => Math.hypot(u - x, v - y) <= r);
     const fromAnkles = P && P.ankles.every((a) => near(flames, a, mci(4))), fromWing = P && near(flames, P.jet, mci(4));
     const jetsBack = P && flames.filter(([x, y]) => Math.hypot(x - P.jet[0], y - P.jet[1]) <= mci(4)).some(([, , vx]) => Math.sign(vx) === -m.facing);
-    const hp1 = m.hp, dodged = X.stats.dodged - d0;
+    const hp1 = m.hp, dodged = X.stats.dodged - d0, airborne = !m.onGround;
     await view('mech-dodging', m.x, m.y - sc(40), 5);
+    // (a second at it in the air: its sideways boost - its guns' first burst still going)
+    const da0 = X.stats.dashed, ax = m.x;
+    shoot(m, sc(900));
+    run(0.4);
+    const hp2 = m.hp, dashed = X.stats.dashed - da0, aside = Math.abs(m.x - ax);
+    // (a third straight after: its jump not ready, its boost in the air spent)
     shoot(m, sc(600));
     run(0.4);
-    const hp2 = m.hp;
+    const hp3 = m.hp;
     run(3);
     // (one from behind - the first mech gone, nothing between)
     world.mechs = []; world.shots = [];
@@ -261,8 +271,22 @@ const asDrawn = (F) => {
     run(0.2);
     shoot(b, -sc(900));
     run(0.5);
-    check(dodged === 1 && hp1 === X.ARMOUR && hp2 < hp1 && b.hp < X.ARMOUR && X.stats.dodged - d0 === 1 && fromAnkles && fromWing && jetsBack && X.stats.returned - r0 === 1 && back && Math.sign(back.vx) === 1 && back.look === 'hopper',
-      `it sees a round coming at it from in front and leaps it (${dodged} dodge, armour ${hp1.toFixed(0)}) on its jets - flames from its ankles (${fromAnkles}) and from under its wing (${fromWing}), that one blowing back (${jetsBack}) - its guns firing back at the shooter the other way (${X.stats.returned - r0} burst, ${PW.shots.stats.fired - fired0} rounds); a second straight after strikes it (${(hp1 - hp2).toFixed(0)} off its armour), its dodge not ready again; one from behind it does not see (${(X.ARMOUR - b.hp).toFixed(0)} off another's)`);
+    check(dodged === 1 && airborne && hp1 === X.ARMOUR && dashed === 1 && aside > mci(15) && hp2 === X.ARMOUR && hp3 < hp2 && b.hp < X.ARMOUR && X.stats.dodged - d0 === 2 && fromAnkles && fromWing && jetsBack && X.stats.returned - r0 >= 1 && back && Math.sign(back.vx) === 1 && back.look === 'hopper',
+      `it sees a round coming at it from in front and leaps it (${dodged} dodge, armour ${hp1.toFixed(0)}) on its jets - flames from its ankles (${fromAnkles}) and from under its wing (${fromWing}), that one blowing back (${jetsBack}) - its guns firing back at the shooter the other way (${X.stats.returned - r0} bursts, ${PW.shots.stats.fired - fired0} rounds); a second at it in the air it boosts aside from (${dashed}, ${aside.toFixed(0)} cells, armour ${hp2.toFixed(0)}); a third straight after strikes it (${(hp2 - hp3).toFixed(0)} off its armour), its dodges spent; one from behind it does not see (${(X.ARMOUR - b.hp).toFixed(0)} off another's)`);
+    // (the counter-attack: a tank in its reach fires at it)
+    fresh();
+    const c = X.create(world, { x: x0 + sci(300), side: 'left', facing: 1, style: 'gothic' });
+    const t = T.create(world, { style: 'modern', side: 'right', x: x0 + sci(300) + sc(650), y: g, facing: -1 });
+    run(0.3);
+    const cx0 = c.x, tank0 = t.hp, c0 = X.stats.countered, m0 = c.missiles;
+    PW.shots.fire(world, { kind: 'he', x: t.x - sc(40), y: c.y - X.HEIGHT / 2, dx: -1, dy: 0, side: 'right', from: t });
+    let missile = null;
+    run(2.5, () => { if (!missile) missile = (world.shots || []).find((s) => s.from === c && s.kind === 'missile') || null; });
+    const toward = (c.x - cx0) * Math.sign(t.x - cx0);
+    await view('mech-counter-attack', (c.x + t.x) / 2, g - sc(80), 3);
+    check(c.hp === X.ARMOUR && toward > mci(10) && X.stats.countered - c0 === 1 && c.missiles === m0 - 1 && missile && missile.target === t && t.hp < tank0,
+      `a tank ${sci(650)} cells off fires at it: it dodges toward the tank (${toward.toFixed(0)} cells, armour ${c.hp.toFixed(0)}) and answers - a missile off the top of its dodge (${X.stats.countered - c0}, ${missile ? (missile.target === t ? 'at the tank' : 'at something else') : 'none'}), the tank struck (${(tank0 - t.hp).toFixed(0)} off its armour)`);
+    fresh();
   }
 }
 

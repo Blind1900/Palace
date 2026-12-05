@@ -18,9 +18,11 @@
 //   and gives way to it half way, tick by tick (see tools/mech-art.cjs, which works the carrying out
 //   from the drawings themselves);
 // - it sees a round or a missile coming at it - in front of it or over it, nothing between - and
-//   dodges it on its jets, ankles and wing alight: up over a flat shot, aside from one coming down;
-//   and its guns, pointing the other way from the jets, fire back down the round's way; then it does
-//   not dodge again for a while;
+//   dodges it on its jets, ankles and wing alight: on the ground its jump boost, up over it, to glide
+//   down; in the air a sideways boost, once a flight; and it answers - its guns, pointing the other
+//   way from the jets, fire back down the round's way, and at armour in its reach a missile off the
+//   top of its dodge (the user's, 2026-12-05: it dodges "to open up a counter-attack opportunity");
+//   then its jump is not ready again for a while;
 // - a blast throws it a little and hurts it; a hard landing does; what falls on it strikes it; its
 //   armour gone, it falls apart burning - its fuel and power cell in flames, no blast beyond its own
 //   fire (as a tank's, the user's).
@@ -134,12 +136,20 @@
   // (its jump over a flat shot clears its own body - a leap, see leapV; aside, its jets carry it
   // through the world)
   const DODGE_UP = leapV(300), DODGE_SIDE = sc(260), DODGE_JETS = 0.35;   // its jump and its jets' burn, dodging
+  const DODGE_RISE = 0.8, DODGE_HOP = 1 / 3;   // standing, from a round coming down: its jump's share up, its dash's aside
+  const DODGE_POST = 8;         // s: dodging again within this, it dodges back toward where it stood when it began
+  const DASH_FUEL = 0.3;        // s of its jets' fuel a sideways boost in the air burns
+  const DODGE_DROP = sc(220);   // cells/s down its sideways boost dives it, under a flat round passing over its middle (landing from it unhurt)
+  // (a shooter it can answer: in its guns' reach - as far as it looks for a foe, PW.units' sight - and
+  // not so near that a dodge toward it would land it on top of it)
+  const REACH = sc(700), CLOSE = sc(300);
   const MAG = 60, BURST = 8, ROF = 1 / 10, RELOAD = 3, MISSILES = 2;
+  const LOFT = Math.PI / 3, LOFT_FAR = sc(900);   // its missile's launch over the level, and from how far off it is lofted all the way
   const DAMAGE = { bullet: 0.5, cannon: 6, he: 40, ap: 55, missile: 45, rocket: 40, interceptor: 15, patriot: 45 };
   const BURN_OUT = 14;          // s its wreck burns (see PW.tanks' wrecks)
 
   const G = () => PW.GRAVITY || sc(260);
-  const stats = { created: 0, leapt: 0, boosted: 0, dodged: 0, destroyed: 0, fired: 0, missiles: 0, hurtLanding: 0, hops: 0, glided: 0, returned: 0 };
+  const stats = { created: 0, leapt: 0, boosted: 0, dodged: 0, dashed: 0, destroyed: 0, fired: 0, missiles: 0, hurtLanding: 0, hops: 0, glided: 0, returned: 0, countered: 0 };
   let current = null, seq = 0;
 
   // ---- The user's drawings -----------------------------------------------------------------------
@@ -340,9 +350,10 @@
     if (m.pullT > 0) { m.pullT -= dt; if (fire(world, m)) m.pullT = 0; }
     if (m.dodgeT > 0) m.dodgeT -= dt;
     if (m.landT > 0) m.landT -= dt;
-    if (m.jetT > 0) { m.jetT -= dt; if (m.jetT <= 0) m.jetUp = false; }
+    if (m.jetT > 0) { m.jetT -= dt; if (m.jetT <= 0) { m.jetUp = false; m.dive = false; } }
     if (m.onGround && !m.boosting) m.fuel = Math.min(FUEL, m.fuel + REFUEL * dt);
     fireStep(world, m, dt);
+    counter(world, m);
     watchRounds(world, m);
     // (its leap: the crouch, then off its legs, on along the way it was going)
     if (m.charge > 0) {
@@ -405,7 +416,8 @@
     // by a hard landing.
     if (!m.onGround || m.vy < 0) {
       m.vy = Math.min(MAX_FALL, m.vy + g * dt);
-      if (m.vy > GLIDE_FALL && !m.boosting && m.hp >= ARMOUR * TATTERS) { m.vy -= (m.vy - GLIDE_FALL) * Math.min(1, GLIDE_DRAG * dt); m.gliding = true; }
+      // (diving under a round on its jets, its wings do not hold it - see watchRounds)
+      if (m.vy > GLIDE_FALL && !m.boosting && !m.dive && m.hp >= ARMOUR * TATTERS) { m.vy -= (m.vy - GLIDE_FALL) * Math.min(1, GLIDE_DRAG * dt); m.gliding = true; }
     }
     m.accY += m.vy * dt;
     while (Math.abs(m.accY) >= 1) {
@@ -446,7 +458,7 @@
       // k^2 already)
       if (world.stability && world.stability.shock) world.stability.shock(m.x, m.y + 1, Math.min(4e4 / (K * K * K), v * v * 0.1 / K));
     }
-    m.vy = 0; m.onGround = true; m.jetUp = false;
+    m.vy = 0; m.onGround = true; m.jetUp = false; m.dive = false;
   }
   // (its jets alight: a flame and smoke from each ankle, down, and from the jet under its wing, back
   // and down - the guns beside it pointing the other way)
@@ -496,13 +508,20 @@
   }
   function watchRounds(world, m) {
     // (taken in hand, it dodges only as the person does - N102: nothing of its own)
-    if (m === held || m.dodgeT > 0 || m.charge > 0 || !(m.onGround || m.fuel > 0.3)) return;
+    if (m === held || m.charge > 0) return;
+    // (the user's, 2026-12-05: "mechs can jump boost to glide in the air, and can also boost dodge
+    // sideways while in the air" - on the ground its dodge is its jump, ready again DODGE_COOL s after
+    // its last dodge; in the air its sideways boost, once a flight, while its jets have the fuel)
+    if (m.onGround) m.dashed = false;
+    if (m.onGround ? m.dodgeT > 0 : m.dashed || m.fuel < DASH_FUEL) return;
     const list = world.shots;
     if (!list || !list.length) return;
     const cx = m.x, cy = m.y - HEIGHT / 2;
-    let best = null, soonest = DODGE_LOOK;
+    let best = null, soonest = DODGE_LOOK, over = 0;
     for (const s of list) {
-      if (s.done || s.from === m || (m.side && s.side === m.side)) continue;
+      // (a round it has dodged already it does not dodge again - its jump under way, its boost in the
+      // air is kept for the next)
+      if (s.done || s.from === m || (m.side && s.side === m.side) || s === m.dodged) continue;
       const rx = cx - s.x, ry = cy - s.y;
       if (rx * rx + ry * ry > SIGHT * SIGHT) continue;
       const vv = s.vx * s.vx + s.vy * s.vy;
@@ -513,23 +532,63 @@
       const mx = rx - s.vx * t, my = ry - s.vy * t;
       if (Math.abs(mx) > HALF + mc(8) || Math.abs(my) > HEIGHT / 2 + mc(8)) continue;
       if (!sees(world, m, s.x, s.y)) continue;
-      best = s; soonest = t;
+      best = s; soonest = t; over = my;
     }
     if (!best) return;
-    // (a flat shot it leaps over; one coming down on it, it dashes aside from - away from it; its jets
-    // alight at its ankles and under its wing either way)
-    if (Math.abs(best.vx) >= Math.abs(best.vy)) { m.vy = -DODGE_UP; m.vx = -Math.sign(best.vx) * sc(40); m.jetUp = true; }
-    else { const away = Math.sign(m.x - best.x) || -m.facing; m.vx = away * DODGE_SIDE; m.vy = -sc(150); m.jetUp = false; }
-    if (!m.onGround) m.fuel = Math.max(0, m.fuel - 0.3);
-    m.onGround = false; m.accY = 0; m.charge = 0; m.jetT = DODGE_JETS;
-    m.dodgeT = DODGE_COOL;
-    stats.dodged += 1;
-    // (and its guns, pointing the other way from its jets, fire back down the round's way)
+    // (which way aside: toward a shooter it can answer - in its guns' reach, not on top of it - for the
+    // counter-attack (the user's, 2026-12-05: "mechs will dodge incoming fire to open up a
+    // counter-attack opportunity"). Any other: to the side of where it stood when the dodging began -
+    // its post, kept while it dodges on, a few seconds apart - once it has gone off it, back toward it,
+    // not on and on the one way; at its post, away from the round)
+    const now = world.tick || 0;
+    if (m.post === undefined || now - (m.dodgedAt ?? -1e9) > DODGE_POST * 60) m.post = m.x;
+    m.dodgedAt = now;
     const from = best.from && !best.from.dead ? best.from : null;
+    const far = from ? Math.abs(from.x - m.x) : Infinity;
+    const off = m.x - m.post;
+    const side = far < REACH && far > CLOSE ? Math.sign(from.x - m.x)
+      : Math.abs(off) > HALF ? -Math.sign(off) : Math.sign(m.x - best.x) || -m.facing;
+    const flat = Math.abs(best.vx) >= Math.abs(best.vy), air = !m.onGround;
+    if (!air) {
+      // (its jump boost, to glide down after: up over a flat shot, a little toward where it came from;
+      // from one coming down, up and a little aside - up more than along, so a few of them leave it
+      // where the fight is, not carried off down the field (the user's, 2026-12-05, after the
+      // screenshots: three rockets had dashed it 240 cells from where it stood))
+      if (flat) { m.vy = -DODGE_UP; m.vx = -Math.sign(best.vx) * sc(40); }
+      else { m.vy = -DODGE_UP * DODGE_RISE; m.vx = side * DODGE_SIDE * DODGE_HOP; }
+      m.jetUp = true;
+    } else {
+      // (its sideways boost: along on its jets - and off a flat round's line, diving under one passing
+      // over its middle, its wings not holding it while its jets burn, up over one that is not; from
+      // one coming down, a little up)
+      m.vx = side * DODGE_SIDE;
+      m.dive = flat && over > 0;
+      m.vy = !flat ? -sc(150) : m.dive ? DODGE_DROP : -DODGE_UP * DODGE_RISE;
+      m.jetUp = false; m.dashed = true; m.fuel = Math.max(0, m.fuel - DASH_FUEL);
+      stats.dashed += 1;
+    }
+    // (its jets alight at its ankles and under its wing either way)
+    m.onGround = false; m.accY = 0; m.charge = 0; m.jetT = DODGE_JETS;
+    m.dodgeT = DODGE_COOL; m.dodged = best;
+    stats.dodged += 1;
+    // (and it answers: its guns, pointing the other way from its jets, fire back down the round's way;
+    // at armour in its reach, a missile off the top of its dodge - see counter)
     const back = from ? { x: from.x, y: from.y - sc(10) } : { x: best.x - best.vx * 1.5, y: best.y - best.vy * 1.5 };
     if ((back.x - m.x) * m.facing < 0) m.facing = -m.facing;
     m.aim = back;
     if (fire(world, m)) stats.returned += 1;
+    if (from && far < REACH && (from.kind === 'tank' || from.kind === 'mech') && m.missiles > 0) m.counter = from;
+  }
+  // (its counter-attack's missile, once its dodge has carried it up as far as it goes - at the armour
+  // that fired at it, if it still stands and it still has one)
+  function counter(world, m) {
+    if (!m.counter || (m.vy < 0 && !m.onGround)) return;
+    const f = m.counter;
+    m.counter = null;
+    if (f.dead || m === held || m.missiles <= 0) return;
+    m.aim = { x: f.x, y: f.y - sc(14) };
+    if ((m.aim.x - m.x) * m.facing < 0) { m.facing = -m.facing; m.P = poseOf(world, m); }
+    if (launch(world, m)) stats.countered += 1;
   }
 
   // ---- Its look, and its pose ------------------------------------------------------------------------------
@@ -816,8 +875,15 @@
     const [x, y] = m.P.gun;
     m.missiles -= 1;
     stats.missiles += 1;
+    // (off its rail laid between straight at its mark and LOFT over the level - all the way up from
+    // LOFT_FAR off: a near mark it was lofted at steeply it could not turn down on in time, and it flew a
+    // ring over it to come down hundreds of cells past)
+    const aimDy = target && target.kind !== 'jet' ? sc(14) : 0;
+    const tx = target ? target.x : aim.x, ty = target ? target.y - aimDy : aim.y;
+    const run = Math.abs(tx - x) || 1, at = Math.atan2(y - ty, run), f = Math.min(1, Math.hypot(run, y - ty) / LOFT_FAR) ** 2;
+    const up = at + (LOFT - at) * f, way = Math.sign(tx - x) || m.facing;
     // (out of its pod a body measure; aimed over its target's feet by the target's, the world's)
-    return PW.shots.fire(world, { kind: 'missile', x, y: y - mc(2), dx: m.facing * 0.5, dy: -0.87, side: m.side, from: m, target: target || aim, aimDy: target && target.kind !== 'jet' ? sc(14) : 0, tier: cityLevel(world, m) });
+    return PW.shots.fire(world, { kind: 'missile', x, y: y - mc(2), dx: way * Math.cos(up), dy: -Math.sin(up), side: m.side, from: m, target: target || aim, aimDy, tier: cityLevel(world, m) });
   }
 
   // ---- Struck, hurt, destroyed ------------------------------------------------------------------------------
