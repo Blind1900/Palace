@@ -54,8 +54,22 @@
   // its end nearest the mountain.
   // A town grown up to the mountain stops the search: the portal opens where the town ends - the road
   // runs on into its street - not out past it among its buildings.
-  const builtAt = (world, p) => { for (let y = world.groundTop[p] - CLEAR; y < world.groundTop[p] + 4; y += 4) if (works(world, p, y)) return true; return false; };
+  // (a site counts by its body: its blueprint is not cells yet, and a foot read through a half-raised
+  // tower's bare columns put the b portal inside its body - the bundle climbed over the road to the
+  // core standing at the mouth, ?scale=1 seed 3)
+  const builtAt = (world, p) => {
+    for (let y = world.groundTop[p] - CLEAR; y < world.groundTop[p] + 4; y += 4) if (works(world, p, y)) return true;
+    return (world.buildings || []).some((b) => b && b.body && !b.dismantled && !b.ruined && p >= b.body.left && p <= b.body.right);
+  };
   function footOf(world, x, dir) {
+    // (a town grown up onto the mountain's own foot: the portal opens short of its first building, a
+    // dozen cells clear - found at the search's first step, the old rule gave back the foot itself,
+    // inside the building, and the bore came out through a half-raised tower's floor, ?scale=1 seed 3)
+    if (builtAt(world, Math.round(x))) {
+      let p = Math.round(x);
+      for (let k = 0; k < SEARCH && builtAt(world, p); k += 1) p -= dir;
+      return builtAt(world, p) ? null : p - dir * 12;
+    }
     for (let k = 0; k < SEARCH; k += 2) {
       const p = Math.round(x + dir * k);
       if (p < 8 || p > world.width - 9) return null;
