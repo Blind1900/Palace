@@ -2160,7 +2160,8 @@
         line.occ[laneOf(line, p.x, p.lane)] = 0;
         p.done = true;
         stats.spilled += 1;
-        if (p.resource === 'water' && (mat[p.y * W + p.x] & ID_MASK) === M.AIR) PW.set(world, p.x, p.y, M.WATER);
+        // (counted: water let into the world by the line, not drawn from it - the tests' water tally)
+        if (p.resource === 'water' && (mat[p.y * W + p.x] & ID_MASK) === M.AIR) { PW.set(world, p.x, p.y, M.WATER); stats.waterSpilled = (stats.waterSpilled || 0) + 1; }
       }
     }
 
