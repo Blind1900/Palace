@@ -100,8 +100,13 @@ let cutAt = null;
 }
 if (cutAt) {
   const cells0 = sys.cells.size, died0 = R.stats.died;
-  // (an enemy trooper stands over the cut first)
-  const foe = PW.troops ? PW.troops.create(world, { x: cutAt[0], y: world.groundTop[cutAt[0]] - 1, side: 'enemy', facing: 1 }) : null;
+  // (an enemy trooper standing near the cut as it is made - over it, or the nearest open ground to it
+  // within the root's ENEMY_NEAR: set down over it inside the city's buildings - seed 7 at k = 1 with
+  // option A - he was dead at once, and the root never had an enemy to wait for)
+  let fx = cutAt[0];
+  const openOver = (x) => { const g = world.groundTop[x]; for (let y = g - sci(30); y < g; y += 1) if (PW.getOwner(world, x, y) || !PW.mat.open[PW.get(world, x, y) & PW.ID_MASK]) return false; return true; };
+  for (let d = 0; d < sc(150) && !openOver(fx); d += 1) fx = openOver(cutAt[0] + d) ? cutAt[0] + d : cutAt[0] - d;
+  const foe = PW.troops ? PW.troops.create(world, { x: fx, y: world.groundTop[fx] - 1, side: 'enemy', facing: 1 }) : null;
   pwLab.explode(cutAt[0], cutAt[1], sc(14), 1.2);
   for (let s = 0; s < 6 * 60; s += 1) pwLab.stepWorld(1);
   const died = R.stats.died - died0, regrownWith = R.stats.regrown, waited = R.stats.waiting;
