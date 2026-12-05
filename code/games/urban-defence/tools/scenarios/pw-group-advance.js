@@ -35,7 +35,10 @@ for (let t = 0; t < 160; t += 1) {
     const men = g.units.filter((u) => u.kind === 'trooper' && !u.dead);
     if (!men.length) continue;
     const rear = Math.min(...men.map((u) => u.x * dir));
-    for (const k of g.units) if (k.kind === 'tank' && !k.dead) g.lead = Math.max(g.lead, k.x * dir - rear);
+    // (how far ahead its tanks drive on: a tank going the way the group goes - not one standing, held
+    // at a slope or waiting, that a man falls back from, stepping out from under a falling building or
+    // turning to fight what is behind: seed 3 at ?scale=2 with option A, 196 so, the tank at rest)
+    for (const k of g.units) if (k.kind === 'tank' && !k.dead && (k.v || 0) * dir > sc(2)) g.lead = Math.max(g.lead, k.x * dir - rear);
   }
   if (t === 40) for (const g of groups) { const live = g.units.filter((u) => !u.dead); if (live.length) await view(`group-${g.key}-on-its-way`, live.reduce((s, u) => s + u.x, 0) / live.length, live[0].y - sc(40), 5); }
 }
