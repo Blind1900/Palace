@@ -273,13 +273,27 @@
     // The building whole and home, what is left of its mound - the made ground packed beside it -
     // is taken away too, a lap of its columns at a time, so no hill of it stays (the side's stock
     // has what it was worth). False once a whole lap finds none.
+    // (a lane the bundle no longer runs in - its run moved down with the building's cores as it came
+    // home, the old lane's flags left on the air in the mound - is no bore: the made ground beside it
+    // is the mound's, not the line's bed. With the hangar split, seed 3's slab tower came home and
+    // 139 cells of the mound stood at its canvas edges round such a lane, 34 rows up)
+    const liveLane = (x, y) => (world.pipes && world.pipes.lines || []).some((l) => x >= l.x0 && x <= l.x1
+      && y >= l.ys[x - l.x0] - 1 && y <= l.ys[x - l.x0] + (world.pipes.BORE || 6));
+    const shedStaleLanes = (x, y0, y1) => {
+      let shed = false;
+      for (let y = y0; y < y1; y += 1) {
+        if ((PW.getFlags(world, x, y) & PW.FLAG.HOLLOW) && openAt(x, y) && !liveLane(x, y)) { PW.setFlag(world, x, y, PW.FLAG.HOLLOW, false); shed = true; }
+      }
+      return shed;
+    };
     function clearMound(b, job) {
       const m = b.mound, w = m.x1 - m.x0 + 1;
       let took = 0;
       for (let k = 0; k < w && took < Math.max(1, Math.round(40 / (SCALE_K * SCALE_K))); k += 1) {
         const x = m.x0 + (job.moundCol = ((job.moundCol || 0) + 1) % w);
         const y = world.groundTop[x];
-        if (y >= homeOf(b) - Li(2) || !beside(b, x, y) || !heapAt(b, x, y)) continue;
+        if (y >= homeOf(b) - Li(2) || !beside(b, x, y)) continue;
+        if (!heapAt(b, x, y) && !(shedStaleLanes(x, y, homeOf(b) - Li(2)) && heapAt(b, x, y))) continue;
         PW.set(world, x, y, M.AIR, { quiet: true });
         took += 1;
       }
