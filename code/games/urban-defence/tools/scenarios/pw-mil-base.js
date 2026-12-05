@@ -38,6 +38,9 @@ for (const style of ['modern', 'gothic', 'asian']) for (const variant of PW.MILI
   const lad = (c.ladders || []).find((l) => l.y0 <= w.cabFloor && l.y1 >= c.ground - 1);
   if (!lad) bad.push(`${style} ${variant} L${level} no ladder foot to cab`);
   if (c.hangar.bottom - c.hangar.top + 1 < sci(100)) bad.push(`${style} ${variant} L${level} hall ${c.hangar.bottom - c.hangar.top + 1} clear`);
+  // (the user's, 2026-12-04: the 42-cell mech walks out - 44 rows at scale 2 over the pad and through
+  // the door, 88 in today's rows)
+  if (c.hangar.door && c.hangar.door.bottom - c.hangar.door.top + 1 < sci(88)) bad.push(`${style} ${variant} L${level} door ${c.hangar.door.bottom - c.hangar.door.top + 1} clear`);
   if (variant !== c.meta.variant) bad.push(`${style} ${variant} L${level} variant ${c.meta.variant}`);
   if (!c.devices.length || !c.panels.length) bad.push(`${style} ${variant} L${level} ${c.devices.length} guns ${c.panels.length} panels`);
 }
