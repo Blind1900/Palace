@@ -1076,8 +1076,9 @@
       // Place from the rear (bases) or centred (neutrals), dropping optional lots that don't fit.
       const runwayLength = Li(380);
       let total = lots.reduce((sum, lot) => sum + lot.bodyWidth + lot.plantW, 0) + Li(60) * (lots.length - 1);
-      // (a base's runway lies on its own site, short of the wild land's mountains and lakes)
-      const room = site.x1 - site.x0 - (neutral ? Li(40) : runwayLength + Li(60));
+      // (the user's, 2026-12-03: a base's runway is not required - no room is held back for it; it is
+      // laid after the lots, only where a clear strip fits on the base's own ground)
+      const room = site.x1 - site.x0 - (neutral ? Li(40) : Li(60));
       while (total > room && lots.some((lot) => lot.optional)) {
         const index = lots.findIndex((lot) => lot.optional);
         total -= lots[index].bodyWidth + lots[index].plantW + Li(60);
@@ -1152,17 +1153,16 @@
         }
         let row = lay(start);
         if (!neutral) {
-          // The front lot's runway must end on the base's own ground (within 60 of the site's end):
-          // the gaps close up first, then optional lots are left out.
+          // A runway is welcome where the base can make room for it at no cost: the gaps close up
+          // (never a lot left out for it - the user's, 2026-12-03); if its strip still runs off the
+          // base's own ground, the hangar stands without one (see the paving below).
           const over = (r) => {
             if (!r.length) return 0;
             const m = r[r.length - 1].m, front = dir > 0 ? m.right + runwayLength : m.left - runwayLength;
             return dir > 0 ? front - (site.x1 + Li(60)) : (site.x0 - Li(60)) - front;
           };
           for (let n = 0; n < 6 && over(row) > 0; n += 1) {
-            const optional = lots.findIndex((lot) => lot.optional);
-            if (n > 0 && optional >= 0) { lots.splice(optional, 1); gaps.splice(optional, 1); }
-            else for (let k = 0; k < gaps.length; k += 1) gaps[k] = Math.max(Li(6), gaps[k] >> 1);
+            for (let k = 0; k < gaps.length; k += 1) gaps[k] = Math.max(Li(6), gaps[k] >> 1);
             row = lay(start);
           }
         }
@@ -1256,10 +1256,16 @@
       // (N154: sown along each column's own floor line - under a risen floor the line IS the owned
       // floor cell and the sowing skips it, so no crop ever sprouts inside the building)
       for (const b of farms) b.lotField = sowField(world, b.works[0], b.works[1], (x) => PW.foundations.floorLineAt(b, x), random);
-      // The runway is graded level with its hangar's floor (a runway is the one strip that is).
+      // The runway is graded level with its hangar's floor (a runway is the one strip that is) - where
+      // a clear strip fits: on the base's own ground (within 60 of the site's end), inside the map, off
+      // the lakes. Where none does, the hangar stands without one (the user's rule).
       for (const b of settlement.buildings) {
         if (b.type !== 'military' || !b.runway || neutral) continue;
         const end = b.runway.from + b.runway.direction * runwayLength, runY = relief ? b.ground : padY;
+        const lo = Math.min(b.runway.from, end), hi = Math.max(b.runway.from, end);
+        const fits = lo >= Math.max(Li(4), site.x0 - Li(60)) && hi <= Math.min(world.width - Li(5), site.x1 + Li(60))
+          && !layout.lakes.some((lake) => lake.left !== undefined && hi > lake.left - Li(30) && lo < lake.right + Li(30));
+        if (!fits) { settlement.runwayNote = `no room for a runway (${lo}..${hi} on ${site.x0}..${site.x1})`; continue; }
         terracePad(world, Math.min(b.runway.from, end), Math.max(b.runway.from, end), runY);
         paveRunway(world, b.runway.from, b.runway.direction, runwayLength, runY, style);
         settlement.runway = { from: b.runway.from, to: end, y: runY };

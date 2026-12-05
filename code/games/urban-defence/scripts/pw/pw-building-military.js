@@ -1314,31 +1314,40 @@
     const setting = options.setting || null;
     // (smaller on a mountain, the user's: no annex, one storey, a short shaft)
     const high = setting === 'mountain';
-    const annex = level >= 3 && !high, wingStoreys = level >= 4 && !high ? 2 : 1;
+    // (the user's, 2026-12-02: the military tower and the hangar are two separate buildings - the
+    // hangar deploys. part 'hangar' draws the hall, the wing and the annex with no tower; part
+    // 'tower' the tower alone on its own footing, its foot the gates; 'both' the one-piece base
+    // the world's own towns still stand as)
+    const part = options.part === 'hangar' || options.part === 'tower' ? options.part : 'both';
+    const hasTower = part !== 'hangar', hasBase = part !== 'tower';
+    const annex = level >= 3 && !high && hasBase, wingStoreys = level >= 4 && !high && hasBase ? 2 : 1;
     // logical columns, the hall at the front (high x) - mirrored by X when the base faces left
-    const hallW = PAD_W + 2 * S.WALL + 28;
+    const hallW = hasBase ? PAD_W + 2 * S.WALL + 28 : 0;
     // (the annex's ground is kept from the first level - a yard with a container until the hut goes
     // up - so the tower stands at the same place at every level: its tunnel goes down under it)
-    const aW = high ? 0 : WATCH.annexW, wW = WATCH.wingW, sW = WATCH.shaftW;
+    const aW = high || !hasBase ? 0 : WATCH.annexW, wW = hasBase ? WATCH.wingW : 0, sW = hasTower ? WATCH.shaftW : 0;
     const annex0 = 0, wing0 = aW, shaft0 = aW + wW, hall0 = shaft0 + sW, bodyWidth = hall0 + hallW;
     const margin = 52, coreDepth = K.VAULT_DEPTH + 3;
     const hallTop = WATCH.hallClear + WATCH.hallRoof;
     // (the shaft above the hall's roof: the cab's roof 14-18 m up, 13-16 m on a mountain - the refs' 12-18 m)
     const rise = high ? 16 + 6 * level : 30 + 10 * level;
     const cabFloorUp = hallTop + rise, cabTopUp = cabFloorUp + WATCH.cabH;
-    const top = cabTopUp + 60;                     // room for the masts and the sensor
+    const top = hasTower ? cabTopUp + 60 : hallTop + 90;   // room for the masts and the sensor, or the roofs' guns
     const width = bodyWidth + margin * 2, height = top + coreDepth + 20;
     const ground = height - coreDepth - 1;
     const c = K.createCanvas(width, height, ground);
     // (the variant kept - growth, the game and the suites know a base by it; watch marks the design)
     c.meta = { type: 'military', style, level, variant: options.variant === 'watch' ? 'compound' : (options.variant || 'compound'), watch: true, facing, seed, hallRaise: 0 };
+    // (the tower alone deploys nothing - a post to the game, as the base's watchtowers are)
+    if (part === 'tower') Object.assign(c.meta, { variant: 'mast', post: true, tower: true });
+    if (part === 'hangar') c.meta.hangar = true;
     const X = (lx) => (facing > 0 ? margin + lx : margin + bodyWidth - 1 - lx);
     const span = (a, b) => [Math.min(X(a), X(b)), Math.max(X(a), X(b))];
     const lit = (d, total) => (d === 0 ? 1.12 : d === total - 1 ? 0.78 : 1);
 
     // ---- the vehicle hall: a steel portal frame, flat roof, the door out to the front ----
     const hallIn0 = hall0 + S.WALL, hallIn1 = hall0 + hallW - 1 - S.WALL, hallRoofRow = ground - WATCH.hallClear;
-    {
+    if (hasBase) {
       const [x0, x1] = span(hallIn0, hallIn1);
       K.rect(c, x0, hallRoofRow, x1, ground - 1, (x, y) => {
         const up = ground - 1 - y, rib = Math.abs(x - X(hall0)) % 30 < 2;
@@ -1375,7 +1384,7 @@
     // ---- the tower: the shaft, its stair ladder and landings, the cab, the roof deck and masts ----
     const cabFloor = ground - cabFloorUp, cabTop = ground - cabTopUp;
     const sx0 = shaft0, sx1 = shaft0 + sW - 1;
-    {
+    if (hasTower) {
       const taper = style === 'gothic' ? 6 : 0;   // (gothic: the shaft tapers as it rises)
       for (let y = cabFloor; y < ground; y += 1) {
         const up = ground - 1 - y, inset = Math.round(taper * up / cabFloorUp);
@@ -1406,10 +1415,10 @@
         const deckRow = cabFloor + S.SLAB + 6;
         for (let lx = f0; lx <= f1; lx += 12) {
           // (down past the shaft, in front of it, to the roof it stands on: the wing's or the hall's)
-          const foot = lx < sx0 ? ground - wingStoreys * S.FLOOR : hallRoofRow - WATCH.hallRoof;
+          const foot = !hasBase ? ground : lx < sx0 ? ground - wingStoreys * S.FLOOR : hallRoofRow - WATCH.hallRoof;
           for (let y = deckRow; y < foot; y += 1) K.deco(c, X(lx), y, [92, 100, 88]);
         }
-        for (let y = deckRow + 20; y < hallRoofRow - WATCH.hallRoof; y += 20) for (let lx = f0; lx <= f1; lx += 1) K.deco(c, X(lx), y, [112, 118, 106]);
+        for (let y = deckRow + 20; y < (hasBase ? hallRoofRow - WATCH.hallRoof : ground); y += 20) for (let lx = f0; lx <= f1; lx += 1) K.deco(c, X(lx), y, [112, 118, 106]);
         for (let lx = f0 - 10; lx <= f1 + 10; lx += 1) for (let t = 0; t < 2; t += 1) K.deco(c, X(lx), deckRow + t, t ? [70, 74, 66] : [124, 128, 118]);
         for (let lx = f0 - 10; lx <= f1 + 10; lx += 1) if ((lx - f0) % 6 === 0 || lx === f0 - 10 || lx === f1 + 10) for (let dy = 1; dy <= 6; dy += 1) K.deco(c, X(lx), deckRow - dy, [104, 108, 100]);
         for (let lx = f0 - 10; lx <= f1 + 10; lx += 1) K.deco(c, X(lx), deckRow - 6, [130, 134, 126]);
@@ -1564,13 +1573,18 @@
       }
       return { roofRow, a0, a1 };
     };
-    const wing = wingBlock(wing0, wW, wingStoreys, true);
+    const wing = hasBase ? wingBlock(wing0, wW, wingStoreys, true) : { roofRow: ground, a0: 0, a1: -1 };
     // The tower is a wall to the enemy and lets its own side through (the user's): the walls at its
     // foot - the wing's end wall, the shaft's two, the hall's back wall - are the base's gates from
     // grade to a man's height and more (PS's gate spans: own troopers, tanks and mechs pass them,
     // an enemy meets a wall), standing to the ground, carrying the tower, a door frame painted on.
+    // (split: the hangar's gates are where the wing's end wall meets the hall's back wall; the lone
+    // tower's are its shaft's two walls)
     c.gates = c.gates || [];
-    for (const [a, b] of [[shaft0 - S.WALL, shaft0 + S.WALL - 1], [sx1 - S.WALL + 1, hall0 + S.WALL - 1]]) {
+    const gateSpans = part === 'hangar' ? [[hall0 - S.WALL, hall0 + S.WALL - 1]]
+      : part === 'tower' ? [[sx0, sx0 + S.WALL - 1], [sx1 - S.WALL + 1, sx1]]
+      : [[shaft0 - S.WALL, shaft0 + S.WALL - 1], [sx1 - S.WALL + 1, hall0 + S.WALL - 1]];
+    for (const [a, b] of gateSpans) {
       for (let lx = a; lx <= b; lx += 1) {
         c.gates.push({ x: X(lx), y0: ground - S.DOOR_H, y1: ground - 1 });
         for (let y = ground - S.DOOR_H; y < ground; y += 1) {
@@ -1635,7 +1649,7 @@
     // the guns: turrets at the hall's front on its flat roof (the user's: turrets in front, flat
     // roofs only), a launcher behind them and an interceptor on the wing from level 3 (as the old
     // bases had them)
-    if (O()) {
+    if (O() && hasBase) {
       const ornament = O(), deviceFacing = options.deviceFacing ?? facing;
       const [h0, h1] = span(hall0 + 6, hall0 + hallW - 7), [w0, w1] = span(wing.a0 + 6, wing.a1 - 6);
       const hallRoof = { left: h0, right: h1, y: hallRoofRow - WATCH.hallRoof, top: false };
@@ -1650,7 +1664,7 @@
     }
     // a sandbag position at the rear door (bags laid in courses, the joints staggered); razor wire
     // in coils along the wing's parapet
-    for (let k = 0; k < 4; k += 1) for (let dx = -26 + k * 3; dx < -4 - k * 2; dx += 1) for (let row = 0; row < 3; row += 1) {
+    if (hasBase) for (let k = 0; k < 4; k += 1) for (let dx = -26 + k * 3; dx < -4 - k * 2; dx += 1) for (let row = 0; row < 3; row += 1) {
       const seam = (dx + k * 3 + 40) % 7 === 0 || row === 2;
       K.solidIfEmpty(c, X(dx), ground - 1 - k * 3 - row, M.COVER_SAND, tone([162, 148, 112], seam ? 0.78 : row === 0 ? 1.06 : 0.96), ROLE.ORNAMENT);
     }
@@ -1660,7 +1674,7 @@
       if (t === 2 || t === 3) K.deco(c, X(lx), wing.roofRow - 5 - 3, [124, 128, 132]);
     }
     // in the mountains, camouflage netting slung over the roofs (the refs' hill posts)
-    if (setting === 'mountain') {
+    if (setting === 'mountain' && hasBase) {
       const net = (a0, a1, row) => {
         for (let lx = a0; lx <= a1; lx += 1) {
           const u = (lx - a0) / Math.max(1, a1 - a0), sag = Math.round(Math.sin(u * Math.PI) * 3);
@@ -1677,7 +1691,14 @@
     void annexRoof;
 
     // service cores under the wing (subs), the main core under the pad
-    for (const lx of [wing0 + 24, wing0 + wW - 24]) K.core(c, X(lx), ground, { tier: 'sub' });
+    // (the lone tower: one sub core under its shaft)
+    for (const lx of hasBase ? [wing0 + 24, wing0 + wW - 24] : [sx0 + (sW >> 1)]) K.core(c, X(lx), ground, { tier: 'sub' });
+    // (the hangar keeps the base's hackable panel - the cab's went with the tower: one in the ops room)
+    if (part === 'hangar') {
+      const px = wing0 + wW - S.WALL - 30;
+      PW.buildingPanel(c, style, Math.min(X(px), X(px + 17)), ground);
+      c.panels.push({ x: X(px + 9), y: ground, storey: 0 });
+    }
     // the base's slab: a bed of concrete under the whole of it, as the pad has, round the vaults
     // (no street or made ground runs on under the annex and the yard)
     for (let lx = 0; lx < bodyWidth; lx += 1) for (let y = ground; y <= ground + 8; y += 1) {
@@ -1688,9 +1709,11 @@
     K.corePillars(c, style);
     if (!PW.NO_UNDERCROFT) K.undercroft(c, style, margin, margin + bodyWidth - 1);
     K.bakeLights(c, style);
-    c.body = { left: margin, right: margin + bodyWidth - 1, top: cabTop - 6, bottom: ground - 1 };
-    c.runway = { from: X(hall0 + hallW - 1) + facing, direction: facing, length: 380, y: ground };
-    c.watch = { shaft: span(sx0, sx1), ladderX: X(sx0 + S.WALL + 6), cabFloor, cabTop, hall: span(hall0, hall0 + hallW - 1), wing: span(wing0, wing0 + wW - 1), annex: annex ? span(annex0, annex0 + aW - 1) : null };
+    const bodyTop = hasTower ? cabTop - 6 : Math.min(hallRoofRow - WATCH.hallRoof - 4, wing.roofRow - 5);
+    c.body = { left: margin, right: margin + bodyWidth - 1, top: bodyTop, bottom: ground - 1 };
+    c.runway = hasBase ? { from: X(hall0 + hallW - 1) + facing, direction: facing, length: 380, y: ground } : null;
+    c.watch = { shaft: hasTower ? span(sx0, sx1) : null, ladderX: hasTower ? X(sx0 + S.WALL + 6) : null, cabFloor: hasTower ? cabFloor : null, cabTop: hasTower ? cabTop : null,
+      hall: hasBase ? span(hall0, hall0 + hallW - 1) : null, wing: hasBase ? span(wing0, wing0 + wW - 1) : null, annex: annex ? span(annex0, annex0 + aW - 1) : null };
     return c;
   }
 
@@ -1819,6 +1842,8 @@
   }
 
   function military(options) {
+    // (a split base: its hangar, or its tower - 'mast' - on a lot of its own)
+    if (options.variant === 'mast') return militaryWatch({ ...options, part: 'tower' });
     if (POSTS[options.variant]) return militaryPost(options);
     if (options.variant === 'watch' || (!PW.OLD_BASES && MILITARY_VARIANTS.includes(options.variant || 'compound'))) return militaryWatch(options);
     return options.variant === 'tower' ? militaryTower(options) : militaryBase(options);

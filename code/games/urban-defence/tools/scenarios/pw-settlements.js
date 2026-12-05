@@ -104,7 +104,9 @@ for (const s of settlements.filter((item) => item.core)) {
   }
   check(found, `${s.side} starter shaft reaches ore`);
   }
-  check(Boolean(s.runway), `${s.side} has a runway`);
+  // (the user's, 2026-12-03: a runway is not required - where none fits the hangar stands without one,
+  // and says why)
+  check(Boolean(s.runway) || !!s.runwayNote, `${s.side} has a runway, or stands without one for want of room (${s.runway ? 'runway' : s.runwayNote})`);
   const devices = s.buildings.flatMap((b) => b.devices);
   const want = s.side === 'left' ? 1 : -1;
   check(devices.length > 0 && devices.every((d) => d.facing === want), `${s.side} defences face the enemy (${devices.length} devices)`);

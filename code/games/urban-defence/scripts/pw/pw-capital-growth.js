@@ -235,8 +235,10 @@
     // generator uses, so the centre towers over the low-rise edge. The capital keeps the kit's
     // default: the widest building, not the tallest (N33).
     const skylineStoreys = (level) => Math.max(4, Math.round(1.6 + level * 2.5));
+    // (the A/B switch: flags=ONE_PIECE_BASES:1 keeps the one-piece base, tower and hangar together)
+    const SPLIT_BASES = () => !PW.OLD_BASES && !PW.ONE_PIECE_BASES;
     function canvasFor(city, lot) {
-      const level = lot.type === 'military' ? (lot.variant === 'tower' ? Math.max(1, Math.min(6, lot.level)) : Math.max(2, Math.min(5, 1 + lot.level))) :
+      const level = lot.type === 'military' ? (lot.variant === 'tower' || lot.variant === 'mast' ? Math.max(1, Math.min(6, lot.level)) : Math.max(2, Math.min(5, 1 + lot.level))) :
         lot.type === 'farm' ? Math.max(1, Math.min(7, lot.level)) : Math.max(1, Math.min(7, lot.level));   // N69: farms reach as high as the rest
       // (N115, the user's: in a match a side's military buildings face the enemy's end - the left
       // side's right, the right side's left - wherever they stand in their city)
@@ -249,6 +251,9 @@
       if (lot.type === 'military') {
         opts.vertical = true;   // N57: taller bases, narrower hangars
         if (city.setting && city.setting !== 'urban') opts.setting = city.setting;   // N59: dressed for its ground
+        // (the user's, 2026-12-02: a military seed's main is its HANGAR - the hall, the pad and the
+        // wing, the building that deploys - and its tower stands apart on a lot of its own: layMast)
+        if (city.kind === 'military' && lot.ring === -1 && SPLIT_BASES()) opts.part = 'hangar';
       }
 
       // (the rescale: drawn at today's detail, the garage added, then reduced - PW.scaleCanvas)
@@ -1291,6 +1296,7 @@
       city.fieldEdge = { left: main.placed.worksL - Li(4), right: main.placed.worksR + Li(4) };
       cities.push(city);
       if (kind === 'military') layRunway(city);   // N57: the base's runway from the first day
+      if (kind === 'military') layMast(city);
       note(city, `${kind} seed takes root`);
       return { ok: true, city };
     }
@@ -2152,6 +2158,12 @@
       const from = rec.runway.from, dir = rec.runway.direction, end = from + dir * len;
       if (Math.min(from, end) < Li(60) || Math.max(from, end) > world.width - Li(60)) return;
       if (barrierIn(Math.min(from, end), Math.max(from, end))) return;   // never over water or a flank
+      // (the user's, 2026-12-03: nor over another building's works - with no clear strip the hangar
+      // simply has no runway; it was never a condition of the base)
+      const lo = Math.min(from, end), hi = Math.max(from, end);
+      if ((world.buildings || []).some((b) => b && b.body && b.id !== rec.id && !b.dismantled && (b.works ? b.works[1] : b.body.right) >= lo && (b.works ? b.works[0] : b.body.left) <= hi)) {
+        city.runwayNote = 'no room'; return;
+      }
       ST.terracePad(world, Math.min(from, end), Math.max(from, end), rec.ground);
       ST.paveRunway(world, from, dir, len, rec.ground, city.style);
       for (let x = Math.min(from, end) - Li(2); x <= Math.max(from, end) + Li(2); x += 1) PW.refreshGroundTop(world, x);
@@ -2412,6 +2424,39 @@
 
     // ---- Military ----------------------------------------------------------------------------
     const MIL_MAIN = ['compound', 'fortress', 'command', 'bastion'];
+    // The user's (2026-12-02): the base's TOWER stands apart from its hangar, a building of its own
+    // - on the hangar's back, the side away from the door and the runway, a short gap between. It is
+    // the first lot of that side's ring, it rises with the base's level (re-stamped at the same x:
+    // the hangar keeps its width at every level, the annex's ground held from the first), and it
+    // deploys nothing (a post to the game: canvas meta.post).
+    function layMast(city) {
+      if (!SPLIT_BASES() || !city.main || !city.main.placed) return false;
+      const rec = world.buildings[city.main.owner - 1];
+      const facing = rec && rec.canvas && rec.canvas.meta ? rec.canvas.meta.facing || 1 : 1;
+      const side = facing > 0 ? 'left' : 'right', dir = side === 'left' ? -1 : 1;
+      let lot = city.rings[side].find((l) => l.variant === 'mast');
+      if (lot) {
+        eraseLot(lot);
+        lot.level = city.level; lot.canvas = null;
+        if (placeLot(city, lot, lot.x)) return true;
+        city.rings[side] = city.rings[side].filter((l) => l !== lot);
+        city.rings[side].forEach((l, i) => { l.ring = i; });
+        return false;
+      }
+      lot = { type: 'military', variant: 'mast', level: city.level, ring: 0, side, bornLevel: city.level, seedN: seedN += 17, owner: 0 };
+      const canvas = canvasFor(city, lot);
+      const w = bodyWidth(canvas);
+      const cursor = (dir > 0 ? city.main.placed.worksR : city.main.placed.worksL) + dir * 14;
+      if (barrierIn(Math.min(cursor, cursor + dir * (w + 8)), Math.max(cursor, cursor + dir * (w + 8)))) { note(city, 'no room for its tower'); return false; }
+      lot.canvas = canvas;
+      lot.owner = allotOwner();
+      if (!placeLot(city, lot, cursor + dir * (w / 2 + 2))) { world.buildings.pop(); note(city, 'no ground for its tower'); return false; }
+      city.rings[side].unshift(lot);
+      city.rings[side].forEach((l, i) => { l.ring = i; });
+      city.edge[side] = dir > 0 ? Math.max(city.edge[side], lot.placed.worksR + 2) : Math.min(city.edge[side], lot.placed.worksL - 2);
+      note(city, 'its tower stands apart');
+      return true;
+    }
     // A base digs in deeper: a level up, its main re-stamped the bigger variant.
     function militaryLevelUp(city) {
       // (only where the bigger main fits: planned on the land under the standing one before it is
@@ -2433,6 +2478,7 @@
       city.capEdge = { left: city.main.placed.worksL - Li(2), right: city.main.placed.worksR + Li(2) };
       city.edge = { left: Math.min(city.edge.left, city.capEdge.left), right: Math.max(city.edge.right, city.capEdge.right) };
       layRunway(city);          // N57: the door moved with the bigger base - the strip follows
+      layMast(city);            // (its tower rises with the level, re-stamped where it stands)
       basePerimeter(city);      // N89: the fences go out with it (and onto its new record's gates)
       adaptNeighbours(city);    // N57: the neighbours' bases adapt to the reshaped ground
       note(city, `dug in deeper: level ${city.level}`);
@@ -2446,14 +2492,16 @@
       // N89 (the user's): the base spreads over smaller buildings round its main - a watchtower, a
       // barracks, a bunker - more of them as it levels (POSTS_MOST by level, each side)
       const most = PW.NO_POSTS ? 0 : Math.min(3, 1 + (city.level >> 1));
-      if (city.rings[side].length >= most) return false;
+      // (its own tower is no post: it never counts against them)
+      if (city.rings[side].filter((l) => l.variant !== 'mast').length >= most) return false;
       const dir = side === 'left' ? -1 : 1;
       const ring = city.rings[side].length;
       const lot = { type: 'military', level: 1, ring, side, bornLevel: city.level,
         variant: POST_KINDS[(ring + (side === 'left' ? 0 : 1)) % POST_KINDS.length], seedN: seedN += 17, owner: 0 };
       // N155 (the user's): a hangar, standing apart, only where the ground is open - one a base,
       // from its second level, never on a mountain: the run out from its edge level and dry
-      if (!PW.OLD_BASES && city.level >= 2 && city.setting !== 'mountain'
+      // (a split base's main IS its hangar - no second one: the posts stay watchtower, barracks, bunker)
+      if (!PW.OLD_BASES && !SPLIT_BASES() && city.level >= 2 && city.setting !== 'mountain'
         && ![...city.rings.left, ...city.rings.right].some((l) => l.variant === 'hangar')) {
         const a = city.edge[side] + dir * Li(14), b = a + dir * Li(250);
         let lo = Infinity, hi = -Infinity, dry = true;
@@ -3225,7 +3273,11 @@
         // (N155: a watch-tower base - on a mountain its shaft still goes down from the spawn core's
         // vault, where its adit to the mountain's foot and its link are planned from: seed 7's adit,
         // started from the tower's foot, ran out over a cave and left its men no way down)
-        const watch = recNow && recNow.canvas && recNow.canvas.watch && !mountainBase(city) ? recNow.canvas.watch : null;
+        // (a split base's tower stands apart from its hangar - the user's, 2026-12-02: the shaft goes
+        // down from the foot of the 'mast' lot's tower; till it stands, from the spawn core's vault)
+        const mast = [...city.rings.left, ...city.rings.right].find((l) => l.variant === 'mast' && l.placed);
+        const towerRec = mast ? world.buildings[mast.owner - 1] : recNow;
+        const watch = towerRec && towerRec.canvas && towerRec.canvas.watch && towerRec.canvas.watch.shaft && !mountainBase(city) ? towerRec.canvas.watch : null;
         if (city.level < TUNNEL_LEVEL && !mountainBase(city) && !city.start && !watch) return false;
         const rec = recNow;
         if (!rec || rec.underConstruction || !rec.cores || !rec.cores.length) return false;
@@ -3233,14 +3285,15 @@
         // (N155, the user's: each base builds its own tunnel system from the foot of its tower - the
         // shaft goes down from under the tower's stair, not the spawn core's vault)
         // (its ladder going on down the tower's own: the shaft's ladder is laid 2 left of its middle)
-        const x = watch ? Math.round(rec.ox + (watch.ladderX ?? (watch.shaft[0] + watch.shaft[1]) / 2) + Li(2))
+        const x = watch ? Math.round(towerRec.ox + (watch.ladderX ?? (watch.shaft[0] + watch.shaft[1]) / 2) + Li(2))
           : Math.round(core.vault ? (core.vault.x0 + core.vault.x1) / 2 : core.x);
         // (the hatch: the first row under the core's own casing - its steel and plate are left whole)
-        let top = watch ? rec.ground : Math.round(core.vault ? core.vault.bottom : core.y + Li(6));
+        let top = watch ? towerRec.ground : Math.round(core.vault ? core.vault.bottom : core.y + Li(6));
+        const shaftOwner = watch ? towerRec.id : city.main.owner;
         const casing = (id) => id !== M.AIR && id !== M.FOUNDATION;
-        while (top < world.height - Li(200) && PW.getOwner(world, x, top) === city.main.owner && casing(PW.get(world, x, top) & 63)) top += 1;
+        while (top < world.height - Li(200) && PW.getOwner(world, x, top) === shaftOwner && casing(PW.get(world, x, top) & 63)) top += 1;
         const g = world.groundTop[x], tried = new Set();
-        s = { x, top, y: top, bottom: 0, net: 0, at: T.time + SHAFT_EVERY, tried, branches: [], born: T.time, level: city.level,
+        s = { x, top, y: top, bottom: 0, net: 0, at: T.time + SHAFT_EVERY, tried, branches: [], born: T.time, level: city.level, owner: shaftOwner,
           slow: mountainBase(city) ? 3 : 1, done: false, sunk: false };
         const first = [];
         if (!PW.RETIRED) for (let k = 0; k < branchesDue(city, s, T.time); k += 1) { const n = nextOre(s); if (n) first.push(n); }
@@ -3267,7 +3320,8 @@
       // whole, and the city starts a fresh shaft from where its main stands now.
       // (judged by POSITION, not cell owner - the lining rewrites the hatch cells to the
       // network's own stamp on every healthy shaft)
-      const mainRec = world.buildings[city.main.owner - 1];
+      // (the building the shaft went down from: the main, or a split base's tower standing apart)
+      const mainRec = world.buildings[(s.owner || city.main.owner) - 1];
       const orphaned = mainRec && mainRec.body && (s.x < mainRec.body.left - Li(4) || s.x > mainRec.body.right + Li(4));
       if (orphaned) {
         // (sunk or not: the MOUTH is sealed - the first sixty rows - so no open neck cuts the

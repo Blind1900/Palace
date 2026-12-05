@@ -207,12 +207,13 @@ if (lm) {
   const why2 = [];
   // (at the rescale the map is a quarter shorter in metres than its towns: the left third is all
   // town, so the search runs on to the open land before the centre's mountain)
-  const reachOut = K > 1 ? 0.42 : 1 / 3, tries = K > 1 ? 24 : 10;
+  const reachOut = K > 1 ? 0.47 : 1 / 3, tries = K > 1 ? 40 : 10;
   for (const dir2 of [-1, 1]) for (let k = 0; k < tries && !bm; k += 1) {
     const edge = dir2 < 0 ? Math.min(start.edge.left, start.capEdge.left) : Math.max(start.edge.right, start.capEdge.right, later ? later.edge.right : 0);
     const x = Math.round(edge + dir2 * sci(260 + k * 140));
     // (and, at the rescale, clear of the towns either side - room for its posts)
-    const hemmed = K > 1 && world.capitalGrowth.cities.some((c) => x > c.edge.left - sci(400) && x < c.edge.right + sci(400));
+    const hemmed = K > 1 && (world.capitalGrowth.cities.some((c) => x > c.edge.left - sci(400) && x < c.edge.right + sci(400))
+      || (pwApp.layout.lakes || []).some((l) => l.left !== undefined && x > l.left - sci(500) && x < l.right + sci(500)));
     let r = hemmed ? { ok: false, note: 'among the towns' } : x > sci(200) && x < world.width * reachOut ? G.seed(m, 'left', 'military', x) : { ok: false, note: 'off its third' };
     // (at k=2 the towns fill the left third right up to the edge of the side's sight - the open land
     // past it is in the fog: the base is dropped there straight into the growth, the seeding rules
@@ -222,8 +223,10 @@ if (lm) {
   }
   if (!bm) info(`no open ground for a base of its own (${why2.join('; ')})`);
   const base2 = bm || lm;
-  for (let s = 0; s < 90 && base2.rings.left.length + base2.rings.right.length < 2; s += 1) secs(1);
-  const posts = [...base2.rings.left, ...base2.rings.right].map((l) => l.variant);
+  // (its own tower - a split base's 'mast', the user's 2026-12-02 - stands apart but is no post)
+  const postsOf = () => [...base2.rings.left, ...base2.rings.right].filter((l) => l.variant !== 'mast');
+  for (let s = 0; s < 90 && postsOf().length < 2; s += 1) secs(1);
+  const posts = postsOf().map((l) => l.variant);
   if (!posts.length) info(`the base: level ${base2.level}, ${base2.actions} actions, blocked ${JSON.stringify(base2.blocked)}, edges ${Math.round(base2.edge.left)}..${Math.round(base2.edge.right)}, last notes ${(base2.notes || []).slice(-3).map((n) => n.text || n).join(' | ')}`);
   check(posts.length >= 1 && posts.every((v) => ['watchtower', 'barracks', 'bunker'].includes(v)), `the base grows smaller buildings round its main (${posts.join(', ') || 'none yet'})`);
   const fences = Object.values(base2.fences || {}).filter(Boolean);
