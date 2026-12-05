@@ -495,26 +495,26 @@
     // Option A (the user's, 2026-12-01; ordered done 2026-12-04): a lot's banks go with it - apronFill's
     // record - from the top down while each is still its own earth, to the first cell a road, a pipe
     // or works has taken since. A column another bank has covered since (its top moved) is left be.
+    // Never below the land's surface as it stood before the bank (its record, s0): a bank laid over a
+    // pit - an erased lot's hole not yet closed - is that pit's filling too, and stays.
     function takeUpBanks(lot) {
-      const st = world.bankTakeUp || (world.bankTakeUp = { cols: 0, cells: 0, kept: 0 });
+      let moved = false;
       for (let i = lot.fill.length - 1; i >= 0; i -= 1) {
-        const [x, top, bottom] = lot.fill[i];
+        const [x, top, bottom, s0] = lot.fill[i];
         PW.refreshGroundTop(world, x);
-        if (world.groundTop[x] !== top) { st.kept += 1; continue; }
-        let y = top;
-        for (; y < bottom; y += 1) {
+        if (world.groundTop[x] !== top) continue;
+        for (let y = top, end = Math.min(bottom, s0 ?? bottom); y < end; y += 1) {
           const id = PW.get(world, x, y) & 63;
           if ((id !== M.GRASS && id !== M.TOPSOIL && id !== M.SOIL) || PW.getOwner(world, x, y) || (PW.getFlags(world, x, y) & FLAG.ROAD)) break;
           PW.set(world, x, y, M.AIR, Q);
           PW.setLayer(world, 'deco', x, y, 0);
-          st.cells += 1;
+          moved = true;
         }
-        st.cols += 1;
         PW.refreshGroundTop(world, x);
         if (world.surface0) world.surface0[x] = world.groundTop[x];
       }
       lot.fill = null;
-      for (const c of cities) for (const l of [c.main, ...c.rings.left, ...c.rings.right]) {
+      if (moved) for (const c of cities) for (const l of [c.main, ...c.rings.left, ...c.rings.right]) {
         if (l && l !== lot && l.placed && l.groundSig !== undefined) l.groundSig = apronSig(l.placed);
       }
     }
@@ -555,7 +555,10 @@
         PW.setLayer(world, 'back', x, y, 0);
         PW.setLayer(world, 'deco', x, y, 0);
         PW.setOwner(world, x, y, 0);
-        PW.setFlag(world, x, y, FLAG.LADDER | FLAG.FIXTURE | FLAG.HATCH | FLAG.NOBUILD | FLAG.CARVED, false);
+        // (its own paving's road mark goes with the paving: left on the air, the refill below read a
+        // road there and kept the 96 rows over it open - a forecourt's pit stood 40 rows under the
+        // flats, and a road tunnel's foot was planned in it, ?scale=1 seed 11)
+        PW.setFlag(world, x, y, FLAG.LADDER | FLAG.FIXTURE | FLAG.HATCH | FLAG.NOBUILD | FLAG.CARVED | FLAG.ROAD, false);
       }
       if (lot.fill && !PW.NO_BANK_TAKEUP) takeUpBanks(lot);
       // (where the line ran through made ground the lot stood on - above the land's first surface -
