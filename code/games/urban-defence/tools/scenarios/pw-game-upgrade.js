@@ -168,8 +168,15 @@ else {
   if (st) {
     const stored0 = st.stored;
     world.stock.left.hm = 40;
+    // the store hands HM up two at a time; repair, pipe fuel and growth spend from the same purse
+    // in those ten seconds, so the purse is watched for the store's +2s rather than for its total
+    const purseL = world.stock.left;
+    let hm = purseL.hm, raised = 0;
+    Object.defineProperty(purseL, 'hm', { configurable: true, enumerable: true, get: () => hm, set: (v) => { if (Math.abs(v - hm - 2) < 1e-9) raised += 2; hm = v; } });
     for (let s = 0; s < 10; s += 1) pwApp.stepWorld(60);
-    check(st.stored < stored0 && G.purse(m, 'left').hm > 40, `short of HM, it comes back up (store ${stored0} -> ${st.stored}, in hand 40 -> ${Math.round(G.purse(m, 'left').hm)})`);
+    Object.defineProperty(purseL, 'hm', { configurable: true, enumerable: true, writable: true, value: hm });
+    const up = stored0 - st.stored;
+    check(up > 0 && raised >= up, `short of HM, it comes back up (store ${stored0} -> ${st.stored}, ${raised} HM reached the purse; in hand 40 -> ${Math.round(G.purse(m, 'left').hm)})`);
     pwApp.focus((st.x0 + st.x1) / 2, st.floor - 20, 5);
     await sleep(400);
     shots.push(await shot('n96-hm-store'));
