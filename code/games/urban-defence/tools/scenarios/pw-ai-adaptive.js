@@ -53,7 +53,10 @@ clear('left'); clear('right'); secs(1);
 if (PW.mechs) {
   const mech = PW.mechs.create(world, { x: hx, side: 'right', style: 'modern', facing: -dirR });
   mech.game = { side: 'right', kind: 'mech', order: { type: 'auto' }, goal: null, born: m.clock };
-  const tank = PW.tanks.create(world, { style: 'modern', side: 'left', x: hx - dirR * sci(260), facing: dirR });
+  // (the tank on the mech's way, ahead of it: a mech on 'auto' strides off toward the enemy's side at
+  // once, and set behind it - toward its own town - the tank was out of its reach before the commander's
+  // next look; ?scale=1 seed 3 with the storey, the mech 480 cells off after one second)
+  const tank = PW.tanks.create(world, { style: 'modern', side: 'left', x: hx + dirR * sci(260), facing: -dirR });
   tank.hp = 1e6;   // (it must stand till the mech has looked: its town's turrets reach it on some worlds)
   const m0 = mech.missiles, mi0 = b.missiles || 0;
   for (let s = 0; s < 8 && (b.missiles || 0) === mi0; s += 1) secs(1);
