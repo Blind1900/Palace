@@ -2414,12 +2414,22 @@
     const MIL_MAIN = ['compound', 'fortress', 'command', 'bastion'];
     // A base digs in deeper: a level up, its main re-stamped the bigger variant.
     function militaryLevelUp(city) {
+      // (only where the bigger main fits: planned on the land under the standing one before it is
+      // taken down - erased first, on uneven ground neither the bigger nor the old main could be set
+      // again, and the base was left with none (seed 11 at scale 2, pw-mil-exits))
+      const was = { level: city.main.level, variant: city.main.variant, canvas: city.main.canvas };
+      city.main.level = city.level + 1;
+      city.main.variant = MIL_MAIN[Math.min(3, (city.level + 1 - 1) >> 1)];
+      city.main.canvas = null;
+      const next = canvasFor(city, city.main);
+      const fits = PW.foundations && PW.foundations.plan && PW.foundations.plan(world, next, Math.round(city.main.x - next.body.left - bodyWidth(next) / 2), city.style);
+      if (!fits) { Object.assign(city.main, was); return false; }
+      city.main.canvas = next;
       city.level += 1;
       eraseLot(city.main);
       city.main.level = city.level;
-      city.main.variant = MIL_MAIN[Math.min(3, (city.level - 1) >> 1)];
-      city.main.canvas = null;
       if (!placeLot(city, city.main, city.main.x)) { city.main.level -= 1; city.main.canvas = null; placeLot(city, city.main, city.main.x); }
+      if (!city.main.placed) { city.level -= 1; Object.assign(city.main, was); placeLot(city, city.main, city.main.x); return false; }
       city.capEdge = { left: city.main.placed.worksL - Li(2), right: city.main.placed.worksR + Li(2) };
       city.edge = { left: Math.min(city.edge.left, city.capEdge.left), right: Math.max(city.edge.right, city.capEdge.right) };
       layRunway(city);          // N57: the door moved with the bigger base - the strip follows
