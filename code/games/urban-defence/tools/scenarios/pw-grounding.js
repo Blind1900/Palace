@@ -138,7 +138,10 @@ const cave = props.filter((r) => r.setting === 'cave' && r.kind === 'stalagmite'
 if (cave) await view('gr-cave', cave.x0, cave.y0, 6);
 
 // 6. A blast at a tree's foot fells the whole tree; a blast at a prop breaks it.
-const tree = flora.filter((r) => r.kind === 'tree' && r.trunk).sort((a, b) => b.height - a.height)[2];
+// (a tree drawn in the world: at scale 2 a conifer is a record and a trunk with no cells - the user's
+// 2026-12-05 call, conifers are not needed - and a blast at one has nothing to fell)
+const drawn = (r) => { const sp = PW.flora.regenerate(r); for (let i = 0; i < sp.pixels.length; i += 1) if (sp.pixels[i]) return true; return false; };
+const tree = flora.filter((r) => r.kind === 'tree' && r.trunk && drawn(r)).sort((a, b) => b.height - a.height)[2];
 if (tree) {
   const sprite = PW.flora.regenerate(tree);
   const left = tree.anchorX - sprite.anchorX, top = tree.row - sprite.anchorY;
