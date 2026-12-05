@@ -464,7 +464,7 @@
     // (V8's "dependent prototype chain changed", dozens of functions a time). A system that keeps
     // something new on the world adds its key here. (Named stores, one by one: a keyed loop would
     // turn the world into a slow dictionary.)
-    world.air = world.barricades = world.bendTick = world.bends = world.blastLog = world.boreBits = world.bores = undefined;
+    world.air = world.bankTakeUp = world.barricades = world.bendTick = world.bends = world.blastLog = world.boreBits = world.bores = undefined;
     world.bridgeWorks = world.buildSpeed = world.buildings = world.bunkers = world.capitalGrowth = world.caveBases = undefined;
     world.clearing = world.colorAt = world.cores = world.craterSize = world.craterX = world.decoHits = world.defence = undefined;
     world.defenceIssues = world.districts = world.effects = world.emitBubble = world.explosionPhase = world.fallZones = world.fireByOwner = undefined;
