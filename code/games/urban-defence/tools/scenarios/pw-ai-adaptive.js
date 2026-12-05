@@ -38,7 +38,19 @@ await (async () => { pwApp.focus(fx, ground(fx) - 60, 3); for (let t = 0; t < 6;
 // 3. Its hands in the fight: a grenade into a knot of men, a missile at armour, focus on the weakest,
 // the badly hurt falling back.
 clear('left'); clear('right'); secs(1);
-const hx = Math.round(front() + dirR * sci(260));   // (out in front of its town)
+// (out in front of its town, on open level ground with the knot's: a hangar's forecourt cut beside it
+// - k=1 seed 3 with the split bases - left its man 100 rows down, out of sight of the knot)
+const levelHere = (x) => {
+  let lo = Infinity, hi = -Infinity;
+  for (let d = -sci(150); d <= sci(20); d += sci(4)) {
+    const xx = Math.round(x + d * -dirR), g = ground(xx);
+    if (PW.getOwner(world, xx, g)) return false;
+    lo = Math.min(lo, g); hi = Math.max(hi, g);
+  }
+  return hi - lo <= sci(12);
+};
+let hx = Math.round(front() + dirR * sci(260));
+for (let k = 0; k < 40 && !levelHere(hx); k += 1) hx += dirR * sci(20);
 const mine = PW.troops.create(world, { x: hx + 0.5, y: ground(hx), side: 'right', style: 'modern', facing: -dirR });
 mine.game = { side: 'right', kind: 'trooper', order: { type: 'auto' }, goal: null, born: m.clock };
 const knot = [0, 1, 2].map((k) => PW.troops.create(world, { x: hx - dirR * sci(110 + k * 12) + 0.5, y: ground(hx - dirR * sci(110 + k * 12)), side: 'left', style: 'modern', facing: dirR }));
