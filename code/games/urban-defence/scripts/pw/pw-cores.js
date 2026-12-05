@@ -287,7 +287,10 @@
       for (let y = core.homeY - Li(16); y <= core.homeY + Li(11); y += 1) {
         for (let x = core.x - Li(11); x <= core.x + Li(11); x += 1) {
           const id = PW.get(world, x, y) & ID_MASK;
-          if (id === M.AIR || LOOSE[id]) continue;
+          // (a gas is no obstruction: one cell of smoke drifting in the vault box kept a freed ball
+          // floating over its home for good, and the tower it belonged to never came down off its
+          // heap - seed 11 at scale 2)
+          if (id === M.AIR || LOOSE[id] || PW.mat.phase[id] <= PW.PHASE.GAS) continue;
           if (PW.getOwner(world, x, y) === b.id) continue;
           if (id === M.PIPE) continue;   // the bundle's sockets interlock with the bed
           // Unowned core steel is the bed's own remains (expose() freed the whole column);
