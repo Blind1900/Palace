@@ -153,7 +153,16 @@
       const o = PW.getOwner(world, x, y);
       return !!o && PW.mat.phase[PW.get(world, x, y) & ID_MASK] <= PW.PHASE.GAS && !!(world.pipes && world.pipes.lines && world.pipes.lines.some((l) => l.owner === o));
     };
-    const giveAt = (b, x, y) => !tunnelAt(x, y) && (openAt(x, y) || looseAt(x, y) || bundleAt(x, y) || lineAir(x, y)
+    // (and the bundle's own wreck - a casing the blast broke to rubble still wears the line's owner -
+    // is the heap's too: the line mends itself after. With the hangar split, seed 3's rebuilt slab
+    // tower stood on one such cell 42 rows up for good)
+    const lineWreck = (x, y) => {
+      const o = PW.getOwner(world, x, y);
+      if (!o || !world.pipes || !world.pipes.lines || !world.pipes.lines.some((l) => l.owner === o)) return false;
+      const id = PW.get(world, x, y) & ID_MASK;
+      return id === M.RUBBLE || id === M.DEBRIS || id === M.WRECK || id === M.LOOSE_SOIL || id === M.LOOSE_STONE;
+    };
+    const giveAt = (b, x, y) => !tunnelAt(x, y) && (openAt(x, y) || looseAt(x, y) || bundleAt(x, y) || lineAir(x, y) || lineWreck(x, y)
       || ((PW.get(world, x, y) & ID_MASK) === M.FILL && !PW.getOwner(world, x, y))
       // (the heap's loose stone settled to gravel - PS's physics settles it in time - is still the
       // heap: in the mound's columns over the ground it first stood on. At k=2 on seed 3 a few
@@ -311,7 +320,7 @@
       if (P && P.lines) for (const l of P.lines) if (l.cores.some((q) => q.building === b.id)) sides.add(l.side);
       for (const side of sides) P.releaseBuilding(side, b.id);
       // (a cell of another building, a tunnel or the bundle is neither carried nor written over)
-      const fixed = (x, y) => bundleAt(x, y) || tunnelAt(x, y) || (PW.getOwner(world, x, y) && PW.getOwner(world, x, y) !== b.id);
+      const fixed = (x, y) => bundleAt(x, y) || tunnelAt(x, y) || (PW.getOwner(world, x, y) && PW.getOwner(world, x, y) !== b.id && !lineWreck(x, y));
       const LAYERS = ['paint', 'back', 'deco'];
       const put = (x, ty, value, owner, layers, flags) => {
         PW.set(world, x, ty, value, { quiet: true, keepPaint: true });
