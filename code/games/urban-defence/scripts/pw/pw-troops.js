@@ -155,14 +155,17 @@
   // that a nearby building is going to fall on top of them and will move out of the way") ----------
   // A building about to come down - a tank waiting to push it over (see pw-tank's buildingHold), its
   // frame giving way (pw-structure) - is said to be falling: world.fallZones, where it may come down,
-  // out from its body as far as it is tall either way. A man in one walks out past its nearer end
-  // and, out of it, does not walk back in while it is coming down; then he goes on his way (his
-  // route is kept). A man in hand goes where he is told.
+  // out from its body as far as it is tall either way, and down as far. A man in one walks out past
+  // its nearer end and, out of it, does not walk back in while it is coming down; then he goes on his
+  // way (his route is kept). A man in hand goes where he is told.
   const FALL_PAD = sci(10);     // cells: out of a falling building's reach, a man keeps this far off its edge
   const FALL_SAY = 30;          // ticks a warning holds (said again each tick it is still coming down)
   function fallZone(b) {
     const ground = b.ground ?? b.body.bottom, tall = Math.max(sci(20), ground - b.body.top);
-    return { x0: b.body.left - tall, x1: b.body.right + tall, y0: b.body.top - sci(20), y1: ground + sci(20) };
+    // (down as far as it is tall too: pushed over onto lower ground beside it, it lands there - the
+    // ground beside a site on the hangar split 21 rows under its floor, five men there stepping in and
+    // out of a zone 20 deep for good)
+    return { x0: b.body.left - tall, x1: b.body.right + tall, y0: b.body.top - sci(20), y1: ground + tall };
   }
   function warn(world, b, ticks = FALL_SAY) {
     if (!b || !b.body) return;
@@ -181,6 +184,10 @@
       // (just out of it: not back in)
       if ((t.walk > 0 && t.x < z.x0 && t.x >= z.x0 - FALL_PAD) || (t.walk < 0 && t.x > z.x1 && t.x <= z.x1 + FALL_PAD)) { t.walk = 0; t.dodging = true; return; }
     }
+    // (out of it: with a way to go he goes on along it (see follow); with none, he stops where he got
+    // out to - he walked on the way he fled 264 cells, 13 s, his way done as he fled: the hangar split,
+    // ?scale=2 seed 3)
+    if (t.dodging && !t.route) t.walk = 0;
     t.dodging = false;
   }
   function stepOne(world, t, dt) {
@@ -851,9 +858,13 @@
   // wall knocks him down, a slab kills him; mass an area of cells and speed a rate, both over k:
   // the blow over k cubed)
   const SHRUG = 4000 / (K * K * K), DENT = 300 / (K * K * K);
+  // (its speed into him: his own taken off it - a felled crown a tank was shoving along at a jog
+  // caught up a man jogging ahead of it the same way, and its whole speed killed him, the hangar
+  // split at ?scale=1 seed 3)
   function struck(world, t, x, y, part, mass, vx, vy) {
-    const blow = mass * Math.hypot(vx, vy);
-    t.vx += vx * Math.min(1, mass / (400 / (K * K))) * 0.5;
+    const rvx = vx - (t.vx || 0), rvy = vy - (t.vy || 0);
+    const blow = mass * Math.hypot(rvx, rvy);
+    t.vx += rvx * Math.min(1, mass / (400 / (K * K))) * 0.5;
     const dmg = Math.max(0, (blow - SHRUG) / DENT);
     if (dmg > 0) hurt(world, t, dmg, 'debris');
     return dmg;

@@ -807,7 +807,10 @@
       }
       let goal = want;
       if (want && treeHold(world, t, Math.sign(want))) goal = 0;
-      if (goal && buildingHold(world, t, Math.sign(goal))) { goal = 0; t.waiting = 'its men'; } else t.waiting = null;
+      // (held up where it is - a roof over it, a face it cannot climb - it pushes nothing over, and says
+      // nothing is coming down: on the hangar split a tank stopped under a neutral site's overhang
+      // said so every tick, and its men waited out of the way for good)
+      if (goal && !(t.blocked && t.room < 1) && buildingHold(world, t, Math.sign(goal))) { goal = 0; t.waiting = 'its men'; } else t.waiting = null;
       if (t.blocked) {
         const room = Math.max(0, t.room), safe = Math.sqrt(2 * BRAKE * grip * room);
         if (Math.abs(goal) > safe) goal = room < 1 ? 0 : Math.sign(want) * safe;   // (room: whole columns - 1 at any scale)

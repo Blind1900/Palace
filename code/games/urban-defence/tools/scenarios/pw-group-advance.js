@@ -29,10 +29,18 @@ for (const key of ['assault', 'patrol']) {
   step(6);
 }
 const LAG = sc(300), all = groups.flatMap((g) => g.units);
+// (where each man last got on from, and when: the group walk does not wait for one who has not got on
+// for 10 s - PW.units' waitsForGroup, GROUP_STUCK - and the lead is not measured from him either: the
+// hangar split at ?scale=2 seed 7, a man left with no way on at 2416, his five ahead of their tank.
+// Nor from one kept out from under a building his tank is pushing over (the user's, 2026-12-04: the
+// men get out of the way, the tank waits for them, then pushes it over - see PW.troops' dodgeFall):
+// seed 3 there, the patrol held 160 behind its tank as it pushed a neutral site over)
+const moved = new Map(), GOT_ON = sc(8), STUCK = 10;
 for (let t = 0; t < 160; t += 1) {
   step(0.5);
+  for (const u of all) { const p = moved.get(u); if (!p || Math.abs(u.x - p.x) > GOT_ON) moved.set(u, { x: u.x, t }); }
   for (const g of groups) {
-    const men = g.units.filter((u) => u.kind === 'trooper' && !u.dead);
+    const men = g.units.filter((u) => u.kind === 'trooper' && !u.dead && !u.dodging && (t - moved.get(u).t) * 0.5 <= STUCK);
     if (!men.length) continue;
     const rear = Math.min(...men.map((u) => u.x * dir));
     // (how far ahead its tanks drive on: a tank going the way the group goes - not one standing, held
