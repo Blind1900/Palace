@@ -91,7 +91,11 @@ for (const s of world.settlements) {
     // through the building's own foundation gallery between its cores (the god's concrete, F2).
     const gift = (yy) => [M.FOUNDATION, M.STEEL, M.REINFORCED].includes(id(x, yy)) && PW.getOwner(world, x, yy) > 0;
     if (gift(top - OVER) || gift(bottom + 1)) bedded += 1;
-    else if (MADE.includes(id(x, top - OVER)) && [1, 2, 3].some((k) => MADE.includes(id(x, bottom + sci(k))))) bedded += 1;
+    // (a casing over it is made work too - a fitting's riser stepping up out of the run, or a second
+    // bundle crossing above it in the street's made ground: the hangar split's base on seed 3 at
+    // ?scale=1 - it beds the line as well as the fill would; only natural ground over it is not)
+    else if ((MADE.includes(id(x, top - OVER)) || id(x, top - OVER) === M.PIPE)
+      && [1, 2, 3].some((k) => MADE.includes(id(x, bottom + sci(k))))) bedded += 1;
   }
   check(columns >= 3 && soilLeft <= sci(8), `${s.side}@${s.site.x0} (${s.style}): made ground fills the street's ground over the bundle (${columns} columns, ${soilLeft} natural cells left)`);
   check(columns > 0 && bedded >= columns * 0.9, `${s.side}@${s.site.x0}: the bundle is bedded inside the made ground, which runs on below it (${bedded}/${columns} columns)`);
