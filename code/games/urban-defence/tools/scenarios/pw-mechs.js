@@ -130,8 +130,19 @@ const asDrawn = (F) => {
     if (!m.onGround) run(2, () => (m.onGround ? false : undefined));
     await view('mech-leapt', m.x, m.y - sc(40), 5);
     const idle = X.clips().idle;
-    check(stepped && hops >= 3 && idle.every((f) => seen.has(f)) && stopAt !== null && atWall < W0 - X.HALF + 2 && m.x > W1 + 1 + X.HALF && m.onGround && m.hp === X.ARMOUR,
-      `a mech hops along (${hops} hops, every one of the idle clip's ${idle.length} drawings in each), up a ${STEP}-cell step (${stepped}); a ${WALL}-cell wall stops it (${stopAt !== null ? `${(W0 - atWall).toFixed(0)} cells off it` : 'not stopped'}) - it leaps it (${(g - STEP - 1 - top).toFixed(0)} cells up) and lands beyond it unhurt (${(m.x - W1 - 1).toFixed(0)} past it, armour ${m.hp.toFixed(0)})`);
+    // (and on its own, under an order: sent past the wall, it walks into it, stops - and leaps it, as
+    // PW.units has it do after 20 ticks stopped)
+    let ordered = null;
+    if (PW.units && PW.units.order && PW.units.step) {
+      fresh();
+      const o = X.create(world, { x: x0 + sci(400), y: g - STEP, side: 'left', facing: 1, style: 'gothic' });
+      PW.units.order(world, o, { type: 'move', x: W1 + sci(120), y: g - STEP });
+      let leapt = false;
+      for (let k = 0; k < 60 * 8 && !(o.x > W1 + 1 + X.HALF && o.onGround); k += 1) { T.step(world, DT); PW.units.step(world, DT); if (!o.onGround && o.vy < 0) leapt = true; }
+      ordered = { leapt, over: o.x > W1 + 1 + X.HALF, x: o.x };
+    }
+    check(stepped && hops >= 3 && idle.every((f) => seen.has(f)) && stopAt !== null && atWall < W0 - X.HALF + 2 && m.x > W1 + 1 + X.HALF && m.onGround && m.hp === X.ARMOUR && (!ordered || (ordered.leapt && ordered.over)),
+      `a mech hops along (${hops} hops, every one of the idle clip's ${idle.length} drawings in each), up a ${STEP}-cell step (${stepped}); a ${WALL}-cell wall stops it (${stopAt !== null ? `${(W0 - atWall).toFixed(0)} cells off it` : 'not stopped'}) - it leaps it (${(g - STEP - 1 - top).toFixed(0)} cells up) and lands beyond it unhurt (${(m.x - W1 - 1).toFixed(0)} past it, armour ${m.hp.toFixed(0)}); under an order it leaps it on its own (${ordered ? `${ordered.leapt ? 'leapt' : 'no leap'}, ${ordered.over ? 'over' : `stopped at ${(W0 - ordered.x).toFixed(0)} cells off it`}` : 'no orders on this page'})`);
   }
 }
 
