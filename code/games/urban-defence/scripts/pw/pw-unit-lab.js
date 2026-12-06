@@ -139,15 +139,20 @@
   hall(sci(2010), sci(2300), A);
   for (const x of [2080, 2160, 2240]) steps.push({ cover: [sci(x), A] });
   mark('cover', sci(2160), A);
-  // 4. A crawl under a low roof: 21 rows - a man crouched (17) gets through, standing (25) does not.
-  hall(sci(2300), sci(2420), A, sci(21));
+  // 4. A crawl under a low roof: a man crouched (12) gets through, standing (25) does not. (Man-sized:
+  // over the unit's scale, as the men are - the user's, 2026-12-06; 14 rows as dug, its roof rough a few
+  // rows over that - at the game's scale a 21-row crawl dug 8 to 10 clear, room for the smaller man to
+  // stand)
+  hall(sci(2300), sci(2420), A, uci(14));
   mark('crawl', sci(2360), A);
   // 5. A hallway to a ladder shaft down to the lower level.
   // (a shaft 16 across, its ladder 2 in from its near wall - lengths from the wall, so at k > 1 the
-  // ladder still meets the far wall: no gap beside it a man's narrower body would fall into)
+  // ladder still meets the far wall: no gap beside it a man's narrower body would fall into; and for a
+  // man narrower than 2 cells either side - the units 1.5x smaller, the user's 2026-12-06 - against
+  // the near wall: 2 in, he could not step on to it from the hall's end without falling past it)
   hall(sci(2420), sci(2551), A);
   box(sci(2552), A - HALL + 1, sci(2552) + sci(16) - 1, B, 'shaft');
-  steps.push({ ladder: [sci(2552) + sci(2), A + 1, B] });
+  steps.push({ ladder: [sci(2552) + (uci(3) >= 2 ? sci(2) : 0), A + 1, B] });
   mark('shaftDown', sci(2560), A);
   // 6. The lower level: off to the left, a flooded sump with a room beyond it (no way through);
   // to the right, a hallway, a slope up, a short hallway into the cave.

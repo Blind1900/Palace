@@ -148,8 +148,12 @@
     for (let xx = cx - half; xx < cx + half; xx += 1) {
       if (blocks(world, xx, y + 1)) return true;
       if (!t.dropping && isPlatform(world, xx, y + 1)) return true;
+      // (and the top of a ladder under any of it - a foot on its top rung: at the units' smaller size,
+      // the user's 2026-12-06, a ladder narrower than its shaft left a gap to the floor beside it that
+      // no narrower body could stand across, under its middle alone)
+      if (!t.dropping && ladderAt(world, xx, y + 1) && !ladderAt(world, xx, y)) return true;
     }
-    return !t.dropping && ladderAt(world, cx, y + 1) && !ladderAt(world, cx, y);
+    return false;
   }
   const heightOf = (t) => (t.prone ? PRONE : t.crouch ? CROUCH : HEIGHT);
   const halfOf = (t) => (t.prone ? PRONE_HALF : HALF);
@@ -554,9 +558,10 @@
       while (n < WADE && (foot[at(x, y - n)] & 4)) n += 1;
       return 1 / (1 - WADE_SLOW * n / HEIGHT);
     };
+    // (a ladder's top under any of its body bears it, as a foot on its top rung - see bears)
     const bearsAt = (x, y) => {
-      for (let xx = x - HALF, i = at(x - HALF, y + 1); xx < x + HALF; xx += 1, i += 1) if (foot[i] & 1) return true;
-      return ((foot[at(x, y + 1)] & 2) !== 0 && (foot[at(x, y)] & 2) === 0) || (inWater && floatAt(x, y));
+      for (let xx = x - HALF, i = at(x - HALF, y + 1); xx < x + HALF; xx += 1, i += 1) if ((foot[i] & 1) || ((foot[i] & 2) !== 0 && (foot[i - bw] & 2) === 0)) return true;
+      return inWater && floatAt(x, y);
     };
     // Nor over a mountain (N124, the user's): the open ground of a high mountain's crest - higher over
     // the land's level than CREST of the mountain's height - is no way; under it its tunnels are, and

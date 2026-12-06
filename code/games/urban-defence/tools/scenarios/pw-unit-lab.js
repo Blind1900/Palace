@@ -7,6 +7,8 @@
 const L = pwLab, { world } = L, U = PW.troops;
 // (the game's scale - PW.SCALE: lengths in cells over k, the lab's course with them; k = 1 as before)
 const sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n), K = (PW.SCALE && PW.SCALE.k) || 1;
+// (heights on a man's body over the unit's scale too - PW.SCALE.unit, the user's 2026-12-06)
+const uc = PW.uc || sc;
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
 const shots = [];
@@ -83,7 +85,7 @@ const M = L.marks;
   const volley = (crouch) => {
     friend.crouch = crouch; friend.hp = U.HP; friend.dead = false;
     for (let k = 0; k < 20; k += 1) {
-      foe.aim = { x: friend.x, y: friend.y + 1 - (crouch ? sc(11) : sc(20)) }; foe.cooldown = 0; foe.reload = 0; foe.mag = U.MAG;
+      foe.aim = { x: friend.x, y: friend.y + 1 - (crouch ? uc(11) : uc(20)) }; foe.cooldown = 0; foe.reload = 0; foe.mag = U.MAG;
       U.fire(world, foe);
       for (let q = 0; q < 12; q += 1) L.stepWorld(1);
     }
