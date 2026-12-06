@@ -237,22 +237,27 @@
       while (y < yEnd) {
         const id = PW.get(world, x, y) & 63;
         if (id === M.BRIDGE) break;
-        let roof = -1, owned = 0;
+        let roof = -1, owned = 0, cap = CAP;
         if (id !== M.AIR) {
           const o = PW.getOwner(world, x, y);
-          if (MADE_ROOF.has(id) && !o) { roof = y; owned = 0; } else if (o > 0 && o < 50000) { roof = y; owned = o; }
+          if (MADE_ROOF.has(id) && !o) { roof = y; owned = 0; }
+          else if (o > 0 && o < 50000) { roof = y; owned = o; }
+          // (the supply line's own cells: a one-or-two-cell air gap directly under a pipe is a
+          // bedding seam - the probe's last seven cells across three seeds - and gets its
+          // bedding; anything deeper under the line is the bundle's gallery and stays)
+          else if (o >= 60000 && id === M.PIPE) { roof = y; owned = 0; cap = Li(4); }
         }
         if (roof < 0) { y += 1; continue; }
         // (the walk STOPS at an owned cell, a flagged gallery or a back-walled room and fills
         // what lies above it: the bundle keeps its gallery, the wedge over it still goes)
         let foot = roof + 1, blockedAt = false;
-        while (foot < world.height - 2 && foot - roof <= CAP) {
+        while (foot < world.height - 2 && foot - roof <= cap) {
           const fid = PW.get(world, x, foot) & 63;
           if (fid !== M.AIR) break;
           if (PW.getOwner(world, x, foot) || (PW.getFlags(world, x, foot) & (FLAG.TUNNEL | FLAG.HOLLOW | FLAG.HATCH)) || PW.getLayer(world, 'back', x, foot)) { blockedAt = true; break; }
           foot += 1;
         }
-        if (foot > roof + 1 && foot - roof <= CAP) {
+        if (foot > roof + 1 && foot - roof <= cap) {
           // (under a BUILDING'S roof the pocket is that building's own room - a canvas band
           // below the grade, a gate hall, the space its legs stand over: it gets a back wall
           // and stays open for whatever passes there; an unowned bed's wedge fills solid)
