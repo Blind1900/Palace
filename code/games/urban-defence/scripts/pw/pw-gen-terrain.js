@@ -1372,7 +1372,7 @@
       // designed 15 - so the bed is raised in the lake's own silt wherever the water would
       // stand deeper than WADE rows under its level. Rivers keep their channels: bridged
       // pockets, and the router walks troopers round over-waist water.)
-      const WADE = 12;  // old-grid rows: the user's cap, 6 cells at the game scale - chest on the shrunk trooper
+      const WADE = 11;  // old-grid rows: the user's 'about 6 cells' cap with an engineering row in hand - the reduce and the probe round, and a 7 would read no-way at PS's hard chest limit of 6
       for (let x = shoreLeft; x <= shoreRight; x += 1) {
         const ground = Math.round(surface[x]);
         if (ground <= level) continue;
