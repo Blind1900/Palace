@@ -14,6 +14,13 @@
     const { width, height } = canvas;
     const owner = options.owner || 0;
     const quiet = { quiet: true, keepPaint: true };
+    // (the standing neighbours' doorways, within this stamp's span: no other record's door may
+    // be filled by this canvas's matter)
+    const neighbourDoors = [];
+    if (world.buildings) for (const b of world.buildings) {
+      if (!b || !b.doors || b.dismantled || (owner && b.id === owner)) continue;
+      for (const d of b.doors) if (d.x + 8 >= ox && d.x - 8 <= ox + width) neighbourDoors.push({ x0: d.x - 6, x1: d.x + 6, top: d.top, bottom: d.bottom });
+    }
     for (let y = 0; y < height; y += 1) {
       const wy = oy + y;
       if (wy < 0 || wy >= world.height) continue;
@@ -25,6 +32,14 @@
         const any = mat || canvas.back[i] || canvas.deco[i];
         if (!any) continue;
         if (mat) {
+          // (a canvas's solid cells never land in a NEIGHBOUR'S doorway: the compact towns pack
+          // tighter, and one tower's drawn sandbags filled the door of the next - its back and
+          // deco may pass, matter may not)
+          if (neighbourDoors.length) {
+            let blocked = false;
+            for (let k = 0; k < neighbourDoors.length; k += 1) { const d = neighbourDoors[k]; if (wx >= d.x0 && wx <= d.x1 && wy >= d.top && wy <= d.bottom) { blocked = true; break; } }
+            if (blocked) continue;
+          }
           PW.set(world, wx, wy, mat, quiet);
           PW.setLayer(world, 'paint', wx, wy, canvas.paint[i]);
         } else if (canvas.back[i]) {

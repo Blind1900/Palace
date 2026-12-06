@@ -1012,6 +1012,13 @@
     // of columns about its face, mapped to world rows the way the stamp will seat the canvas)
     const doorOy = G - canvas.ground;
     doorSpans = (canvas.doors || []).map((d) => ({ x0: worldX + d.x - 6, x1: worldX + d.x + 6, top: doorOy + d.top, bottom: doorOy + d.bottom }));
+    // (and the NEIGHBOURS' doorways: with the compact towns packed tighter, building 13's plinth
+    // and bags rose into building 12's door - a neighbour's works are as bound by an opening as
+    // the building's own)
+    if (world.buildings) for (const b of world.buildings) {
+      if (!b || !b.doors || b.dismantled) continue;
+      for (const d of b.doors) if (d.x + 8 >= worldX && d.x - 8 <= worldX + canvas.width) doorSpans.push({ x0: d.x - 6, x1: d.x + 6, top: d.top, bottom: d.bottom });
+    }
     // N154: the floor's own line per column; the cut, the plinth and the canvas follow it, not G.
     const follow = floorProfile(world, p, canvas, worldX);
     const lineAt = (x) => G + (follow ? follow.at(x) : 0);
