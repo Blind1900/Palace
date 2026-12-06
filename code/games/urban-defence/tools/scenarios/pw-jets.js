@@ -9,6 +9,8 @@ const { world, layout } = pwApp;
 const { M } = PW;
 // (the game's scale - PW.SCALE: lengths in cells are today's over k, areas over k squared; k = 1 as before)
 const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
+// (a jet's or drone's own body measures over the unit scale too: PW.SCALE.unit, the user's 2026-12-06)
+const uc = PW.uc || sc;
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
 const shots = [];
@@ -83,17 +85,18 @@ function measure(a) {
   // (its body: the row through its middle, nose to tail)
   const A = J.artOf('modern', 1, 0, false);
   let bx0 = Infinity, bx1 = -Infinity;
-  for (let x = 0; x < A.w; x += 1) if (A.px[(0 - A.y0) * A.w + x] && x + A.x0 <= sc(31)) { bx0 = Math.min(bx0, x + A.x0); bx1 = Math.max(bx1, x + A.x0); }
+  for (let x = 0; x < A.w; x += 1) if (A.px[(0 - A.y0) * A.w + x] && x + A.x0 <= uc(31)) { bx0 = Math.min(bx0, x + A.x0); bx1 = Math.max(bx1, x + A.x0); }
   const long = bx1 - bx0 + 1;
   // (its height side on: from the belly under its middle to the top of its fins, its wings aside -
   // the design's cells, its drawing's over k: the cells they fall in)
   let fy = Infinity;
-  for (let y = A.y0; y <= A.y1; y += 1) for (let x = Math.floor(sc(-30)); x <= Math.floor(sc(-18)); x += 1) if (x >= A.x0 && x <= A.x1 && A.px[(y - A.y0) * A.w + (x - A.x0)]) fy = Math.min(fy, y);
-  const tall = Math.floor(sc(3)) - fy + 1, man = PW.troops.HEIGHT || 25;
+  for (let y = A.y0; y <= A.y1; y += 1) for (let x = Math.floor(uc(-30)); x <= Math.floor(uc(-18)); x += 1) if (x >= A.x0 && x <= A.x1 && A.px[(y - A.y0) * A.w + (x - A.x0)]) fy = Math.min(fy, y);
+  const tall = Math.floor(uc(3)) - fy + 1, man = PW.troops.HEIGHT || 25;
   const paints = ['modern', 'asian', 'gothic'].map((s) => measure(J.artOf(s, 1, 0, false)).rgb);
   const apart = Math.min(...[[0, 1], [0, 2], [1, 2]].map(([p, q]) => Math.hypot(...paints[p].map((c, k) => c - paints[q][k]))));
-  // (tall counts the rows from one to the other, both: a span of 11-17 cells and the one more)
-  check(Math.abs(long - J.LENGTH) <= 2 && tall >= sc(11) + 1 && tall <= sc(17) + 1 && open.y1 - folded.y1 >= sc(4) && folded.y0 - open.y0 >= sc(4) && apart > 12,
+  // (tall counts the rows from one to the other, both: a span of 11-17 cells and the one more - in whole
+  // cells of the drawing, which at the unit scale's 3 of the design's to a cell rounds a span up to the next)
+  check(Math.abs(long - J.LENGTH) <= 2 && tall >= Math.floor(uc(11)) + 1 && tall <= Math.ceil(uc(17)) + 1 && open.y1 - folded.y1 >= uc(4) && folded.y0 - open.y0 >= uc(4) && apart > 12,
     `the drone is drawn at a third of the Avenger's size against the men: ${long} cells nose to tail (13.4 m: ${J.LENGTH}), ${tall} from its belly to the top of its fins - ${(long / man).toFixed(1)} times a trooper's height; its wings open show under it and over it (${open.y1 - folded.y1} and ${folded.y0 - open.y0} cells past it folded); the three sides' paints ${apart.toFixed(0)} apart`);
 }
 

@@ -151,7 +151,7 @@
     if (L.lamp) for (let x = 0; x < w; x += 1) if (on(x, y0 + 1)) { lamp = { x, y: y0 + 1 }; break; }
     const muzzle = frame.muzzle ? { x: frame.muzzle[0], y: frame.muzzle[1] } : null;
     const full = { canvas, footX: Math.round((bx0 + bx1) / 2), footY: y1, top: y0, width: w, height: h, lamp, muzzle };
-    const K = (PW.SCALE && PW.SCALE.k) || 1;
+    const K = artScale();
     return K > 1 ? shrink(full, pixels, w, h, K) : full;
   }
   // A frame drawn in regions (PS's, from the user's GIF references - the kneel, the crouched walk,
@@ -224,9 +224,12 @@
     const muzzle = frame.muzzle ? { x: frame.muzzle[0], y: frame.muzzle[1] } : null;
     const footX = kx1 >= 0 ? Math.round((kx0 + kx1) / 2) : Math.round((x0 + x1) / 2);
     const full = { canvas, footX, footY: y1, top: y0, width: w, height: h, lamp, muzzle, lying: !!frame.lying };
-    const K = (PW.SCALE && PW.SCALE.k) || 1;
+    const K = artScale();
     return K > 1 ? shrink(full, pixels, w, h, K) : full;
   }
+  // (a unit's frame k times smaller at the game's scale - and the unit scale's more: PW.SCALE.unit, the
+  // user's 2026-12-06, 1.5 at ?scale=2 - 3 times in all there; a whole number of the art's pixels a cell)
+  const artScale = () => Math.max(1, Math.round(((PW.SCALE && PW.SCALE.k) || 1) * ((PW.SCALE && PW.SCALE.unit) || 1)));
   // At the game's scale (pw-core's PW.SCALE: k cells of today a cell) a frame is drawn k times smaller:
   // each k x k block of the GIF's cells one cell, coloured as most of the block's body is - the
   // body's cells counted by their colour, the most of them taking it; a block a quarter body or more

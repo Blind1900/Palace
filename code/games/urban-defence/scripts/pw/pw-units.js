@@ -25,6 +25,8 @@
   // float, sci whole cells never under 1; a mech's own sizes over SCALE.mech, mci. k = 1 as before:
   // every reach is as many metres, every time as many ticks)
   const sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n), mc = (n) => n / ((PW.SCALE && PW.SCALE.mech) || 1), mci = PW.mci || ((n) => n);
+  // (a moving unit's body - a man's, a tank's - over the unit scale too: PW.SCALE.unit, the user's 2026-12-06)
+  const uc = PW.uc || sc;
 
   // reach (cells), the arc it sees in (radians either side of the way it faces), how close round it
   // it sees whatever the way, and how often (ticks) it looks
@@ -61,14 +63,14 @@
   const kindOf = (u) => (u.kind === 'defence' ? (u.type === 'turret' ? 'turret' : 'battery') : u.kind);
   // (a unit's eyes, and the middle of its body - where it is aimed at)
   // (offsets in cells: a trooper's, a tank's, a turret's over k; a mech's over SCALE.mech)
-  const EYE = { man: sc(2), manUp: sc(4), tank: sc(30), mech: mc(14), mechLift: mc(30), mechUp: mc(2), turret: sc(4), battery: sc(30) };
+  const EYE = { man: uc(2), manUp: uc(4), tank: uc(30), mech: mc(14), mechLift: mc(30), mechUp: mc(2), turret: sc(4), battery: sc(30) };
   // (a man's middle: 7 crouched (11 before the user's shorter crouch, 2026-12-06) and 17 cells over the ground he stands on at k = 1, a height, over k - less
   // the row his feet are in. Counted from that row, at k = 4 it was most of a cell high, and a man
   // crouched behind a bump as high as him was shot over it)
   // (lying - prone, the user's go 2026-12-06: its middle 4 cells over the ground; its eyes at its head,
   // out along its body the way it faces, 5 over it - a bump that high hides what is beyond from it)
-  const MID = { crouched: sc(7) - 1, man: sc(17) - 1, prone: sc(4) - 1, tank: sc(14), turret: sc(4), battery: sc(16) };
-  const PRONE_EYE = sc(5) - 1, PRONE_HEAD = 0.75;
+  const MID = { crouched: uc(7) - 1, man: uc(17) - 1, prone: uc(4) - 1, tank: uc(14), turret: sc(4), battery: sc(16) };
+  const PRONE_EYE = uc(5) - 1, PRONE_HEAD = 0.75;
   function eyes(u) {
     switch (u.kind) {
       case 'trooper':
@@ -274,7 +276,7 @@
   // one no more than THROW_RISE above or below, aimed THROW_UP over where it was; cover's far side
   // COVER_PAST past the man's half, reached within COVER_THERE; a tank or a mech there within
   // THERE - a mech finds its own way there: see PW.mechs' steer)
-  const OFF_POST = sc(30), THROW_RISE = sc(40), THROW_UP = sc(4), COVER_STEP = sci(2), COVER_PAST = sc(4), COVER_THERE = sc(2);
+  const OFF_POST = sc(30), THROW_RISE = sc(40), THROW_UP = sc(4), COVER_STEP = sci(2), COVER_PAST = uc(4), COVER_THERE = sc(2);
   const THERE = sc(20), STRIKE_MOVED = sc(4);
   // (prone - the user's go, 2026-12-06: under rifle fire in the open - its foe PRONE_FROM off or more, no
   // cover near, no tank within TANK_NEAR, not where a building may come down, its foe in its arc lying -
@@ -291,7 +293,7 @@
   }
   function trooper(world, t, o) {
     const U = PW.troops, f = t.foe;
-    if (t.sneak) { if (!t.crouch && !t.prone && !t.swim) t.crouch = U.clear(world, t.x, t.y, U.CROUCH); return; }
+    if (t.sneak) { if (!t.crouch && !t.prone && !t.swim && !(t.deep > U.KNEE_DEEP)) t.crouch = U.clear(world, t.x, t.y, U.CROUCH); return; }
     // (a guard keeps to its post: thrown off it, it goes back)
     if (t.unit === 'guard' && t.post && !t.route && !f && Math.abs(t.x - t.post.x) > OFF_POST && (world.tick % 120) === 0) U.goTo(world, t, t.post.x, t.post.y);
     if (o.type === 'attack' && o.target && !o.target.dead && !t.foeInSight && !t.route) headFor(world, t, o.target.x, o.target.y);

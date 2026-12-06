@@ -26,7 +26,7 @@
   // (the game's scale - pw-core's PW.SCALE: the lab's land and course, every length in cells, today's
   // over k - sc a float, sci whole cells never under 1; the world's size up to whole chunks. k = 1 as
   // before)
-  const sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
+  const sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n), uci = PW.uci || sci;
   const chunked = (n) => Math.ceil(sci(n) / (1 << PW.CHUNK_SHIFT)) << PW.CHUNK_SHIFT;
 
   const world = PW.createWorld(chunked(6144), chunked(2048));
@@ -178,9 +178,9 @@
     if (s.box) { const [x0, y0, x1, y1, kind] = s.box; PW.tunnels.digBox(world, net, x0, y0, x1, y1, { kind }); }
     else if (s.cover) {
       // (sandbags: 6 across, 16 high - a man crouched behind them is hidden; standing, his chest
-      // shows over them)
+      // shows over them. Man-sized: over the unit's scale, as the men are - the user's, 2026-12-06)
       const [x, floor] = s.cover;
-      for (let y = floor - sci(16) + 1; y <= floor; y += 1) for (let dx = -sci(3); dx < sci(3); dx += 1) {
+      for (let y = floor - uci(16) + 1; y <= floor; y += 1) for (let dx = -uci(3); dx < uci(3); dx += 1) {
         const c = ((x + dx + (y >> 1)) % 6 === 0 || y % 3 === 0) ? PW.abgr(150, 132, 92) : PW.abgr(176, 156, 112);
         PW.set(world, x + dx, y, M.COVER_SAND);
         PW.setLayer(world, 'paint', x + dx, y, c);

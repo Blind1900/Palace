@@ -1006,20 +1006,28 @@
   // at 4 the 3.3 ruled before. ?world= and ?mech= set either
   // for a test). The game is at ?scale=2 unless asked otherwise (the user's, 2026-12-04); ?scale=1 is
   // the game as it was, cell for cell.
+  // unit - the moving units' bodies (troopers, tanks, jets and drones - not the mechs, not the static
+  // defences) over this too (the user's, 2026-12-06: 1.5 times smaller at ?scale=2 so the map reads larger,
+  // their speeds as they were): a body's length today's over k * unit - PW.uc a float, PW.uci whole cells
+  // never under 1. Their speeds, ranges and sight stay the world's (over k). At ?scale=1 1, the game as
+  // it was; ?unit= sets it for a test.
   const DEFAULT_K = 2;
   {
     const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
-    const asked = q ? Number(q.get('scale')) : 0, askedWorld = q ? Number(q.get('world')) : 0, askedMech = q ? Number(q.get('mech')) : 0;
-    const k = asked >= 1 ? asked : DEFAULT_K, WORLD = { 2: 3.5, 4: 5 }, MECH = { 2: 60 / 42, 4: 3.3 };
+    const asked = q ? Number(q.get('scale')) : 0, askedWorld = q ? Number(q.get('world')) : 0, askedMech = q ? Number(q.get('mech')) : 0, askedUnit = q ? Number(q.get('unit')) : 0;
+    const k = asked >= 1 ? asked : DEFAULT_K, WORLD = { 2: 3.5, 4: 5 }, MECH = { 2: 60 / 42, 4: 3.3 }, UNIT = { 2: 1.5 };
     const mech = k === 1 ? 1 : askedMech > 0 ? askedMech : MECH[k] || k * 3.3 / 4;
     const world = k === 1 ? 1 : askedWorld > 0 ? askedWorld : WORLD[k] || k * 5 / 4;
-    PW.SCALE = Object.freeze({ k, mech, world });
+    const unit = askedUnit > 0 ? askedUnit : k === 1 ? 1 : UNIT[k] || 1;
+    PW.SCALE = Object.freeze({ k, mech, world, unit });
     // (a ground's cohesion is a length - the cells it holds out over a void: k times fewer of the
     // bigger cells; 255, holding over any void, stays)
     if (k > 1) for (let id = 0; id < 64; id += 1) if (cohesion[id] < 255) cohesion[id] /= k;
     PW.sc = (n) => n / k;
     PW.sci = (n) => Math.max(1, Math.round(n / k));
     PW.mci = (n) => Math.max(1, Math.round(n / mech));
+    PW.uc = (n) => n / (k * unit);
+    PW.uci = (n) => Math.max(1, Math.round(n / (k * unit)));
   }
   PW.CHUNK_MASK = CHUNK_MASK;
   PW.CHUNK_CELLS = CHUNK_CELLS;

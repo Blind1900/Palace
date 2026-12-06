@@ -1308,7 +1308,7 @@
     const TANK_HALF = sc(64), TANK_TALL = sc(50), TANK_BELOW = sc(8), TANK_HULL = sc(18);
     const UNIT_BELOW = sc(4), REACH_PAD = sc(4);
     // (a trooper's reach either side of its middle wide enough for one lying along the ground - prone)
-    const UNIT_BOXES = [[sc(14), sc(30)], [mc(50), mc(96)]];
+    const UNIT_BOXES = [[(PW.uc || sc)(14), (PW.uc || sc)(30)], [mc(50), mc(96)]];   // (a man's over the unit scale too)
     function glance(p, h) {
       const T = PW.tanks, pts = p.points;
       if (!pts.length) return false;

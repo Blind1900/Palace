@@ -26,10 +26,14 @@
   // float, sci whole cells never under 1; k = 1 as before. The numbers in the comments are k = 1's.
   // Its drawing is made in the design's - k = 1's - cells and laid down over k: see artOf)
   const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
+  // (its body - its length, wings, the drawing of it, where its nose, jets and lights are - over the unit
+  // scale too: PW.SCALE.unit, the user's 2026-12-06, smaller against the world at ?scale=2; its speeds,
+  // height, warhead and the launchers and runways it leaves the world's)
+  const KJ = K * ((PW.SCALE && PW.SCALE.unit) || 1), jc = (n) => n / KJ;
 
-  const LENGTH = sc(62);        // cells, nose to tail (13.4 m at a third of the trooper's scale)
+  const LENGTH = jc(62);        // cells, nose to tail (13.4 m at a third of the trooper's scale)
   const SPAN_DESIGN = 46;       // the design's cells, body to wing tip (its drawing's - see artOf)
-  const HALF_SPAN = sc(SPAN_DESIGN);   // cells, body to wing tip
+  const HALF_SPAN = jc(SPAN_DESIGN);   // cells, body to wing tip
   const CRUISE = sc(210), VMAX = sc(300), STALL = sc(90);   // cells/s
   const DIVE_V = sc(360);       // cells/s it strikes at, at most
   const THRUST = sc(300);       // cells/s^2 at full throttle (more than its weight: it climbs a mountain's flank)
@@ -102,7 +106,7 @@
     const st = STYLES[style] || STYLES.modern;
     const cy = Math.cos(yaw), sy = Math.sin(yaw), se = Math.sin(ELEV);
     const pts = [];
-    const put = (x, y, z, col) => { const xs = x * cy - z * sy, zs = x * sy + z * cy; pts.push(xs / K, (y + zs * se) / K, zs, col); };
+    const put = (x, y, z, col) => { const xs = x * cy - z * sy, zs = x * sy + z * cy; pts.push(xs / KJ, (y + zs * se) / KJ, zs, col); };
     const paint = (x, y, k) => rgb(camo(x, y) ? st.camo : st.base, k);
     // (the body: its cross-section an ellipse, a little narrower than it is deep, lit from above)
     for (let u = -31; u <= 31; u += 0.5) {
@@ -265,13 +269,13 @@
     if (j.out >= LENGTH * 0.6) {
       // (its nose, chin, belly, tail and fin tip - in the design's cells)
       for (const [u, v] of [[33, 0.5], [24, 3], [0, 3.5], [-24, 2], [0, -4], [-24, -10]]) {
-        const [wx, wy] = toWorld(j, sc(u), sc(v));
+        const [wx, wy] = toWorld(j, jc(u), jc(v));
         if (blocks(world, Math.floor(wx), Math.floor(wy))) { detonate(world, j, wx, wy); return; }
       }
     }
     // (sent at a spot: there, it goes off - over open ground, a roof, wherever it was sent)
     if (j.strike) {
-      const [nx, ny] = toWorld(j, sc(31), 0);
+      const [nx, ny] = toWorld(j, jc(31), 0);
       if (Math.hypot(nx - j.strike.x, ny - j.strike.y) < sc(6)) { detonate(world, j, nx, ny); return; }
     }
     if (j.y > world.height || j.x < -sc(400) || j.x > world.width + sc(400)) j.dead = true;
@@ -314,7 +318,7 @@
     if (!u || u.dead) { j.dead = true; return; }
     if (PW.defence && PW.defence.tubeOf) {
       const t = PW.defence.tubeOf(u), a = u.el ?? 0, f = u.headF ?? u.facing;
-      j.x = t.x - Math.cos(a) * f * (LENGTH / 2 + sc(2)); j.y = t.y + Math.sin(a) * (LENGTH / 2 + sc(2));
+      j.x = t.x - Math.cos(a) * f * (LENGTH / 2 + jc(2)); j.y = t.y + Math.sin(a) * (LENGTH / 2 + jc(2));
       j.facing = f; j.pitch = a;
     }
   }
@@ -333,11 +337,11 @@
     const particles = world.particles, F = PW.PARTICLE;
     if (!particles || !F || j.out < sc(16)) return;
     // (puffs a second - over k^2 at the game's scale, as thick over the same metres: pw-tank's)
-    j.smoke += dt * 90 / (K * K);
+    j.smoke += dt * 90 / (KJ * KJ);
     const hd = heading(j), bx = -Math.cos(hd), by = Math.sin(hd);
     while (j.smoke >= 1) {
       j.smoke -= 1;
-      const h = PW.hash3(j.seed, (j.age * 997) | 0, j.smoke * 31 | 0), [x, y] = toWorld(j, sc(-15), sc(4.6));
+      const h = PW.hash3(j.seed, (j.age * 997) | 0, j.smoke * 31 | 0), [x, y] = toWorld(j, jc(-15), jc(4.6));
       const sv = sc(40 + (h & 63)), jx = sc(((h >>> 6 & 31) - 16) * 0.8), jy = sc(((h >>> 11 & 31) - 16) * 0.8);
       if (h >>> 16 & 1) particles.spawn(x, y, bx * sv * 2 + jx, by * sv * 2 + jy, 0, PW.abgr(255, 200, 90, 230), F.FIRE, 0.15 + (h >>> 17 & 7) * 0.02);
       else particles.spawn(x, y, bx * sv + jx, by * sv + jy, 0, PW.abgr(214, 212, 206, 200), F.SMOKE | F.THIN, 1.8 + (h >>> 17 & 7) * 0.3);
@@ -354,7 +358,7 @@
     // design's cells, over k into the world's - the same cell twice taken once)
     const seen = new Set();
     for (let u = -14; u <= 2; u += 1) for (let v = 3.5; v <= 5.5; v += 1) {
-      const [x, y] = toWorld(j, sc(u), sc(v)), rx = Math.round(x), ry = Math.round(y);
+      const [x, y] = toWorld(j, jc(u), jc(v)), rx = Math.round(x), ry = Math.round(y);
       if (seen.has(ry * world.width + rx)) continue;
       seen.add(ry * world.width + rx);
       xs.push(rx); ys.push(ry); cs.push(rgb(u < -12 ? NOZZLE : BOOSTER, v < 4 ? 1.05 : v > 5 ? 0.75 : 0.9));
@@ -368,10 +372,10 @@
     const particles = world.particles, F = PW.PARTICLE;
     if (!particles || !F) return;
     // (puffs a second - over k^2 at the game's scale, as thick over the same metres: pw-tank's)
-    j.smoke += dt * (burning ? 60 : 16) / (K * K);
+    j.smoke += dt * (burning ? 60 : 16) / (KJ * KJ);
     while (j.smoke >= 1) {
       j.smoke -= 1;
-      const h = PW.hash3(j.seed, (j.smoke * 1000) | 0, (world.tick || 0)), [x, y] = toWorld(j, sc(-31 - (h & 3)), sc((h >>> 3 & 3) - 1.5));
+      const h = PW.hash3(j.seed, (j.smoke * 1000) | 0, (world.tick || 0)), [x, y] = toWorld(j, jc(-31 - (h & 3)), jc((h >>> 3 & 3) - 1.5));
       if (burning && (h >>> 6 & 1)) particles.spawn(x, y, sc((h >>> 7 & 31) - 16), -sc(10), 0, PW.abgr(46, 42, 40, 220), F.FIRE, 0.3 + (h >>> 12 & 7) * 0.05);
       else { const k = burning ? 40 : 120; particles.spawn(x, y, sc(((h >>> 7 & 31) - 16) * 0.5), -sc(6), 0, PW.abgr(k, k - 2, k - 4, 210), F.SMOKE | F.THIN, 2.2 + (h >>> 12 & 7) * 0.35); }
     }
@@ -407,7 +411,7 @@
   function wreck(world, j) {
     const fr = world.fragments, { mat, width: W, height: H } = world;
     if (!fr) return;
-    const xs = [], ys = [], cs = [], r = sc(40), P = poseOf(j);
+    const xs = [], ys = [], cs = [], r = jc(40), P = poseOf(j);
     for (let y = Math.max(1, Math.floor(j.y - r)); y <= Math.min(H - 2, Math.ceil(j.y + r)); y += 1) {
       for (let x = Math.max(1, Math.floor(j.x - r)); x <= Math.min(W - 2, Math.ceil(j.x + r)); x += 1) {
         // (its body only, its wings torn away in the blast)
@@ -453,7 +457,7 @@
       for (const j of list) {
         if (j.dead || j.pod || j === s.from) continue;
         const f0 = Math.max(0, Math.min(1, ((j.x - x0) * sx + (j.y - y0) * sy) / (sx * sx + sy * sy || 1)));
-        if (Math.hypot(x0 + sx * f0 - j.x, y0 + sy * f0 - j.y) > HALF_SPAN + sc(8)) continue;
+        if (Math.hypot(x0 + sx * f0 - j.x, y0 + sy * f0 - j.y) > HALF_SPAN + jc(8)) continue;
         const P = poseOf(j);
         for (let q = 0; q <= n; q += 1) {
           const f = q / n;
@@ -488,7 +492,7 @@
     const { ctx, camera, view } = renderer;
     const z = camera.zoom, skip = Math.max(1, Math.floor(1 / z));
     const vx0 = camera.x, vy0 = camera.y, vx1 = vx0 + view.width / z, vy1 = vy0 + view.height / z;
-    const R = HALF_SPAN + sc(12);
+    const R = HALF_SPAN + jc(12);
     for (const j of list) {
       if (j.dead || j.pod) continue;
       const P = poseOf(j);
@@ -512,21 +516,21 @@
       ctx.drawImage(canvas, 0, 0, iw, ih, Math.round((x0 - vx0) * z), Math.round((y0 - vy0) * z), Math.round(iw * skip * z), Math.round(ih * skip * z));
       // (its booster's flame, out of its nozzle while it burns)
       if (j.boost > 0 && j.out > sc(16)) {
-        const [fx, fy] = toWorld(j, sc(-15), sc(4.6)), hd = heading(j);
+        const [fx, fy] = toWorld(j, jc(-15), jc(4.6)), hd = heading(j);
         for (let k = 0; k < 12; k += 1) {
           ctx.fillStyle = k < 4 ? 'rgba(255,240,180,0.95)' : 'rgba(255,160,60,0.8)';
-          const r = Math.max(1, z * sc(2.6 - k * 0.18));
-          ctx.fillRect(Math.round((fx - Math.cos(hd) * k * sc(1.5) - vx0) * z - r / 2), Math.round((fy + Math.sin(hd) * k * sc(1.5) - vy0) * z - r / 2), r, r);
+          const r = Math.max(1, z * jc(2.6 - k * 0.18));
+          ctx.fillRect(Math.round((fx - Math.cos(hd) * k * jc(1.5) - vx0) * z - r / 2), Math.round((fy + Math.sin(hd) * k * jc(1.5) - vy0) * z - r / 2), r, r);
         }
       }
       // (sent: its nose glowing red, brighter as it closes - after the user's film of one)
       if (j.strike && !j.down) {
-        const [nx, ny] = toWorld(j, sc(29), sc(0.5)), pulse = 0.55 + 0.35 * Math.sin(j.glow * 14);
+        const [nx, ny] = toWorld(j, jc(29), jc(0.5)), pulse = 0.55 + 0.35 * Math.sin(j.glow * 14);
         ctx.fillStyle = `rgba(255,60,40,${pulse.toFixed(2)})`;
-        const r = Math.max(2, z * sc(4));
+        const r = Math.max(2, z * jc(4));
         ctx.fillRect(Math.round((nx - vx0) * z - r / 2), Math.round((ny - vy0) * z - r / 2), r, r);
         ctx.fillStyle = `rgba(255,200,160,${(pulse * 0.9).toFixed(2)})`;
-        const r2 = Math.max(1, z * sc(1.6));
+        const r2 = Math.max(1, z * jc(1.6));
         ctx.fillRect(Math.round((nx - vx0) * z - r2 / 2), Math.round((ny - vy0) * z - r2 / 2), r2, r2);
       }
     }

@@ -16,6 +16,9 @@ const U = PW.troops, DT = 1 / 60;
 // (the game's scale - PW.SCALE: lengths and speeds in cells over k - sc a float, sci whole cells never
 // under 1; k = 1 as before)
 const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
+// (what is sized to a man's body - a step he takes, a roof he crouches under, a heap over his head, where
+// a round meets him - over the unit scale too: PW.SCALE.unit, the user's 2026-12-06; at k = 1 as before)
+const uc = PW.uc || sc, uci = PW.uci || sci;
 const fill = (a, b, c, d, m) => { for (let y = b; y <= d; y += 1) for (let x = a; x <= c; x += 1) { PW.set(world, x, y, m, { quiet: true }); PW.setLayer(world, 'deco', x, y, 0); PW.setLayer(world, 'back', x, y, 0); } };
 const used = [];
 let relaid = 0;
@@ -65,17 +68,17 @@ const fresh = () => { world.troops = []; world.grenades = []; };
   if (!S) check(false, 'a stretch of the wilds for the walk');
   else {
     const { x0, g } = S;
-    fill(x0 + sci(200), g - sci(8), x0 + sci(260), g - 1, M.STONE);                // a step 8 high
-    fill(x0 + sci(260), g - sci(5), x0 + sci(300), g - 1, M.STONE);                // ... down 3 onto a ledge 5 high, then off it
+    fill(x0 + sci(200), g - uci(8), x0 + sci(260), g - 1, M.STONE);                // a step 8 high
+    fill(x0 + sci(260), g - uci(5), x0 + sci(300), g - 1, M.STONE);                // ... down 3 onto a ledge 5 high, then off it
     for (let d = 0; d < sci(60); d += 1) fill(x0 + sci(380) + d, g - sci(35) + Math.round(d * Math.tan(30 * Math.PI / 180)), x0 + sci(380) + d, g - 1, M.STONE);
     fill(x0 + sci(340), g - sci(35), x0 + sci(380), g - 1, M.STONE);                // (the top the slope runs down from)
     fill(x0 + sci(330), g - sci(35), x0 + sci(339), g - sci(9), M.STONE);               // (a wall 27 over the ledge's foot, beyond the 12 below)
-    fill(x0 + sci(600), g - sci(12), x0 + sci(610), g - 1, M.STONE);               // a wall 12 high
+    fill(x0 + sci(600), g - uci(12), x0 + sci(610), g - 1, M.STONE);               // a wall 12 high
     fresh();
     const t = U.create(world, { x: x0 + sci(170) + 0.5, y: g - 1, side: 'left', style: 'modern' });
     U.walk(t, 1);
     let top = 0, airTicks = 0, upStep = false, offLedge = false;
-    run(9, () => { top = Math.max(top, Math.abs(t.vx)); if (!t.onGround) airTicks += 1; if (t.x > x0 + sci(205) && t.y === g - sci(8) - 1) upStep = true; if (t.x > x0 + sci(305) && t.x < x0 + sci(320) && t.onGround && t.y === g - 1) offLedge = true; });
+    run(9, () => { top = Math.max(top, Math.abs(t.vx)); if (!t.onGround) airTicks += 1; if (t.x > x0 + sci(205) && t.y === g - uci(8) - 1) upStep = true; if (t.x > x0 + sci(305) && t.x < x0 + sci(320) && t.onGround && t.y === g - 1) offLedge = true; });
     const stoppedAt = t.x;
     // (on to the slope: from its top, down it)
     fresh();
@@ -118,7 +121,7 @@ const fresh = () => { world.troops = []; world.grenades = []; };
     U.key({ code: 'KeyD', type: 'keyup' });
     const onTop = t.onGround && t.y === g - sci(60) - 1 && t.x > x0 + sci(205);
     // (the low roof: a slab 20 cells over the ground, from x0 + 60 to x0 + 120)
-    fill(x0 + sci(60), g - sci(30), x0 + sci(120), g - sci(20), M.STONE);
+    fill(x0 + sci(60), g - uci(30), x0 + sci(120), g - uci(20), M.STONE);
     fresh();
     const a = U.create(world, { x: x0 + sci(30) + 0.5, y: g - 1, side: 'left' });
     U.walk(a, 1);
@@ -175,6 +178,62 @@ const fresh = () => { world.troops = []; world.grenades = []; };
   }
 }
 
+// 4b. Wading (the user's rule, 2026-12-06: units are slowed walking through water, the deeper the
+// slower): on the floor of a basin of still water to its ankles, knees, thighs, waist and chest, and one
+// over its head, told along it - it walks at its pace less WADE_SLOW x the water's depth over its
+// height; over its chest it swims. Crouched in water over its knees, it stands up. And told across a
+// pond to its chest at its deepest, it finds the way through it and wades it, slower than dry ground,
+// never swimming.
+{
+  const S = site(sci(1300));
+  if (!S) check(false, 'a stretch of the wilds for the wading basins');
+  else {
+    const { x0, g } = S;
+    fresh();
+    const H = U.HEIGHT, BW = sci(180), shares = [0.125, 0.25, 0.375, 0.5, 0.75, 1.4];
+    const men = shares.map((share, i) => {
+      const depth = Math.max(1, Math.floor(share * H)), a = x0 + sci(20) + i * (BW + sci(30));
+      fill(a, g, a + BW, g + depth - 1, M.WATER);
+      return { share, depth, t: U.create(world, { x: a + sci(20) + 0.5, y: g + depth - 1, side: 'left', facing: 1 }) };
+    });
+    // (one more in the waist-deep basin, crouched)
+    const w = men[3], c = U.create(world, { x: x0 + sci(20) + 3 * (BW + sci(30)) + BW - sci(20) + 0.5, y: g + w.depth - 1, side: 'left', facing: -1 });
+    c.crouch = true;
+    for (const m of men) U.walk(m.t, 1);
+    run(0.5);
+    const from = men.map((m) => m.t.x);
+    let swam = men.map(() => false);
+    run(1.5, () => men.forEach((m, i) => { swam[i] = swam[i] || m.t.swim; }));
+    const paces = men.map((m, i) => (m.t.x - from[i]) / 1.5);
+    const want = men.map((m) => (m.share > U.WADE_TO ? U.SWIM : U.WALK * (1 - U.WADE_SLOW * m.depth / H)));
+    const near = paces.map((p, i) => Math.abs(p / want[i] - 1) <= 0.1);
+    const swims = men.map((m, i) => swam[i] === m.share > U.WADE_TO);
+    check(near.every(Boolean) && swims.every(Boolean) && !c.crouch && men.every((m) => m.t.hp === 100),
+      `wading: in still water ${men.map((m, i) => `${m.depth} deep (${(m.depth / H * 100).toFixed(0)}% of its ${H}) ${paces[i].toFixed(1)} cells/s of ${want[i].toFixed(1)}${swam[i] ? ' swimming' : ''}`).join(', ')} - dry ${U.WALK.toFixed(1)}; crouched in water to its waist it stands up (${!c.crouch})`);
+  }
+}
+{
+  const S = site(sci(600));
+  if (!S) check(false, 'a stretch of the wilds for the wading pond');
+  else {
+    const { x0, g } = S;
+    fresh();
+    // (a pond across the way, its sides shelving a row a column to its chest - WADE_TO of its height -
+    // in its middle)
+    const CHEST = Math.floor(U.WADE_TO * U.HEIGHT), pa = x0 + sci(200), pb = x0 + sci(400);
+    for (let x = pa; x <= pb; x += 1) { const d = Math.min(CHEST, x - pa, pb - x); if (d > 0) fill(x, g, x, g + d - 1, M.WATER); }
+    PW.rebuildGroundTop(world);
+    const t = U.create(world, { x: x0 + sci(100) + 0.5, y: g - 1, side: 'left', facing: 1 });
+    const goal = x0 + sci(500);
+    const r = U.goTo(world, t, goal, g - 1);
+    let swam = false, deepest = 0, k = 0;
+    for (; k < 60 * 30 && Math.abs(t.x - goal - 0.5) > 1; k += 1) { U.step(world, DT); swam = swam || t.swim; deepest = Math.max(deepest, t.deep || 0); }
+    const dry = (sci(400) / U.WALK);
+    check(r && r.reached && Math.abs(t.x - goal - 0.5) <= 1 && !swam && deepest >= U.WADE_TO - 1 / U.HEIGHT && k / 60 > dry * 1.1 && t.hp === 100,
+      `across a pond ${CHEST} deep at its middle (its chest): a way is found (${r ? r.reached : 'no route'}); it wades it (${(deepest * 100).toFixed(0)}% of its height under at the most, swam ${swam}) and gets there in ${(k / 60).toFixed(1)} s - ${dry.toFixed(1)} s on dry ground`);
+  }
+}
+
 // 5. A blast throws it and hurts it by how near and hard; behind a wall of rock, the same blast
 // nothing. Buried under a heap of debris 20 cells over its head, it digs itself out, sideways and
 // up, never straight up; under 40 over its head, it dies.
@@ -195,7 +254,7 @@ const fresh = () => { world.troops = []; world.grenades = []; };
     fresh();
     const c = U.create(world, { x: x0 + sci(400) + 0.5, y: g - 1 }), d = U.create(world, { x: x0 + sci(600) + 0.5, y: g - 1 });
     const heap = (cx, over) => { for (let dx = -sci(60); dx <= sci(60); dx += 1) for (let y = g - 1; y >= g - 1 - (U.HEIGHT + over) + Math.round(Math.abs(dx) * 0.6); y -= 1) PW.set(world, cx + dx, y, M.DEBRIS, { quiet: true }); };
-    heap(x0 + sci(400), sci(20)); heap(x0 + sci(600), sci(40));
+    heap(x0 + sci(400), uci(20)); heap(x0 + sci(600), uci(40));
     let straightUp = 0, px = c.x, py = c.y, wasBuried = false;
     run(15, () => {
       if (c.buried) { wasBuried = true; if (c.y < py && c.x === px) straightUp += 1; }
@@ -437,11 +496,11 @@ const fresh = () => { world.troops = []; world.grenades = []; };
     // (its body: rounds across it at a standing man's chest, at its own height, and down past its feet'
     // end - and a standing man's, there)
     const s = { kind: 'bullet', from: null };
-    const over = U.target.hit(world, s, t.x - sc(60), g - 1 - sc(17), t.x + sc(60), g - 1 - sc(17));
-    const low = U.target.hit(world, s, t.x - sc(60), g - 1 - sc(3), t.x + sc(60), g - 1 - sc(3));
-    const feet = U.target.hit(world, s, t.x - sci(10), g - 1 - sc(20), t.x - sci(10), g + 1);
+    const over = U.target.hit(world, s, t.x - sc(60), g - 1 - uc(17), t.x + sc(60), g - 1 - uc(17));
+    const low = U.target.hit(world, s, t.x - sc(60), g - 1 - uc(3), t.x + sc(60), g - 1 - uc(3));
+    const feet = U.target.hit(world, s, t.x - uci(10), g - 1 - uc(20), t.x - uci(10), g + 1);
     const st = U.create(world, { x: x0 + sci(450) + 0.5, y: g - 1, side: 'left', facing: 1 });
-    const stFeet = U.target.hit(world, s, st.x - sci(10), g - 1 - sc(30), st.x - sci(10), g + 1);
+    const stFeet = U.target.hit(world, s, st.x - uci(10), g - 1 - uc(30), st.x - uci(10), g + 1);
     const bodyOk = !over && low && low.ref === t && feet && feet.ref === t && (!stFeet || stFeet.ref !== st);
     world.troops.splice(world.troops.indexOf(st), 1);
     // (its fire: level it fires; aimed steeply up, not)
@@ -469,20 +528,20 @@ const fresh = () => { world.troops = []; world.grenades = []; };
     const notOnLadder = !U.lieDown(world, lad);
     world.troops.splice(world.troops.indexOf(lad), 1);
     // (water rising round it: up)
-    fill(Math.floor(t.x) - sci(20), g - sci(5), Math.floor(t.x) + sci(20), g - 1, M.WATER);
+    fill(Math.floor(t.x) - sci(20), g - uci(5), Math.floor(t.x) + sci(20), g - 1, M.WATER);
     tick(10);
     const upInWater = !t.prone && !(t.proneT > 0);
-    fill(Math.floor(t.x) - sci(20), g - sci(5), Math.floor(t.x) + sci(20), g - 1, M.AIR);
+    fill(Math.floor(t.x) - sci(20), g - uci(5), Math.floor(t.x) + sci(20), g - 1, M.AIR);
     fresh();
     // (under a slot too low to crouch in: a slab sci(9) over the ground, sci(120) long)
     const s0 = x0 + sci(250), s1 = x0 + sci(370);
-    fill(s0, g - sci(9) - sci(20), s1, g - sci(9) - 1, M.STONE);
+    fill(s0, g - uci(9) - sci(20), s1, g - uci(9) - 1, M.STONE);
     const c = U.create(world, { x: x0 + sci(120) + 0.5, y: g - 1, side: 'left', facing: 1 });
     const way = U.goTo(world, c, x0 + sci(500), g - 1);
     let lay = false, under = false, maxPassed = c.x;
     tick(60 * 60, () => { if (c.prone) lay = true; if (c.prone && c.x > s0 + sci(20) && c.x < s1 - sci(20)) under = true; maxPassed = Math.max(maxPassed, c.x); if (c.x > x0 + sci(490) && !c.route) return false; });
     const crawled = !!way && lay && under && c.x > x0 + sci(480) && !c.prone;
-    fill(s0, g - sci(9) - sci(20), s1, g - sci(9) - 1, M.AIR);
+    fill(s0, g - uci(9) - sci(20), s1, g - uci(9) - 1, M.AIR);
     fresh();
     // (seen: by the computer's eyes, lying, not till it fires; by a player's, over open ground - and
     // with a bump as high as its eyes beside it, not lying, but standing)
@@ -493,11 +552,11 @@ const fresh = () => { world.troops = []; world.grenades = []; };
     lier.firedAt = world.tick;
     const aiSeesFiring = N.sees(world, watch, lier, true);
     lier.firedAt = -1e9;
-    fill(Math.floor(lier.x) + sci(16), g - sci(5), Math.floor(lier.x) + sci(20), g - 1, M.STONE);
+    fill(Math.floor(lier.x) + uci(16), g - uci(5), Math.floor(lier.x) + uci(20), g - 1, M.STONE);
     const hiddenLying = !N.sees(world, watch, lier, false);
     U.getUp(world, lier, 'stand'); tick(50);
     const seenStanding = N.sees(world, watch, lier, false);
-    fill(Math.floor(lier.x) + sci(16), g - sci(5), Math.floor(lier.x) + sci(20), g - 1, M.AIR);
+    fill(Math.floor(lier.x) + uci(16), g - uci(5), Math.floor(lier.x) + uci(20), g - 1, M.AIR);
     const sightOk = !aiSeesLying && playerSeesLying && aiSeesFiring && hiddenLying && !lier.prone && seenStanding;
     fresh();
     // (tanks: an enemy's runs it down lying; its own side's passes it)
@@ -525,7 +584,7 @@ const fresh = () => { world.troops = []; world.grenades = []; };
     check(downed && !firedGoing && downAt > 0 && Math.abs(downAt - 30) <= 2 && bodyOk && firesLevel && !firesUp
       && pace > U.CRAWL * 0.8 && pace < U.CRAWL * 1.05 && turning < sc(0.5) && back > sc(3) && Math.abs(reach - 0.6) < 0.08 && notOnLadder && upInWater
       && crawled && sightOk && byEnemy === 'run over' && byOwn === '100 left' && gotDown,
-      `prone: down in ${downAt} ticks (${downed}), no round while getting down (${!firedGoing}); a round at a standing chest over it (${!over}), at its height hitting it (${!!(low && low.ref === t)}), down past its feet' end hitting it (${!!(feet && feet.ref === t)}) and missing a standing man (${!(stFeet && stFeet.ref === st)}); firing level ${firesLevel}, steeply up ${firesUp}; crawling ${pace.toFixed(1)} cells/s (CRAWL ${U.CRAWL.toFixed(1)}), turning round ${turning.toFixed(1)} cells moved in 0.3 s then ${back.toFixed(1)} back; a grenade thrown ${(reach * 100).toFixed(0)}% as far; not down on a ladder (${notOnLadder}); up in rising water (${upInWater}); under a slot ${sci(9)} high: ${crawled ? 'crawled through' : `not (way ${!!way}, lay ${lay}, under ${under}, got to ${(maxPassed - x0).toFixed(0)}, prone ${c.prone})`}; seen lying by the computer ${aiSeesLying}, by a player ${playerSeesLying}, firing ${aiSeesFiring}, behind a bump ${!hiddenLying} lying and ${seenStanding} standing; an enemy tank: ${byEnemy}, its own side's: ${byOwn}; under fire in the open the computer's man got down (${gotDown})`);
+      `prone: down in ${downAt} ticks (${downed}), no round while getting down (${!firedGoing}); a round at a standing chest over it (${!over}), at its height hitting it (${!!(low && low.ref === t)}), down past its feet' end hitting it (${!!(feet && feet.ref === t)}) and missing a standing man (${!(stFeet && stFeet.ref === st)}); firing level ${firesLevel}, steeply up ${firesUp}; crawling ${pace.toFixed(1)} cells/s (CRAWL ${U.CRAWL.toFixed(1)}), turning round ${turning.toFixed(1)} cells moved in 0.3 s then ${back.toFixed(1)} back; a grenade thrown ${(reach * 100).toFixed(0)}% as far; not down on a ladder (${notOnLadder}); up in rising water (${upInWater}); under a slot ${uci(9)} high: ${crawled ? 'crawled through' : `not (way ${!!way}, lay ${lay}, under ${under}, got to ${(maxPassed - x0).toFixed(0)}, prone ${c.prone})`}; seen lying by the computer ${aiSeesLying}, by a player ${playerSeesLying}, firing ${aiSeesFiring}, behind a bump ${!hiddenLying} lying and ${seenStanding} standing; an enemy tank: ${byEnemy}, its own side's: ${byOwn}; under fire in the open the computer's man got down (${gotDown})`);
   }
 }
 

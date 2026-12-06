@@ -26,6 +26,9 @@ const T = PW.tanks, DT = 1 / 60, deg = Math.PI / 180;
 // sci whole cells never under 1; a count of cells over an area over k^2. The numbers in the comments
 // and the checks' words are k = 1's)
 const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
+// (the tank's own body - its hull, its turret, its nose, its wheels' springs - over the unit scale too:
+// PW.SCALE.unit, the user's 2026-12-06; at k = 1 as before. Openings it goes through, the world's)
+const KB = K * ((PW.SCALE && PW.SCALE.unit) || 1), bc = (n) => n / KB, bci = (n) => Math.max(1, Math.round(n / KB));
 const fill = (a, b, c, d, m) => { for (let y = b; y <= d; y += 1) for (let x = a; x <= c; x += 1) { PW.set(world, x, y, m, { quiet: true }); if (m === M.AIR) PW.setLayer(world, 'deco', x, y, 0); } };
 // (a course: a stretch of the wilds made flat stone at g, cleared 170 cells above; len in today's cells)
 const used = [];
@@ -93,11 +96,11 @@ function seated(t) {
     if (!t.contact[i]) continue;
     const u = t.art.wheels[i], v = t.springs[i], wx = t.x + u * fx + v * nx, wy = t.y + u * fy + v * ny;
     let rim = Infinity;
-    for (let d = -sci(4); d <= sci(4); d += 1) rim = Math.min(rim, groundAt(Math.round(wx) + d, wy) + R - Math.sqrt(R * R - d * d));
+    for (let d = -bci(4); d <= bci(4); d += 1) rim = Math.min(rim, groundAt(Math.round(wx) + d, wy) + R - Math.sqrt(R * R - d * d));
     if (Math.abs(rim - wy) > worst) { worst = Math.abs(rim - wy); why(`wheel ${i}`, Math.round(wx), wy); }
   }
-  for (const u of [-56, -30, 0, 30, 56].map(sc)) {
-    const wx = t.x + u * fx - sc(16) * nx, wy = t.y + u * fy - sc(16) * ny;
+  for (const u of [-56, -30, 0, 30, 56].map(bc)) {
+    const wx = t.x + u * fx - bc(16) * nx, wy = t.y + u * fy - bc(16) * ny;
     if (wy - groundAt(Math.round(wx), wy) > worst) { worst = wy - groundAt(Math.round(wx), wy); why(`hull ${u}`, Math.round(wx), wy); }
   }
   return worst;
@@ -145,8 +148,8 @@ else {
   const sizes = T.STYLES.map((s) => `${s} ${looks[s].pic.w}x${looks[s].pic.h}`).join(', ');
   const ratios = T.STYLES.map((s) => looks[s].pic.w / looks[s].pic.h);
   const tall = T.STYLES.map((s) => looks[s].tank.art.height);
-  check(T.STYLES.every((s) => looks[s].pic.w >= sc(140) && looks[s].pic.w <= sc(175) && looks[s].pic.h >= sc(30) && looks[s].pic.h <= looks[s].tank.art.height + sci(2))
-    && tall.every((h) => h === sci(35)) && T.STYLES.every((s) => looks[s].pic.h <= sci(36) + 1) && ratios.every((q) => q > 3.6 && q < 5.2),
+  check(T.STYLES.every((s) => looks[s].pic.w >= bc(140) && looks[s].pic.w <= bc(175) && looks[s].pic.h >= bc(30) && looks[s].pic.h <= looks[s].tank.art.height + bci(2))
+    && tall.every((h) => h === bci(35)) && T.STYLES.every((s) => looks[s].pic.h <= sci(36) + 1) && ratios.every((q) => q > 3.6 && q < 5.2),
     `a tank is a main battle tank's real size - about 8 m of hull, its long gun reaching 3 m past its nose, 2.44 m to its turret roof (${tall.join(' / ')} cells), its sight and weapon station low on it - under a gate hall's 36 clear (${ratios.map((q) => q.toFixed(2)).join(' / ')} long to tall, as a real one with its gun; ${sizes} cells)`);
   const { modern, asian, gothic } = Object.fromEntries(T.STYLES.map((s) => [s, looks[s].pic]));
   // (N158: the one design - the same outline, pixel for pixel - each army in its own palette, and no
@@ -182,9 +185,9 @@ else {
   const P = T.poseOf(t), bore = T.pixel(t, P, P.bx + P.gdx, P.by + P.gdy);
   const boreDark = !!bore && (bore & 255) < 40 && (bore >>> 8 & 255) < 40 && (bore >>> 16 & 255) < 40;
   let left = Infinity, right = -Infinity;
-  for (let x = Math.floor(P.rx) - sci(70); x <= P.rx + sci(70); x += 1) if (T.pixel(t, P, x + 0.5, P.ry - sc(4)) && T.part() === T.PARTS.TURRET) { left = Math.min(left, x); right = Math.max(right, x); }
+  for (let x = Math.floor(P.rx) - sci(70); x <= P.rx + sci(70); x += 1) if (T.pixel(t, P, x + 0.5, P.ry - bc(4)) && T.part() === T.PARTS.TURRET) { left = Math.min(left, x); right = Math.max(right, x); }
   const across = right - left + 1, offCentre = (left + right + 1) / 2 - P.rx;
-  check(halfWay && boreDark && across >= sc(34) && Math.abs(offCentre) <= sc(3),
+  check(halfWay && boreDark && across >= bc(34) && Math.abs(offCentre) <= bc(3),
     `half way round, the turret faces us as in the photos of tanks head-on: its front ${across} cells across, centred on its ring (${offCentre.toFixed(1)} off), the gun pointing out at us with its bore a dark ring at its muzzle (${boreDark ? 'dark' : 'not there'}) - only the head turned, the hull as it was`);
   await view('tank-turret-turning', t.x, t.y - sc(30), 7);
   run(t, 2.2);
@@ -205,8 +208,8 @@ if (!B) check(false, 'a second stretch of the wilds for the driving course');
 else {
   const { x0, g } = B;
   // (two bumps, a 20-degree ramp up 50 cells, a plateau, a wall)
-  fill(x0 + sci(300), g - sci(4), x0 + sci(318), g - 1, M.STONE);
-  fill(x0 + sci(370), g - sci(3), x0 + sci(374), g - 1, M.STONE);
+  fill(x0 + sci(300), g - bci(4), x0 + sci(318), g - 1, M.STONE);
+  fill(x0 + sci(370), g - bci(3), x0 + sci(374), g - 1, M.STONE);
   const rampAt = x0 + sci(480), rise = sci(50), run20 = Math.round(rise / Math.tan(20 * deg));
   for (let d = 0; d <= run20; d += 1) fill(rampAt + d, g - Math.round(d * Math.tan(20 * deg)), rampAt + d, g - 1, M.STONE);
   fill(rampAt + run20, g - rise, x0 + sci(1100), g - 1, M.STONE);
@@ -245,12 +248,12 @@ else {
   onRamp = { angle: t.angle / deg, elevation: t.elevation / deg, v: t.v };
   await view('tank-ramp', t.x, t.y - sc(30), 6);
   while (ticks < 14 * 60) go();
-  check(Math.abs(t.travel - travel0 - along) < along * 0.05 && bumpSprings > sc(2.5) && worst <= 2,
+  check(Math.abs(t.travel - travel0 - along) < along * 0.05 && bumpSprings > bc(2.5) && worst <= 2,
     `over the bumps each road wheel rides up on its spring and the track wraps them as they lie (the wheels ${bumpSprings.toFixed(1)} cells apart at most), every wheel on the ground the whole way (the worst ${worst.toFixed(1)} cells off it, ${worstAt} along the course), the links moving with the ground covered (${(t.travel - travel0).toFixed(0)} cells run, ${along.toFixed(0)} driven)`);
   check(onRamp && Math.abs(onRamp.angle + 20) < 2.5 && Math.abs(onRamp.elevation - Math.max(0, -onRamp.angle - T.GUN_DOWN)) < 1.5 && onRamp.v < T.VMAX * 0.85 && onRamp.v > T.VMAX * 0.7,
     `up a 20-degree slope it slows (${onRamp ? onRamp.v.toFixed(0) : '-'} cells/s), the hull lies along it (${onRamp ? onRamp.angle.toFixed(1) : '-'} deg) with the turret on it, and the gun, laid level ahead, is held within its reach of the hull: ${T.GUN_DOWN} deg below its line (${onRamp ? onRamp.elevation.toFixed(1) : '-'} deg above the horizontal)`);
-  check(t.v === 0 && t.blocked === 'too steep' && t.x + sc(58) < wallAt && t.x + sc(58) > wallAt - sc(30) && Math.abs(t.y - (g - rise)) < sc(2),
-    `a wall stops it short of its nose (stopped ${(wallAt - t.x - sc(58)).toFixed(0)} cells from it: ${t.blocked || 'not stopped'})`);
+  check(t.v === 0 && t.blocked === 'too steep' && t.x + bc(58) < wallAt && t.x + bc(58) > wallAt - bc(30) && Math.abs(t.y - (g - rise)) < sc(2),
+    `a wall stops it short of its nose (stopped ${(wallAt - t.x - bc(58)).toFixed(0)} cells from it: ${t.blocked || 'not stopped'})`);
   // (the other way: straight off, the hull as it was, the turret turning to face the way it goes;
   // then down the slope, nose-down)
   const a0 = t.angle;
@@ -279,7 +282,7 @@ else {
     const a = T.create(world, { style: 'asian', x: c0 + sci(120), y: cg, facing: 1 });
     // (a roof 26 cells over the ground: a tunnel's height for troopers, not for a tank)
     const roofAt = c0 + sci(520);
-    fill(roofAt, cg - sci(30), roofAt + sci(80), cg - sci(26), M.STONE);
+    fill(roofAt, cg - bci(30), roofAt + sci(80), cg - bci(26), M.STONE);
     const b = T.create(world, { style: 'gothic', x: c0 + sci(380), y: cg, facing: 1 });
     // (a drop of 40 cells)
     const dropAt = c0 + sci(760);
@@ -287,7 +290,7 @@ else {
     const c = T.create(world, { style: 'modern', x: c0 + sci(630), y: cg, facing: 1 });
     for (const t2 of [a, b, c]) T.drive(t2, 1);
     run(a, 6);
-    const short = (t2, at) => at - t2.x - sc(58);
+    const short = (t2, at) => at - t2.x - bc(58);
     check(a.blocked === 'too steep' && b.blocked === 'no room' && c.blocked === 'drop' && [a, b, c].every((t2) => t2.v === 0 && !t2.falling)
       && [short(a, steepAt), short(b, roofAt), short(c, dropAt)].every((d) => d >= 0 && d < sc(12)),
       `it brakes and stops short of a slope steeper than it climbs (70 deg: ${a.blocked || 'went on'}, its nose ${short(a, steepAt).toFixed(0)} cells off), a roof 26 cells up - a tunnel's (${b.blocked || 'went on'}, ${short(b, roofAt).toFixed(0)} off) and a 40-cell drop (${c.blocked || 'went on'}, ${short(c, dropAt).toFixed(0)} off)`);
@@ -295,13 +298,13 @@ else {
     // comes to rest on the floor of the hole, its wheels on the ground.
     for (const t2 of [a, b]) T.drive(t2, 0);
     T.drive(c, 0);
-    fill(Math.round(c.x) - sci(10), cg, c0 + sci(900), cg + sci(40), M.AIR);
-    fill(Math.round(c.x) - sci(10), cg + sci(40) + 1, c0 + sci(900), cg + sci(44), M.STONE);
+    fill(Math.round(c.x) - sci(10), cg, c0 + sci(900), cg + bci(40), M.AIR);
+    fill(Math.round(c.x) - sci(10), cg + bci(40) + 1, c0 + sci(900), cg + bci(44), M.STONE);
     let tipped = 0;
     run(c, 4, () => { tipped = Math.max(tipped, c.angle); });
     const n = c.art.wheels.length, u = c.art.wheels[n - 1], frontY = c.y + u * Math.sin(c.angle) + c.springs[n - 1] * Math.cos(c.angle);
     await view('tank-tipped', c.x, cg + sc(10), 6);
-    check(tipped > 15 * deg && !c.falling && Math.abs(frontY - (cg + sci(40) + 1)) < sc(3) && seated(c) <= 2,
+    check(tipped > 15 * deg && !c.falling && Math.abs(frontY - (cg + bci(40) + 1)) < bc(3) && seated(c) <= 2,
       `with the ground blown away from under its front it tips over the edge nose down (to ${(tipped / deg).toFixed(0)} deg) and comes to rest across it, its front wheels on the floor of the hole 40 cells down (${(frontY - cg).toFixed(0)} down; ${c.falling ? 'still falling' : 'resting'})`);
     world.tanks.length = 0;
   }
@@ -357,7 +360,7 @@ else {
     const b = T.create(world, { style: 'asian', x: x0 + sci(500), y: g, facing: 1 });
     for (const t2 of [a, b]) T.drive(t2, 1);
     run(a, 6);
-    const short = (t2, at) => at - t2.x - sc(58);
+    const short = (t2, at) => at - t2.x - bc(58);
     await view('tank-too-steep', stairsAt - sci(60), g - sci(40), 6);
     check([a, b].every((t2) => t2.blocked === 'too steep' && t2.v === 0 && !t2.falling && Math.abs(t2.angle) < 3 * deg) && [short(a, hillAt), short(b, stairsAt)].every((d) => d >= -sc(2) && d < sc(16)),
       `steeper than ${T.MAX_SLOPE} degrees it stops at the foot: a mountainside of ${B} (${a.blocked || 'went on'}, its nose ${short(a, hillAt).toFixed(0)} cells off it, the hull at ${(a.angle / deg).toFixed(0)} deg) and a flight of stairs of 63 - 6 high, 3 deep (${b.blocked || 'went on'}, ${short(b, stairsAt).toFixed(0)} off, at ${(b.angle / deg).toFixed(0)} deg)`);
@@ -425,7 +428,7 @@ else {
     const S = site(420);
     if (!S) return null;
     const { x0, g } = S, a = x0 + sci(80), b = x0 + sci(380);
-    depth = sci(depth);
+    depth = bci(depth);   // (as deep against its hull: the unit scale's)
     fill(a - sci(8), g - sci(60), a - 1, g + depth + sci(6), M.STONE);
     fill(b + 1, g - sci(60), b + sci(8), g + depth + sci(6), M.STONE);
     fill(a, g + depth, b, g + depth + sci(6), M.STONE);
@@ -473,7 +476,7 @@ else {
     await view('tank-struck', a.x + sc(40), g - sci(30), 6);
     // (what lies over its deck, inside its hull's box, come to rest)
     const lying = new Map();
-    const over = (t) => { let n = 0; for (let y = Math.round(t.y) - sci(30); y < t.y - sci(2); y += 1) for (let x = Math.round(t.x) - sci(55); x <= t.x + sci(55); x += 1) { const m = PW.get(world, x, y) & 63; if (PW.mat.phase[m] >= PW.PHASE.POWDER) { n += 1; lying.set(m, (lying.get(m) || 0) + 1); } } return n; };
+    const over = (t) => { let n = 0; for (let y = Math.round(t.y) - bci(30); y < t.y - bci(2); y += 1) for (let x = Math.round(t.x) - bci(55); x <= t.x + bci(55); x += 1) { const m = PW.get(world, x, y) & 63; if (PW.mat.phase[m] >= PW.PHASE.POWDER) { n += 1; lying.set(m, (lying.get(m) || 0) + 1); } } return n; };
     // (and no piece still lying on it)
     const onIt = (t) => world.fragments.list.filter((p) => {
       const c = Math.cos(p.angle), s = Math.sin(p.angle), cx = p.px + p.gx * c - p.gy * s, cy = p.py + p.gx * s + p.gy * c;
@@ -521,7 +524,7 @@ else {
     const again = T.create(world, { style: 'modern', side: 'left', x: x0 + sci(120), y: g, facing: 1 });
     T.drive(again, 1);
     run(again, 9);
-    const short = (hx + sci(38)) - (again.x + sc(58)), at = again.stopAt ? again.stopAt[0] - hx : null;
+    const short = (hx + sci(38)) - (again.x + bc(58)), at = again.stopAt ? again.stopAt[0] - hx : null;
     world.tanks.length = 0;
     for (let x = hx + sci(38); x <= hx + sci(40); x += 1) for (let y = g - clear; y <= g - 1; y += 1) PW.setOwner(world, x, y, rec.id);
     const n2 = owned();
@@ -592,7 +595,7 @@ else {
     T.drive(t, 1);
     let inRoad = false;
     run(t, 16, () => { if (t.x > x0 + sci(300) && t.x < x0 + sci(400)) inRoad = true; });
-    const short = x0 + sci(650) - t.x - sc(58);
+    const short = x0 + sci(650) - t.x - bc(58);
     if (inRoad) await view('tank-road-tunnel', x0 + sci(500), g - sci(50), 4);
     world.tanks.length = 0;
     // (two barricades across the road - a jersey block and a steel hedgehog each, a tunnel network's

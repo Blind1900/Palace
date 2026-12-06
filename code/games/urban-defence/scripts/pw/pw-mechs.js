@@ -329,10 +329,23 @@
     if (ba >= 0 && bb >= 0) { if (ba === 0 && bb === 1) return -TRACK.boost[0]; if (bb === ba + 1) return -TRACK.boost[ba]; if (ba === 3 && bb === 1) return -TRACK.boost[3]; }
     return 0;
   }
+  // Wading (the user's rule, 2026-12-06: units are slowed walking through water, the deeper the slower):
+  // on its feet in water its strides come slower, WADE_SLOW of their pace lost with the water at its
+  // hips - the water's depth over its soles, at its middle, over HIP - its body going as far a stride
+  // as ever (its feet stay planted). In the air it is not slowed.
+  const WADE_SLOW = 0.5;
+  function wading(world, m) {
+    if (!m.onGround) return 1;
+    const x = Math.floor(m.x);
+    let n = 0;
+    for (let y = Math.floor(m.y); n < HIP && isWater(world, x, y); y -= 1) n += 1;
+    return 1 - WADE_SLOW * Math.min(1, n / HIP);
+  }
   function animate(world, m, dt) {
     const an = m.an, mode = modeOf(m);
     an.mode = mode;
-    an.t += dt / paceOf(mode);
+    // (its strides slower wading - walking, standing, dashing; its crouch to leap and its landing not)
+    an.t += dt * (mode === 'hop' || mode === 'idle' || mode === 'dash' ? m.wade : 1) / paceOf(mode);
     for (let guard = 0; an.t >= 1 && guard < 4; guard += 1) {
       an.t -= 1;
       an.a = an.b;
@@ -375,6 +388,7 @@
     // (near the ground: its fall the world's, so the world's cells - its legs drawn in as long before
     // it lands, the drawings' pace kept)
     m.near = !m.onGround && m.vy >= 0 && heightOver(world, m, sci(50)) <= sci(50);
+    m.wade = wading(world, m);
     animate(world, m, dt);
     const mode = m.an.mode;
     // On the ground the drawings carry it - hopping, rising where it stands, dashing on its jets: its
@@ -383,14 +397,12 @@
     if (m.onGround && (mode === 'hop' || mode === 'idle' || mode === 'dash' || mode === 'land' || mode === 'windup')) {
       // (hopping back, its face to a foe: shorter hops, BACK_HOP of its stride)
       const d = mode === 'land' || mode === 'windup' ? 0 : going(m.an.a, m.an.b);
-      m.vx = (m.walk && m.walk !== m.facing ? m.walk * BACK_HOP : m.facing) * mc(d) / paceOf(mode);
+      m.vx = (m.walk && m.walk !== m.facing ? m.walk * BACK_HOP : m.facing) * mc(d) * (mode === 'hop' || mode === 'idle' || mode === 'dash' ? m.wade : 1) / paceOf(mode);
     } else if (!m.onGround && m.walk) {
       // (in the air it steers a little)
       const want = m.walk * AIR_V, a = AIR_ACCEL * dt;
       m.vx = want > m.vx ? Math.min(want, m.vx + a) : Math.max(want, m.vx - a);
     } else if (!m.onGround && !m.boosting) m.vx *= Math.max(0, 1 - GLIDE_HOLD * dt);   // (not steered, its spread wings slow it along)
-    // (waded into water, it is slowed)
-    if (isWater(world, Math.floor(m.x), Math.floor(m.y - HIP))) m.vx *= Math.max(0, 1 - 2 * dt);
     // Its jets: on the ground they drive the dash (above); in the air up and along, while their fuel lasts.
     if (m.boosting || m.jetT > 0) {
       if (m.boosting && m.fuel <= 0) m.boosting = false;
@@ -1449,5 +1461,5 @@
   PW.mechs = { create, step, draw, walk, leap, boost, fire, launch, reload, hurt, blast, touches, struck, target, tool, key, click, release, hold, held: () => held, pixel, pose, stats, clear, plan, steer, circle, reach,
     STYLES: Object.keys(STYLES), palette: (style) => STYLES[style], LENS, MARKER, DUST, LEGS, WINGS, DUSTED,
     frames: () => FR, clips: () => CLIP, bullet: () => BULLET, linkOf,
-    HIP, HEIGHT, HALF, get WALK() { return WALK; }, STEP_UP, JUMP, FUEL, FALL_SAFE, GLIDE_FALL, TATTERS, FRAME_T, ARMOUR, SIGHT, DODGE_COOL, MAG, MISSILES };
+    HIP, HEIGHT, HALF, get WALK() { return WALK; }, STEP_UP, JUMP, FUEL, FALL_SAFE, GLIDE_FALL, TATTERS, FRAME_T, ARMOUR, SIGHT, DODGE_COOL, MAG, MISSILES, WADE_SLOW };
 })();

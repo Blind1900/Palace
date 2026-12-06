@@ -146,6 +146,39 @@ const asDrawn = (F) => {
   }
 }
 
+// 2b. Wading (the user's rule, 2026-12-06: units are slowed walking through water, the deeper the
+// slower): hopping along the floor of a basin of still water to its knees, and one to its hips, it goes
+// at its pace on dry ground less WADE_SLOW x the water's depth over its hips - its strides slower, each
+// one as long as on dry ground (its feet planted, not sliding). Its drawing is the same.
+{
+  // (one stretch, in turn dry, to its knees, to its hips - each measured over whole hops: from the start
+  // of its first hop to the start of its last, the hop clip's first drawing)
+  const L = Math.ceil(X.WALK * 3.5) + sci(60), S = site(L + sci(40));
+  if (!S) check(false, `a stretch of the wilds for the wading basin (${L} long)`);
+  else {
+    const { x0, g } = S, a = x0 + sci(20), b = a + L, first = X.clips().idle[0];
+    const course = [0, Math.round(0.3 * X.HIP), Math.round(X.HIP)].map((depth) => {
+      fresh();
+      fill(a, g, b, g + sci(40), M.STONE);
+      if (depth) fill(a, g, b, g + depth - 1, M.WATER);
+      const m = X.create(world, { x: a + sci(30) + 0.5, side: 'left', facing: 1, style: 'gothic' });
+      X.walk(m, 1);
+      run(0.5);
+      const starts = [];
+      let last = m.an.a, k = 0;
+      run(2.5, (tick) => { k = tick; if (m.an.a !== last) { last = m.an.a; if (m.an.a === first) starts.push({ x: m.x, t: tick * DT }); } });
+      const hops = starts.length - 1, s0 = starts[0], s1 = starts[starts.length - 1];
+      return { depth, hops, speed: hops > 0 ? (s1.x - s0.x) / (s1.t - s0.t) : 0, stride: hops > 0 ? (s1.x - s0.x) / hops : 0, ok: m.onGround && m.hp === X.ARMOUR };
+    });
+    fresh();
+    fill(a, g, b, g + sci(40), M.STONE);
+    const ratio = course.map((c) => c.speed / course[0].speed), want = course.map((c) => 1 - X.WADE_SLOW * Math.min(1, c.depth / X.HIP));
+    const ok = course.every((c) => c.hops >= 2 && c.ok) && ratio.every((q, i) => Math.abs(q / want[i] - 1) <= 0.1) && course.every((c) => Math.abs(c.stride / course[0].stride - 1) <= 0.05);
+    check(ok,
+      `wading: hopping on dry ground ${course[0].speed.toFixed(0)} cells/s; in water ${course[1].depth} deep (its knees) ${(ratio[1] * 100).toFixed(0)}% of that, ${course[2].depth} deep (its hips, ${X.HIP.toFixed(1)}) ${(ratio[2] * 100).toFixed(0)}% - wanted ${(want[1] * 100).toFixed(0)}% and ${(want[2] * 100).toFixed(0)}%; a hop ${course.map((c) => c.stride.toFixed(1)).join(' / ')} cells long (${course.map((c) => c.hops).join('/')} hops - its feet planted)`);
+  }
+}
+
 // 3. Jets: at the foot of a cliff higher than it leaps, a leap and its jets carry it up on to the
 // top; its fuel spent, it fills again on the ground.
 {

@@ -258,7 +258,7 @@ const pocket = (x, floor) => {
   U.goTo(world, s, xb + sci(40), world.groundTop[xb + sci(40)] - 1);
   let swum = false, out = -1;
   run(40, (k) => { swum = swum || s.swim; if (out < 0 && swum && !s.swim && s.onGround && !(s.wet > 0.3)) out = k; });
-  // (it may wade in its shallows - to its thighs - as near as it can get)
+  // (it may wade its shallows on its way, and stops at the nearest place no deeper than its knees)
   check(r && !r.reached && !swam && wettest < 0.6 && !t.dead && t.x < xa + sc(20) && t.onGround && swum && out >= 0 && !s.dead,
     `a lake 300 across with no way round: told to the far shore, no way is found (${r ? `reached ${r.reached}` : 'no route'}), and the trooper goes to the near shore and stops (${(t.x - xa).toFixed(0)} cells into its shallows, ${(wettest * 100).toFixed(0)}% under at the most, swam ${swam}); one thrown into the middle of it swims (${swum}) and walks out (${out >= 0 ? `in ${(out / 60).toFixed(1)} s` : 'never'})`);
   kill(t, s);
