@@ -53,9 +53,16 @@ const floodFraction = () => {
   return wet / tunnelCells;
 };
 const simStart = pwApp.simTimes.length;
+// (the wadeable lakes hold a fraction of the old water - the user's 2026-12-06 cap - so the
+// flood is judged against the water that EXISTS: more than half the lake must reach the tunnel
+// in the 5 s, up to the old 50%-of-the-tunnel where the lake could ever fill that much. The
+// stale 50%-flat read 12% on seed 7 and called healthy physics a leak.)
+let lakeWater = 0;
+for (let x = shoreL; x <= shoreR; x += 1) { let y = level; while ((PW.get(world, x, y) & 63) === M.WATER) { lakeWater += 1; y += 1; } }
 run(300);
 const flooded = floodFraction();
-check(flooded > 0.5, `tunnel under the lake floods >50% within 5 s (${(flooded * 100).toFixed(0)}%)`);
+const wantFlood = Math.min(0.5, 0.55 * lakeWater / tunnelCells);
+check(flooded > wantFlood, `tunnel under the lake floods with the lake's water within 5 s (${(flooded * 100).toFixed(0)}% of the tunnel; the lake's ${lakeWater} cells could fill ${(lakeWater / tunnelCells * 100).toFixed(0)}% at most, wanted > ${(wantFlood * 100).toFixed(0)}%)`);
 await view('sb-flood', bottomX, tunnelTop - sci(40), 4);
 run(300);
 const after = totalWater();
