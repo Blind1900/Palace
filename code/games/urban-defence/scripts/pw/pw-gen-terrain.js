@@ -1375,12 +1375,18 @@
       // on the dry bank, and any consumer reading x as the middle (pumps, risers, the pits'
       // walk) inherited the same lean)
       lake.x = (shoreLeft + shoreRight) / 2;
+      // (and the record's DEPTH tells the water's truth, not the bowl's cut: the silt clamp
+      // raised the bed, and a consumer rising to the recorded depth - a farm's water tip - sat
+      // buried in metres of silt under the real floor, never gripping; the farms read dry and
+      // no SM moved, with or without the metering)
+
       // (the wading cap is a GUARANTEE, not a design intention: a lake lying on a natural dip
       // stood deeper than its bowl's cut - PS measured seed 3's centre at 17 cells against a
       // designed 15 - so the bed is raised in the lake's own silt wherever the water would
       // stand deeper than WADE rows under its level. Rivers keep their channels: bridged
       // pockets, and the router walks troopers round over-waist water.)
       const WADE = 11;  // old-grid rows: the user's 'about 6 cells' cap with an engineering row in hand - the reduce and the probe round, and a 7 would read no-way at PS's hard chest limit of 6
+      lake.depth = Math.min(lake.depth, WADE);   // (the record tells the water's truth - see the note at the shores)
       for (let x = shoreLeft; x <= shoreRight; x += 1) {
         const ground = Math.round(surface[x]);
         if (ground <= level) continue;
