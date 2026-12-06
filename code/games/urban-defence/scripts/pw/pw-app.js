@@ -102,6 +102,12 @@
       { name: 'urban', label: 'Making the ground under the towns', when: () => wild() && PW.urban, run() {
         world.madeGround = PW.urban.lay(world);
       } },
+      // (the user's 2026-12-06: no void under road beds, steps and ramps - the whole map swept
+      // once after the made ground, before the overview bakes; the pave sweeps keep it clean
+      // at runtime)
+      { name: 'underpin', label: 'Filling under the beds', when: () => wild() && PW.settlementTools && PW.settlementTools.underpin, run() {
+        PW.settlementTools.underpin(world, 0, world.width - 1);
+      } },
       { name: 'overview', label: 'Drawing the map', run() {
         // With the world finally standing, every pump's cells become its repair print (N50).
         if (PW.capturePumpPrints && !gallery) PW.capturePumpPrints(world);

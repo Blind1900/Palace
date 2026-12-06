@@ -209,7 +209,10 @@
     {
       // (the user's answer, 2026-11-25: two of them lie round the great mountain, one at each of its
       // feet; a large map's third out in the open country of the first reach)
-      const extra = W >= 44000 ? 3 : 2;
+      // (counts grow with the map so density holds, the user's option A of 2026-12-05: the
+      // widened map - 28672 on this grid at the game scale - carries three; the labs' and the
+      // old narrow maps keep two)
+      const extra = W >= 26000 ? 3 : 2;
       const span = centre.half + 200;
       // (where its foot is crowded by a hill, a smaller lake, then one a little further out - seed 11's
       // feet each had a hill on them, and neither lake was laid)

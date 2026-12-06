@@ -210,6 +210,39 @@
       PW.setLayer(world, 'paint', x, y, rgb(course.color.map((v) => Math.round(v))));
     }
   }
+  // No void under the beds (the user's, 2026-12-06): a bed, step or ramp laid over a falling
+  // slope left a wedge of air beneath - roofed man-made, no back wall, drawn as a black cave
+  // and sitting as a water and stability trap under the road. The wedge is filled with made
+  // ground down to the land. What is NOT a wedge is left alone: a bridge spans on purpose; a
+  // tunnel, gallery or any owned or back-walled space is a room; water lies where it lies; and
+  // a fall deeper than the lane bank's cap is the land's own, a bridge's or a tunnel's job.
+  const MADE_ROOF = new Set([M.ASPHALT, M.ROADBED, M.FILL, M.SLAB, M.COURSE, M.FOUNDATION, M.CONCRETE]);
+  function underpin(world, xa, xb) {
+    const a = Math.max(1, Math.min(xa, xb)), b = Math.min(world.width - 2, Math.max(xa, xb));
+    // (the cap matches the seam width the lane bank hands over, not its depth cap: the shape's
+    // mid-slopes leave step-wedges of 40-50 rows under the forecourt roads, and the user's rule
+    // is that none is left; a fall deeper than this is a chasm for a bridge or a tunnel)
+    const CAP = Li(120);
+    for (let x = a; x <= b; x += 1) {
+      const g = world.groundTop[x];
+      let roof = -1;
+      for (let y = Math.max(1, g - Li(2)); y < Math.min(world.height - 2, g + Li(40)); y += 1) {
+        const id = PW.get(world, x, y) & 63;
+        if (id === M.BRIDGE) { roof = -1; break; }
+        if (MADE_ROOF.has(id) && !PW.getOwner(world, x, y)) roof = y;
+      }
+      if (roof < 0) continue;
+      let foot = roof + 1, clear = true;
+      while (foot < world.height - 2 && foot - roof <= CAP) {
+        const id = PW.get(world, x, foot) & 63;
+        if (id !== M.AIR) break;
+        if (PW.getOwner(world, x, foot) || (PW.getFlags(world, x, foot) & (FLAG.TUNNEL | FLAG.HOLLOW | FLAG.HATCH)) || PW.getLayer(world, 'back', x, foot)) { clear = false; break; }
+        foot += 1;
+      }
+      if (!clear || foot === roof + 1 || foot - roof > CAP) continue;
+      for (let y = roof + 1; y < foot; y += 1) PW.set(world, x, y, M.FILL | (PW.hash2(x, y) & 3) << 6, { quiet: true });
+    }
+  }
   // Where a run of road ends, its base and sub-base reach on under the ground beside it, battered
   // back at about 1:1.2 (deeper rows reach further).
   function flareRoadBase(world, end, side, top, style) {
@@ -269,6 +302,9 @@
         PW.setFlag(world, x, y, FLAG.ROAD);
       }
     }
+    // (every pave sweep re-checks its own span for wedges: gen and the lane-keeper's repaves
+    // go through here alike)
+    underpin(world, x0 - Li(12), x1 + Li(12));
   }
   // Runways by faction: modern - pale concrete slabs with white markings and blue edge lights;
   // asian - dark asphalt with a yellow dashed centre line and white edges, amber lights; gothic -
@@ -1604,5 +1640,5 @@
 
   PW.generateSettlements = generateSettlements;
   PW.capturePumpPrints = capturePumpPrints;
-  PW.settlementTools = { terracePad, paveStreet, paveRunway, carveBox, ladder, tunnelLamps, sowField, drawCrop, recountField, fieldY, TUNNEL, PAVING, PAD_DEPTH };
+  PW.settlementTools = { terracePad, paveStreet, paveRunway, carveBox, ladder, tunnelLamps, sowField, drawCrop, recountField, fieldY, underpin, TUNNEL, PAVING, PAD_DEPTH };
 })();
