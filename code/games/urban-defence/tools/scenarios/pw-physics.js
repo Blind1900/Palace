@@ -108,7 +108,9 @@ const touched = [];
 const blocks = [[M.STONE, 'stone'], [M.SOIL, 'soil'], [M.FILL, 'made ground']];
 blocks.forEach(([kind, name], k) => {
   const zone = layout.wilds[k % layout.wilds.length];
-  const bx = Math.round((zone.x0 + zone.x1) / 2) + (k >= layout.wilds.length ? sci(400) : 0), by = world.groundTop[bx] + sci(700);
+  // (inside the world's floor: where the zone's middle is a lake's bowl - WGM's interchangeable slots,
+  // 2026-12-06 - 700 under its bed fell past the bottom of the world, and the stone block was never laid)
+  const bx = Math.round((zone.x0 + zone.x1) / 2) + (k >= layout.wilds.length ? sci(400) : 0), by = Math.min(world.groundTop[bx] + sci(700), world.height - sci(100));
   for (let y = by - sci(90); y <= by + sci(90); y += 1) for (let x = bx - sci(120); x <= bx + sci(120); x += 1) PW.set(world, x, y, kind, { quiet: true });
   pwApp.explode(bx, by, sc(48), 1.1);
   touched.push([bx, sci(600)]);
