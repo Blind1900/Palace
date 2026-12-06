@@ -227,7 +227,12 @@
     return p;
   }
   // Sandbag wall: staggered courses of filled bags (0.7 x 0.28 m), flat on the ground.
+  // (man-sized cover shrinks with the units, the user's 2026-12-06: with PS's shrink in the
+  // tree - PW.uci present - the wall drops a course at the game scale, its top at 4 cells:
+  // the shrunk standing muzzle (5.7) fires over it, the crouched (2.7) hides behind it.
+  // Without uci, and always at scale 1, it stands as it always has.)
   function sandbags(random, bags = 4, courses = 3) {
+    if (SCALE_K > 1 && PW.uci) courses = Math.max(2, Math.round(courses / 1.5));
     const W = bags * 10 + 5, H = courses * 4;
     const p = createProp(W, H);
     const seed = random.int(1, 1e9);
