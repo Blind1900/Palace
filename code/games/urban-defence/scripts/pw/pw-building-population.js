@@ -139,12 +139,14 @@
           }
           c.doors.push({ x: side < 0 ? span.left : span.right, side, top: fRow - S.DOOR_H, bottom: fRow - 1 });
         } else {
-          // Side window through the wall thickness. The sill obeys the muzzle (PS's rule,
-          // 2026-12-06: sill <= muzzle, measured floor to the window's bottom open row): at the
-          // game scale the band reaches down to 10 old rows - 5 cells - under both today's
-          // muzzle (8.5) and the shrunk one (5.7); at scale 1 the 12 it always had sits under
-          // the k1 muzzle's 17 and stays.
-          const winTop = fRow - 29, winBottom = fRow - (((PW.SCALE && PW.SCALE.k) || 1) > 1 ? 10 : 12);
+          // Side window through the wall thickness. The band obeys the man (PS's re-measure,
+          // 2026-12-06: the old probe read the record's centre row, and the build always let a
+          // standing man fire out - the real spec is the SHRINK's): at the game scale with the
+          // shrink (PW.uci present) the band is heights 4-9 over the feet row - rows fRow-20 to
+          // fRow-10 on this grid - bottom one under the shrunk muzzle (5), top over the shrunk
+          // eye (6); before the shrink, and always at scale 1, the 12-29 it always had.
+          const shrunk = ((PW.SCALE && PW.SCALE.k) || 1) > 1 && PW.uci;
+          const winTop = fRow - (shrunk ? 20 : 29), winBottom = fRow - (shrunk ? 10 : 12);
           for (let d = 0; d < span.wall; d += 1) {
             const x = outer - side * d;
             for (let y = winTop; y <= winBottom; y += 1) {
