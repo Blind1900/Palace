@@ -125,7 +125,22 @@ const clearTrees = (x, r = sc(120), always = false) => {
 // on it, a turret fires a burst at it; a right click is not theirs.
 {
   fresh();
-  const zone = layout.wilds[0], x = Math.round((zone.x0 + zone.x1) / 2), gy = world.groundTop[x] - 1;
+  // (the shape batch put a LAKE in wilds[0]'s middle - the interchangeable slots - and a turret
+  // set on the shore's loose sand rightly falls off its base, N103 working: the course walks
+  // the zone for dry SOLID ground first, then levels it, the way pw-fire levels its meadow)
+  const zone = layout.wilds[0];
+  let x = Math.round((zone.x0 + zone.x1) / 2);
+  const dry = (cx) => {
+    for (let d = -sci(300); d <= sci(700); d += sci(20)) {
+      const q = Math.max(1, Math.min(world.width - 2, cx + d));
+      const id = PW.get(world, q, world.groundTop[q]) & 63;
+      if (id === M.WATER || id === M.SAND) return false;
+    }
+    return true;
+  };
+  for (let probe = 0; probe < 40 && !dry(x); probe += 1) x = Math.round(zone.x0 + sci(400) + (probe + 1) * sci(120));
+  if (PW.settlementTools && PW.settlementTools.terracePad) PW.settlementTools.terracePad(world, x - sci(60), x + sci(600), world.groundTop[x]);
+  const gy = world.groundTop[x] - 1;
   const L = D.create(world, { type: 'launcher', x, y: gy, side: 'left', facing: 1 });
   const Tu = D.create(world, { type: 'turret', x: x + sci(200), y: world.groundTop[x + sci(200)] - 1, side: 'left', facing: 1 });
   const salvos = D.stats.salvos, fired = [], fireWas = S.fire;
