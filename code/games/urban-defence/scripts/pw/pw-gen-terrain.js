@@ -110,7 +110,7 @@
           // (its bowl and shore stay within its share of the zone, and well clear of the sites)
           const x = mid + random.range(-0.08, 0.08) * share;
           const room = Math.min(x - from, from + share - x, x - zone.x0 - 300, zone.x1 - 300 - x) / 1.3;
-          lakes.push({ x, half: Math.max(160, Math.min(room, random.range(320, 600))), depth: random.range(8, 12) });   // (wadeable THROUGH at the user's cap: 6 cells at the game scale - chest on the shrunk trooper, PS's 0.75 wade limit; the fill clamps the guarantee)
+          lakes.push({ x, half: Math.max(160, Math.min(room, random.range(320, 600))), depth: random.range(60, 90) });   // (the BOWL cuts deep - a cut shallower than the land's own roughness left seed 7 with no basin at all, the shore walk stopping at the first poking column; the WATER stays wadeable: the fill's silt clamp holds it to the user's cap)
         } else if (part === 'river') {
           // A broad flat valley floor with a braided river across its middle: shallow channels
           // parting and rejoining round gravel bars.
@@ -213,15 +213,15 @@
       centre = { kind: 'mountain', x: cx, half, height };
     } else {
       const half = Math.min((c1 - c0) / 2 - 120, 900 + crest(2) * 300);
-      lakes.push({ x: cx, half, depth: 12, centre: true });   // (the great lake wadeable through too, its breadth the barrier)
+      lakes.push({ x: cx, half, depth: 90, centre: true });   // (a real basin; the silt clamp keeps the water at the cap, its breadth the barrier)
       centre = { kind: 'lake', x: cx, half };
     }
     sites.splice(2, 1);
     wilds.splice(1, 2, { x0: wilds[1].x0, x1: wilds[2].x1 });
     // A pond beside each base for its farms, on the outer side (ankle-deep since the user's
     // 2026-12-06 wading rule - a farm pond was never for swimming).
-    lakes.push({ x: sites[0].x0 - margin * 0.5 + 40, half: 180, depth: 6, pond: true });
-    lakes.push({ x: sites[sites.length - 1].x1 + margin * 0.5 - 40, half: 180, depth: 6, pond: true });
+    lakes.push({ x: sites[0].x0 - margin * 0.5 + 40, half: 180, depth: 24, pond: true });
+    lakes.push({ x: sites[sites.length - 1].x1 + margin * 0.5 - 40, half: 180, depth: 24, pond: true });
     // N136 (the user's, 2026-11-24): two or three more lakes by the map's size, in the open country
     // between the bases and the neutral towns (and on a large map one more in the middle reach): each
     // 300-700 across, clear of the mountains and the hills' crests (drawn from hashes - the layout's
@@ -243,7 +243,7 @@
         && lakes.every((l) => Math.abs(x - l.x) > l.half + half + 400)
         && sites.every((s) => x + half + 200 < s.x0 || x - half - 200 > s.x1);
       reaches.forEach((r0, k) => {
-        const want = Math.round(150 + crest(40 + k) * 200), depth = Math.round(9 + crest(50 + k) * 2);
+        const want = Math.round(150 + crest(40 + k) * 200), depth = Math.round(55 + crest(50 + k) * 15);
         const tries = [];
         for (const more of r0.out ? [0, 900] : [0]) for (let half = want; half >= 120; half = half > 120 && half - 40 < 120 ? 120 : half - 40) {
           tries.push({ r: r0.out < 0 ? { x0: r0.x0 - more, x1: r0.x1 } : { x0: r0.x0, x1: r0.x1 + more }, half });
@@ -270,7 +270,7 @@
           for (let t = 0; t < 24; t += 1) {
             const x = Math.round(zone.x0 + (zone.x1 - zone.x0) * (0.5 + (t % 2 ? -1 : 1) * Math.ceil(t / 2) * 0.04));
             if (x - half < zone.x0 + 150 || x + half > zone.x1 - 150 || !clear(x, half)) continue;
-            lakes.push({ x, half, depth: Math.round(9 + crest(60 + w) * 2), added: true });
+            lakes.push({ x, half, depth: Math.round(55 + crest(60 + w) * 15), added: true });
             laidCount += 1; break;
           }
         }
