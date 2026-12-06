@@ -93,6 +93,17 @@
       devices: canvas.devices.map((d) => ({ ...pt(d), base: d.base && { ...d.base, x0: d.base.x0 + ox, x1: d.base.x1 + ox, y: d.base.y + oy } })),
       windows: canvas.windows.map(pt), storage: (canvas.storage || []).map(pt),
       hatches: (canvas.hatches || []).map((h) => ({ x0: h.x0 + ox, x1: h.x1 + ox, y0: h.y0 + oy, y1: h.y1 + oy })),
+      // The STRIKE BAND (2026-12-06, for PS's drones): the solid storeys a warhead should meet -
+      // from a storey over the highest floor down to the lowest floor above the ground line -
+      // excluding the crown, spire or glazing above and the gate hall's open mouth below. A
+      // kamikaze aimed in this band meets structure on every variant; drawn from the floors'
+      // records themselves, so it needs no per-style table and no world cells.
+      strikeBand: (() => {
+        const fs = canvas.floors.filter((f) => f.y <= canvas.ground).map((f) => f.y + oy);
+        if (!fs.length) return null;
+        const top = Math.min(...fs), bottom = Math.max(...fs);
+        return { top: Math.max((canvas.body ? canvas.body.top + oy : top) + 2, top - 24), bottom };
+      })(),
       // N3 vehicle rule: the gate piers at grade (kept structure a friendly hull may pass;
       // the pass-through physics is the tanks' half, keyed off these spans)
       gates: (canvas.gates || []).map((q) => ({ x: q.x + ox, y0: q.y0 + oy, y1: q.y1 + oy })).concat(stamp.posts || []),   // (N124: and the posts under a raised deck)
