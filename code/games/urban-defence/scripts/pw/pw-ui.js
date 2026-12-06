@@ -84,7 +84,8 @@
   // drawn straight and even. A URL still skips
   // it all (start=versus|watch|test, side=, map=, style=, seed=) - the suites and a shared link do.
   // (maps: wide rectangles, four thousand cells tall - Terraria's shape; the old names still read)
-  const MAPS = { small: 24064, medium: 36096, large: 48128 };
+  // (the world-shape batch, 2026-12-06: every size 39% wider with the default, chunk-clean)
+  const MAPS = { small: 33472, medium: 50176, large: 66944 };
   const MAP_ALIAS = { laptop: 'small', standard: 'medium' };
   const MAP_TIME = { small: '5-10 MIN', medium: '10-20 MIN', large: '20+ MIN' };
   // (the aesthetics by letter - the user's: R for asian, B for modern, P for gothic)
