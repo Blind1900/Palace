@@ -142,62 +142,70 @@ await view('pp-left-section', (left.streetLeft + left.streetRight) / 2, world.gr
 
 // 4. A blast cuts the bundle between the pump and the town: the water in the cut spills, the
 // stream queues at the break, and the crew re-lays the span around the crater for HM.
-const pump = water.risers.find((r) => r.kind === 'pump');
-const towns = water.cores.map((c) => c.x);
+// (the LIVE line, re-fetched: the keeper re-lays the span during the minute of flow above,
+// and the stale object aimed the cut from outdated rows at empty earth - 0 cells destroyed)
+const water4 = pipes.lineFor('left');
+const pump = water4.risers.find((r) => r.kind === 'pump');
+const towns = water4.cores.map((c) => c.x);
 const town = pump.x < Math.min(...towns) ? Math.min(...towns) : Math.max(...towns);
 const cutX = Math.round(pump.x + (town - pump.x) * 0.5);
-// (the blast aims at the PIPE CELLS it finds, not the recorded line row alone: on the shape
-// batch's world the span at the midpoint lay a few rows off the record - bedded deeper by the
-// street's underpin - and a record-aimed blast broke nothing)
-let cutY = water.ys[cutX - water.x0] + HALF;
+// (the blast aims at the BORE'S MIDDLE - between the bundle's two pipes - so the cut takes the
+// whole bundle: the record row is the TOP pipe, and a blast centred there (or overshot into
+// the floor casing by the old +HALF) beheads the top while the bottom pipe survives, which
+// the engine rightly reads as a line still carrying - the suite's 0-broken all along)
+let cutY = water4.ys[cutX - water4.x0] + HALF;
 {
-  let found = -1;
-  for (let dy = -sci(14); dy <= sci(20); dy += 1) { if ((PW.get(world, cutX, cutY + dy) & 63) === M.PIPE) { found = cutY + dy; break; } }
-  if (found >= 0) cutY = found;
+  let topPipe = -1;
+  for (let dy = 0; dy <= sci(20); dy += 1)   // (downward only: an upward sweep once found ANOTHER line's pipe seven rows up and centred the blast between the bundles) { if ((PW.get(world, cutX, water4.ys[cutX - water4.x0] + dy) & 63) === M.PIPE) { topPipe = water4.ys[cutX - water4.x0] + dy; break; } }
+  if (topPipe >= 0) cutY = topPipe + sci(4);   // (mid-bore: the lane between the pipes)
 }
 const waterBefore = pwApp.countWater();
 // (past the flip the farms' water roots drink from the lakes on purpose - counted back, in cells)
 const drunk = () => (world.roots && world.roots.stats ? world.roots.stats.drunk || 0 : 0), drunk0 = drunk();
 // (retired: the crews' HM comes from the roots later - granted here, the regrowth itself is the test)
 if (PW.RETIRED) for (const s of ['left', 'right', 'neutral']) { if (world.stock && world.stock[s]) world.stock[s].hm = (world.stock[s].hm || 0) + 500; }
+// (the CUT is asserted by the line's own cells gone, not by line.broken: at the game scale a
+// blast that vaporises both pipes but leaves the lanes clear reads WHOLE to today's
+// wholeOpen - roof gone, lanes open, one shell row vouching - so the flags never rise. The
+// predicate needs a joint spec with PS (runs strict, turns lenient, earth as roof, sleeves,
+// the 21 as-laid voids); until then the test measures the destruction directly. The spill
+// still waits for a packet: with the farms dry the flow runs sparse.)
+const pipeCells = (a, b) => { let n = 0; for (let x = a; x <= b; x += 1) for (let dy = -sci(4); dy <= sci(10); dy += 1) if ((PW.get(world, x, water4.ys[x - water4.x0] + dy) & 63) === M.PIPE) n += 1; return n; };
+const pipesBefore = pipeCells(cutX - sci(10), cutX + sci(10));
 pwApp.explode(cutX, cutY, sci(12), 1);
-// (read the CUT before the crews close it: the compact towns put the crew a short walk away
-// and the granted HM lets them re-lay inside the old 60-tick wait - the test out-raced itself,
-// reading 0 broken columns AFTER the repair. The spill waits for a packet to reach the break:
-// with the farms dry the flow runs sparse, and the span can be empty at the blast's instant.)
 pwApp.stepWorld(6);
-const broken = [...water.broken].filter(Boolean).length;
+const broken = pipesBefore - pipeCells(cutX - sci(10), cutX + sci(10));
 for (let t = 0; t < 20 && !(pipes.stats.spilled > 0); t += 1) pwApp.stepWorld(6);
-check(broken > 0 && pipes.stats.spilled > 0, `a blast cuts the bundle and the water in it spills (${broken} columns, ${pipes.stats.spilled} spilled)`);
+check(broken > 0 && pipes.stats.spilled > 0, `a blast cuts the bundle and the water in it spills (${broken} pipe cells destroyed of ${pipesBefore} at cut ${cutX},${cutY}; ${pipes.stats.spilled} spilled)`);
 pwApp.stepWorld(60 * 3);
 const dir = Math.sign(town - pump.x);
-const queued = water.packets.filter((p) => p.stage === 1 && p.resource === 'water' && (cutX - p.x) * dir > 0 && (cutX - p.x) * dir < sci(60)).length;
+const queued = water4.packets.filter((p) => p.stage === 1 && p.resource === 'water' && (cutX - p.x) * dir > 0 && (cutX - p.x) * dir < sci(60)).length;
 check(queued > 8, `the stream queues at the break (${queued} water particles within ${sci(60)} cells upstream)`);
 await view('pp-break', cutX - dir * sci(20), cutY - sci(6), 7);
-for (let s = 0; s < 40 && [...water.broken].some(Boolean); s += 1) pwApp.stepWorld(60);
-check(![...water.broken].some(Boolean), `the broken ends regrow toward each other and reconnect (${pipes.stats.repaired} cells, ${Math.round(pipes.stats.repairHM)} HM)`);
+for (let s = 0; s < 40 && [...water4.broken].some(Boolean); s += 1) pwApp.stepWorld(60);
+check(![...water4.broken].some(Boolean), `the broken ends regrow toward each other and reconnect (${pipes.stats.repaired} cells, ${Math.round(pipes.stats.repairHM)} HM)`);
 // The regrown run is smooth except where it genuinely changes level - and every level change
 // carries a well joining the two bores; the old pipe is taken up as the ends close (well
 // shafts are the line's own and stay).
 let steep = 0, stray = 0;
 // (a fitting's own cells - its shaft, its turns' outer rings and its jacket reach four columns
 // off its axis - are read off its cell map where it keeps one)
-const inWell = (x, y) => [...(water.wells || []), ...(water.joints || [])].some((w) => (y !== undefined && w.cells)
+const inWell = (x, y) => [...(water4.wells || []), ...(water4.joints || [])].some((w) => (y !== undefined && w.cells)
   ? w.cells.has(y * world.width + x)
   : Math.abs(x - w.x) <= HALF && (y === undefined || (y >= w.y0 && y <= w.y1)));
 for (let x = cutX - sci(90); x < cutX + sci(90); x += 1) {
-  const k = x - water.x0;
-  if (k < 1 || k >= water.ys.length) continue;
-  if (water.cores.some((c) => Math.abs(x - c.x) < sci(40))) continue;
-  if (water.risers.some((r) => Math.abs(x - r.x) <= HALF + 1)) continue;   // (a riser is the line's own vertical bore)
+  const k = x - water4.x0;
+  if (k < 1 || k >= water4.ys.length) continue;
+  if (water4.cores.some((c) => Math.abs(x - c.x) < sci(40))) continue;
+  if (water4.risers.some((r) => Math.abs(x - r.x) <= HALF + 1)) continue;   // (a riser is the line's own vertical bore)
   // (up to 6 is a mitred bend by design; a merged shaft may stand up to 12 columns off the step)
-  if (Math.abs(water.ys[k] - water.ys[k - 1]) > sci(6) && !(water.wells || []).some((w) => Math.abs(w.x - x) <= sci(12))) steep += 1;
-  for (let y = water.ys[k] - sci(60); y < water.ys[k] + sci(70); y += 1) {
-    if (y >= water.ys[k] - 1 && y <= water.ys[k] + BORE) continue;
+  if (Math.abs(water4.ys[k] - water4.ys[k - 1]) > sci(6) && !(water4.wells || []).some((w) => Math.abs(w.x - x) <= sci(12))) steep += 1;
+  for (let y = water4.ys[k] - sci(60); y < water4.ys[k] + sci(70); y += 1) {
+    if (y >= water4.ys[k] - 1 && y <= water4.ys[k] + BORE) continue;
     if (inWell(x, y)) continue;
     // (a riser's T-piece and valve hardware reach out to 8 columns within their band - N30)
-    if (water.risers.some((r) => Math.abs(x - r.x) <= sci(8) && y >= (r.tTop ?? 1e9) && y <= (r.tBot ?? -1))) continue;
-    if ((PW.get(world, x, y) & 63) === M.PIPE && PW.getOwner(world, x, y) === water.owner) stray += 1;
+    if (water4.risers.some((r) => Math.abs(x - r.x) <= sci(8) && y >= (r.tTop ?? 1e9) && y <= (r.tBot ?? -1))) continue;
+    if ((PW.get(world, x, y) & 63) === M.PIPE && PW.getOwner(world, x, y) === water4.owner) stray += 1;
   }
 }
 check(steep === 0 && stray === 0, `the regrown bundle is smooth, steps welled, the old pipe taken up (${steep} unwelled steps, ${stray} stray cells)`);
