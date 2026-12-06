@@ -156,11 +156,19 @@
     // hills" relaxes by map size. Each side of the centre keeps its best ranges standing:
     // one on a small map, two on the standard, three on a large - plus the centre itself;
     // the rest still wear down to the rolling hills N133 wanted.)
-    const PER_SIDE = W >= 34000 ? 3 : W >= 26000 ? 2 : 1;
+    // (the checklist's count, 2026-12-06 late: a LARGE map carries four free massifs plus the
+    // centre - two kept a side, and if the zones' rolls leave a side short, the next-best range
+    // of either side stands instead, so the four are reached whenever four qualify)
+    const PER_SIDE = W >= 26000 ? 2 : 1;
+    const TARGET = W >= 34000 ? 4 : 0;
+    const qualifies = (m) => m.x - m.half >= flatL && m.x + m.half <= flatR && (m.x + m.half < c0 || m.x - m.half > c1);
     for (const half of [-1, 1]) {
-      const best = mountains.filter((m) => (m.x - cx) * half > 0 && m.x - m.half >= flatL && m.x + m.half <= flatR && (m.x + m.half < c0 || m.x - m.half > c1))
-        .sort((p, q) => q.height - p.height);
+      const best = mountains.filter((m) => (m.x - cx) * half > 0 && qualifies(m)).sort((p, q) => q.height - p.height);
       for (const m of best.slice(0, centreMountain ? PER_SIDE : Math.max(1, PER_SIDE))) keep.add(m);
+    }
+    if (TARGET) for (const m of mountains.filter((m) => !keep.has(m) && qualifies(m)).sort((p, q) => q.height - p.height)) {
+      if (keep.size >= TARGET) break;
+      keep.add(m);
     }
     for (let i = mountains.length - 1; i >= 0; i -= 1) {
       const m = mountains[i], a = m.x - m.half, b = m.x + m.half;
