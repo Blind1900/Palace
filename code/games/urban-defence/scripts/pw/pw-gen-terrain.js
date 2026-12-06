@@ -27,10 +27,16 @@
     // today's rows - the land's line at 0.44 would put the tallest peaks off the top. Past the
     // default it sits low enough for the centre mountain's full height (1300) under its 260 of sky,
     // the rest of the height going underground: the bottom trim, folded in)
-    const SCW = (PW.SCALE && PW.SCALE.world) || 1;
-    const baseY = SCW > 1 ? Math.round(Math.max(world.height * 0.44, Math.min(1560, world.height * 0.75)))
-      : Math.round(world.height * 0.44);
-    const baseWidth = 2600, neutralWidth = 1500, margin = 420;
+    // (the world-shape batch, the user's numbers of 2026-12-06. The generator works on the
+    // k-times grid in old-cell units and is reduced after - see pw-app's terrain stage - so the
+    // numbers here are old cells: the flat floor sits 520 rows over the world's bottom on this
+    // grid, 260 at the game scale after the reduce; the same shape stands at either scale,
+    // scale 1 exactly double the game's rows)
+    const baseY = world.height - 520;
+    // (the margin clears the shape's rim band - the outer 7.5% a side - so the end capitals
+    // stand on the mid slope, not cut into the edge walls: a site terrace inside the band cut
+    // the wall off and the grade pass combed the rim down from its plateau)
+    const baseWidth = 2600, neutralWidth = 1500, margin = Math.max(420, Math.round(W * 0.0775) + 150);
     const wild = (W - 2 * margin - 2 * baseWidth - 3 * neutralWidth) / 4;
     const sites = [];
     let cursor = margin;
@@ -60,8 +66,11 @@
     // A massif: a pyramid peak on a broad base (straight flanks of about 34-41 degrees), spurs on
     // its flanks, and low rounded foothills easing it into the flat at its feet.
     const massif = (center, room) => {
-      const height = random.range(560, 1050) * Math.min(1, 0.45 + room / 2600);
-      const half = Math.min(room * 0.56, height * random.range(1.15, 1.5));
+      // (mountains 69% larger, the user's 2026-12-05 ruling in its accepted form: the growth is
+      // mostly bulk and width - height about a fifth more, held under the sky cap - the peaks
+      // taking more of the lower sky, the headroom now sci(300))
+      const height = Math.min(random.range(560, 1050) * 1.2 * Math.min(1, 0.45 + room / 2600), baseY - 300);
+      const half = Math.min(room * 0.72, height * random.range(1.5, 1.95));
       const peaks = [{ x: center, height, left: half * random.range(0.85, 1.1), right: half * random.range(0.85, 1.1),
         shape: random.range(1.0, 1.22), kind: 'pyramid' }];
       for (let s = random.int(0, 2); s > 0; s -= 1) {
@@ -167,8 +176,15 @@
     let centre;
     if (centreMountain) {
       const tallest = 1000;
-      const height = Math.min(baseY - 260, tallest * (1.15 + crest(2) * 0.15)), half = (c1 - c0) / 2;
-      const peaks = [{ x: cx, height, left: half * (0.86 + crest(3) * 0.1), right: half * (0.86 + crest(4) * 0.1), shape: 1.05 + crest(5) * 0.12, kind: 'pyramid' }];
+      // (the user's 2026-12-06 option A: the sky headroom is 300 old-grid rows - 150 at the game
+      // scale - and the centre peak stands about 76 game rows over the edge walls. The peak is
+      // PINNED to the cap: a low roll once left the rim walls out-topping it, the sketch upside
+      // down. The seeds still vary its flanks, spurs and crest.)
+      const height = baseY - 300, half = (c1 - c0) / 2;
+      // (the main cone is laid at a slope the grade comb passes - a shape over 1 steepens the
+      // tip past 38 degrees and the comb shaved the summit by a different cut each seed, leaving
+      // the rim walls above the peak; straight flanks wide enough hold the designed row)
+      const peaks = [{ x: cx, height, left: Math.max(half * 0.86, height / 0.72), right: Math.max(half * 0.86, height / 0.72), shape: 1.0, kind: 'pyramid' }];
       for (const side of [-1, 1]) {
         peaks.push({ x: cx + side * half * (0.32 + crest(6 + side) * 0.18), height: height * (0.5 + crest(8 + side) * 0.18),
           left: half * 0.42, right: half * 0.42, shape: 1.1, kind: 'pyramid' });
@@ -278,14 +294,31 @@
     // swells and hills all through, more height to them, never a full mountain and never a slope a
     // man or a hull balks at (the grade limit below holds every column to LAND_GRADE off the
     // mountains). The sites' levels follow the valley down.
-    const VALLEY = 420;
-    const valley = layout.valley = (x) => { const u = 2 * x / (W - 1) - 1; return VALLEY * u * u; };
+    // The world's shape (the user's pick of 2026-12-06, from their sketch): a long flat floor
+    // through the middle 45% of the map, carrying the centre mountain and the lakes; a steady
+    // slope over the next 20% a side; and a steep edge wall over the outer 7.5%, the rim topping
+    // out sci(1332) rows - 666 at the game scale - over the floor. The rim band is cliff country
+    // (see gradeAt and the hills' damping): the walls stand instead of being combed down to
+    // rolling-country grade.
+    const MID_RISE = 600, RIM_RISE = 732;   // (old-grid rows: 300 and 366 at the game scale)
+    const valley = layout.valley = (x) => {
+      const u = Math.abs(2 * x / (W - 1) - 1);
+      if (u <= 0.45) return 0;
+      if (u <= 0.85) { const t = (u - 0.45) / 0.4; return MID_RISE * t * t * (3 - 2 * t); }
+      return MID_RISE + RIM_RISE * Math.pow((u - 0.85) / 0.15, 1.6);
+    };
+    // (how deep into the rim band a column stands: 0 off it, 1 at the map's edge)
+    const rimT = (x) => { const u = Math.abs(2 * x / (W - 1) - 1); return u <= 0.85 ? 0 : (u - 0.85) / 0.15; };
+    layout.rimT = rimT;
     if (!layout.valleyLevels) { layout.valleyLevels = true; for (const site of layout.sites) site.level = Math.round(site.level - valley((site.x0 + site.x1) / 2)); }
     for (let x = 0; x < W; x += 1) {
       // (N133: the land's own rise and fall gradual - the short swells and the fine roughness
       // that made steps a man or a hull balks at stay small; the long swells carry the height)
+      // (over the rim band the rolling hills fade out - cliffs don't roll, and no swell may eat
+      // the sci(300) of air the rim tops are promised)
+      const rimDamp = 1 - 0.9 * smooth(rimT(x));
       let y = layout.baseY - valley(x)
-        - hills[0](x) * 190 - hills[1](x) * 130 - hills[2](x) * 28 - hills[3](x) * 5 - hills[4](x) * 1;
+        - (hills[0](x) * 190 + hills[1](x) * 130 + hills[2](x) * 28 + hills[3](x) * 5 + hills[4](x) * 1) * rimDamp;
       for (const m of layout.mountains) {
         let lift = 0;
         for (const peak of m.peaks) {
@@ -303,11 +336,15 @@
         // Cliff bands on the upper flanks: the harder beds stand out as ledges over steep risers.
         const band = 34 + 12 * (bands(m.seed) + 1);
         const q = lift / band, terraced = band * (Math.floor(q) + Math.pow(q - Math.floor(q), 2.2));
-        lift += (terraced - lift) * 0.5 * smooth((lift / m.height - 0.3) / 0.3);
+        // (the centre peak holds its summit: terracing and roughness fade out over its top fifth,
+        // so the realized peak lands at the user's row - the wear once left the rim walls above
+        // it on two of three seeds - while its flanks keep the full treatment)
+        const summitHold = m.centre ? smooth((lift / m.height - 0.82) / 0.1) : 0;
+        lift += (terraced - lift) * 0.5 * smooth((lift / m.height - 0.3) / 0.3) * (1 - summitHold);
         // Rough, multi-scale edges; crags (sharp-crested knobs) more the higher up.
         const c = 1 - Math.abs(crags(x + m.seed));
-        const rough = 1 + ridge(x + m.seed) * 0.1 + ridgeFine(x - m.seed) * 0.04 + hills[4](x * 3 + m.seed) * 0.012
-          + c * c * c * 0.05 * smooth(lift / m.height / 0.6);
+        const rough = 1 + (ridge(x + m.seed) * 0.1 + ridgeFine(x - m.seed) * 0.04 + hills[4](x * 3 + m.seed) * 0.012
+          + c * c * c * 0.05 * smooth(lift / m.height / 0.6)) * (1 - summitHold);
         y -= lift * rough;
         liftSum[x] += lift * rough;
         relief[x] = Math.max(relief[x], Math.min(1, lift / m.height));
@@ -317,9 +354,7 @@
         const t = Math.abs(x - hl.x) / hl.half;
         if (t < 1) y -= hl.height * Math.pow(1 - smooth(t), hl.peaks[0].shape);
       }
-      // Edges of the map rise into hills.
-      const edge = Math.min(x, W - 1 - x);
-      if (edge < 380) y -= Math.pow(1 - edge / 380, 2) * 260;
+      // (the old edge-hill rise is folded into the shape's rim: the valley() above carries it)
       raw[x] = y;
     }
     // A pocket of flat land lies at the land's own height: a valley floor at the mean of the
@@ -354,7 +389,10 @@
     // degree it measured 45 over eight columns, past what a tank climbs)
     const TANK_SLOPE = LAND_SLOPE;
     const GRADE = Math.tan((TANK_SLOPE - GRADE_MARGIN) * Math.PI / 180), LAND_GRADE = 0.45;
-    const gradeAt = (x) => (relief[x] > 0.02 ? GRADE : LAND_GRADE);
+    // (the rim band grades as mountain country - its average flank is ~32 degrees, legal under
+    // the valley-wall rule at the map's outer edges; rolling-country grade would comb the walls
+    // flat, which is what buried the first mock's rim)
+    const gradeAt = (x) => (relief[x] > 0.02 || rimT(x) > 0 ? GRADE : LAND_GRADE);
     for (let x = 1; x < W; x += 1) { const g = gradeAt(x); if (surface[x] < surface[x - 1] - g) surface[x] = surface[x - 1] - g; }
     for (let x = W - 2; x >= 0; x -= 1) { const g = gradeAt(x); if (surface[x] < surface[x + 1] - g) surface[x] = surface[x + 1] - g; }
     for (let x = 0; x < W; x += 1) {
