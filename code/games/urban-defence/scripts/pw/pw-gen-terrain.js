@@ -36,7 +36,7 @@
     // (the margin clears the shape's rim band - the outer 7.5% a side - so the end capitals
     // stand on the mid slope, not cut into the edge walls: a site terrace inside the band cut
     // the wall off and the grade pass combed the rim down from its plateau)
-    const baseWidth = 2600, neutralWidth = 1500, margin = Math.max(420, Math.round(W * 0.0775) + 150);
+    const baseWidth = 2600, neutralWidth = 1500, margin = Math.max(420, Math.round(W * 0.062) + 150);
     const wild = (W - 2 * margin - 2 * baseWidth - 3 * neutralWidth) / 4;
     const sites = [];
     let cursor = margin;
@@ -122,7 +122,9 @@
               half: random.range(0.22, 0.34) * span / n, depth: random.range(14, 26), river: true });
           }
         } else {
-          const count = part === 'peak' ? 1 : share > 2600 ? random.int(2, 3) : 2;
+          // (more mountains with the map, the user's 2026-12-06 revision: a range's share
+          // raises its count - a large map's wilds carry six to eight free massifs in all)
+          const count = part === 'peak' ? 1 : Math.max(2, Math.round(share / 1800) + (share > 2600 ? random.int(0, 1) : 0));
           for (let k = 0; k < count; k += 1) massif(from + share * (k + 0.5) / count + random.range(-0.08, 0.08) * share / count, share / count);
         }
       });
@@ -150,12 +152,15 @@
     const hills = [];
     // (the high ones kept, when the centre is a lake: the tallest range on each side of it)
     const keep = new Set();
-    if (!centreMountain) {
-      for (const half of [-1, 1]) {
-        const best = mountains.filter((m) => (m.x - cx) * half > 0 && m.x - m.half >= flatL && m.x + m.half <= flatR && (m.x + m.half < c0 || m.x - m.half > c1))
-          .sort((p, q) => q.height - p.height)[0];
-        if (best) keep.add(best);
-      }
+    // (the user's revision, 2026-12-06 evening: MORE true mountains - N133's "ranges worn to
+    // hills" relaxes by map size. Each side of the centre keeps its best ranges standing:
+    // one on a small map, two on the standard, three on a large - plus the centre itself;
+    // the rest still wear down to the rolling hills N133 wanted.)
+    const PER_SIDE = W >= 34000 ? 3 : W >= 26000 ? 2 : 1;
+    for (const half of [-1, 1]) {
+      const best = mountains.filter((m) => (m.x - cx) * half > 0 && m.x - m.half >= flatL && m.x + m.half <= flatR && (m.x + m.half < c0 || m.x - m.half > c1))
+        .sort((p, q) => q.height - p.height);
+      for (const m of best.slice(0, centreMountain ? PER_SIDE : Math.max(1, PER_SIDE))) keep.add(m);
     }
     for (let i = mountains.length - 1; i >= 0; i -= 1) {
       const m = mountains[i], a = m.x - m.half, b = m.x + m.half;
@@ -306,15 +311,21 @@
     // out sci(1332) rows - 666 at the game scale - over the floor. The rim band is cliff country
     // (see gradeAt and the hills' damping): the walls stand instead of being combed down to
     // rolling-country grade.
-    const MID_RISE = 600, RIM_RISE = 732;   // (old-grid rows: 300 and 366 at the game scale)
+    // (the user's revision, 2026-12-06 evening: the edges steeper and higher, the map
+    // sandwiched between two mountains - the mid slope hands over at 300 game rows, and the
+    // rim wall climbs another 410 over the outer 6% a side, its top at game row 182, the
+    // centre peak keeping row 150 and the crown. The wall's flank averages ~45 degrees:
+    // cliff country under the valley-wall rule, exempt from the grade comb below.)
+    const MID_RISE = 600, RIM_RISE = 820;   // (old-grid rows: 300 and 410 at the game scale)
+    const RIM_FROM = 0.88;                  // (the wall takes the outer 6% a side)
     const valley = layout.valley = (x) => {
       const u = Math.abs(2 * x / (W - 1) - 1);
       if (u <= 0.45) return 0;
-      if (u <= 0.85) { const t = (u - 0.45) / 0.4; return MID_RISE * t * t * (3 - 2 * t); }
-      return MID_RISE + RIM_RISE * Math.pow((u - 0.85) / 0.15, 1.6);
+      if (u <= RIM_FROM) { const t = (u - 0.45) / (RIM_FROM - 0.45); return MID_RISE * t * t * (3 - 2 * t); }
+      return MID_RISE + RIM_RISE * Math.pow((u - RIM_FROM) / (1 - RIM_FROM), 1.45);
     };
     // (how deep into the rim band a column stands: 0 off it, 1 at the map's edge)
-    const rimT = (x) => { const u = Math.abs(2 * x / (W - 1) - 1); return u <= 0.85 ? 0 : (u - 0.85) / 0.15; };
+    const rimT = (x) => { const u = Math.abs(2 * x / (W - 1) - 1); return u <= RIM_FROM ? 0 : (u - RIM_FROM) / (1 - RIM_FROM); };
     layout.rimT = rimT;
     if (!layout.valleyLevels) { layout.valleyLevels = true; for (const site of layout.sites) site.level = Math.round(site.level - valley((site.x0 + site.x1) / 2)); }
     for (let x = 0; x < W; x += 1) {
@@ -345,7 +356,7 @@
         // (the centre peak holds its summit: terracing and roughness fade out over its top fifth,
         // so the realized peak lands at the user's row - the wear once left the rim walls above
         // it on two of three seeds - while its flanks keep the full treatment)
-        const summitHold = m.centre ? smooth((lift / m.height - 0.82) / 0.1) : 0;
+        const summitHold = m.centre ? smooth(Math.min(1, Math.max(0, (lift / m.height - 0.82) / 0.1))) : 0;
         lift += (terraced - lift) * 0.5 * smooth((lift / m.height - 0.3) / 0.3) * (1 - summitHold);
         // Rough, multi-scale edges; crags (sharp-crested knobs) more the higher up.
         const c = 1 - Math.abs(crags(x + m.seed));
@@ -398,7 +409,11 @@
     // (the rim band grades as mountain country - its average flank is ~32 degrees, legal under
     // the valley-wall rule at the map's outer edges; rolling-country grade would comb the walls
     // flat, which is what buried the first mock's rim)
-    const gradeAt = (x) => (relief[x] > 0.02 || rimT(x) > 0 ? GRADE : LAND_GRADE);
+    // (the rim walls are cliff country - the user's "sandwiched between two mountains": their
+    // flanks run ~45 degrees average, past what the mountain comb allows, legal at the map's
+    // outer edges under the valley-wall rule. Tanks don't climb out of the world by design.)
+    const CLIFF_GRADE = Math.tan(60 * Math.PI / 180);
+    const gradeAt = (x) => (rimT(x) > 0 ? CLIFF_GRADE : relief[x] > 0.02 ? GRADE : LAND_GRADE);
     for (let x = 1; x < W; x += 1) { const g = gradeAt(x); if (surface[x] < surface[x - 1] - g) surface[x] = surface[x - 1] - g; }
     for (let x = W - 2; x >= 0; x -= 1) { const g = gradeAt(x); if (surface[x] < surface[x + 1] - g) surface[x] = surface[x + 1] - g; }
     for (let x = 0; x < W; x += 1) {
