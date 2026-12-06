@@ -110,7 +110,7 @@
           // (its bowl and shore stay within its share of the zone, and well clear of the sites)
           const x = mid + random.range(-0.08, 0.08) * share;
           const room = Math.min(x - from, from + share - x, x - zone.x0 - 300, zone.x1 - 300 - x) / 1.3;
-          lakes.push({ x, half: Math.max(160, Math.min(room, random.range(320, 600))), depth: random.range(6, 8) });   // (wadeable THROUGH, PS's waist target: 4 cells at k2 - waist on the shrunk 8-cell trooper, knee on a k1 man, far under the tank's ford)
+          lakes.push({ x, half: Math.max(160, Math.min(room, random.range(320, 600))), depth: random.range(8, 12) });   // (wadeable THROUGH at the user's cap: 6 cells at the game scale - chest on the shrunk trooper, PS's 0.75 wade limit; the fill clamps the guarantee)
         } else if (part === 'river') {
           // A broad flat valley floor with a braided river across its middle: shallow channels
           // parting and rejoining round gravel bars.
@@ -211,7 +211,7 @@
       centre = { kind: 'mountain', x: cx, half, height };
     } else {
       const half = Math.min((c1 - c0) / 2 - 120, 900 + crest(2) * 300);
-      lakes.push({ x: cx, half, depth: 8, centre: true });   // (the great lake wadeable through too, its breadth the barrier)
+      lakes.push({ x: cx, half, depth: 12, centre: true });   // (the great lake wadeable through too, its breadth the barrier)
       centre = { kind: 'lake', x: cx, half };
     }
     sites.splice(2, 1);
@@ -241,7 +241,7 @@
         && lakes.every((l) => Math.abs(x - l.x) > l.half + half + 400)
         && sites.every((s) => x + half + 200 < s.x0 || x - half - 200 > s.x1);
       reaches.forEach((r0, k) => {
-        const want = Math.round(150 + crest(40 + k) * 200), depth = Math.round(7 + crest(50 + k));
+        const want = Math.round(150 + crest(40 + k) * 200), depth = Math.round(9 + crest(50 + k) * 2);
         const tries = [];
         for (const more of r0.out ? [0, 900] : [0]) for (let half = want; half >= 120; half = half > 120 && half - 40 < 120 ? 120 : half - 40) {
           tries.push({ r: r0.out < 0 ? { x0: r0.x0 - more, x1: r0.x1 } : { x0: r0.x0, x1: r0.x1 + more }, half });
@@ -268,7 +268,7 @@
           for (let t = 0; t < 24; t += 1) {
             const x = Math.round(zone.x0 + (zone.x1 - zone.x0) * (0.5 + (t % 2 ? -1 : 1) * Math.ceil(t / 2) * 0.04));
             if (x - half < zone.x0 + 150 || x + half > zone.x1 - 150 || !clear(x, half)) continue;
-            lakes.push({ x, half, depth: Math.round(7 + crest(60 + w)), added: true });
+            lakes.push({ x, half, depth: Math.round(9 + crest(60 + w) * 2), added: true });
             laidCount += 1; break;
           }
         }
@@ -1370,7 +1370,7 @@
       // designed 15 - so the bed is raised in the lake's own silt wherever the water would
       // stand deeper than WADE rows under its level. Rivers keep their channels: bridged
       // pockets, and the router walks troopers round over-waist water.)
-      const WADE = 8;   // old-grid rows: 4 cells at the game scale, waist on the shrunk trooper
+      const WADE = 12;  // old-grid rows: the user's cap, 6 cells at the game scale - chest on the shrunk trooper
       for (let x = shoreLeft; x <= shoreRight; x += 1) {
         const ground = Math.round(surface[x]);
         if (ground <= level) continue;
@@ -1381,6 +1381,28 @@
           const index = y * W + x;
           const id = mat[index] & 63;
           if (y < ground || id === M.GRASS || id === M.TOPSOIL) mat[index] = M.SAND | (PW.hash2(x, y) & 3) << 6;
+        }
+      }
+      // Sinkholes round the lake's centre (the user's, 2026-12-06 late): narrow pits in the bed
+      // a wading trooper must JUMP - over-waist water inside, so falling in means swimming up.
+      // Sized to clear with a jump: width 14 old-grid cells PROVISIONAL until PS sends the jump
+      // span; recorded on the lake for PS's router and the suites. Not in ponds or rivers.
+      if (!lake.pond && !lake.river && shoreRight - shoreLeft > 120) {
+        lake.sinkholes = [];
+        const n = 1 + (PW.hash2(Math.round(lake.x), 0x51e) & 1);
+        for (let k = 0; k < n; k += 1) {
+          const off = ((PW.hash2(Math.round(lake.x), 7 + k) % 61) - 30) / 100;   // +-0.30 of the span
+          const sx = Math.round(lake.x + off * (shoreRight - shoreLeft) * 0.5);
+          const w = 14, pit = level + WADE + 24;
+          if (sx - (w >> 1) <= shoreLeft + 10 || sx + (w >> 1) >= shoreRight - 10) continue;
+          for (let x = sx - (w >> 1); x <= sx + (w >> 1); x += 1) {
+            const ground = Math.round(surface[x]);
+            if (ground <= level) continue;
+            const foot = Math.max(ground, pit);
+            for (let y = level; y < foot; y += 1) mat[y * W + x] = M.WATER;
+            for (let y = foot; y < foot + 4; y += 1) mat[y * W + x] = M.SAND | (PW.hash2(x, y) & 3) << 6;
+          }
+          lake.sinkholes.push({ x0: sx - (w >> 1), x1: sx + (w >> 1), floor: pit });
         }
       }
       // Sandy shore just above the waterline.
