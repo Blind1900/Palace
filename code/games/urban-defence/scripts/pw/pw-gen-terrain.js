@@ -1395,27 +1395,31 @@
         // under PS's planned rule - and spans 6-8 old (3-4 cells at the game scale, 75-100% of
         // that reach): he must TRY, the user's word. The pit itself drops past the chest, so a
         // short jump means swimming out. Tanks bridge it (TRENCH 15), mechs hop.)
+        // (PS's live-jump trial, 2026-12-06: a pit whose two lips differ by ONE row is one-way -
+        // from waist-deep water the arc tops out at 1.1 cells, so a landing a row up is out of
+        // reach. Each pit is therefore cut into a LEVEL SHELF: the bed carved to exactly waist
+        // depth - 8 old rows, 4 cells at the game scale - across the pit and 10 old rows of arm
+        // each side (take-off, landing and the run-up), silt filled up or cut down to the line.
+        // Both lips then read the same, both directions jump, and every lake wide enough gets
+        // its pits by construction.)
         lake.sinkholes = [];
         const n = 1 + (PW.hash2(Math.round(lake.x), 0x51e) & 1);
-        const WAIST = 8, depthAt = (x) => Math.round(surface[x]) - level;
+        const WAIST = 8, ARM = 10;
         for (let k = 0; k < n; k += 1) {
           const side = k % 2 ? -1 : 1;
-          // walk out from the middle to the first stretch standing waist or less
-          let sx = 0;
-          for (let x = Math.round(lake.x) + side * 20; x > shoreLeft + 14 && x < shoreRight - 14; x += side) {
-            if (depthAt(x) > 0 && depthAt(x) <= WAIST && depthAt(x - side * 4) <= WAIST && depthAt(x + side * 4) <= WAIST) { sx = x + side * 4; break; }
-          }
-          if (!sx) continue;
           const w = 6 + (PW.hash2(Math.round(lake.x), 9 + k) & 2), pit = level + WADE + 24;
-          if (sx - (w >> 1) <= shoreLeft + 8 || sx + (w >> 1) >= shoreRight - 8) continue;
-          for (let x = sx - (w >> 1); x <= sx + (w >> 1); x += 1) {
+          const half = (w >> 1) + ARM;
+          const sx = Math.round(lake.x) + side * (20 + half + (PW.hash2(Math.round(lake.x), 13 + k) % 20));
+          if (sx - half <= shoreLeft + 8 || sx + half >= shoreRight - 8) continue;
+          for (let x = sx - half; x <= sx + half; x += 1) {
+            const inPit = Math.abs(x - sx) <= (w >> 1);
+            const target = inPit ? pit : level + WAIST;
             const ground = Math.round(surface[x]);
             if (ground <= level) continue;
-            const foot = Math.max(ground, pit);
-            for (let y = level; y < foot; y += 1) mat[y * W + x] = M.WATER;
-            for (let y = foot; y < foot + 4; y += 1) mat[y * W + x] = M.SAND | (PW.hash2(x, y) & 3) << 6;
+            for (let y = level; y < target; y += 1) mat[y * W + x] = M.WATER;
+            for (let y = target; y < Math.max(ground, target) + 4; y += 1) mat[y * W + x] = M.SAND | (PW.hash2(x, y) & 3) << 6;
           }
-          lake.sinkholes.push({ x0: sx - (w >> 1), x1: sx + (w >> 1), floor: pit });
+          lake.sinkholes.push({ x0: sx - (w >> 1), x1: sx + (w >> 1), floor: pit, shelf: { x0: sx - half, x1: sx + half, bed: level + WAIST } });
         }
       }
       // Sandy shore just above the waterline.
