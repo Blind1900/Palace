@@ -1390,13 +1390,24 @@
       // Sized to clear with a jump: width 14 old-grid cells PROVISIONAL until PS sends the jump
       // span; recorded on the lake for PS's router and the suites. Not in ponds or rivers.
       if (!lake.pond && !lake.river && shoreRight - shoreLeft > 120) {
+        // (sized to PS's measured jumps, 2026-12-06: a wading man's jump weakens with the water,
+        // so a pit sits where the bed about it is WAIST or less - 8 old rows, jump 4 cells there
+        // under PS's planned rule - and spans 6-8 old (3-4 cells at the game scale, 75-100% of
+        // that reach): he must TRY, the user's word. The pit itself drops past the chest, so a
+        // short jump means swimming out. Tanks bridge it (TRENCH 15), mechs hop.)
         lake.sinkholes = [];
         const n = 1 + (PW.hash2(Math.round(lake.x), 0x51e) & 1);
+        const WAIST = 8, depthAt = (x) => Math.round(surface[x]) - level;
         for (let k = 0; k < n; k += 1) {
-          const off = ((PW.hash2(Math.round(lake.x), 7 + k) % 61) - 30) / 100;   // +-0.30 of the span
-          const sx = Math.round(lake.x + off * (shoreRight - shoreLeft) * 0.5);
-          const w = 14, pit = level + WADE + 24;
-          if (sx - (w >> 1) <= shoreLeft + 10 || sx + (w >> 1) >= shoreRight - 10) continue;
+          const side = k % 2 ? -1 : 1;
+          // walk out from the middle to the first stretch standing waist or less
+          let sx = 0;
+          for (let x = Math.round(lake.x) + side * 20; x > shoreLeft + 14 && x < shoreRight - 14; x += side) {
+            if (depthAt(x) > 0 && depthAt(x) <= WAIST && depthAt(x - side * 4) <= WAIST && depthAt(x + side * 4) <= WAIST) { sx = x + side * 4; break; }
+          }
+          if (!sx) continue;
+          const w = 6 + (PW.hash2(Math.round(lake.x), 9 + k) & 2), pit = level + WADE + 24;
+          if (sx - (w >> 1) <= shoreLeft + 8 || sx + (w >> 1) >= shoreRight - 8) continue;
           for (let x = sx - (w >> 1); x <= sx + (w >> 1); x += 1) {
             const ground = Math.round(surface[x]);
             if (ground <= level) continue;
