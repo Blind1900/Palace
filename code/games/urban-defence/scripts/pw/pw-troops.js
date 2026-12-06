@@ -33,7 +33,7 @@
   const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
 
   const HEIGHT = sci(25);       // cells: a trooper standing (the GIF's height at k = 1)
-  const CROUCH = sci(17);       // ... crouched
+  const CROUCH = sci(12);       // ... crouched, down low on one knee (the user's, 2026-12-06: shorter, the body as drawn - 17 before)
   const HALF = sci(3);          // cells either side of its middle its body takes (6 across at k = 1: its shoulders)
   // (prone - the user's go, 2026-12-06: lying along the ground, 7 rows high at k = 1 as drawn, its body
   // PRONE_HALF either side of its middle - about 1.8 m in all, its head the way it faces - over a bump
@@ -991,13 +991,13 @@
 
   // ---- Firing -----------------------------------------------------------------------------------------
   // (its rifle's muzzle: at its chest, out in front of it - 17 cells over the ground it stands on,
-  // 11 crouched, at k = 1: a height, over k. Counted down from its top row in whole cells, at k = 4
+  // 8 crouched (11 before the shorter crouch), at k = 1: a height, over k. Counted down from its top row in whole cells, at k = 4
   // it was most of a cell too high, and its rounds went over a bump as high as a man crouched
   // behind it, into him)
   // (lying: out past its head, 4 cells over the ground)
   function muzzle(t) {
     if (t.prone) return { x: t.x + t.facing * (PRONE_HALF + sci(2)), y: t.y + 1 - sc(4) };
-    return { x: t.x + t.facing * (HALF + sci(3)), y: t.y + 1 - (t.crouch ? sc(11) : sc(17)) };
+    return { x: t.x + t.facing * (HALF + sci(3)), y: t.y + 1 - (t.crouch ? sc(8) : sc(17)) };
   }
   // (lying, what it can aim at: from PRONE_AIM_DOWN under level to PRONE_AIM_UP over it, its way -
   // over that it must kneel or stand; behind it, turn round)

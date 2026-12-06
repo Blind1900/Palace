@@ -411,39 +411,30 @@
 29 ............######........
 30 ...........########.......
 
-# ---- Crouched: from the user's GIF reference (the gifer soldier) - down on one knee, its front foot
-# planted and its knee up, its rear knee on the ground and its boot behind; 17 rows, the crouched body's
-# height in the game. Regions: H helmet, F face, J jacket, V vest, T trousers, B boots, R rifle,
+# ---- Crouched: from the user's GIF reference (the gifer soldier's low kneel) - down low on one knee,
+# its front foot planted and its knee up, its rear knee on the ground and its boot behind, its head and
+# shoulders hunched; 12 rows, the crouched body's height in the game (the user's, 2026-12-06: shorter,
+# body and drawing both). Regions: H helmet, F face, J jacket, V vest, T trousers, B boots, R rifle,
 # M magazine, K belt.
 
 # Kneeling at the ready: its rifle down across its front; a breath
 @clip crouchIdle
 @frame
-14 ..............HHHH
-15 .............HHHHHH
-16 ............HHHHHHH
-17 .............FFHHHH
-18 .............FFFHH
-19 ..............FJJJ
-20 .............JJJJJJJ
-21 ...........RJJVVVVJJ
-22 ..........RRJJVVVVJJ
-23 ........RR.JJJVVVJJJ
-24 ......RR..M..KKKKKKK
-25 .....R....TTTTTTTTTT
-26 .........TTTT..TTTTT
-27 .........TTT....TTTT
-28 .........TTT....TTTT
-29 .........BBB....TTTTTTTTBB
-30 .......BBBBBB...TTTTTTTTBBB
+19 .............HHHH
+20 ............HHHHHH
+21 ...........HHHHHHH
+22 ............FFHHHH
+23 ............FFFHHJJ
+24 ..........RJJJVVVJJ
+25 .........RR.JJVVVVJ
+26 .......RR..M.KKKKKK
+27 ......R...TTTTTTTTT
+28 .........TTTT..TTTT
+29 .........TTT...TTTTTTTBB
+30 .......BBBBB...TTTTTTTBBB
 @frame from=0
-14 ..............xxxx
-15 .............HHHHHH
-16 ............HHHHHHH
-17 .............HHHHHH
-18 .............FFHHHH
-19 .............FFFHHx
-20 .............JJJJJJJ
+19 .............xxxx
+20 ............xHHHHx
 
 # Going down on to its knee (and up from it, the other way): bending; lower, its rear knee coming down;
 # then on it, as kneeling
@@ -471,22 +462,19 @@
 29 ............BBB.BBB
 30 ..........BBBBBBBBBB
 @frame
-12 ..............HHHH
-13 .............HHHHHH
-14 ............HHHHHHH
-15 .............FFHHHH
-16 .............FFFHH
-17 ..............FJJJ
-18 .............JJJJJJJ
-19 ...........RJJVVVVJJ
-20 ..........RRJJVVVVJJ
-21 ........RR.JJJVVVJJJ
-22 ......RR..M..KKKKKKK
-23 .....R....TTTTTTTTTT
-24 .........TTTT..TTTTT
+15 .............HHHH
+16 ............HHHHHH
+17 ...........HHHHHHH
+18 ............FFHHHH
+19 ............FFFHHJ
+20 ..........RJJJVVVJJ
+21 .........RR.JJVVVJJ
+22 ........R..M.KKKKKK
+23 .......R..TTTTTTTTT
+24 .........TTTT..TTTT
 25 .........TTT....TTTT
 26 .........TTT.....TTTT
-27 .........TTT......TTTT
+27 .........TTT......TTT
 28 .........TTT......TTT
 29 .........BBB......TBB
 30 .......BBBBBB.....BBBB
@@ -496,145 +484,109 @@
 # Kneeling at work (at a panel): its rifle slung on its back, its hands at the work in front of it
 @clip kneelWork
 @frame
-14 ..............HHHH
-15 .............HHHHHH
-16 ............HHHHHHH
-17 .............FFHHHH.R
-18 .............FFFHH.R
-19 ..............FJJJRR
-20 ..........JJJJJJJJJR
-21 ..........J..JVVVVJR
-22 .............JVVVVJJR
-23 .............JVVVVJJR
-24 .............KKKKKKK
-25 ..........TTTTTTTTTT
-26 .........TTTT..TTTTT
-27 .........TTT....TTTT
-28 .........TTT....TTTT
-29 .........BBB....TTTTTTTTBB
-30 .......BBBBBB...TTTTTTTTBBB
+19 .............HHHH
+20 ............HHHHHH
+21 ...........HHHHHHH.R
+22 ............FFHHHH.R
+23 ............FFFHHJRR
+24 ..........JJJJVVVJJR
+25 ..........J.JJVVVVJR
+26 .............KKKKKKR
+27 ..........TTTTTTTTT
+28 .........TTTT..TTTT
+29 .........TTT...TTTTTTTBB
+30 .......BBBBB...TTTTTTTBBB
 @frame from=0
-19 .........JJJ
-20 .........J
-21 ..........xx
+23 .........JJJ
+24 .........J
+25 ..........xx
 
 # Kneeling, firing: aimed level, up and down - each its aim, and the round's recoil
 @clip crouchFire
-@frame muzzle=2,18
-14 ..............HHHH
-15 .............HHHHHH
-16 ............HHHHHHH
-17 ....R........FFHHHH
-18 ...RRRRRRRRRRFFFHH
-19 .....RRRRRRRJJJJJ
-20 .......JMJJJJJJJJJJJ
-21 ........M....JVVVVJJ
-22 .............JVVVVJJ
-23 .............JVVVVJJ
-24 .............KKKKKKK
-25 ..........TTTTTTTTTT
-26 .........TTTT..TTTTT
-27 .........TTT....TTTT
-28 .........TTT....TTTT
-29 .........BBB....TTTTTTTTBB
-30 .......BBBBBB...TTTTTTTTBBB
-@frame recoil=0 muzzle=3,18
-@frame muzzle=5,13
-14 ......R.......HHHH
-15 .......RR....HHHHHH
-16 .........RR.HHHHHHH
-17 .........JRRRFFHHHH
-18 .........JJRRFFFHH
-19 ..........JJMJJJJJ
-20 ...........JMJJJJJJJ
-21 .............JVVVVJJ
-22 .............JVVVVJJ
-23 .............JVVVVJJ
-24 .............KKKKKKK
-25 ..........TTTTTTTTTT
-26 .........TTTT..TTTTT
-27 .........TTT....TTTT
-28 .........TTT....TTTT
-29 .........BBB....TTTTTTTTBB
-30 .......BBBBBB...TTTTTTTTBBB
-@frame recoil=2 muzzle=6,13
 @frame muzzle=2,23
-14 ..............HHHH
-15 .............HHHHHH
-16 ............HHHHHHH
-17 .............FFHHHH
-18 .............FFFHH
-19 ..........RRRFJJJ
-20 .......RRJMJJJJJJJJJ
-21 .....RR...M..JVVVVJJ
-22 ...RR........JVVVVJJ
-23 .............JVVVVJJ
-24 .............KKKKKKK
-25 ..........TTTTTTTTTT
-26 .........TTTT..TTTTT
-27 .........TTT....TTTT
-28 .........TTT....TTTT
-29 .........BBB....TTTTTTTTBB
-30 .......BBBBBB...TTTTTTTTBBB
-@frame recoil=4 muzzle=3,23
+19 .............HHHH
+20 ............HHHHHH
+21 ...........HHHHHHH
+22 ....R.......FFHHHH
+23 ...RRRRRRRRRFFFHHJJ
+24 .....RRRRRRJJJJVVJJ
+25 .......JMJJJJJVVVVJ
+26 ........M....KKKKKK
+27 ..........TTTTTTTTT
+28 .........TTTT..TTTT
+29 .........TTT...TTTTTTTBB
+30 .......BBBBB...TTTTTTTBBB
+@frame recoil=0 muzzle=3,23
+@frame muzzle=4,18
+19 .....R.......HHHH
+20 ......RR....HHHHHH
+21 ........RR.HHHHHHH
+22 ........JRRRFFHHHH
+23 ........JJRRFFFHHJJ
+24 .........JJMJJVVVJJ
+25 ..........JMJJVVVVJ
+26 .............KKKKKK
+27 ..........TTTTTTTTT
+28 .........TTTT..TTTT
+29 .........TTT...TTTTTTTBB
+30 .......BBBBB...TTTTTTTBBB
+@frame recoil=2 muzzle=5,18
+@frame muzzle=1,28
+19 .............HHHH
+20 ............HHHHHH
+21 ...........HHHHHHH
+22 ............FFHHHH
+23 ............FFFHHJJ
+24 .........RRRJJJVVVJJ
+25 ......RRJM.JJVVVVJ
+26 ....RR...M...KKKKKK
+27 ..R.......TTTTTTTTT
+28 .........TTTT..TTTT
+29 .........TTT...TTTTTTTBB
+30 .......BBBBB...TTTTTTTBBB
+@frame recoil=4 muzzle=2,28
 
 # Kneeling, reloading: its rifle down at the ready; the magazine out, its hand at its belt; the new one
 # in, its hand pushing it home; the handle worked, the rifle coming up
 @clip crouchReload
 @frame from=crouchIdle:0
 @frame from=crouchIdle:0
-24 ......RR..x.JKKKKKKK
-25 .....R.....JTTTTTTTT
+26 .......RR..xJ
 @frame from=crouchIdle:0
-24 ......RR..MJ.KKKKKKK
-25 .....R....JTTTTTTTTT
+26 .......RR.JM
 @frame from=crouchFire:0
-16 ............HHHHHHH
-17 ....R......JJFFHHHH
-18 ...RRRRRRRRRRFFFHH
+22 ....R.....JJFFHHHH
 
 # Crouched walk (from the same reference's crouched step): low, leaning into it, its rifle at the
 # ready at its shoulder, muzzle a little down; four steps of a stride
 @clip crouchWalk
 @frame
-14 .............HHHH
-15 ............HHHHHH
-16 ...........HHHHHHH
-17 ............FFHHHH
-18 ..........RRFFFHH
-19 ......RRRRJJFJJJ
-20 ...RRR.JMJJJJJJJJJ
-21 ........M...JVVVVJJ
-22 ............JVVVVJJ
-23 ............JVVVVJJ
-24 .............KKKKKK
-25 ...........TTTTTTTT
-26 ..........TTTT..TTTT
-27 .........TTT.....TTTT
-28 .........TTT......TTT
-29 ........TTT.......TTT
-30 .......BBBB......BBBB
+19 ............HHHH
+20 ...........HHHHHH
+21 ..........HHHHHHH
+22 ...........FFHHHH
+23 .........RRFFFHHJJ
+24 .....RRRRJJJJVVVJJ
+25 ...RR..JMJJJVVVVJ
+26 ........M...KKKKKK
+27 .........TTTTTTTTT
+28 ........TTTT...TTTT
+29 .......TTT......TTTT
+30 ......BBBB.......BBBB
 @frame from=0
-25 ...........TTTTTTTxx
-26 ..........xTTTTTTTxx
-27 .........xxTTTxTTTxxx
-28 .........xxxTTTTTxxxx
-29 ........xxxxTTTTTxxxx
-30 .......xxxxBBBBBBBxxx
+27 .........xTTTTTTTT
+28 ........xxxTTTTTTxx
+29 .......xxxxTTTTTTxxx
+30 ......xxxxBBBBBBBxxxx
 @frame from=0
-25 ...........TTTTTTTTx
-26 ..........xTTTxxTTTTx
-27 .........xTTTxxxxTTTTx
-28 .........xTTTxxxxxTTTT
-29 ........xTTTxxxxxxxTTT
-30 .......xBBBBxxxxxxxBBBB
+28 ........xTTT...TTTTx
+29 .......xTTT......TTTx
+30 ......xBBBB......BBBBx
 @frame from=0
-25 ...........TTTTTTTxx
-26 ..........xxTTTTTTxx
-27 .........xxxTTTTTTxxx
-28 .........xxxxTTTTxxxx
-29 ........xxxxTTT.TTxxx
-30 .......xxxxBBBBBBBxxx
+27 .........xTTTTTTTT
+28 ........xxxxTTTTTxx
+29 ........xxxTTT.TTxxx
+30 ......xxxxBBBBBBBxxxx
 
 # ---- Prone: from the user's GIF references - the tenor army clip's drop to the ground, the tenor
 # 'chuu crawl's low crawl. Lying along the ground, its head to the way it faces; 7 rows lying, 5 in
@@ -644,21 +596,17 @@
 # knees and forearms; flat
 @clip proneDown
 @frame
-16 ..........HHHH
-17 .........HHHHHH
-18 ........HHHHHHH
-19 .........FFHHHHJJ
-20 .........FFFHJJJJJ
-21 ..........JJJVVVVJJ
-22 .........JJ.JVVVVVJJ
-23 ........JJ...JVVVVJJJ
-24 .......JJ..RRRKKKKKKK
-25 .......J..RR..TTTTTTTT
-26 ......JJRR.....TTTTTTT
-27 ......RR......TTT..TTTT
-28 .....R........TTT...TTTT
-29 ..............BBB...TTTTTTBB
-30 .............BBBBB..TTTTTTBBB
+20 ..........HHHH
+21 .........HHHHHH
+22 ........HHHHHHHJJ
+23 .........FFHHJJJJJ
+24 ..........FJJVVVVJJ
+25 .........JJ.JVVVVVJJ
+26 ........JJ..RRKKKKKKK
+27 .......JJ..RR.TTTTTTTT
+28 ......JJ.RR...TTTTTTTTT
+29 ......J.RR...TTT..TTTTTTBB
+30 .....JJR.....BBBBB.TTTTTBBB
 @frame lying
 22 ........HHHH
 23 .......HHHHHH......

@@ -75,7 +75,7 @@ for (const [name, list] of Object.entries(clips)) for (const f of list) {
 }
 // (each frame's rows: all end on row 30; no taller than the standing GIF's 25 rows, a kneel or a
 // crouch no taller than its 17 (the crouched body's height in the game), lying no taller than 8)
-const MOST = (name) => (/^prone/.test(name) ? (name === 'proneDown' ? 17 : 8) : name !== 'crouch' && /^(crouch|kneel)/.test(name) ? 17 : 25);
+const MOST = (name) => (/^prone/.test(name) ? (name === 'proneDown' ? 12 : 8) : name !== 'crouch' && /^(crouch|kneel)/.test(name) ? 12 : 25);
 let bad = 0;
 const rowsOf = (g) => { let y0 = H, y1 = -1; for (let y = 0; y < H; y += 1) for (let x = 0; x < W; x += 1) if (at(g, x, y)) { y0 = Math.min(y0, y); y1 = Math.max(y1, y); } return [y0, y1]; };
 for (const [name, list] of Object.entries(clips)) list.forEach((f, i) => {
