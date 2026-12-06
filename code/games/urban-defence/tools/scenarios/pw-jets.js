@@ -161,7 +161,9 @@ function measure(a) {
 // No round is fired off it.
 {
   fresh();
-  const b = (world.buildings || []).filter((q) => q.body && (q.health === undefined || q.health >= 1) && !q.ruined && q.ground - q.body.top > sc(120))
+  // (the tallest FRAME tower - not a tapered or spired one, whose glazed crown a dive meets first and
+  // vents into: WGM's call, 2026-12-06, till the jets aim into a building's strikeBand)
+  const b = (world.buildings || []).filter((q) => q.body && (q.health === undefined || q.health >= 1) && !q.ruined && q.ground - q.body.top > sc(120) && !/tapered|spire/.test(q.variant || ''))
     .sort((p, q) => (q.ground - q.body.top) - (p.ground - p.body.top))[0];
   if (!b) check(false, 'a standing building to send a drone into');
   else {
