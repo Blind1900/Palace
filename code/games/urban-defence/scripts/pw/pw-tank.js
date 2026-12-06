@@ -639,7 +639,11 @@
     if (!fr || !fr.crush || !dir) return;
     const { mat, width: W, height: H } = world, v0 = Math.abs(t.v), hit = new Map();
     let sweeps = 0;
-    for (let u = dir * bxi(56); Math.abs(u) <= bxi(62); u += dir) for (let v = -t.art.height; v <= bci(6); v += 1) {
+    // (the band it crushes: from just past its nose, as deep as it was before its real size - over the
+    // unit scale, KB, not its shorter length: drawn shorter, over KX, it crushed 2 columns at ?scale=2
+    // where it had crushed 3, too few cells to be slowed by a facade - pw-vehicle's enemy hull)
+    const ramTo = bxi(56) + Math.max(1, Math.round(6 / KB));
+    for (let u = dir * bxi(56); Math.abs(u) <= ramTo; u += dir) for (let v = -t.art.height; v <= bci(6); v += 1) {
       const [wx, wy] = toWorld(t, u, v), x = Math.floor(wx), y = Math.floor(wy);
       if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) continue;
       const m = mat[y * W + x];
