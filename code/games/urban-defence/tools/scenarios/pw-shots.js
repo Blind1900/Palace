@@ -22,6 +22,10 @@ if (!PW.tanks) await load('scripts/pw/pw-tank.js');
 if (!PW.shots) await load('scripts/pw/pw-shots.js');
 pwApp.setPaused(true);
 const T = PW.tanks, S = PW.shots, DT = 1 / 60;
+// (a tank's own body - smaller at the game's scale (PW.SCALE.unit) and at its real size (the user's,
+// 2026-12-06) - PW.tanks' KX of its design's cells a cell along it, KY up it: bx along, bc up; an area of
+// it over KX x KY)
+const KX = T.KX || K, KY = T.KY || K, bx = (n) => n / KX, bc = (n) => n / KY, bci = (n) => Math.max(1, Math.round(n / KY)), AREA = KX * KY;
 S.addTarget(T.target);
 const fill = (a, b, c, d, m) => { for (let y = b; y <= d; y += 1) for (let x = a; x <= c; x += 1) { PW.set(world, x, y, m, { quiet: true }); PW.setLayer(world, 'deco', x, y, 0); PW.setLayer(world, 'back', x, y, 0); PW.setOwner(world, x, y, 0); } };
 const idAt = (x, y) => PW.get(world, x, y) & 63;
@@ -212,7 +216,7 @@ let duel = null;
     let k = 0;
     while (!b.dead && k < 60) { run(DT); k += 1; }
     P.spawn = spawn0;
-    const hot = PW.heatAt(world, Math.round(b.x), Math.round(b.y) - sci(24)), ground1 = ground(), cHp = c.hp;
+    const hot = PW.heatAt(world, Math.round(b.x), Math.round(b.y) - bci(24)), ground1 = ground(), cHp = c.hp;
     // (a third of a second on, the world running: its burst)
     pwApp.stepWorld(20);
     await view('tank-goes-up', b.x, b.y - sc(40), 6);
@@ -229,11 +233,11 @@ let duel = null;
     }
     const dark = ruin ? sum / ruin : 255, smoulders = (world.smoulders || []).filter((s) => Math.abs(s.x - duel.bx) < sc(40)).length;
     if (!ruin) console.log(`duel wreck: b at ${b.x.toFixed(0)},${b.y.toFixed(0)} g ${g}; wreck ruins ${(world.ruins || []).filter((r) => r.wreck).map((r) => `${r.x0}..${r.x1},${r.y0}..${r.y1}:${r.cells}`).join(' ')}; wreck pieces ${world.fragments.list.filter((p) => p.wreck).map((p) => `${p.mass.toFixed(0)}@${p.px.toFixed(0)},${p.py.toFixed(0)}`).join(' ')}`);
-    // (cells of its plate chipped, cells of wreck: an area's, over k squared)
-    check(r1 && kicked && report >= 20 && !early && hp1 === 40 && scars >= 1 && holes > 150 / (K * K) && b.chipped === 15 && smoking && b.dead && !world.tanks.includes(b) && d.units >= 2 && frags >= 2 && ruin > 1500 / (K * K) && dark < 90 && smoulders >= 1,
+    // (cells of its plate chipped, cells of wreck: an area of its body's)
+    check(r1 && kicked && report >= 20 && !early && hp1 === 40 && scars >= 1 && holes > 150 / AREA && b.chipped === 15 && smoking && b.dead && !world.tanks.includes(b) && d.units >= 2 && frags >= 2 && ruin > 1500 / AREA && dark < 90 && smoulders >= 1,
       `the tank duel: laid by its fire control, the dart fired (recoil ${kicked ? 'and reload' : 'MISSING'}, the report ${report} pixels of flash, smoke and dust; none fired while loading: ${!early}) takes 60 of the other's armour (${hp1} left, ${scars} scar, ${holes} cells of its plate chipped away - a hole where it struck and ${b.chipped} bites off its edges - smoking: ${smoking}); the second destroys it (${b.dead ? 'destroyed' : 'standing'}, ${d.units} hits) - turret and hull thrown as ${frags} pieces, at rest 8 s on - the world running - as ${ruin} cells of wreck, part of the ground, burnt black (mean ${dark.toFixed(0)}), ${smoulders} plume over it`);
-    // (its flames: the pixels of a burning area, over k squared)
-    check(b.dead && ground1 === ground0 && cHp === 100 && fire0 > 120 / (K * K) && hot > 380,
+    // (its flames: the pixels of a burning area, its body's)
+    check(b.dead && ground1 === ground0 && cHp === 100 && fire0 > 120 / AREA && hot > 380,
       `it goes up in a burst of flame and smoke with no blast (${fire0} flames): the ground round it whole (${ground0 - ground1} cells of it gone), the tank beside it, ${(c.x - b.x).toFixed(0)} cells off, unhurt (${cHp}), and only its heat about it - ${hot.toFixed(0)} degrees a metre and a half over its hull, enough to set wood alight`);
     world.tanks.length = 0;
   }
@@ -253,7 +257,7 @@ let duel = null;
     for (let k = 0; k < 30; k += 1) S.fire(world, { kind: 'bullet', x: x0 + sc(300), y: g - sc(16 + (k % 6)), dx: 1, dy: 0, spread: 0.01 });
     run(0.6);
     const sparked = diff(before), hpRifle = c.hp;
-    const m = S.fire(world, { kind: 'missile', x: x0 + sc(100), y: g - sc(180), dx: 1, dy: 0.1, target: c, aimDy: sc(16), vx0: sc(300) });
+    const m = S.fire(world, { kind: 'missile', x: x0 + sc(100), y: g - sc(180), dx: 1, dy: 0.1, target: c, aimDy: bc(16), vx0: sc(300) });
     let k = 0;
     while (!c.dead && k < 60 * 6) { run(DT); k += 1; }
     check(sparked.units >= 20 && hpRifle === 100 && c.dead && m.done,
@@ -274,7 +278,7 @@ let duel = null;
     pwApp.explode(x0 + sci(250), g - sc(40), sc(10), 1);
     const hn = near.hp, hf = far.hp;
     const y0 = near.y;
-    pwApp.explode(near.x + sc(64), near.y - sc(10), sc(14), 1.25);
+    pwApp.explode(near.x + bx(64), near.y - bc(10), sc(14), 1.25);
     let top = near.y;
     for (let k = 0; k < 40; k += 1) { run(DT); top = Math.min(top, near.y); }
     // (a blast as near, with a wall of rock between - one it cannot break: its cover takes it)
@@ -286,9 +290,9 @@ let duel = null;
       const w = T.create(world, { style: 'modern', side: 'left', x: C2.x0 + sci(120), y: C2.g, facing: 1 });
       // (the wall 4 thick, its face 6 short of the blast - two cells at the least: a blast this near
       // takes the face off it, and at the game's scale a cell is the whole of today's 4)
-      const r1 = C2.x0 + sci(184), r0 = r1 - Math.max(2, sci(4)) + 1;
+      const bAt = w.x + bx(70), r1 = Math.round(bAt) - Math.max(2, Math.round(bx(6))), r0 = r1 - Math.max(2, sci(4)) + 1;
       fill(r0, C2.g - sci(50), r1, C2.g - 1, M.BEDROCK);
-      pwApp.explode(w.x + sc(70), w.y - sc(10), sc(14), 1.25);
+      pwApp.explode(bAt, w.y - bc(10), sc(14), 1.25);
       walled = 100 - w.hp;
     }
     check(hn === 100 && hf === 100 && near.hp < 100 && !near.dead && y0 - top > sc(3) && walled !== null && walled < nearHurt * 0.5,

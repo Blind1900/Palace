@@ -50,13 +50,20 @@
   // 2026-12-06, smaller against the world at ?scale=2; KB the body's cells of today a cell, bc a float,
   // bci whole cells never under 1. Its speeds, its gun's reach, its weight and its blows stay the world's)
   const UNIT = (PW.SCALE && PW.SCALE.unit) || 1, KB = K * UNIT;
+  // (its real size - the user's, 2026-12-06: against the 1.8 m soldier, a main battle tank's hull about
+  // 7.5 m long and 2.4 m to its turret roof, the same design: the design's hull, 117 of its cells long
+  // and 35 to its roof, drawn 104 long and 33 high at scale 1 - KX of the design's cells a cell along
+  // it, KY up it; bx along, bc up and for the rest - its wheels round, its chips and scars)
+  const SIZE_X = 117 / 104, SIZE_Y = 35 / 33, KX = KB * SIZE_X, KY = KB * SIZE_Y;
   // (what it climbs, noses off, bridges and fords stays the world's as it was: STEP, DROP, TRENCH, DEEP - the
   // user's, 2026-12-06: the tanks smaller, their reach over the land as before)
-  const bc = (n) => n / KB, bci = (n) => Math.max(1, Math.round(n / KB));
+  const bc = (n) => n / KY, bci = (n) => Math.max(1, Math.round(n / KY));
+  const bx = (n) => n / KX, bxi = (n) => Math.max(1, Math.round(n / KX));
   // (a sprite cell's coordinate in the design's - today's - cells: the design's cell under its
-  // middle - of the two there at an even k, the one nearer 0, so a cell and its mirror, x and
-  // -x - 1, stay each other's; x itself at k = 1)
-  const des = (n) => { const p = (n + 0.5) * KB; return p >= 0 ? Math.ceil(p) - 1 : Math.floor(p); };
+  // middle - of the two there, the one nearer 0, so a cell and its mirror, x and -x - 1, stay each
+  // other's; along it over KX, up it over KY)
+  const desOf = (k) => (n) => { const p = (n + 0.5) * k; return p >= 0 ? Math.ceil(p) - 1 : Math.floor(p); };
+  const desX = desOf(KX), des = desOf(KY);
 
   const VMAX = sc(54.9);        // cells/s top speed (about 14 km/h: slow, but faster than a trooper; N107,
                                 // the user's: 1.7% over the 54 it had)
@@ -78,7 +85,7 @@
                                 // on the lips - 2.1 m (an Abrams is rated for 2.7)
   const LOOK = sci(96);         // cells ahead of its leading wheel it looks at the ground (room to brake, and
                                 // to tell a slope a degree over MAX_SLOPE: a cell in 60)
-  const NOSE = bc(60);          // cells from its middle its nose and lower plate reach, and a little
+  const NOSE = bx(60);          // cells from its middle its nose and lower plate reach, and a little
   const DEEP = sci(36);         // cells of water it fords at most (N107, the user's: through a pond's dip
                                 // like the one in their screenshot, some 30 deep - its hull's height)
   // In water (N82; see wade): what of its hull is under the surface bears its weight off its tracks
@@ -99,7 +106,7 @@
   // Fighting (N77): its gun, its armour, and what is left of it.
   const RELOAD = 3.2;           // s between its rounds (its loader's drill)
   const RECOIL = 0.35;          // s its gun takes to run back and out again after a round
-  const KICK = bc(7);           // cells the gun runs back into its mantlet
+  const KICK = bx(7);           // cells the gun runs back into its mantlet
   const ARMOUR = 100;           // what its armour takes (see hurt): a dart through it does 60
   const SMOKES = 60, BURNS = 30;   // its armour's worth left under which it smokes from its engine deck, and burns
   const BURN_OUT = 14;          // s its wreck burns
@@ -144,13 +151,13 @@
   // and the paint of the design's cell there - see des)
   function sprite(x0, y0, x1, y1, shape, colour) {
     const w = x1 - x0 + 1, h = y1 - y0 + 1, px = new Uint32Array(w * h), on = new Uint8Array(w * h);
-    for (let y = y0; y <= y1; y += 1) for (let x = x0; x <= x1; x += 1) if (shape((x + 0.5) * KB, (y + 0.5) * KB)) on[(y - y0) * w + (x - x0)] = 1;
+    for (let y = y0; y <= y1; y += 1) for (let x = x0; x <= x1; x += 1) if (shape((x + 0.5) * KX, (y + 0.5) * KY)) on[(y - y0) * w + (x - x0)] = 1;
     for (let y = y0; y <= y1; y += 1) for (let x = x0; x <= x1; x += 1) {
       const k = (y - y0) * w + (x - x0);
       if (!on[k]) continue;
       const up = y > y0 && on[k - w], down = y < y1 && on[k + w], side = x > x0 && x < x1 && on[k - 1] && on[k + 1];
       const light = !up ? 1.22 : !down ? 0.66 : !side ? 0.82 : 1 - (y - y0) / h * 0.18;
-      px[k] = colour(des(x), des(y), light);
+      px[k] = colour(desX(x), des(y), light);
     }
     return { x0, y0, x1, y1, w, h, px };
   }
@@ -177,7 +184,7 @@
     const along = (x) => Math.abs(x + 0.5) - 0.5;
     // (the body tested on its |u|: a cell and its mirror come out alike even where an edge runs
     // through cell corners; the skirts' lower edge scalloped over each wheel's hub)
-    const hull = sprite(-bci(60), -bci(30), bci(60), -bci(6), (u, v) => inPoly(body, Math.abs(u), v) || (u >= skirt[0] && u <= skirt[1] && v >= skirt[2] && v <= skirt[3] - ((Math.floor(Math.abs(u)) & 7) === 0 ? 1 : 0)), (u, v, light) => {
+    const hull = sprite(-bxi(60), -bci(30), bxi(60), -bci(6), (u, v) => inPoly(body, Math.abs(u), v) || (u >= skirt[0] && u <= skirt[1] && v >= skirt[2] && v <= skirt[3] - ((Math.floor(Math.abs(u)) & 7) === 0 ? 1 : 0)), (u, v, light) => {
       let c = toneAt(st, u, v), k = light;
       const au = along(u);
       if (v === -17 || v === -18) k *= 0.62;                                  // (the fender's edge)
@@ -206,13 +213,13 @@
       else if (t === -18 || t === 2) k *= 0.8;
       return rgb(c, k);
     };
-    const turret = sprite(-bci(41), -bci(15), bci(32), 0, (t, s) => inPoly(shape, t, s) || (t >= 24 && t <= 31 && s >= -9 && s <= -3), turretColour);
+    const turret = sprite(-bxi(41), -bci(15), bxi(32), 0, (t, s) => inPoly(shape, t, s) || (t >= 24 && t <= 31 && s >= -9 && s <= -3), turretColour);
     // (road wheels evenly along the hull; a sprocket at one end and the idler at the other, the
     // same, raised; small return rollers under the belt's top run - in the world's cells, as all
     // of what follows is: the design's at the game's scale; its height, a count of rows, whole)
-    const wheels = Array.from({ length: DESIGN.wheels }, (_, k) => bc(-DESIGN.span + (2 * DESIGN.span) * k / (DESIGN.wheels - 1)));
-    a = { style, st, hull, turret, turretColour, shape, wheels, R: WHEEL, sprocket: [bc(-52), bc(-9), bc(6)], idler: [bc(52), bc(-9), bc(6)], rollers: [-30, 0, 30].map((u) => [bc(u), bc(-13), bc(1.5)]),
-      trunnion: [bc(20), bc(-6)], barrel: bc(DESIGN.barrel), ring: [0, bc(-deck + 1)], height: bci(deck + 11), nose: Math.round(NOSE - bc(DESIGN.span)),
+    const wheels = Array.from({ length: DESIGN.wheels }, (_, k) => bx(-DESIGN.span + (2 * DESIGN.span) * k / (DESIGN.wheels - 1)));
+    a = { style, st, hull, turret, turretColour, shape, wheels, R: WHEEL, sprocket: [bx(-52), bc(-9), bc(6)], idler: [bx(52), bc(-9), bc(6)], rollers: [-30, 0, 30].map((u) => [bx(u), bc(-13), bc(1.5)]),
+      trunnion: [bx(20), bc(-6)], barrel: bx(DESIGN.barrel), ring: [0, bc(-deck + 1)], height: bci(deck + 11), nose: Math.ceil(NOSE - bx(DESIGN.span)),
       barrelC: rgb(st.base, 0.95), barrelD: rgb(st.dark, 0.85), barrelL: rgb(st.base, 1.18) };
     ART.set(style, a);
     return a;
@@ -401,7 +408,7 @@
       if (hi < 0 || wx > WX[hi]) hi = i;
     }
     // (held up: its middle between wheels on the ground)
-    if (k >= 2 && WX[lo] <= t.x + 0.5 && WX[hi] >= t.x - 0.5 && WX[hi] - WX[lo] > bc(2)) {
+    if (k >= 2 && WX[lo] <= t.x + 0.5 && WX[hi] >= t.x - 0.5 && WX[hi] - WX[lo] > bx(2)) {
       const den = k * sxx - sx * sx, max = Math.tan(MAX_TILT * deg);
       const slope = Math.max(-max, Math.min(max, den > 1e-6 ? (k * sxy - sx * sy) / den : 0));
       const mx = sx / k, my = sy / k;
@@ -437,7 +444,7 @@
       }
       const over = Math.sign(t.angle);
       t.angle = over * TIP_MAX * deg; t.spin = 0;
-      if (!t.falling) t.x += over * (t.art.R + bc(2));
+      if (!t.falling) t.x += over * (t.art.R + bx(2));
     }
     if (dt > 0) { t.falling = true; t.tipping = false; for (let i = 0; i < n; i += 1) t.springs[i] = SPRING_DOWN; }
   }
@@ -585,7 +592,7 @@
   // run five times over, and a group lost half its men to its own tank going through a wood)
   function treeHold(world, t, dir) {
     if (!dir || !world.troops || !world.troops.length || !t.side) return false;
-    for (let k = bci(56); k <= bci(90); k += bci(2)) {
+    for (let k = bxi(56); k <= bxi(90); k += bxi(2)) {
       const x = Math.round(t.x + dir * k), r = trunkAt(world, x, Math.round(t.y));
       if (!r || !treeInWay(r) || r.rammed || r.felled) continue;
       const rx = r.anchorX ?? r.x, tall = r.height || sci(200), row = r.row ?? (r.y + r.height);
@@ -611,7 +618,7 @@
     const { mat, width: W, height: H } = world, seen = new Set();
     let hold = false;
     // (as far ahead as a tree it holds for: room to brake before its nose is in it)
-    for (let u = dir * bci(56); Math.abs(u) <= bci(90); u += dir) for (let v = -t.art.height; v <= bci(6); v += bci(2)) {
+    for (let u = dir * bxi(56); Math.abs(u) <= bxi(90); u += dir) for (let v = -t.art.height; v <= bci(6); v += bci(2)) {
       const [wx, wy] = toWorld(t, u, v), x = Math.floor(wx), y = Math.floor(wy);
       if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) continue;
       const m = mat[y * W + x];
@@ -632,7 +639,7 @@
     if (!fr || !fr.crush || !dir) return;
     const { mat, width: W, height: H } = world, v0 = Math.abs(t.v), hit = new Map();
     let sweeps = 0;
-    for (let u = dir * bci(56); Math.abs(u) <= bci(62); u += dir) for (let v = -t.art.height; v <= bci(6); v += 1) {
+    for (let u = dir * bxi(56); Math.abs(u) <= bxi(62); u += dir) for (let v = -t.art.height; v <= bci(6); v += 1) {
       const [wx, wy] = toWorld(t, u, v), x = Math.floor(wx), y = Math.floor(wy);
       if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) continue;
       const m = mat[y * W + x];
@@ -650,7 +657,7 @@
             for (let yy = row - sci(10); yy >= row - sci(40); yy -= 1) {
               if (!(PW.getFlags(world, x, yy) & PW.FLAG.WOOD) || !PW.getLayer(world, 'deco', x, yy)) continue;
               r.rammed = true;
-              const from = { x: t.x - dir * bc(40), y: yy - bc(10) };
+              const from = { x: t.x - dir * bx(40), y: yy - bc(10) };
               PW.flora.cut(world, world.particles, x, yy);
               PW.flora.settle(world, world.particles, r, from);
               // (still held - snapped where a bough or its roots' flare holds it up: down all the same,
@@ -663,7 +670,7 @@
       }
       if (!isSupport(m) || meets(world, t, x, y, m) !== RAMS) continue;
       const o = PW.getOwner(world, x, y), fence = FENCE && (PW.getFlags(world, x, y) & FENCE);
-      fr.crush(x, y, o, x - dir * bci(60));
+      fr.crush(x, y, o, x - dir * bxi(60));
       t.v -= dir * hardness[m & ID_MASK] * RAM_COST;
       t.rammed = (t.rammed || 0) + 1;
       // (a base's fence run down is that - its push not borne by the base's buildings, as a wall of
@@ -692,7 +699,7 @@
   function flatten(world, t) {
     const { mat, width: W, height: H } = world, c = Math.cos(t.angle), s = Math.sin(t.angle);
     let pressed = 0;
-    for (let u = -bci(56); u <= bci(56); u += 1) {
+    for (let u = -bxi(56); u <= bxi(56); u += 1) {
       const x = Math.round(t.x + u * c), yl = Math.round(t.y + u * s);
       if (x < 1 || x >= W - 1) continue;
       // (the ground under its track there: the top of what bears it, under any loose heap)
@@ -726,7 +733,7 @@
     if (!list || !list.length || !U) return;
     const P = poseOf(t);
     for (const u of list) {
-      if (u.dead || u.buried || (t.side && u.side === t.side) || Math.abs(u.x - t.x) > bc(70) || u.y < t.y - bc(45) || u.y > t.y + bc(8)) continue;
+      if (u.dead || u.buried || (t.side && u.side === t.side) || Math.abs(u.x - t.x) > bx(70) || u.y < t.y - bc(45) || u.y > t.y + bc(8)) continue;
       // (any of its body against the hull or the tracks: a few points down its middle - lying, along it)
       let hit = false;
       const tall = U.heightOf ? U.heightOf(u) : U.HEIGHT, half = U.halfOf ? U.halfOf(u) : U.HALF;
@@ -748,14 +755,14 @@
     // (dry under its belly, and dry before: no water about it - water reaches it from below)
     if (!t.wet) {
       let any = false;
-      for (let u = -bci(56); u <= bci(56) && !any; u += bci(28)) {
+      for (let u = -bxi(56); u <= bxi(56) && !any; u += bxi(28)) {
         const x = (t.x + u * c + bci(2) * sn) | 0, y = (t.y + u * sn - bci(2) * c) | 0;
         any = x > 0 && y > 0 && x < W && y < H && (mat[y * W + x] & ID_MASK) === M.WATER;
       }
       if (!any) { t.flow = 0; return; }
     }
     let n = 0, wet = 0, flow = 0;
-    for (let u = -bci(56); u <= bci(56); u += bci(8)) for (let v = -t.art.height + bci(2); v <= -bci(2); v += bci(4)) {
+    for (let u = -bxi(56); u <= bxi(56); u += bxi(8)) for (let v = -t.art.height + bci(2); v <= -bci(2); v += bci(4)) {
       const x = (t.x + u * c - v * sn) | 0, y = (t.y + u * sn + v * c) | 0;
       if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) continue;
       n += 1;
@@ -794,10 +801,12 @@
     if (t.drive) t.rear = -t.drive;
     wade(world, t);
     const grip = 1 - BUOY * t.wet;
-    // (its tracks off the ground: it does not drive. Tipping over a crest or a ledge's edge on one
-    // wheel, its track still drives on that wheel - it keeps its way and goes on over as it tips,
-    // never stopping dead on every bump: the user's, 2026-11-30)
-    if (t.falling) { t.v = 0; t.blocked = ''; } else {
+    // (its tracks off the ground: it does not drive - but it keeps its way as it falls, and goes on
+    // with it when it comes down: at its real size, shorter, a sharp crest leaves it in the air off
+    // its top, and with its way taken from it there it stopped dead, to start again from rest. Tipping
+    // over a crest or a ledge's edge on one wheel, its track still drives on that wheel - it keeps its
+    // way and goes on over as it tips, never stopping dead on every bump: the user's, 2026-11-30)
+    if (t.falling) { t.blocked = ''; } else {
       // Driving: on to its top speed either way (less, uphill, and less as it is hurt - its engine
       // smoking, burning - and as it wades), braking to a stop before it goes the other way; and
       // braking in time for what stops it ahead, its nose short of it.
@@ -940,7 +949,7 @@
   // and the wheels' spokes in the GIF's three-frame cycle by the ground covered.
   // (in the world's cells. Its links - 3 of each 9 cells - and its three-frame cycle, a frame each 3
   // cells covered, stay whole cells at any scale: they move with the ground, never sliding on it)
-  const GEAR = { u0: -bci(60), v0: -bci(20), w: 2 * bci(60) + 1, h: bci(29) };
+  const GEAR = { u0: -bxi(60), v0: -bci(20), w: 2 * bxi(60) + 1, h: bci(29) };
   function gearOf(t) {
     const { art } = t, { u0, v0, w, h } = GEAR;
     const px = t.gearPx || (t.gearPx = new Uint32Array(w * h));
@@ -1019,7 +1028,7 @@
   // for each army's turret, a layer (s) at a time - `layers` at most this call: made ahead, a layer a
   // tick. Its grid in the world's cells, each cell the design's at its middle - in today's cells,
   // k of them over, as a sprite's: see sprite)
-  const G3 = { t0: -bci(40), w0: -bci(27), s0: -bci(18), nt: bci(81), nw: bci(55), ns: bci(19) };
+  const G3 = { t0: -bxi(40), w0: -bxi(27), s0: -bci(18), nt: bxi(81), nw: bxi(55), ns: bci(19) };
   function solidOf(art, layers = G3.ns) {
     if (art.solid3) return art.solid3;
     let b = art.solidBuild;
@@ -1029,19 +1038,19 @@
       // the design's cells)
       const inside = new Uint8Array(nt * ns), top = new Float32Array(nt).fill(1);
       if (art.shape) for (let i = 0; i < nt; i += 1) for (let k = 0; k < ns; k += 1) {
-        if (!inPoly(art.shape, (t0 + i + 0.5) * KB, (s0 + k + 0.5) * KB)) continue;
+        if (!inPoly(art.shape, (t0 + i + 0.5) * KX, (s0 + k + 0.5) * KY)) continue;
         inside[k * nt + i] = 1;
-        if (top[i] > 0) top[i] = (s0 + k + 0.5) * KB;
+        if (top[i] > 0) top[i] = (s0 + k + 0.5) * KY;
       }
       b = art.solidBuild = { inside, top, grid: new Uint8Array(nt * nw * ns), k: 0 };
     }
     const plan = PLAN;
     for (let n = 0; n < layers && b.k < ns; n += 1, b.k += 1) {
-      const k = b.k, s = (s0 + k + 0.5) * KB;
+      const k = b.k, s = (s0 + k + 0.5) * KY;
       for (let j = 0; j < nw; j += 1) {
-        const w = (w0 + j + 0.5) * KB;
+        const w = (w0 + j + 0.5) * KX;
         for (let i = 0; i < nt; i += 1) {
-          const t = (t0 + i + 0.5) * KB;
+          const t = (t0 + i + 0.5) * KX;
           let v = 0;
           if (t >= 24 && t <= 31 && Math.abs(w) <= 5 && s >= -9 && s <= -3) v = 2;
           else if ((t >= 2 && t <= 8 && w >= 8 && w <= 13 && s >= -12 && s <= -10) || (t >= -14 && t <= -6 && w >= -13 && w <= -7 && s >= -12 && s <= -9.5)) v = 3;
@@ -1070,7 +1079,7 @@
     };
     // (its frame and its depths in the world's cells; its faces and paint the design's, in today's
     // cells - T, WV, S, the point met k of them over; Ti, Wi, Y the design's cells there)
-    const x0 = -bci(48), x1 = bci(48), y0 = -bci(18), y1 = 0, w = x1 - x0 + 1, h = y1 - y0 + 1, DR = bc(42);
+    const x0 = -bxi(48), x1 = bxi(48), y0 = -bci(18), y1 = 0, w = x1 - x0 + 1, h = y1 - y0 + 1, DR = bx(42);
     // (and how near the eye each of its pixels is - D, out towards the eye - for its gun: see pixel)
     const px = new Uint32Array(w * h), kind = new Uint8Array(w * h), depth = new Float32Array(w * h);
     for (let y = y0; y <= y1; y += 1) {
@@ -1084,7 +1093,7 @@
           const ti = Math.floor(t);
           const k = solid(t, wv, s);
           if (!k) continue;
-          const T = t * KB, WV = wv * KB, S = s * KB, Ti = Math.floor(T), Wi = Math.floor(WV), Y = des(y);
+          const T = t * KX, WV = wv * KX, S = s * KY, Ti = Math.floor(T), Wi = Math.floor(WV), Y = des(y);
           let face;
           if (art.shape) {
             const top = art.solidTop[Math.max(0, Math.min(G3.nt - 1, ti - G3.t0))];
@@ -1184,24 +1193,24 @@
     // (pointing out at us as it turns: its muzzle's ring, the bore dark in it)
     if (P.ring) {
       const mx = gx - P.gdx, my = gy - P.gdy, m2 = mx * mx + my * my;
-      if (m2 <= 10.5 / (KB * KB)) { GUN_D = (art.trunnion[0] + L * Math.cos(t.elevation)) * P.sn; return m2 <= 3.2 / (KB * KB) ? BORE : my < 0 ? art.barrelL : art.barrelD; }
+      if (m2 <= 10.5 / (KY * KY)) { GUN_D = (art.trunnion[0] + L * Math.cos(t.elevation)) * P.sn; return m2 <= 3.2 / (KY * KY) ? BORE : my < 0 ? art.barrelL : art.barrelD; }
     }
     const along = gx * P.gux + gy * P.guy, across = gx * P.guy - gy * P.gux;
     const f = glen > 1e-6 ? along / glen * L : 0;
     GUN_D = (art.trunnion[0] + Math.max(0, f) * Math.cos(t.elevation)) * P.sn;
-    if (along >= -bc(2) && along <= glen) {
+    if (along >= -bx(2) && along <= glen) {
       // (and as it comes round towards us, its muzzle end the nearer, the bigger - never thinner
       // than a cell across, however small the scale: half a cell either side at least)
       const near = P.toward > 0 && glen > 1e-6 ? 1 + 0.55 * P.toward * Math.max(0, along / glen) : 1;
-      const half = Math.max(0.5, (f > L * 0.4 && f < L * 0.4 + bc(9) ? bc(2.5) : f > L - bc(3) ? bc(2) : bc(1.6)) * near);
+      const half = Math.max(0.5, (f > L * 0.4 && f < L * 0.4 + bx(9) ? bc(2.5) : f > L - bx(3) ? bc(2) : bc(1.6)) * near);
       if (across >= -half && across <= half) {
         // (its thermal sleeve: the bands that clamp it, every 13 cells along it - the design's,
         // today's cells: see sprite)
-        if (f > bc(8) && f < L - bc(4) && Math.floor(f * KB) % 13 === 0) return art.barrelD;
+        if (f > bx(8) && f < L - bx(4) && Math.floor(f * KX) % 13 === 0) return art.barrelD;
         return across < -half + bc(1) ? art.barrelL : across > half - bc(1) ? art.barrelD : art.barrelC;
       }
     }
-    if (glen < bc(6) && gx * gx + gy * gy <= 6.25 / (KB * KB)) return gx * gx + gy * gy <= 1.5 / (KB * KB) ? art.barrelD : art.barrelC;
+    if (glen < bx(6) && gx * gx + gy * gy <= 6.25 / (KY * KY)) return gx * gx + gy * gy <= 1.5 / (KY * KY) ? art.barrelD : art.barrelC;
     return 0;
   }
   function pixel(t, P, wx, wy) {
@@ -1320,7 +1329,7 @@
         // (near it at all: within its reach - hull, turret and gun - of its middle)
         const mx = t.x + Math.sin(t.angle) * bc(16), my = t.y - Math.cos(t.angle) * bc(16);
         const f0 = len2 ? Math.max(0, Math.min(1, ((mx - x0) * sx + (my - y0) * sy) / len2)) : 0;
-        if (Math.hypot(x0 + sx * f0 - mx, y0 + sy * f0 - my) > bc(110)) continue;
+        if (Math.hypot(x0 + sx * f0 - mx, y0 + sy * f0 - my) > bx(110)) continue;
         const P = poseOf(t), n = Math.max(1, Math.ceil(Math.sqrt(len2)));
         for (let q = 0; q <= n; q += 1) {
           const f = q / n;
@@ -1484,12 +1493,12 @@
       // (how far from its hull: the blast in the hull's frame, to the nearest of its box)
       const dx = cx - t.x, dy = cy - t.y, c = Math.cos(t.angle), s = Math.sin(t.angle);
       const u = dx * c + dy * s, v = dy * c - dx * s;
-      const du = Math.max(0, Math.abs(u) - bc(60)), dv = Math.max(0, v - bc(2), -t.art.height - v);
+      const du = Math.max(0, Math.abs(u) - bx(60)), dv = Math.max(0, v - bc(2), -t.art.height - v);
       const d = Math.hypot(du, dv), reach = r * 1.6 + sc(6);
       if (d >= reach) continue;
       // (the nearest of its hull to the blast - and what stands between, still standing after it:
       // a wall, a bank, a berm takes the blast's strength as it passes, as in the blast itself)
-      const cu = Math.max(-bc(58), Math.min(bc(58), u)), cv = Math.max(-t.art.height + bc(12), Math.min(-bc(2), v));
+      const cu = Math.max(-bx(58), Math.min(bx(58), u)), cv = Math.max(-t.art.height + bc(12), Math.min(-bc(2), v));
       const sx = t.x + cu * c - cv * s, sy = t.y + cu * s + cv * c;
       const k = power * (1 - d / reach) - cover(world, cx, cy, sx, sy);
       if (k <= 0) continue;
@@ -1544,7 +1553,7 @@
       if (hull.x.length) fr.spawn({ data: data(hull), vx: t.v * 0.5, vy: Math.min(-sc(30), t.vy || 0), omega: 0, wreck: true });
     }
     // (burning a while, its smoke hanging over the place long after)
-    (world.wrecks || (world.wrecks = [])).push({ x: t.x, y: t.y, width: bc(70), left: BURN_OUT, acc: 0, n: 0 });
+    (world.wrecks || (world.wrecks = [])).push({ x: t.x, y: t.y, width: bx(70), left: BURN_OUT, acc: 0, n: 0 });
     if (PW.addSmoulder) PW.addSmoulder(world, t.x, t.y - sc(2), 60, bci(44));
     stats.destroyed += 1;
   }
@@ -1554,7 +1563,7 @@
   // will burn close by (trees, timber, wood rubble): see pw-heat.
   const COOK_REACH = bc(24);    // cells round its turret ring its burst's heat reaches (about 1.7 m)
   const COOK_HEAT = 760;        // degrees at its heart (wood catches at 380)
-  const COOK_FLAMES = Math.max(1, Math.round(320 / (KB * KB)));   // flame pixels in its burst: a ball of fire rolling up off it (an area's: over k^2)
+  const COOK_FLAMES = Math.max(1, Math.round(320 / (KX * KY)));   // flame pixels in its burst: a ball of fire rolling up off it (an area's: over k^2)
   const COOK_SMOKE = bci(16);   // cells' radius of the black smoke it billows up in, over its turret
   function cookOff(world, t, P) {
     if (world.heatSystem) world.heatSystem.heatDisc(P.rx, P.ry - bc(4), COOK_REACH, COOK_HEAT);
@@ -1571,7 +1580,7 @@
     for (let k = 0; k < COOK_FLAMES; k += 1) {
       const h = PW.hash3(t.seed, k, 53), r1 = (h & 1023) / 1023, r2 = (h >>> 10 & 1023) / 1023, r3 = (h >>> 20 & 1023) / 1023;
       // (out of its turret ring and hatches, and along its engine deck behind)
-      const [x, y] = k % 3 ? [P.rx + (r1 - 0.5) * bc(34), P.ry - bc(2) - r3 * bc(6)] : toWorld(t, (r1 - 0.5) * bc(100), t.art.ring[1] - bc(1));
+      const [x, y] = k % 3 ? [P.rx + (r1 - 0.5) * bx(34), P.ry - bc(2) - r3 * bc(6)] : toWorld(t, (r1 - 0.5) * bx(100), t.art.ring[1] - bc(1));
       const a = -Math.PI / 2 + (r2 - 0.5) * 1.6, sp = sc(20) + r3 * r3 * sc(120);
       particles.spawn(x, y, Math.cos(a) * sp * 0.7, Math.sin(a) * sp, 0, PW.abgr(46, 42, 40, 220), F.FIRE, 0.5 + r2 * 1.1);
     }
@@ -1594,7 +1603,7 @@
       }
       if (!particles || !F) continue;
       // (70 flames a second at k = 1 - over k^2, as thick over the same metres)
-      w.acc += dt * 70 / (KB * KB) * (w.left / BURN_OUT);
+      w.acc += dt * 70 / (KX * KY) * (w.left / BURN_OUT);
       while (w.acc >= 1) {
         w.acc -= 1; w.n += 1;
         const h = PW.hash3(w.x | 0, w.n, 31), ox = ((h & 1023) / 1023 - 0.5) * w.width, r1 = ((h >>> 10) & 255) / 255;
@@ -1613,11 +1622,11 @@
     if (!particles || !F) return;
     const burning = t.hp < BURNS;
     // (puffs a second - over k^2 at the game's scale, as thick over the same metres)
-    t.fumes += dt * (burning ? 40 : 4 + 14 * (1 - t.hp / SMOKES)) / (KB * KB);
-    const [ex, ey] = toWorld(t, t.rear * bc(38), t.art.ring[1] - bc(2));
+    t.fumes += dt * (burning ? 40 : 4 + 14 * (1 - t.hp / SMOKES)) / (KX * KY);
+    const [ex, ey] = toWorld(t, t.rear * bx(38), t.art.ring[1] - bc(2));
     while (t.fumes >= 1) {
       t.fumes -= 1;
-      const h = PW.hash3(t.x | 0, t.y | 0, ++fumeN), jx = ((h & 255) / 255 - 0.5) * bc(14), r1 = ((h >>> 8) & 255) / 255;
+      const h = PW.hash3(t.x | 0, t.y | 0, ++fumeN), jx = ((h & 255) / 255 - 0.5) * bx(14), r1 = ((h >>> 8) & 255) / 255;
       if (burning && (h >>> 16 & 3)) particles.spawn(ex + jx, ey - bc(1), jx * 2, -sc(30) - r1 * sc(40), 0, PW.abgr(52, 49, 47, 200), F.FIRE, 0.35 + r1 * 0.5);
       else {
         const g = burning ? 58 + (h >>> 20 & 15) : 118 + (h >>> 20 & 31);
@@ -1637,7 +1646,7 @@
   function tool(world, x, y, shift = false) {
     const list = world.tanks || [];
     if (held && (held.dead || !list.includes(held))) held = null;
-    const hit = list.find((t) => !t.dead && Math.abs(x - t.x) < bc(62) && y > t.y - bc(48) && y < t.y + bc(6));
+    const hit = list.find((t) => !t.dead && Math.abs(x - t.x) < bx(62) && y > t.y - bc(48) && y < t.y + bc(6));
     if (hit) { if (hit === held) { aimAt(hit, null); held = null; } else held = hit; return held; }
     if (held && !held.dead && !shift) { click(world, x, y, 0); return held; }   // (N102: a click aims and fires)
     // (on the ground under the click, or on top of the ground just under it - not deep inside it)
@@ -1709,7 +1718,7 @@
   PW.tanks = { create, step, draw, drive, aimAt, muzzle, settle, ahead, explain, tool, key, click, release, hold, held: () => held, reach, gatesOf, STYLES: Object.keys(STYLES),
     fire, hurt, blast, target, stats, poseOf, pixel, part: () => PART, PARTS: { GUN, TURRET, HULL, RUNNING }, touches, struck,
     turretFrame: (style, f) => turnFrame(artOf(style), f), TURN_FRAMES,
-    VMAX, ACCEL, GUN_UP, GUN_DOWN, MAX_SLOPE, STEP, DROP, MAX_DESCENT, TRENCH, SPRING_UP, SPRING_DOWN, TURN, RELOAD, ARMOUR,
+    VMAX, ACCEL, GUN_UP, GUN_DOWN, MAX_SLOPE, STEP, DROP, MAX_DESCENT, TRENCH, SPRING_UP, SPRING_DOWN, TURN, RELOAD, ARMOUR, KX, KY,
     roadTunnels: true,   // (N104: it drives into a road tunnel - no other - and its barricades are its side's to pass or another's to run over)
     treeInWay };         // (N105: whether a plant's record stands in a tank's way - knocked over - or by it)
 })();
