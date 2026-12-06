@@ -1439,7 +1439,9 @@
         if ((ground - y) % 4 === 0) for (let x = lx - 1; x <= lx + 1; x += 1) K.back(c, X(x), y, rung);
       }
       (c.ladders = c.ladders || []).push({ x0: Math.min(X(lx - 1), X(lx + 1)), x1: Math.max(X(lx - 1), X(lx + 1)), y0: cabFloor - 2, y1: ground - 1 });
-      for (let up = S.FLOOR * 2; up < cabFloorUp - 8; up += S.FLOOR * 2) {
+      // (a landing never lands within a man's standing room of the cab floor: the compact pitch
+      // put one 24 rows under the cab - 18 clear, kneel-only - on every level-3 tower, PS's find)
+      for (let up = S.FLOOR * 2; up < cabFloorUp - (S.TROOPER + S.SLAB + 4); up += S.FLOOR * 2) {
         const y = ground - up;
         for (let x = sx0 + S.WALL; x <= sx1 - S.WALL; x += 1) for (let t = 0; t < S.SLAB; t += 1) {
           K.solid(c, X(x), y + t, Math.abs(x - lx) <= 3 ? M.PLATFORM : M.CONCRETE, tone([96, 96, 92], t === 0 ? 1.1 : 0.9), ROLE.SLAB);

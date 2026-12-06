@@ -327,6 +327,13 @@
     const left = Math.round(x - prop.anchorX), top = Math.round(row - prop.anchorY);
     const cells = [];   // flat triples: world index, material, colour
     const isSolid = (index) => phase[mat[index] & ID_MASK] >= PW.PHASE.POWDER;
+    // Nothing stands across a BUILDING'S doorway either: a sandbag stack set in a population
+    // door shut the door solid (PS's survey, 2026-12-06 - seed 7's one shut door, half of it).
+    const doorBoxes = [];
+    if (world.buildings) for (const b of world.buildings) {
+      if (!b || !b.doors || b.dismantled) continue;
+      for (const d of b.doors) if (d.x + 5 >= left && d.x - 5 <= left + prop.width) doorBoxes.push(d);
+    }
     for (let py = 0; py < prop.height; py += 1) {
       const wy = top + py;
       for (let px = 0; px < prop.width; px += 1) {
@@ -335,6 +342,7 @@
         const wx = left + px;
         if (wx < 1 || wy < 1 || wx >= W - 1 || wy >= H - 1) return null;
         const id = mat[wy * W + wx] & ID_MASK;
+        if (doorBoxes.length && doorBoxes.some((d) => Math.abs(wx - d.x) <= 5 && wy >= d.top - 2 && wy <= d.bottom + 2)) return null;
         // A formation never stands across carved tunnel (the miners' halls break into caves:
         // nothing may be placed over a doorway - its footing would be dug away).
         if (info.setting === 'cave' && (PW.getFlags(world, wx, wy) & (PW.FLAG.TUNNEL | (PW.FLAG.CARVED || 0)))) return null;
