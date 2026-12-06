@@ -132,7 +132,10 @@
     // before the first range), and the centre is the map's great barrier: in place of the middle
     // town, a larger mountain than any other or a wide lake. Laid after the zones have spent their
     // draws (the shapes are drawn from hashes), so the rest of the world is laid as it was.
-    const FLAT_END = 0.22;
+    // (the world-shape batch, 2026-12-06: the free mountains keep to the flat centre - the
+    // middle 45% - the way the user's sketch lays them; the mid slopes and the rim walls carry
+    // towns and the edge cliffs, never a massif)
+    const FLAT_END = 0.275;
     const flatL = W * FLAT_END, flatR = W * (1 - FLAT_END);
     // N133 (the user's, 2026-11-24): a land for ground troops - one or two high mountains on the
     // whole map, every other range worn down to rolling hills; no lakes but the one near each end
