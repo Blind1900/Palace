@@ -53,8 +53,14 @@
   };
 
   // ---- Cells ----------------------------------------------------------------------------------------
+  // The doorway spans of the canvas being placed (world columns and rows): the works never fill
+  // an opening - a plinth riding a terrain step rose five rows into a bastion's vehicle gate and
+  // four over a population door's sill (PS's survey, 2026-12-06). The sill UNDER an opening's
+  // bottom still bears; only the open rows are refused.
+  let doorSpans = null;
   function put(world, x, y, mat, color, owner) {
     if (x < 1 || y < 1 || x >= world.width - 1 || y >= world.height - 1) return;
+    if (doorSpans) { for (let k = 0; k < doorSpans.length; k += 1) { const d = doorSpans[k]; if (x >= d.x0 && x <= d.x1 && y >= d.top && y <= d.bottom) return; } }
     // N83: never over the supply bundle - its casing and its carved lanes alike. The
     // wall parts around the pipe; the pipe sleeves on through the works.
     const was = PW.get(world, x, y) & ID_MASK;
@@ -991,12 +997,21 @@
     return c;
   }
   function place(world, canvas, worldX, options = {}) {
+    // (the doorway guard arms inside and always disarms: a stale span must never veto another
+    // building's cells)
+    try { return placeInner(world, canvas, worldX, options); } finally { doorSpans = null; }
+  }
+  function placeInner(world, canvas, worldX, options = {}) {
     const style = options.style || (canvas.meta && canvas.meta.style) || 'modern';
     const extent = measure(world, canvas, worldX, style);
     if (!extent) return null;
     const p = extent.plan;
     const owner = options.owner || 0;
     const { G } = p;
+    // (the doorway guard, armed for this placement: a door's open rows over the wall's thickness
+    // of columns about its face, mapped to world rows the way the stamp will seat the canvas)
+    const doorOy = G - canvas.ground;
+    doorSpans = (canvas.doors || []).map((d) => ({ x0: worldX + d.x - 6, x1: worldX + d.x + 6, top: doorOy + d.top, bottom: doorOy + d.bottom }));
     // N154: the floor's own line per column; the cut, the plinth and the canvas follow it, not G.
     const follow = floorProfile(world, p, canvas, worldX);
     const lineAt = (x) => G + (follow ? follow.at(x) : 0);
