@@ -1,0 +1,15 @@
+const { world } = pwApp;
+const checks = [];
+const count = () => { let n = 0; for (let x = 11900; x <= 12100; x += 1) { const g = world.groundTop[x]; for (let y = g; y < Math.min(world.height - 2, g + 60); y += 1) { if ((PW.get(world, x, y) & 63) === 0 && !PW.getLayer(world, 'back', x, y)) n += 1; } } return n; };
+checks.push(`INFO voids at load: ${count()}`);
+const x = 11990, g = world.groundTop[x];
+let line2 = `fine:`; for (let y = 694; y <= 700; y += 1) line2 += ` ${y}:${PW.get(world, x, y) & 63}/${PW.getOwner(world, x, y)}/f${PW.getFlags(world, x, y)}`; checks.push(`INFO ${line2}`);
+let line = `col ${x} g=${g}:`;
+for (let y = g - 2; y < g + 50; y += 4) line += ` ${y}:${PW.get(world, x, y) & 63}/${PW.getOwner(world, x, y)}${(PW.getFlags(world, x, y) & (4 | 128)) ? 'F' : ''}${PW.getLayer(world, 'back', x, y) ? 'B' : ''}`;
+checks.push(`INFO ${line}`);
+PW.settlementTools.underpin(world, 11900, 12100);
+checks.push(`INFO voids after manual underpin: ${count()}`);
+pwApp.stepWorld(600);
+checks.push(`INFO voids after 10 s sim: ${count()}`);
+checks.push('PASS');
+return { checks };

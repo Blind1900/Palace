@@ -218,10 +218,13 @@
     }
     sites.splice(2, 1);
     wilds.splice(1, 2, { x0: wilds[1].x0, x1: wilds[2].x1 });
-    // A pond beside each base for its farms, on the outer side (ankle-deep since the user's
-    // 2026-12-06 wading rule - a farm pond was never for swimming).
-    lakes.push({ x: sites[0].x0 - margin * 0.5 + 40, half: 180, depth: 48, pond: true });
-    lakes.push({ x: sites[sites.length - 1].x1 + margin * 0.5 - 40, half: 180, depth: 48, pond: true });
+    // A pond beside each base for its farms, on the outer side - but never INSIDE the rim band:
+    // the shape's margin pushed the old offset onto the 45-degree wall, where a pond's bowl cut
+    // into the cliff holds no basin at all (seed 7's left pond at 502: left = right, zero wet
+    // columns, and the base's PUMP vanished with it - pw-pipes' missing riser).
+    const RIMB = Math.round(W * 0.062) + 260;
+    lakes.push({ x: Math.max(sites[0].x0 - margin * 0.5 + 40, RIMB), half: 180, depth: 48, pond: true });
+    lakes.push({ x: Math.min(sites[sites.length - 1].x1 + margin * 0.5 - 40, W - RIMB), half: 180, depth: 48, pond: true });
     // N136 (the user's, 2026-11-24): two or three more lakes by the map's size, in the open country
     // between the bases and the neutral towns (and on a large map one more in the middle reach): each
     // 300-700 across, clear of the mountains and the hills' crests (drawn from hashes - the layout's

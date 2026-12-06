@@ -16,14 +16,17 @@ check(settlements.length === 4, `4 settlements (got ${settlements.length})`);
 {
   const L = pwApp.layout, W = world.width, [fl, fr] = L.flatEnd;
   const intrude = L.mountains.filter((m) => m.x - m.half < fl || m.x + m.half > fr);
-  check(Math.abs(fl - W * 0.22) < 2 && intrude.length === 0, `no mountain within 22% of either end (${fl} and ${W - fr} cells of open country; ${intrude.length} intruding)`);
+  check(Math.abs(fl - W * 0.275) < 2 && intrude.length === 0, `no free mountain outside the flat centre - the middle 45% (${fl} and ${W - fr} cells to the walls; ${intrude.length} intruding)`);
   // (the land as generated - the open country's own lie, before the bases' lots are cut into it:
   // at k=2 their cut pits alone, 18 rows deep, read as steep steps on seed 11)
   const land = (x) => (L.surface ? Math.round(L.surface[x]) : world.groundTop[x]);
+  // (the sandwich walls: the outer 6% is cliff country by the user's rule - the gentle land
+  // starts past it)
+  const rim = Math.round(W * 0.062) + 300;
   let flatL = 0, flatR = 0;
-  for (let x = 80; x < fl; x += 16) if (Math.abs(land(x) - land(x - 16)) <= 12) flatL += 1;
-  for (let x = W - 80; x > fr; x -= 16) if (Math.abs(land(x) - land(x + 16)) <= 12) flatR += 1;
-  const nL = Math.floor((fl - 80) / 16), nR = Math.floor((W - 80 - fr) / 16);
+  for (let x = rim; x < fl; x += 16) if (Math.abs(land(x) - land(x - 16)) <= 12) flatL += 1;
+  for (let x = W - rim; x > fr; x -= 16) if (Math.abs(land(x) - land(x + 16)) <= 12) flatR += 1;
+  const nL = Math.floor((fl - rim) / 16), nR = Math.floor((W - rim - fr) / 16);
   check(flatL > nL * 0.85 && flatR > nR * 0.85, `and it is flat: ${Math.round(flatL / nL * 100)}% / ${Math.round(flatR / nR * 100)}% of its 16-cell steps rise 12 or less`);
   const c = L.centre;
   const tallest = Math.max(...L.mountains.filter((m) => !m.centre).map((m) => m.height), 0);
@@ -35,12 +38,12 @@ check(settlements.length === 4, `4 settlements (got ${settlements.length})`);
   const lakes = L.lakes.filter((l) => !l.river);
   // (N136, the user's: the end ponds, two lakes round the great mountain at the centre, a large map's
   // one more - five at most, six on a large map; the centre always the mountain)
-  check(L.mountains.length >= 1 && L.mountains.length <= 2 && lakes.length <= (world.width >= 44000 ? 6 : 5) && L.centre.kind === 'mountain' && !L.lakes.some((l) => l.river),
-    `${L.mountains.length} high mountain(s), ${lakes.length} lakes, no rivers (${L.hills.length} ranges worn to hills)`);
+  check(L.mountains.length >= 1 && L.mountains.length <= 1 + (W >= 26000 ? 4 : 2) && lakes.length <= (W >= 26000 ? 6 : 5) && L.centre.kind === 'mountain' && !L.lakes.some((l) => l.river),
+    `${L.mountains.length} mountain(s) - the kept ranges and the centre, by the map's size - ${lakes.length} lakes, no rivers (${L.hills.length} ranges worn to hills)`);
   const S = L.surface, wetAt = (x) => L.lakes.some((l) => Math.abs(x - l.x) < l.half * 1.3);
   let steep = 0, worst = 0, at = 0;
   for (let x = 8; x < W; x += 4) {
-    if (wetAt(x) || wetAt(x - 8)) continue;
+    if (wetAt(x) || wetAt(x - 8) || x < rim || x > W - rim) continue;   // (the rim walls are cliff country, not tank ground)
     const g = Math.abs(S[x] - S[x - 8]) / 8;
     if (g > worst) { worst = g; at = x; }
     if (g > Math.tan(43 * Math.PI / 180)) steep += 1;
@@ -48,7 +51,7 @@ check(settlements.length === 4, `4 settlements (got ${settlements.length})`);
   check(steep === 0, `no slope steeper than a tank climbs (steepest ${Math.round(Math.atan(worst) * 180 / Math.PI)} degrees, at ${at})`);
   const ends = L.lakes.filter((l) => l.pond);
   const wet = (l) => { let n = 0; for (let x = Math.round(l.x - l.half); x <= l.x + l.half; x += 4) { const y = world.groundTop[x]; for (let k = -6; k < 4; k += 1) if ((PW.get(world, x, y + k) & 63) === PW.M.WATER) { n += 1; break; } } return n; };
-  check(ends.length === 2 && ends.every((l) => wet(l) > 20) && ends[0].x < W * 0.05 && ends[1].x > W * 0.95, `a lake near each end (${ends.map((l) => `at ${Math.round(l.x)}, ${wet(l)} wet columns`).join('; ')})`);
+  check(ends.length === 2 && ends.every((l) => wet(l) > 20) && ends[0].x < W * 0.09 && ends[1].x > W * 0.91, `a lake near each end (${ends.map((l) => `at ${Math.round(l.x)}, ${wet(l)} wet columns`).join('; ')})`);
 }
 const styles = world.styles || {};
 check(new Set([styles.left, styles.right, styles.neutral]).size === 3, `three distinct styles ${JSON.stringify(styles)}`);
