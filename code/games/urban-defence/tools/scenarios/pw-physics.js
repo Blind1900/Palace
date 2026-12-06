@@ -270,7 +270,9 @@ check(movingAfter && restFar, `what waits on a wreck to come to rest can ask (st
   }
   const lake = layout.lakes.slice().sort((a, b) => b.half - a.half)[0];
   if (lake) {
-    const lx = Math.round(lake.x), level = world.groundTop[lx];
+    // (over the middle of its water - its shores, left and right, where its record has them: an added
+    // lake's x, WGM's 2026-12-06 slots, stands at its left end, and the drops landed on the dry bank)
+    const lx = Math.round(Number.isFinite(lake.left) && Number.isFinite(lake.right) && lake.right > lake.left ? (lake.left + lake.right) / 2 : lake.x), level = world.groundTop[lx];
     touched.push([lx, lake.half + sci(600)]);
     const water0 = pwApp.countWater() + drunk();
     // (each a block 20 across and 10 deep, 60 over the water - its cells, n)
