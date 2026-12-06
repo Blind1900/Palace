@@ -1500,7 +1500,12 @@
         changed = true;
         lo = Math.min(lo, Math.min(gk, tk)); hi = Math.max(hi, Math.max(gk, tk));
       }
-      if (changed) { clearSimAround(x0, lo - Li(4), x1, hi + Li(6)); regradeCount += 1; }
+      if (changed) {
+        clearSimAround(x0, lo - Li(4), x1, hi + Li(6)); regradeCount += 1;
+        // (no void under the beds, 2026-12-06: a lane graded over the shape's slopes sweeps
+        // its own span for wedge hollows, the way the pave and runway layers do)
+        if (ST.underpin) ST.underpin(world, x0 - Li(12), x1 + Li(12));
+      }
       return changed;
     }
     // N3 vehicle rule: the street strip between two works is graded to armour's limits - a
@@ -1565,7 +1570,12 @@
         changed = true;
         lo = Math.min(lo, Math.min(gk, tk)); hi = Math.max(hi, Math.max(gk, tk));
       }
-      if (changed) { clearSimAround(x0, lo - Li(4), x1, hi + Li(6)); regradeCount += 1; }
+      if (changed) {
+        clearSimAround(x0, lo - Li(4), x1, hi + Li(6)); regradeCount += 1;
+        // (no void under the beds, 2026-12-06: a lane graded over the shape's slopes sweeps
+        // its own span for wedge hollows, the way the pave and runway layers do)
+        if (ST.underpin) ST.underpin(world, x0 - Li(12), x1 + Li(12));
+      }
       return changed;
     }
     // (grading beside a standing lot changes the apron the N57 watcher reads - the sig is

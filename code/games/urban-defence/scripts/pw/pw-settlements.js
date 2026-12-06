@@ -224,23 +224,39 @@
     // is that none is left; a fall deeper than this is a chasm for a bridge or a tunnel)
     const CAP = Li(120);
     for (let x = a; x <= b; x += 1) {
+      // (a stale ground line is healed first: a seat's raw cut left groundTop claiming a row of
+      // open air - the render then drew the sky under it as a cave, and no wedge could even be
+      // judged from it. Building cells are not skyline by design, so the line falls to the land.)
+      if ((PW.get(world, x, world.groundTop[x]) & 63) === M.AIR) PW.refreshGroundTop(world, x);
       const g = world.groundTop[x];
-      let roof = -1;
-      for (let y = Math.max(1, g - Li(2)); y < Math.min(world.height - 2, g + Li(40)); y += 1) {
+      let roof = -1, owned = 0;
+      for (let y = Math.max(1, g - Li(2)); y < Math.min(world.height - 2, g + Li(100)); y += 1) {
         const id = PW.get(world, x, y) & 63;
         if (id === M.BRIDGE) { roof = -1; break; }
-        if (MADE_ROOF.has(id) && !PW.getOwner(world, x, y)) roof = y;
+        if (id === M.AIR) continue;
+        const o = PW.getOwner(world, x, y);
+        if (MADE_ROOF.has(id) && !o) { roof = y; owned = 0; } else if (o > 0 && o < 50000) { roof = y; owned = o; }
       }
       if (roof < 0) continue;
-      let foot = roof + 1, clear = true;
+      // (the walk STOPS at an owned cell, a flagged gallery or a back-walled room and fills what
+      // lies above it: a supply-line lane crossing a wedge once vetoed the whole column, and the
+      // wedge stood - the bundle keeps its gallery, the wedge over it still goes)
+      let foot = roof + 1;
       while (foot < world.height - 2 && foot - roof <= CAP) {
         const id = PW.get(world, x, foot) & 63;
         if (id !== M.AIR) break;
-        if (PW.getOwner(world, x, foot) || (PW.getFlags(world, x, foot) & (FLAG.TUNNEL | FLAG.HOLLOW | FLAG.HATCH)) || PW.getLayer(world, 'back', x, foot)) { clear = false; break; }
+        if (PW.getOwner(world, x, foot) || (PW.getFlags(world, x, foot) & (FLAG.TUNNEL | FLAG.HOLLOW | FLAG.HATCH)) || PW.getLayer(world, 'back', x, foot)) break;
         foot += 1;
       }
-      if (!clear || foot === roof + 1 || foot - roof > CAP) continue;
-      for (let y = roof + 1; y < foot; y += 1) PW.set(world, x, y, M.FILL | (PW.hash2(x, y) & 3) << 6, { quiet: true });
+      if (foot === roof + 1 || foot - roof > CAP) continue;
+      // (under a BUILDING'S roof the pocket is that building's own room - a canvas band below
+      // the grade, a gate hall, the space its legs stand over: it gets a back wall and stays
+      // open for whatever passes there; only an unowned bed's wedge is filled solid)
+      if (owned) {
+        for (let y = roof + 1; y < foot; y += 1) PW.setLayer(world, 'back', x, y, rgb(tone(TUNNEL.back, (PW.hash2(x, y) & 15) === 0 ? 0.82 : 0.68)));
+      } else {
+        for (let y = roof + 1; y < foot; y += 1) PW.set(world, x, y, M.FILL | (PW.hash2(x, y) & 3) << 6, { quiet: true });
+      }
     }
   }
   // Where a run of road ends, its base and sub-base reach on under the ground beside it, battered
@@ -340,6 +356,9 @@
       // (a post stands only in the open: where a street runs on over the strip's end, none is buried in it)
       if ((SCALE_K === 1 ? i % 30 === 6 : i % Li(30) === Li(6)) && (PW.get(world, x, padY - 1) & 63) === M.AIR && (PW.get(world, x, padY - 2) & 63) === M.AIR) { PW.setLayer(world, 'deco', x, padY - 1, rgb([40, 40, 44])); PW.setLayer(world, 'deco', x, padY - 2, rgb(R.light)); }
     }
+    // (a runway laid at match time over the shape's slopes left wedge hollows under its apron
+    // ends, outside any paveStreet span: the strip sweeps itself)
+    underpin(world, Math.min(from, from + direction * length) - Li(12), Math.max(from, from + direction * length) + Li(12));
   }
   const mod = (a, n) => ((a % n) + n) % n;
 
