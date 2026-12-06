@@ -44,8 +44,10 @@
     cannon: { speed: sc(3000), drag: 0.1, blast: [sc(3.5), 0.45], damage: 4, tracer: [255, 210, 140], len: sc(14), life: 4, brush: true },
     // (N142, the user's: missiles' and rockets' blasts medium - 32 cells, the medium blast)
     // a missile: thrown off its rail at `launch`, then flown on its motor (thrust, for burn seconds)
-    // up to its speed, turning for its mark at up to `turn` rad/s; it leaves a trail of smoke
-    missile: { speed: sc(1500), launch: sc(340), thrust: sc(2600), burn: 4, turn: 3.2, drag: 0.05, blast: [sc(32), 1.3], damage: 45, len: sc(7), life: 12, missile: true },
+    // up to its speed, turning for its mark at up to `turn` rad/s; it leaves a trail of smoke. (Its fins
+    // 5 rad/s - 3.2 before the user's guidance, 2026-12-06: flying its collision course a jet's missile
+    // dived on a tank driving away 190 cells off and 90 under it too late at 3.2, and passed over it)
+    missile: { speed: sc(1500), launch: sc(340), thrust: sc(2600), burn: 4, turn: 5, drag: 0.05, blast: [sc(32), 1.3], damage: 45, len: sc(7), life: 12, missile: true },
     // a launcher's artillery rocket (a salvo's - Grad, MLRS): off its tube at its speed, flying
     // straight on its motor a moment, then on a high arc, unguided, to burst where it comes down
     rocket: { speed: sc(1100), launch: sc(1100), thrust: 0, burn: 0.8, turn: 0, drag: 0.004, blast: [sc(32), 1.1], damage: 40, len: sc(6), life: 30, missile: true },
@@ -210,6 +212,23 @@
     const particles = world.particles, fl = F();
     if (particles) for (let k = 0; k < 8; k += 1) particles.spawn(t.x, t.y, t.vx * 0.2 + (rnd() - 0.5) * sc(120), t.vy * 0.2 - rnd() * sc(60), M.DEBRIS | PW.DEBRIS_KIND.METAL << 6, 0, fl.LAND, 6);
   }
+  // Its guidance (the user's, 2026-12-06: guided missiles fly a collision course and strike what they
+  // steer for - proportional navigation): it turns PN times as fast as the line from it to its mark
+  // turns, so that line stops turning and the two meet; and besides, by PN_BEAR a second of how far its
+  // nose is off the meeting point (aimOf) - which a line not yet turning says nothing of, its nose
+  // pointed away off its rail, and which on a collision course is nothing. No faster than its fins
+  // turn it. (It flew straight at the meeting point before: too fast to turn in at the end, it passed
+  // over a small mark - over the tank at its real size, 1.5x smaller, and burst on the ground beyond)
+  const PN = 4, PN_BEAR = 1.2;
+  const wrap = (d) => { while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
+  function guide(s, a, dt) {
+    const t = s.target, los = Math.atan2(t.y - (s.aimDy || 0) - s.y, t.x - s.x);
+    const rate = s.los === undefined ? 0 : wrap(los - s.los) / dt;
+    s.los = los;
+    const [tx, ty] = aimOf(s), off = wrap(Math.atan2(ty - s.y, tx - s.x) - a);
+    const turn = (PN * rate + PN_BEAR * off) * dt;
+    return a + Math.max(-s.k.turn * dt, Math.min(s.k.turn * dt, turn));
+  }
   // A missile on its motor: turning for its mark, speeding up to its speed, its smoke trailing.
   function steer(world, s, dt) {
     const { k } = s;
@@ -217,11 +236,7 @@
       // (its motor burnt out, an interceptor still steers on its fins for what it was launched at -
       // turning its way, no faster)
       if (k.prox && s.target && !s.target.done && !s.target.dead) {
-        const [tx, ty] = aimOf(s), sp = Math.hypot(s.vx, s.vy);
-        let a = Math.atan2(s.vy, s.vx), d = Math.atan2(ty - s.y, tx - s.x) - a;
-        while (d > Math.PI) d -= Math.PI * 2;
-        while (d < -Math.PI) d += Math.PI * 2;
-        a += Math.max(-k.turn * dt, Math.min(k.turn * dt, d));
+        const sp = Math.hypot(s.vx, s.vy), a = guide(s, Math.atan2(s.vy, s.vx), dt);
         s.vx = Math.cos(a) * sp; s.vy = Math.sin(a) * sp;
       }
       return;
@@ -231,13 +246,7 @@
     let a = Math.atan2(s.vy, s.vx);
     // (it clears its rail - an interceptor its launcher's surroundings - before it turns; an
     // interceptor whose mark is gone flies on straight)
-    if (s.target && s.age > (k.climb || 0.2) && !(k.prox && (s.target.done || s.target.dead))) {
-      const [tx, ty] = aimOf(s);
-      let d = Math.atan2(ty - s.y, tx - s.x) - a;
-      while (d > Math.PI) d -= Math.PI * 2;
-      while (d < -Math.PI) d += Math.PI * 2;
-      a += Math.max(-k.turn * dt, Math.min(k.turn * dt, d));
-    }
+    if (s.target && s.age > (k.climb || 0.2) && !(k.prox && (s.target.done || s.target.dead))) a = guide(s, a, dt);
     // (its motor holds it up against gravity as it flies: what gravity takes, the motor gives)
     const v = Math.min(k.speed, sp + k.thrust * dt);
     s.vx = Math.cos(a) * v; s.vy = Math.sin(a) * v - G() * dt;
