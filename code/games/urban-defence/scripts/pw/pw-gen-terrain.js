@@ -119,7 +119,9 @@
           const n = random.int(3, 5), span = w * 0.55;
           for (let k = 0; k < n; k += 1) {
             lakes.push({ x: mid - span / 2 + span * (k + 0.5) / n + random.range(-0.2, 0.2) * span / n,
-              half: random.range(0.22, 0.34) * span / n, depth: random.range(14, 26), river: true });
+              // (channels past the k1 man's 18-row chest too: a river reads the same at either
+              // scale - the bridges are the crossing, PS's router walks troopers round)
+              half: random.range(0.22, 0.34) * span / n, depth: random.range(19, 26), river: true });
           }
         } else {
           // (more mountains with the map, the user's 2026-12-06 revision: a range's share
