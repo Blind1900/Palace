@@ -258,7 +258,7 @@
     canvas.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(out.buffer), sw, sh), 0, 0);
     const at = (v, o) => Math.floor((v + o) / K);
     return { canvas, footX: at(s.footX, ox), footY: at(s.footY, oy), top: at(s.top, oy), width: sw, height: sh,
-      lamp: s.lamp ? { x: at(s.lamp.x, ox), y: at(s.lamp.y, oy) } : null, muzzle: s.muzzle ? { x: at(s.muzzle.x, ox), y: at(s.muzzle.y, oy) } : null };
+      lamp: s.lamp ? { x: at(s.lamp.x, ox), y: at(s.lamp.y, oy) } : null, muzzle: s.muzzle ? { x: at(s.muzzle.x, ox), y: at(s.muzzle.y, oy) } : null, lying: !!s.lying };
   }
 
   // assets/unit-reference.js declares a top-level const (not a window property).
@@ -278,7 +278,7 @@
     document.head.appendChild(el);
   }
   const POSE_BEFORE = { idle: ['walk', 0], crouchIdle: ['crouch', 3], fire: ['walk', 0], crouchFire: ['crouch', 3], reload: ['walk', 0], crouchReload: ['crouch', 3], climb: ['walk', null], throw: ['walk', 0],
-    kneelWork: ['crouch', 3], proneDown: ['crouch', null], prone: ['crouch', 3], proneFire: ['crouch', 3], proneCrawl: ['crouchWalk', null] };
+    kneelWork: ['crouch', 3], proneDown: ['crouch', null], prone: ['crouch', 3], proneFire: ['crouch', 3], proneCrawl: ['crouchWalk', null], proneReload: ['crouch', 3] };
   const cache = new Map();
   // style: the faction ('asian' | 'gothic' | 'modern'), or '' for the plain olive trooper.
   function sprite(lookName, clipName, frameIndex, style = '') {

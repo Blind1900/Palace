@@ -727,3 +727,14 @@
 29 ...RRRRRRRJJVVVVVVJJKTTTTTTTBB
 30 .....JJJ...VVVVVVJJJKTTTTTTTTBB
 @frame from=1
+
+# Lying, reloading (the user's go on prone, 2026-12-06): its rifle drawn back along it, its hand back at
+# its pouch for the magazine; the new one in, its hand pushing it home
+@clip proneReload
+@frame from=prone:0
+26 ...............JJ
+29 ..xx...x
+30 .......x
+@frame from=prone:0
+29 ..xx
+30 ......J

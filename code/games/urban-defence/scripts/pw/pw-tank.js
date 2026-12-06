@@ -719,9 +719,11 @@
     const P = poseOf(t);
     for (const u of list) {
       if (u.dead || u.buried || (t.side && u.side === t.side) || Math.abs(u.x - t.x) > sc(70) || u.y < t.y - sc(45) || u.y > t.y + sc(8)) continue;
-      // (any of its body against the hull or the tracks: a few points down its middle)
+      // (any of its body against the hull or the tracks: a few points down its middle - lying, along it)
       let hit = false;
-      for (let k = 0; k < U.HEIGHT && !hit; k += sci(4)) for (const ox of [-U.HALF, 0, U.HALF - 1]) if (pixel(t, P, u.x + ox, u.y - k)) { hit = true; break; }
+      const tall = U.heightOf ? U.heightOf(u) : U.HEIGHT, half = U.halfOf ? U.halfOf(u) : U.HALF;
+      const along = half > U.HALF ? [-half, -Math.round(half / 2), 0, Math.round(half / 2), half - 1] : [-half, 0, half - 1];
+      for (let k = 0; k < (half > U.HALF ? tall : U.HEIGHT) && !hit; k += half > U.HALF ? sci(2) : sci(4)) for (const ox of along) if (pixel(t, P, u.x + ox, u.y - k)) { hit = true; break; }
       if (!hit) continue;
       U.hurt(world, u, Math.abs(t.v) * RUN_DOWN, 'run over');
       u.vx = t.v; u.vy = -sc(30);

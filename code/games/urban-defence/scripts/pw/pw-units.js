@@ -65,10 +65,15 @@
   // (a man's middle: 11 and 17 cells over the ground he stands on at k = 1, a height, over k - less
   // the row his feet are in. Counted from that row, at k = 4 it was most of a cell high, and a man
   // crouched behind a bump as high as him was shot over it)
-  const MID = { crouched: sc(11) - 1, man: sc(17) - 1, tank: sc(14), turret: sc(4), battery: sc(16) };
+  // (lying - prone, the user's go 2026-12-06: its middle 4 cells over the ground; its eyes at its head,
+  // out along its body the way it faces, 5 over it - a bump that high hides what is beyond from it)
+  const MID = { crouched: sc(11) - 1, man: sc(17) - 1, prone: sc(4) - 1, tank: sc(14), turret: sc(4), battery: sc(16) };
+  const PRONE_EYE = sc(5) - 1, PRONE_HEAD = 0.75;
   function eyes(u) {
     switch (u.kind) {
-      case 'trooper': return { x: u.x + u.facing * EYE.man, y: u.y - (u.crouch ? PW.troops.CROUCH : PW.troops.HEIGHT) + EYE.manUp };
+      case 'trooper':
+        if (u.prone) return { x: u.x + u.facing * PW.troops.PRONE_HALF * PRONE_HEAD, y: u.y - PRONE_EYE };
+        return { x: u.x + u.facing * EYE.man, y: u.y - (u.crouch ? PW.troops.CROUCH : PW.troops.HEIGHT) + EYE.manUp };
       case 'tank': return { x: u.x, y: u.y - EYE.tank };
       case 'mech': return { x: u.x + u.facing * EYE.mech, y: u.y - (u.lift ?? EYE.mechLift) - EYE.mechUp };   // (its head, forward of its body)
       case 'jet': return { x: u.x, y: u.y };
@@ -78,7 +83,7 @@
   }
   function body(u) {
     switch (u.kind) {
-      case 'trooper': return { x: u.x, y: u.y - (u.crouch ? MID.crouched : MID.man) };
+      case 'trooper': return { x: u.x, y: u.y - (u.prone ? MID.prone : u.crouch ? MID.crouched : MID.man) };
       case 'tank': return { x: u.x, y: u.y - MID.tank };
       case 'mech': return { x: u.x, y: u.y - (u.lift ?? EYE.mechLift) };
       case 'jet': return { x: u.x, y: u.y };
@@ -92,9 +97,9 @@
     const S = SIGHT[kindOf(a)] || SIGHT.trooper, e = eyes(a), p = body(b);
     const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy);
     if (d > S.reach) return false;
-    // (the stealth of the crouched - till it fires, and gives itself away - and of the secret
-    // tunnel: against the computer's eyes)
-    if (ai && b.kind === 'trooper' && b.crouch && (world.tick || 0) - (b.firedAt ?? -1e9) > GIVES_AWAY) return false;
+    // (the stealth of the crouched and the prone - till it fires, and gives itself away - and of the
+    // secret tunnel: against the computer's eyes)
+    if (ai && b.kind === 'trooper' && (b.crouch || b.prone) && (world.tick || 0) - (b.firedAt ?? -1e9) > GIVES_AWAY) return false;
     if (b.kind === 'trooper' && d > BORE_SEEN && PW.troops.inBore(world, b)) return false;
     // (in its arc: the way it faces - both ways for one that faces neither - or close round it)
     const f = facingOf(a);
@@ -271,20 +276,41 @@
   // THERE - a mech finds its own way there: see PW.mechs' steer)
   const OFF_POST = sc(30), THROW_RISE = sc(40), THROW_UP = sc(4), COVER_STEP = sci(2), COVER_PAST = sc(4), COVER_THERE = sc(2);
   const THERE = sc(20), STRIKE_MOVED = sc(4);
+  // (prone - the user's go, 2026-12-06: under rifle fire in the open - its foe PRONE_FROM off or more, no
+  // cover near, no tank within TANK_NEAR, not where a building may come down, its foe in its arc lying -
+  // it gets down on the ground rather than crouching; a tank coming near, or its foe out of its arc, it
+  // gets up to its knee; its fight over, PRONE_HOLD after it was last hit, to its feet)
+  const PRONE_FROM = sc(200), TANK_NEAR = sc(300), PRONE_HOLD = 300;
+  const tankNear = (world, t) => (world.tanks || []).some((k) => !k.dead && Math.abs(k.x - t.x) < TANK_NEAR && Math.abs(k.y - t.y) < sc(60));
+  function proneOk(world, t, f) {
+    if (t.hurtBy !== 'bullet' || Math.hypot(f.x - t.x, f.y - t.y) < PRONE_FROM || tankNear(world, t)) return false;
+    const now = world.tick || 0;
+    for (const z of world.fallZones || []) if (z.until >= now && t.x >= z.x0 && t.x <= z.x1 && t.y >= z.y0 && t.y <= z.y1) return false;
+    const p = body(f);
+    return PW.troops.inArc({ ...t, prone: true, facing: Math.sign(p.x - t.x) || t.facing }, p.x, p.y);
+  }
   function trooper(world, t, o) {
     const U = PW.troops, f = t.foe;
-    if (t.sneak) { if (!t.crouch && !t.swim) t.crouch = U.clear(world, t.x, t.y, U.CROUCH); return; }
+    if (t.sneak) { if (!t.crouch && !t.prone && !t.swim) t.crouch = U.clear(world, t.x, t.y, U.CROUCH); return; }
     // (a guard keeps to its post: thrown off it, it goes back)
     if (t.unit === 'guard' && t.post && !t.route && !f && Math.abs(t.x - t.post.x) > OFF_POST && (world.tick % 120) === 0) U.goTo(world, t, t.post.x, t.post.y);
     if (o.type === 'attack' && o.target && !o.target.dead && !t.foeInSight && !t.route) headFor(world, t, o.target.x, o.target.y);
     if (t.toCover && !t.route) t.toCover = false;
-    if (!f || f.dead) { t.foe = null; return; }
+    if (!f || f.dead) {
+      t.foe = null;
+      if (t.prone && !t.route && (world.tick || 0) - (t.hitAt ?? -1e9) > PRONE_HOLD) U.getUp(world, t, 'stand');
+      return;
+    }
     if (t.foeInSight) {
-      // (it stops to fire - and, under fire, gets down; behind cover if there is some near)
+      // (it stops to fire - and, under fire, gets down; behind cover if there is some near, lying in
+      // the open)
       if (o.type !== 'move' && !t.toCover) { t.walk = 0; t.route = null; }
       const under = (world.tick || 0) - (t.hitAt ?? -1e9) < 120;
-      if (under && !t.crouch && !t.route) { if (!coverNear(world, t, f)) t.crouch = U.clear(world, t.x, t.y, U.CROUCH); }
       const p = body(f);
+      if (t.prone && !(t.proneT > 0) && (tankNear(world, t) || !U.inArc({ ...t, facing: Math.sign(p.x - t.x) || t.facing }, p.x, p.y))) U.getUp(world, t, 'crouch');
+      if (under && !t.crouch && !t.prone && !(t.proneT > 0) && !t.route) {
+        if (!coverNear(world, t, f) && !(proneOk(world, t, f) && U.lieDown(world, t))) t.crouch = U.clear(world, t.x, t.y, U.CROUCH);
+      }
       t.aim = { x: p.x, y: p.y };
       if (t.slot !== 'rifle') t.slot = 'rifle';
       if (!t.toCover && U.fire(world, t)) stats.engaged += 1;

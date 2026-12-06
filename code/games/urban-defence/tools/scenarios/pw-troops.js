@@ -411,6 +411,124 @@ const fresh = () => { world.troops = []; world.grenades = []; };
   }
 }
 
+// 6f. Prone (the user's go, 2026-12-06): down on to the ground in 0.5 s, firing not till it is down; a
+// low, long body - a round at a standing man's chest goes over it, one at its own height hits, and one
+// down past its feet' end hits it where a standing man is missed; it crawls at CRAWL, turns round slowly
+// and fires only in its narrow arc; a lying man in rising water stands; it crawls under a slot too low
+// to crouch in, on its way somewhere; the computer's eyes do not see it lying till it fires, and a bump
+// as high as its eyes beside it hides it where a standing man is seen; an enemy tank runs it down, its
+// own side's passes it; the computer's man under rifle fire in the open gets down.
+{
+  for (let k = 0; k < 40 && !PW.unitArt.hasPoses(); k += 1) await sleep(50);
+  const S = site(sci(700)), N = PW.units, T = PW.tanks;
+  if (!S || !N || !T) check(false, 'a stretch of the wilds, PW.units and PW.tanks for prone');
+  else {
+    const { x0, g } = S;
+    const tick = (n, each) => { for (let k = 0; k < n; k += 1) { world.tick = (world.tick || 0) + 1; U.step(world, DT); if (each && each(k) === false) return; } };
+    fresh();
+    // (down, and its fire held till it is)
+    const t = U.create(world, { x: x0 + sci(150) + 0.5, y: g - 1, side: 'left', facing: 1 });
+    tick(5);
+    const downed = U.lieDown(world, t);
+    t.aim = { x: t.x + sc(300), y: g - sc(4) };
+    const firedGoing = !!U.fire(world, t);
+    let downAt = -1;
+    tick(60, (k) => { if (downAt < 0 && t.prone) downAt = k + 1; });
+    // (its body: rounds across it at a standing man's chest, at its own height, and down past its feet'
+    // end - and a standing man's, there)
+    const s = { kind: 'bullet', from: null };
+    const over = U.target.hit(world, s, t.x - sc(60), g - 1 - sc(17), t.x + sc(60), g - 1 - sc(17));
+    const low = U.target.hit(world, s, t.x - sc(60), g - 1 - sc(3), t.x + sc(60), g - 1 - sc(3));
+    const feet = U.target.hit(world, s, t.x - sci(10), g - 1 - sc(20), t.x - sci(10), g + 1);
+    const st = U.create(world, { x: x0 + sci(450) + 0.5, y: g - 1, side: 'left', facing: 1 });
+    const stFeet = U.target.hit(world, s, st.x - sci(10), g - 1 - sc(30), st.x - sci(10), g + 1);
+    const bodyOk = !over && low && low.ref === t && feet && feet.ref === t && (!stFeet || stFeet.ref !== st);
+    world.troops.splice(world.troops.indexOf(st), 1);
+    // (its fire: level it fires; aimed steeply up, not)
+    t.cooldown = 0; t.aim = { x: t.x + sc(300), y: g - sc(4) };
+    const firesLevel = !!U.fire(world, t);
+    t.cooldown = 0; t.aim = { x: t.x + sc(100), y: g - sc(100) };
+    const firesUp = !!U.fire(world, t);
+    t.firedAt = -1e9;
+    // (crawling: its pace over 2 s; told the other way, a while turning round before it goes)
+    const xa = t.x;
+    t.walk = 1; tick(120); const pace = (t.x - xa) / 2;
+    t.walk = -1; const xb = t.x; tick(18); const turning = Math.abs(t.x - xb); tick(60); const back = xb - t.x;
+    t.walk = 0; tick(5);
+    // (a grenade lying: thrown short - its speed for 60% of the reach)
+    t.facing = 1; t.aim = { x: t.x + sc(400), y: g - sc(4) };
+    const gp = U.throwGrenade(world, t);
+    const stand2 = U.create(world, { x: x0 + sci(600) + 0.5, y: g - 1, side: 'left', facing: 1 });
+    stand2.aim = { x: stand2.x + sc(400), y: g - sc(4) };
+    const gs = U.throwGrenade(world, stand2);
+    const reach = gp && gs ? (gp.vx * gp.vx) / (gs.vx * gs.vx) : 0;
+    world.grenades = []; world.troops.splice(world.troops.indexOf(stand2), 1);
+    // (on a ladder, not down)
+    const lad = U.create(world, { x: x0 + sci(300) + 0.5, y: g - 1, side: 'left' });
+    lad.climbing = true;
+    const notOnLadder = !U.lieDown(world, lad);
+    world.troops.splice(world.troops.indexOf(lad), 1);
+    // (water rising round it: up)
+    fill(Math.floor(t.x) - sci(20), g - sci(5), Math.floor(t.x) + sci(20), g - 1, M.WATER);
+    tick(10);
+    const upInWater = !t.prone && !(t.proneT > 0);
+    fill(Math.floor(t.x) - sci(20), g - sci(5), Math.floor(t.x) + sci(20), g - 1, M.AIR);
+    fresh();
+    // (under a slot too low to crouch in: a slab sci(9) over the ground, sci(120) long)
+    const s0 = x0 + sci(250), s1 = x0 + sci(370);
+    fill(s0, g - sci(9) - sci(20), s1, g - sci(9) - 1, M.STONE);
+    const c = U.create(world, { x: x0 + sci(120) + 0.5, y: g - 1, side: 'left', facing: 1 });
+    const way = U.goTo(world, c, x0 + sci(500), g - 1);
+    let lay = false, under = false, maxPassed = c.x;
+    tick(60 * 60, () => { if (c.prone) lay = true; if (c.prone && c.x > s0 + sci(20) && c.x < s1 - sci(20)) under = true; maxPassed = Math.max(maxPassed, c.x); if (c.x > x0 + sci(490) && !c.route) return false; });
+    const crawled = !!way && lay && under && c.x > x0 + sci(480) && !c.prone;
+    fill(s0, g - sci(9) - sci(20), s1, g - sci(9) - 1, M.AIR);
+    fresh();
+    // (seen: by the computer's eyes, lying, not till it fires; by a player's, over open ground - and
+    // with a bump as high as its eyes beside it, not lying, but standing)
+    const watch = U.create(world, { x: x0 + sci(550) + 0.5, y: g - 1, side: 'right', facing: -1 });
+    const lier = U.create(world, { x: x0 + sci(250) + 0.5, y: g - 1, side: 'left', facing: 1 });
+    U.lieDown(world, lier); tick(40);
+    const aiSeesLying = N.sees(world, watch, lier, true), playerSeesLying = N.sees(world, watch, lier, false);
+    lier.firedAt = world.tick;
+    const aiSeesFiring = N.sees(world, watch, lier, true);
+    lier.firedAt = -1e9;
+    fill(Math.floor(lier.x) + sci(16), g - sci(5), Math.floor(lier.x) + sci(20), g - 1, M.STONE);
+    const hiddenLying = !N.sees(world, watch, lier, false);
+    U.getUp(world, lier, 'stand'); tick(50);
+    const seenStanding = N.sees(world, watch, lier, false);
+    fill(Math.floor(lier.x) + sci(16), g - sci(5), Math.floor(lier.x) + sci(20), g - 1, M.AIR);
+    const sightOk = !aiSeesLying && playerSeesLying && aiSeesFiring && hiddenLying && !lier.prone && seenStanding;
+    fresh();
+    // (tanks: an enemy's runs it down lying; its own side's passes it)
+    const runDown = (side) => {
+      world.tanks = []; fresh();
+      const m = U.create(world, { x: x0 + sci(400) + 0.5, y: g - 1, side: 'left', facing: 1 });
+      U.lieDown(world, m); tick(40);
+      const tk = T.create(world, { style: 'modern', side, x: x0 + sci(200), y: g, facing: 1 });
+      T.drive(tk, 1);
+      for (let k = 0; k < 60 * 8 && !m.dead && tk.x < x0 + sci(560); k += 1) { world.tick += 1; T.step(world, DT); U.step(world, DT); }
+      world.tanks = [];
+      return m.dead ? m.hurtBy : `${m.hp.toFixed(0)} left`;
+    };
+    const byEnemy = runDown('right'), byOwn = runDown('left');
+    fresh();
+    // (the computer's man under rifle fire in the open, its foe 300 off: down on the ground)
+    const ours = U.create(world, { x: x0 + sci(150) + 0.5, y: g - 1, side: 'left', facing: 1 });
+    const theirs = U.create(world, { x: x0 + sci(150) + sc(300) + 0.5, y: g - 1, side: 'right', facing: -1 });
+    ours.hp = theirs.hp = 1e6;
+    N.order(world, ours, { type: 'hold' }); N.order(world, theirs, { type: 'hold' });
+    let gotDown = false;
+    for (let k = 0; k < 60 * 15 && !gotDown; k += 1) { world.tick += 1; T.step(world, DT); U.step(world, DT); N.step(world, DT); if (ours.prone || ours.proneT > 0) gotDown = true; }
+    fresh(); world.shots = [];
+    await view('troop-prone', x0 + sc(300), g - sc(20), 6);
+    check(downed && !firedGoing && downAt > 0 && Math.abs(downAt - 30) <= 2 && bodyOk && firesLevel && !firesUp
+      && pace > U.CRAWL * 0.8 && pace < U.CRAWL * 1.05 && turning < sc(0.5) && back > sc(3) && Math.abs(reach - 0.6) < 0.08 && notOnLadder && upInWater
+      && crawled && sightOk && byEnemy === 'run over' && byOwn === '100 left' && gotDown,
+      `prone: down in ${downAt} ticks (${downed}), no round while getting down (${!firedGoing}); a round at a standing chest over it (${!over}), at its height hitting it (${!!(low && low.ref === t)}), down past its feet' end hitting it (${!!(feet && feet.ref === t)}) and missing a standing man (${!(stFeet && stFeet.ref === st)}); firing level ${firesLevel}, steeply up ${firesUp}; crawling ${pace.toFixed(1)} cells/s (CRAWL ${U.CRAWL.toFixed(1)}), turning round ${turning.toFixed(1)} cells moved in 0.3 s then ${back.toFixed(1)} back; a grenade thrown ${(reach * 100).toFixed(0)}% as far; not down on a ladder (${notOnLadder}); up in rising water (${upInWater}); under a slot ${sci(9)} high: ${crawled ? 'crawled through' : `not (way ${!!way}, lay ${lay}, under ${under}, got to ${(maxPassed - x0).toFixed(0)}, prone ${c.prone})`}; seen lying by the computer ${aiSeesLying}, by a player ${playerSeesLying}, firing ${aiSeesFiring}, behind a bump ${!hiddenLying} lying and ${seenStanding} standing; an enemy tank: ${byEnemy}, its own side's: ${byOwn}; under fire in the open the computer's man got down (${gotDown})`);
+  }
+}
+
 // 6b. Poles (N124, the user's: units pass poles): a pier under a raised deck - three columns of steel
 // 30 high, its building's PIER spans (as WGM's raised decks list their stilts) - a man of the
 // building's side walks through it; a man of the other side is stopped by it.

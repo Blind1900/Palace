@@ -35,16 +35,24 @@
   const HEIGHT = sci(25);       // cells: a trooper standing (the GIF's height at k = 1)
   const CROUCH = sci(17);       // ... crouched
   const HALF = sci(3);          // cells either side of its middle its body takes (6 across at k = 1: its shoulders)
+  // (prone - the user's go, 2026-12-06: lying along the ground, 7 rows high at k = 1 as drawn, its body
+  // PRONE_HALF either side of its middle - about 1.8 m in all, its head the way it faces - over a bump
+  // of PRONE_BUMP under it out past its middle: a man lying along the ground lies over its bumps)
+  const PRONE = sci(7);
+  const PRONE_HALF = sci(12);
+  const PRONE_BUMP = sci(3);
   // (N110, the user's: twice the pace it had - walking, crouched and climbing alike - and as quick
   // to it and to a stop)
   const WALK = sc(44);          // cells/s (about 3 m/s: a jog)
   const CROUCH_WALK = sc(20);
+  const CRAWL = sc(8);          // cells/s crawling, lying (about 0.6 m/s)
   const CLIMB = sc(28);         // cells/s up or down a ladder
   const SWIM = sc(9);
   const ACCEL = sc(320), BRAKE = sc(440), AIR_ACCEL = sc(40);   // cells/s^2
   const JUMP = sc(64);          // cells/s up: half a metre's jump
   const STEP_UP = sci(9);       // cells it steps straight up, room for its head over it (a third of its height)
   const STEP_DOWN = sci(6);     // cells it steps down without leaving the ground
+  const CRAWL_UP = sci(3), CRAWL_DOWN = sci(4);   // ... crawling
   const MAX_FALL = sc(320);     // cells/s
   const FALL_SAFE = sc(150);    // cells/s it lands at unhurt (a fall of about 4 m)
   const FALL_HURT = 0.9 * K;    // armour... of its 100, lost for each cell/s over that
@@ -55,6 +63,10 @@
   const MAG = 30, ROF = 0.14, RELOAD = 2.4;   // a magazine, s between rounds, s to reload
   const PULLS = 3, PULL_WAIT = RELOAD + 0.3;  // rounds clicked for kept, and how long, till it can fire (N102)
   const THROW_POSE = 0.3;       // s it is drawn throwing (see frameOf)
+  const PRONE_DOWN = 0.5, PRONE_UP = 0.6, PRONE_TURN = 0.4;   // s getting down on to the ground, up from it, turning round lying
+  const PRONE_SPREAD = 0.005;   // its rounds' spread lying (0.01 crouched, 0.025 standing)
+  const PRONE_AIM_UP = 20 * Math.PI / 180, PRONE_AIM_DOWN = 10 * Math.PI / 180;   // how far over level and under it aims lying
+  const PRONE_THROW = 0.6;      // of its throw's reach, lying
   const GRENADES = 3, FUSE = 2.6, THROW = sc(150);  // grenades, s on the fuse, cells/s thrown
   const CORPSE = 15;            // s a dead trooper lies there before it is gone
   const DAMAGE = { bullet: 34, ap: 200, he: 160, cannon: 90, missile: 200 };   // of its 100, by what strikes it
@@ -103,23 +115,30 @@
   const isWater = (world, x, y) => x >= 0 && y >= 0 && x < world.width && y < world.height && (world.mat[y * world.width + x] & ID_MASK) === M.WATER;
   const isPlatform = (world, x, y) => x >= 0 && y >= 0 && x < world.width && y < world.height && (world.mat[y * world.width + x] & ID_MASK) === M.PLATFORM;
   const ladderAt = (world, x, y) => (PW.getFlags(world, x, y) & PW.FLAG.LADDER) !== 0;
-  // (its body at x, its feet on row y, h tall: clear of what bars it)
-  function clear(world, x, y, h) {
+  // (its body at x, its feet on row y, h tall: clear of what bars it - lying, half PRONE_HALF, its body
+  // along the ground either side of its middle too, over a bump of PRONE_BUMP)
+  function clear(world, x, y, h, half = HALF) {
     const cx = Math.floor(x);
     for (let yy = y - h + 1; yy <= y; yy += 1) for (let xx = cx - HALF; xx < cx + HALF; xx += 1) if (blocks(world, xx, yy)) return false;
+    if (half > HALF) for (let xx = cx - half; xx < cx + half; xx += 1) {
+      if (xx >= cx - HALF && xx < cx + HALF) continue;
+      for (let yy = y - h + 1; yy <= y - PRONE_BUMP; yy += 1) if (blocks(world, xx, yy)) return false;
+    }
     return true;
   }
   // (does the ground bear it under its feet on row y - a platform too, unless it is dropping through,
-  // and a ladder's top rung, where it steps off onto what the ladder goes up to)
+  // and a ladder's top rung, where it steps off onto what the ladder goes up to; lying, anywhere under
+  // its body)
   function bears(world, t, x, y) {
-    const cx = Math.floor(x);
-    for (let xx = cx - HALF; xx < cx + HALF; xx += 1) {
+    const cx = Math.floor(x), half = halfOf(t);
+    for (let xx = cx - half; xx < cx + half; xx += 1) {
       if (blocks(world, xx, y + 1)) return true;
       if (!t.dropping && isPlatform(world, xx, y + 1)) return true;
     }
     return !t.dropping && ladderAt(world, cx, y + 1) && !ladderAt(world, cx, y);
   }
-  const heightOf = (t) => (t.crouch ? CROUCH : HEIGHT);
+  const heightOf = (t) => (t.prone ? PRONE : t.crouch ? CROUCH : HEIGHT);
+  const halfOf = (t) => (t.prone ? PRONE_HALF : HALF);
 
   // ---- A trooper -----------------------------------------------------------------------------------
   // spec: { x, y (its feet's row; the ground under it if left out), side, style (its faction's
@@ -129,7 +148,7 @@
   function create(world, spec) {
     const x = spec.x, gy = spec.y ?? groundUnder(world, Math.round(x), 0), U = UNITS[spec.unit] || UNITS.trooper;
     const t = { kind: 'trooper', unit: UNITS[spec.unit] ? spec.unit : 'trooper', look: U.look, x, y: gy, vx: 0, vy: 0, facing: spec.facing || 1, side: spec.side || null, style: spec.style || '',
-      hp: HP, dead: false, deadFor: 0, onGround: true, crouch: false, climbing: false, dropping: false, swim: false, wet: 0, flow: 0,
+      hp: HP, dead: false, deadFor: 0, onGround: true, crouch: false, prone: false, proneT: 0, proneTo: null, turnT: 0, climbing: false, dropping: false, swim: false, wet: 0, flow: 0,
       breath: BREATH, buried: false, digDir: 0, digT: 0, walk: 0, wantUp: 0, travel: 0, lift: 0,
       mag: MAG, ammo: MAG * 4, reload: 0, cooldown: 0, grenades: U.grenades, drill: U.drill, slot: U.drill ? 'drill' : 'rifle', drilling: null, drillT: 0,
       post: spec.post || (spec.unit === 'guard' ? { x, y: gy } : null), working: null,
@@ -180,8 +199,13 @@
     const now = world.tick || 0;
     for (const z of zones) {
       if (z.until < now || t.y < z.y0 || t.y > z.y1) continue;
-      // (in it: out past its nearer end)
-      if (t.x >= z.x0 && t.x <= z.x1) { t.walk = t.x - z.x0 < z.x1 - t.x ? -1 : 1; t.crouch = false; t.dodging = true; return; }
+      // (in it: out past its nearer end - lying, up on its feet first; getting down, up again)
+      if (t.x >= z.x0 && t.x <= z.x1) {
+        if (t.prone && !(t.proneT > 0)) getUp(world, t, 'stand');
+        else if (t.proneT > 0 && t.proneTo === 'prone') t.proneTo = 'stand';
+        else if (!t.prone) t.crouch = false;
+        t.walk = t.x - z.x0 < z.x1 - t.x ? -1 : 1; t.dodging = true; return;
+      }
       // (just out of it: not back in)
       if ((t.walk > 0 && t.x < z.x0 && t.x >= z.x0 - FALL_PAD) || (t.walk < 0 && t.x > z.x1 && t.x <= z.x1 + FALL_PAD)) { t.walk = 0; t.dodging = true; return; }
     }
@@ -196,6 +220,7 @@
     if (t.reload > 0) { t.reload -= dt; if (t.reload <= 0) { const n = Math.min(MAG - t.mag, t.ammo); t.mag += n; t.ammo -= n; } }
     if (t.throwT > 0) t.throwT -= dt;
     if (t.cooldown > 0) t.cooldown -= dt;
+    proneStep(world, t, dt);
     // (rounds clicked for, still to go - see click)
     if (t.pull > 0) { t.pullT -= dt; if (fire(world, t)) t.pull -= 1; else if (t.pullT <= 0) t.pull = 0; }
     wade(world, t);
@@ -205,12 +230,15 @@
     if (t.working) workStep(world, t, dt);
     if (t.drilling) drillStep(world, t, dt);
     if (!t.drill && world.pickups && world.pickups.length) pickUp(world, t);
-    const h = heightOf(t), g = G();
+    const h = heightOf(t), half = halfOf(t), g = G();
+    // (lying, getting down or up, or turning round lying: no climbing, no jumping, no going along)
+    const low = t.prone || t.proneT > 0, busy = t.proneT > 0 || t.turnT > 0;
+    if (low) t.wantUp = 0;
     // (the jump key held, in hand: up a ladder it stands at, or off the ground again as it lands)
-    if (t.upHeld && t === held && !t.climbing) t.wantUp = 1;
+    if (t.upHeld && t === held && !t.climbing && !low) t.wantUp = 1;
     // On a ladder: up or down it as it is told, gravity held off; off its top or foot it stands.
     const onLadder = ladderAt(world, Math.floor(t.x), t.y - sci(4)) || ladderAt(world, Math.floor(t.x), t.y + 1);
-    if (t.wantUp && onLadder) t.climbing = true;
+    if (t.wantUp && onLadder && !low) t.climbing = true;
     if (t.climbing && !onLadder) t.climbing = false;
     if (t.climbing) {
       t.vx = 0; t.vy = 0;
@@ -229,22 +257,26 @@
     }
     // Walking: on to its pace (slower crouched, swimming), braking to a stop; in the air it steers
     // a little. A current carries it.
-    const pace = t.swim ? SWIM : t.crouch ? CROUCH_WALK : WALK, want = t.walk * pace;
+    // (lying, told the other way: it turns round first - PRONE_TURN, no going along meanwhile)
+    if (t.prone && t.walk && t.walk !== t.facing && !busy) t.turnT = PRONE_TURN;
+    const pace = t.swim ? SWIM : t.prone ? CRAWL : t.crouch ? CROUCH_WALK : WALK, want = busy || (t.prone && t.walk !== t.facing) ? 0 : t.walk * pace;
     // (swimming and not swimming anywhere, it drifts)
     if (!(t.swim && !t.walk)) {
       const a = (t.onGround || t.swim ? (want === 0 || Math.sign(want) !== Math.sign(t.vx) ? BRAKE : ACCEL) : AIR_ACCEL) * dt;
       t.vx = want > t.vx ? Math.min(want, t.vx + a) : Math.max(want, t.vx - a);
     }
     if (t.wet > 0 && t.flow) t.vx += (t.flow - t.vx) * Math.min(1, 2 * t.wet * dt);
-    if (t.walk) t.facing = t.walk;
+    if (t.walk && !low) t.facing = t.walk;
     // Across, a cell at a time: stepping up a step it can, its head clear over it; a wall stops it.
+    // (lying, its whole body along the ground clear; a lower step up)
     let dx = t.vx * dt;
     t.travel += Math.abs(dx);
+    const stepUp = low ? CRAWL_UP : STEP_UP;
     while (Math.abs(dx) > 1e-9) {
       const s = Math.sign(dx), d = Math.abs(dx) >= 1 ? s : dx, nx = t.x + d;
-      if (Math.floor(nx) === Math.floor(t.x) || clear(world, nx, t.y, h)) { t.x = nx; dx -= d; continue; }
+      if (Math.floor(nx) === Math.floor(t.x) || clear(world, nx, t.y, h, half)) { t.x = nx; dx -= d; continue; }
       let up = 0;
-      if (t.onGround || t.swim) for (let k = 1; k <= STEP_UP; k += 1) if (clear(world, nx, t.y - k, h)) { up = k; break; }
+      if (t.onGround || t.swim) for (let k = 1; k <= stepUp; k += 1) if (clear(world, nx, t.y - k, h, half)) { up = k; break; }
       if (up && barricadeIn(world, nx, t.y - up + 1, t.y)) up = 0;
       if (up) { t.x = nx; t.y -= up; t.stepped = (t.stepped || 0) + up; dx -= d; continue; }
       t.vx = 0; break;
@@ -266,7 +298,7 @@
     while (Math.abs(t.accY) >= 1) {
       const s = Math.sign(t.accY);
       if (s > 0 && bears(world, t, t.x, t.y)) { land(world, t); t.accY = 0; break; }
-      if (!clear(world, t.x, t.y + s, h)) { if (s < 0) t.vy = 0; else land(world, t); t.accY = 0; break; }
+      if (!clear(world, t.x, t.y + s, h, half)) { if (s < 0) t.vy = 0; else land(world, t); t.accY = 0; break; }
       t.y += s; t.accY -= s;
     }
     const wasGround = t.onGround;
@@ -274,8 +306,8 @@
     t.onGround = t.vy >= 0 && bears(world, t, t.x, t.y);
     // (off a small ledge or down a slope: it keeps to the ground, a step down, not a jump into the air)
     if (!t.onGround && wasGround && t.vy >= 0 && !t.swim) {
-      for (let k = 1; k <= STEP_DOWN; k += 1) {
-        if (!clear(world, t.x, t.y + k, h)) break;
+      for (let k = 1; k <= (low ? CRAWL_DOWN : STEP_DOWN); k += 1) {
+        if (!clear(world, t.x, t.y + k, h, half)) break;
         if (bears(world, t, t.x, t.y + k)) { t.y += k; t.onGround = true; t.vy = 0; break; }
       }
     }
@@ -289,6 +321,34 @@
   function land(world, t) {
     if (t.vy > FALL_SAFE) { hurt(world, t, (t.vy - FALL_SAFE) * FALL_HURT, 'fall'); stats.hurtFalling += 1; }
     t.vy = 0; t.onGround = true;
+  }
+  // ---- Prone (the user's go, 2026-12-06) ----------------------------------------------------------------
+  // Down on to the ground - PRONE_DOWN, kneeling as it goes - and up from it - PRONE_UP, lying as it
+  // rises, to its knee or its feet; neither in the air, on a ladder, in the water nor drilling, and
+  // down only where its body lies clear along the ground, up only with room to kneel. Lying it crawls
+  // (CRAWL), turns round slowly (PRONE_TURN), fires steadier in a narrow arc and throws short (see
+  // fire, throwGrenade); it is a low, long body (heightOf, halfOf). Water rising round it stands it up.
+  function canLie(world, t) { return !t.dead && t.onGround && !t.swim && !t.climbing && !t.drilling && !t.buried && t.wet < 0.2 && clear(world, t.x, t.y, PRONE, PRONE_HALF); }
+  function lieDown(world, t) {
+    if (!t || t.prone || t.proneT > 0 || !canLie(world, t)) return false;
+    t.proneT = PRONE_DOWN; t.proneTo = 'prone'; t.crouch = true; t.working = null; stopDrill(t);
+    stats.proned = (stats.proned || 0) + 1;
+    return true;
+  }
+  function getUp(world, t, to = 'crouch') {
+    if (!t || t.dead || !t.prone || t.proneT > 0 || !clear(world, t.x, t.y, CROUCH)) return false;
+    t.proneT = PRONE_UP; t.proneTo = to === 'stand' && clear(world, t.x, t.y, HEIGHT) ? 'stand' : 'crouch'; t.turnT = 0;
+    return true;
+  }
+  function proneStep(world, t, dt) {
+    if (t.turnT > 0) { t.turnT -= dt; if (t.turnT <= 0) { t.turnT = 0; t.facing = -t.facing; } }
+    if ((t.prone || t.proneT > 0) && t.wet > 0.3) { t.prone = false; t.proneT = 0; t.proneTo = null; t.turnT = 0; t.crouch = false; return; }
+    if (!(t.proneT > 0)) return;
+    t.proneT -= dt; t.vx = 0;
+    if (t.proneT > 0) return;
+    t.proneT = 0;
+    if (t.proneTo === 'prone') { t.prone = true; t.crouch = false; } else { t.prone = false; t.crouch = t.proneTo !== 'stand'; }
+    t.proneTo = null; t.proneAt = world.tick || 0;
   }
   // In water: how much of it is under (t.wet), and the way the water there runs (t.flow); deep in
   // it, it swims; its head under, it holds its breath, and drowns.
@@ -328,6 +388,8 @@
     let over = 0;
     for (let y = t.y - h; y > 0 && over <= HEIGHT && blocks(world, cx, y); y -= 1) over += 1;
     t.buried = true; t.digT = 0;
+    // (buried lying: it digs its way out kneeling)
+    if (t.prone || t.proneT > 0) { t.prone = false; t.proneT = 0; t.proneTo = null; t.turnT = 0; t.crouch = true; }
     stats.buried += 1;
     if (over > HEIGHT) { hurt(world, t, HP * 2, 'buried'); return true; }
     // (dig out towards the side with the less over it)
@@ -393,7 +455,10 @@
   const SWIM_COST = 4;          // a cell's going in water deeper than its thighs, against a walked one's 1
   const CREST = 0.55;           // of a mountain's height over the land's level: its open ground higher is no way (N124)
   const PLAN = { n: 0, free: null, foot: null, cost: null, prev: null, how: null, cols: 0, run: null, own: null, spans: null };
-  const HOW = { WALK: 1, CROUCH: 2, UP: 3, DOWN: 4 };
+  const HOW = { WALK: 1, CROUCH: 2, UP: 3, DOWN: 4, PRONE: 5 };
+  // (crawling: a cell's going as the time it takes against walking's; and getting down to crawl and up
+  // again, in walked cells, once, where it gets down)
+  const CRAWL_COST = WALK / CRAWL, PRONE_COST = (PRONE_DOWN + PRONE_UP) * WALK;
   function plan(world, from, to) {
     const { mat, width: W, height: H } = world;
     const sx = Math.floor(from.x), sy = Math.round(from.y), gx = Math.floor(to.x), gy = Math.round(to.y);
@@ -469,10 +534,17 @@
     // are on the ground beside his column; not in a tunnel)
     const onCrest = (x, y) => crest[x - x0] === 1 && y < world.groundTop[x] + sci(8) && !(PW.getFlags(world, x, y) & PW.FLAG.TUNNEL);
     const upThere = inBox(sx, sy) && onCrest(sx, sy);
-    // (how tall it can stand there, 0 not at all; wet - in the water already - only standing, its
-    // head out of the water)
+    // (room to lie there: its middle PRONE high, and along the ground either side of it, over a bump of
+    // PRONE_BUMP - as clear has it; not in the water)
+    const lieRoom = (x, y) => {
+      if (x - PRONE_HALF < x0 || x + PRONE_HALF - 1 > x1 || y - PRONE_BUMP < y0 || room(x, y) < PRONE || wet(x, y)) return false;
+      for (let xx = x - PRONE_HALF, i = at(x - PRONE_HALF, y - PRONE_BUMP); xx < x + PRONE_HALF; xx += 1, i += 1) if ((xx < x - HALF || xx >= x + HALF) && free[i] < PRONE - PRONE_BUMP) return false;
+      return true;
+    };
+    // (how tall it can stand there, 0 not at all - lying, where there is no room to crouch; wet - in
+    // the water already - only standing, its head out of the water)
     const standH = (x, y) => {
-      const r = room(x, y), h = r >= HEIGHT ? HEIGHT : r >= CROUCH ? CROUCH : 0;
+      const r = room(x, y), h = r >= HEIGHT ? HEIGHT : r >= CROUCH ? CROUCH : r >= PRONE && lieRoom(x, y) ? PRONE : 0;
       if (!h || (!upThere && onCrest(x, y))) return 0;
       return !wet(x, y) || (inWater && h === HEIGHT && headOut(x, y)) ? h : 0;
     };
@@ -516,31 +588,34 @@
       const d = Math.hypot(x - gx, y - gy);
       if (d < bestD && !wet(x, y)) { bestD = d; best = i; }
       const hNow = standH(x, y) || CROUCH;
-      // Along: a cell each way - standing if there is room, else crouched; up a step its legs take;
-      // then down to what bears it.
+      // Along: a cell each way - standing if there is room, else crouched, else lying; up a step its
+      // legs take (crawling, a lower one); then down to what bears it.
       for (const dir of [-1, 1]) {
         const nx = x + dir;
         if (!inBox(nx, y)) continue;
         let y2 = -1, h = 0;
-        for (const hh of [HEIGHT, CROUCH]) {
-          if (room(nx, y) >= hh) { y2 = y; h = hh; break; }
-          for (let k = 1; k <= STEP_UP; k += 1) if (inBox(nx, y - k) && room(nx, y - k) >= hh) { y2 = y - k; h = hh; break; }
+        for (const hh of [HEIGHT, CROUCH, PRONE]) {
+          const fits = (xx, yy) => (hh === PRONE ? lieRoom(xx, yy) : room(xx, yy) >= hh);
+          if (fits(nx, y)) { y2 = y; h = hh; break; }
+          for (let k = 1; k <= (hh === PRONE ? CRAWL_UP : STEP_UP); k += 1) if (inBox(nx, y - k) && fits(nx, y - k)) { y2 = y - k; h = hh; break; }
           if (y2 >= 0) break;
         }
         if (y2 < 0) continue;
         const land = landAt(nx, y2, h);
         if (land < 0 || !standH(nx, land)) continue;
-        const crouched = h < HEIGHT || hNow < HEIGHT;
-        relax(i, at(nx, land), c0 + (crouched ? 2.2 : wet(nx, land) ? SWIM_COST : 1) + (land - y2 > STEP_DOWN ? sc(2) : 0), crouched ? HOW.CROUCH : HOW.WALK);
+        const lying = h === PRONE || hNow === PRONE, crouched = !lying && (h < HEIGHT || hNow < HEIGHT);
+        const getDown = h === PRONE && hNow !== PRONE ? PRONE_COST : 0;
+        relax(i, at(nx, land), c0 + (lying ? CRAWL_COST : crouched ? 2.2 : wet(nx, land) ? SWIM_COST : 1) + getDown + (land - y2 > STEP_DOWN ? sc(2) : 0), lying ? HOW.PRONE : crouched ? HOW.CROUCH : HOW.WALK);
       }
-      // Up a ladder from its foot, to where it stands at its top; down one, to what bears it at its foot.
+      // Up a ladder from its foot, to where it stands at its top; down one, to what bears it at its
+      // foot (not lying: there is room on a ladder to crouch at least).
       const xi = at(x, y);
-      if (foot[xi] & 2) {
+      if (hNow >= CROUCH && (foot[xi] & 2)) {
         let y2 = y;
         while ((foot[at(x, y2)] & 2) && inBox(x, y2 - 1) && room(x, y2 - 1) >= hNow) y2 -= 1;
         if (y2 < y && bearsAt(x, y2) && standH(x, y2)) relax(i, at(x, y2), c0 + (y - y2) * 1.6, HOW.UP);
       }
-      if (foot[at(x, y + 1)] & 2) {
+      if (hNow >= CROUCH && (foot[at(x, y + 1)] & 2)) {
         let y2 = y;
         while (inBox(x, y2 + 1) && (foot[at(x, y2 + 1)] & 2) && room(x, y2 + 1) >= hNow) y2 += 1;
         const land = y2 > y ? landAt(x, y2, hNow) : -1;
@@ -559,8 +634,8 @@
       const x = x0 + i % bw, y = y0 + ((i / bw) | 0), k = how[i];
       if (k === HOW.UP || k === HOW.DOWN) legs.push({ mode: k === HOW.UP ? 'up' : 'down', x, y });
       else {
-        const dir = Math.sign(x - px), crouch = k === HOW.CROUCH, last = legs[legs.length - 1];
-        if (last && last.mode === 'walk' && last.dir === dir && last.crouch === crouch) { last.x = x; last.y = y; } else legs.push({ mode: 'walk', x, y, dir, crouch });
+        const dir = Math.sign(x - px), prone = k === HOW.PRONE, crouch = prone || k === HOW.CROUCH, last = legs[legs.length - 1];
+        if (last && last.mode === 'walk' && last.dir === dir && last.crouch === crouch && !!last.prone === prone) { last.x = x; last.y = y; } else legs.push({ mode: 'walk', x, y, dir, crouch, ...(prone ? { prone } : {}) });
       }
       px = x;
     }
@@ -593,6 +668,16 @@
     }
     const cx = Math.floor(t.x);
     if (w.mode === 'walk') {
+      // (a way to crawl: down on to the ground first; off it, up again - to its knee going quietly or
+      // on a crouched leg, else to its feet)
+      // (no room to yet - its leg done a little short of its end, the low roof's edge still over it, or
+      // no room along the ground to lie: on that way a little more, crawling or crouched, till there is)
+      if (w.prone && !t.prone) { if (t.proneT > 0 || lieDown(world, t)) t.walk = 0; else { t.crouch = true; t.walk = w.dir; } return; }
+      if (!w.prone && (t.prone || t.proneT > 0)) {
+        if (t.proneT > 0 || getUp(world, t, w.crouch || t.sneak ? 'crouch' : 'stand')) t.walk = 0; else t.walk = w.dir || t.facing;
+        return;
+      }
+      if (t.prone) { const dx = w.x + 0.5 - t.x; if (Math.abs(dx) < 0.8 || Math.sign(dx) !== w.dir) { r.at += 1; if (!r.legs[r.at]) t.walk = 0; return; } t.walk = w.dir; return; }
       // (going quietly - see PW.units' order - it keeps crouched)
       if (w.crouch || (t.sneak && !t.swim)) t.crouch = true;
       else if (t.crouch && clear(world, t.x, t.y, HEIGHT)) t.crouch = false;
@@ -644,7 +729,7 @@
   }
   // F with the drill in hand: drill on the way it aims - or, drilling, stop.
   function drill(world, t, way) {
-    if (!t || t.dead || !t.drill) return false;
+    if (!t || t.dead || !t.drill || t.prone || t.proneT > 0) return false;
     if (t.drilling && !way) { stopDrill(t); return false; }
     const [dx, dy] = way || drillWay(t);
     t.drilling = { dx, dy, bore: newBore(world, t) };
@@ -796,7 +881,7 @@
 
   // ---- At work: a trooper working a panel (WGM's hack clock runs while it does) -----------------------------
   function work(t, panel) {
-    if (!t || t.dead || t.buried) return false;
+    if (!t || t.dead || t.buried || t.prone || t.proneT > 0) return false;
     t.working = { panel, at: 0 };
     t.route = null; t.walk = 0; stopDrill(t);
     if (panel && Number.isFinite(panel.x)) t.facing = Math.sign(panel.x - t.x) || t.facing;
@@ -827,7 +912,7 @@
     if (!list || !list.length) return;
     for (const t of list) {
       if (t.dead) continue;
-      const h = heightOf(t), mx = Math.max(t.x - HALF, Math.min(t.x + HALF, cx)), my = Math.max(t.y - h + 1, Math.min(t.y, cy));
+      const h = heightOf(t), half = halfOf(t), mx = Math.max(t.x - half, Math.min(t.x + half, cx)), my = Math.max(t.y - h + 1, Math.min(t.y, cy));
       const d = Math.hypot(mx - cx, my - cy), reach = r * 2 + sc(10);
       if (d >= reach) continue;
       const k = power * (1 - d / reach) - cover(world, cx, cy, mx, my);
@@ -853,8 +938,8 @@
   // (its body at world point (x, y): for what falls on it - see pw-fragments' glance)
   function touches(t, x, y) {
     if (t.dead) return 0;
-    const h = heightOf(t);
-    return x >= t.x - HALF && x < t.x + HALF && y >= t.y - h + 1 && y < t.y + 1 ? 1 : 0;
+    const h = heightOf(t), half = halfOf(t);
+    return x >= t.x - half && x < t.x + half && y >= t.y - h + 1 && y < t.y + 1 ? 1 : 0;
   }
   // (struck by a falling piece: mass x speed into it, over what a man shrugs off - a lump off a
   // wall knocks him down, a slab kills him; mass an area of cells and speed a rate, both over k:
@@ -871,7 +956,7 @@
     if (dmg > 0) hurt(world, t, dmg, 'debris');
     return dmg;
   }
-  // What a round meets of them: their bodies, crouched shorter (PW.shots' targets).
+  // What a round meets of them: their bodies, crouched shorter, lying low and long (PW.shots' targets).
   const target = {
     hit(world, s, x0, y0, x1, y1) {
       const list = world.troops;
@@ -879,11 +964,11 @@
       let best = null;
       for (const t of list) {
         if (t.dead || t === s.from) continue;
-        const h = heightOf(t);
+        const h = heightOf(t), half = halfOf(t);
         // (where the round's path this tick crosses its body's box: the slab test - at least a cell
         // across, as HALF is 1 at k = 4; at k = 1 the box as before)
         let f0 = 0, f1 = 1;
-        for (const [p0, d, lo, hi] of [[x0, x1 - x0, Math.min(t.x - HALF + 1, t.x - 0.5), Math.max(t.x + HALF - 1, t.x + 0.5)], [y0, y1 - y0, t.y - h + 1, t.y + 1]]) {
+        for (const [p0, d, lo, hi] of [[x0, x1 - x0, Math.min(t.x - half + 1, t.x - 0.5), Math.max(t.x + half - 1, t.x + 0.5)], [y0, y1 - y0, t.y - h + 1, t.y + 1]]) {
           if (Math.abs(d) < 1e-9) { if (p0 < lo || p0 > hi) { f0 = 2; break; } continue; }
           let a = (lo - p0) / d, b = (hi - p0) / d;
           if (a > b) [a, b] = [b, a];
@@ -909,18 +994,31 @@
   // 11 crouched, at k = 1: a height, over k. Counted down from its top row in whole cells, at k = 4
   // it was most of a cell too high, and its rounds went over a bump as high as a man crouched
   // behind it, into him)
+  // (lying: out past its head, 4 cells over the ground)
   function muzzle(t) {
+    if (t.prone) return { x: t.x + t.facing * (PRONE_HALF + sci(2)), y: t.y + 1 - sc(4) };
     return { x: t.x + t.facing * (HALF + sci(3)), y: t.y + 1 - (t.crouch ? sc(11) : sc(17)) };
   }
+  // (lying, what it can aim at: from PRONE_AIM_DOWN under level to PRONE_AIM_UP over it, its way -
+  // over that it must kneel or stand; behind it, turn round)
+  function inArc(t, x, y) {
+    if (!t.prone) return true;
+    const m = muzzle(t), dx = x - m.x;
+    if (Math.sign(dx) && Math.sign(dx) !== t.facing) return false;
+    const a = Math.atan2(m.y - y, Math.abs(dx) || 1);
+    return a <= PRONE_AIM_UP && a >= -PRONE_AIM_DOWN;
+  }
   function fire(world, t) {
-    if (!t || t.dead || t.buried || t.climbing || t.reload > 0 || t.cooldown > 0 || !PW.shots) return null;
+    if (!t || t.dead || t.buried || t.climbing || t.reload > 0 || t.cooldown > 0 || t.proneT > 0 || t.turnT > 0 || !PW.shots) return null;
     if (t.mag <= 0) { reload(t); return null; }
+    // (lying: aimed behind it, it turns round to it first - a round clicked for meanwhile kept, see click)
+    if (t.prone && t.aim && !inArc(t, t.aim.x, t.aim.y)) { if (Math.sign(t.aim.x - t.x) === -t.facing) t.turnT = PRONE_TURN; return null; }
     const m = muzzle(t);
     let dx = t.facing, dy = 0;
     if (t.aim) { dx = t.aim.x - m.x; dy = t.aim.y - m.y; if (Math.sign(dx) && Math.sign(dx) !== t.facing) t.facing = Math.sign(dx); }
     // (the crosshair's bloom: each round opens it a little more, closing again as the gun settles - and flashes it)
     const bloom = t.bloom || 0;
-    const shot = PW.shots.fire(world, { kind: 'bullet', x: m.x, y: m.y, dx, dy, side: t.side, from: t, spread: (t.crouch ? 0.01 : 0.025) + bloom * 0.05 });
+    const shot = PW.shots.fire(world, { kind: 'bullet', x: m.x, y: m.y, dx, dy, side: t.side, from: t, spread: (t.prone ? PRONE_SPREAD : t.crouch ? 0.01 : 0.025) + bloom * 0.05 });
     t.bloom = Math.min(1, bloom + 0.22); t.flash = 1;
     t.mag -= 1; t.cooldown = ROF; t.firedAt = world.tick || 0;
     stats.fired += 1;
@@ -931,11 +1029,12 @@
   function reload(t) { if (t.reload <= 0 && t.ammo > 0 && t.mag < MAG) t.reload = RELOAD; }
   // A grenade: thrown in an arc at the spot (or ahead), it bounces and rolls, and goes off on its fuse.
   function throwGrenade(world, t) {
-    if (!t || t.dead || t.buried || t.grenades <= 0) return null;
+    if (!t || t.dead || t.buried || t.grenades <= 0 || t.proneT > 0 || t.turnT > 0) return null;
     const m = muzzle(t), aim = t.aim || { x: t.x + t.facing * sc(120), y: t.y - sc(40) };
     // (lobbed at 45 degrees as hard as it takes to land there - from shoulder height, over the
-    // ground it is thrown along - as hard as an arm throws at most)
-    const dx = aim.x - m.x, a = -Math.PI / 4, sp = Math.min(THROW, Math.sqrt(Math.max(sc(8), Math.abs(dx) - 0.6 * (aim.y - m.y)) * G()));
+    // ground it is thrown along - as hard as an arm throws at most; lying, PRONE_THROW of that)
+    const most = t.prone ? THROW * Math.sqrt(PRONE_THROW) : THROW;
+    const dx = aim.x - m.x, a = -Math.PI / 4, sp = Math.min(most, Math.sqrt(Math.max(sc(8), Math.abs(dx) - 0.6 * (aim.y - m.y)) * G()));
     const g = { x: m.x, y: m.y - sc(2), vx: Math.sign(dx || t.facing) * sp * Math.cos(a), vy: sp * Math.sin(a), fuse: FUSE, side: t.side };
     t.grenades -= 1; t.throwT = THROW_POSE;
     (world.grenades || (world.grenades = [])).push(g);
@@ -993,12 +1092,26 @@
   const drawn = new WeakMap();  // (what the drawing keeps of a man: when it last saw him off the ground)
   function frameOf(t, now) {
     const A = PW.unitArt;
-    // (dead: the standing frame, drawn on its side)
-    if (t.dead || t.buried) return ['walk', 0];
+    // (dead: the standing frame, drawn on its side - lying, as it lay)
+    if (t.dead || t.buried) return t.prone ? ['prone', 0] : ['walk', 0];
     // (at a panel: down on one knee at it, working - its hands busy, the frame turning over)
     if (t.working) return ['kneelWork', Math.floor(t.working.at * 3) % A.frameCount('kneelWork')];
     const d = drawn.get(t) || (drawn.set(t, { airAt: -1e9, crouch: t.crouch, crouchAt: -1e9 }), drawn.get(t));
-    if (d.crouch !== t.crouch) { d.crouch = t.crouch; d.crouchAt = now; }
+    // (to its knee or off it - not up from the ground to its knee, the drop's frames that)
+    if (d.crouch !== t.crouch) { d.crouch = t.crouch; d.crouchAt = t.proneT > 0 || now - (t.proneAt ?? -1e9) <= 2 ? -1e9 : now; }
+    // (prone: getting down - the drop's frames in turn - and up, them the other way; lying, reloading,
+    // firing, crawling, or at the ready with a breath)
+    if (t.proneT > 0) {
+      const n = A.frameCount('proneDown'), f = t.proneTo === 'prone' ? 1 - t.proneT / PRONE_DOWN : t.proneT / PRONE_UP;
+      return ['proneDown', Math.max(0, Math.min(n - 1, Math.floor(f * n)))];
+    }
+    if (t.prone) {
+      if (t.reload > 0) return ['proneReload', Math.min(A.frameCount('proneReload') - 1, Math.floor((1 - t.reload / RELOAD) * A.frameCount('proneReload')))];
+      const since = now - (t.firedAt ?? -1e9);
+      if (since >= 0 && since < AIMED_FOR && !(t.turnT > 0)) return ['proneFire', since < RECOIL_FOR ? 1 : 0];
+      if (Math.abs(t.vx) > sc(1)) return ['proneCrawl', Math.floor(t.travel / sc(3)) % A.frameCount('proneCrawl')];
+      return ['prone', Math.floor((now + (t.seed || 0) * 7) / BREATHING) % 2];
+    }
     if (t.climbing) return ['climb', Math.floor(Math.max(0, t.y) / sci(3)) % A.frameCount('climb')];
     if (!t.onGround && !t.swim) { d.airAt = now; return ['jump', Math.min(A.frameCount('jump') - 1, Math.max(0, Math.floor((t.vy + JUMP) / (2 * JUMP) * A.frameCount('jump'))))]; }
     if (t.throwT > 0) return ['throw', t.throwT > THROW_POSE / 2 ? 0 : 1];
@@ -1040,9 +1153,10 @@
           if (t.drilling || t.working) busy(renderer, t);
           continue;
         }
-        // (dead: on its side, fading at the end)
+        // (dead: on its side, fading at the end - killed lying, as it lay)
         ctx.save();
         ctx.globalAlpha = t.deadFor > CORPSE - 3 ? Math.max(0, (CORPSE - t.deadFor) / 3) : 1;
+        if (s.lying) { A.draw(renderer, s, t.x, t.y, t.facing); ctx.restore(); continue; }
         ctx.imageSmoothingEnabled = false;
         ctx.translate(Math.round((t.x - camera.x) * z), Math.round((t.y + 1 - camera.y) * z));
         ctx.rotate(-t.facing * Math.PI / 2);
@@ -1111,7 +1225,7 @@
   function tool(world, x, y, shift = false) {
     const list = world.troops || [];
     if (held && (held.dead || !list.includes(held))) held = null;
-    const hit = list.find((t) => !t.dead && Math.abs(x - t.x) <= HALF + sc(2) && y >= t.y - heightOf(t) && y <= t.y + sc(2));
+    const hit = list.find((t) => !t.dead && Math.abs(x - t.x) <= halfOf(t) + sc(2) && y >= t.y - heightOf(t) && y <= t.y + sc(2));
     if (hit) { held = hit === held ? null : hit; return held; }
     if (held && !shift) { click(world, x, y, 0); return held; }
     const gx = Math.round(x);
@@ -1137,7 +1251,7 @@
   // held); S or Down crouches or stands again (on a ladder, down it while held; crouched on a
   // platform, drops through); 1 2 3 take its rifle, a grenade, its drill in hand, F uses what it has
   // in hand, G throws a grenade, R reloads. Each key both ways: pressed (keydown) and let go (keyup).
-  const LEFT = ['KeyA', 'ArrowLeft'], RIGHT = ['KeyD', 'ArrowRight'], UP = ['Space', 'KeyW', 'ArrowUp'], DOWN = ['KeyS', 'ArrowDown'];
+  const LEFT = ['KeyA', 'ArrowLeft'], RIGHT = ['KeyD', 'ArrowRight'], UP = ['Space', 'KeyW', 'ArrowUp'], DOWN = ['KeyS', 'ArrowDown'], PRONE_KEY = ['KeyZ'];
   let dirs = [];   // (the walking keys held, the last pressed last: it walks the last one's way)
   const dirOf = () => { const d = dirs[dirs.length - 1]; return d === 'L' ? -1 : d === 'R' ? 1 : 0; };
   // (the keys all let go - the one in hand changed, the window lost the keys: it stands)
@@ -1157,8 +1271,17 @@
       t.walk = dirOf();
       return true;
     }
+    // (Z: down on to the ground, or up from it to its knee - the user's, 2026-12-06; lying, the jump key
+    // stands it up, the crouch key to its knee)
+    if (PRONE_KEY.includes(k)) {
+      if (up || event.repeat) return true;
+      t.route = null;
+      if (t.prone) getUp(world, t, 'crouch'); else lieDown(world, t);
+      return true;
+    }
     if (UP.includes(k)) {
       if (up) { t.upHeld = false; if (t.climbing && t.wantUp > 0) t.wantUp = 0; return true; }
+      if (t.prone || t.proneT > 0) { if (!event.repeat) { t.route = null; getUp(world, t, 'stand'); } return true; }
       if (!event.repeat) { t.route = null; stopDrill(t); t.upHeld = true; t.wantUp = 1; }
       return true;
     }
@@ -1166,6 +1289,7 @@
       if (up) { if (t.climbing && t.wantUp < 0) t.wantUp = 0; return true; }
       if (event.repeat) return true;
       t.route = null; stopDrill(t);
+      if (t.prone || t.proneT > 0) { getUp(world, t, 'crouch'); return true; }
       // (on a ladder, down it; crouched on a platform, drop through; else crouch - or stand again)
       if (t.climbing || ladderAt(world, Math.floor(t.x), t.y + 1)) { t.climbing = true; t.wantUp = -1; }
       else if (t.crouch && isPlatform(world, Math.floor(t.x), t.y + 1)) t.dropping = true;
@@ -1201,5 +1325,6 @@
   function walk(t, dir) { t.route = null; stopDrill(t); t.walk = Math.sign(dir); if (dir) { t.climbing = false; t.wantUp = 0; } }
 
   PW.troops = { create, step, draw, frameOf, walk, goTo, plan, underground, inBore, fire, throwGrenade, reload, drill, stopDrill, items, select, use, work, hurt, blast, touches, struck, target, tool, key, click, release, hold, held: () => held, stats, warn, fallZone,
-    clear, blocks, HEIGHT, CROUCH, HALF, WALK, STEP_UP, STEP_DOWN, FALL_SAFE, SAFE_DROP, HP, MAG, GRENADES, DIG_HARD, DRILL_H, SHAFT_W, UNITS };
+    clear, blocks, HEIGHT, CROUCH, HALF, WALK, STEP_UP, STEP_DOWN, FALL_SAFE, SAFE_DROP, HP, MAG, GRENADES, DIG_HARD, DRILL_H, SHAFT_W, UNITS,
+    lieDown, getUp, canLie, inArc, muzzle, heightOf, halfOf, PRONE, PRONE_HALF, CRAWL, PRONE_DOWN, PRONE_UP, PRONE_TURN, PRONE_SPREAD, PRONE_AIM_UP, PRONE_AIM_DOWN };
 })();
