@@ -234,6 +234,67 @@ const fresh = () => { world.troops = []; world.grenades = []; };
   }
 }
 
+// 4c. Over a gap (the user's sinkholes, 2026-12-06: troopers have to jump them, the planned rule - the
+// jump weakens with the water's depth): told across a pit, it finds the way over it with a jump and
+// makes it - on dry ground one three-quarters of its reach, and wading to its waist one three-quarters of
+// its reach there; one wider than its reach, no way round, is no way: it stops on the near side; with a
+// plank over it, it walks the plank. Forty times over a pit its whole reach wide, it misjudges a few
+// (one in four at its whole reach) and falls short - into the pit's water, and swims out alive and goes
+// on; forty times over one three-quarters of it, never. (Stopped short of a pit it cannot cross, it stands
+// at its edge, its back foot on the lip, as at a ledge)
+{
+  const S = site(sci(700));
+  if (!S) check(false, 'a stretch of the wilds for the pits');
+  else {
+    const { x0, g } = S, H = U.HEIGHT, E = x0 + sci(330);
+    const reachAt = (n) => { const f = 1 - U.WADE_SLOW * n / H; return Math.floor(U.WALK * f * 2 * (sc(64) / Math.sqrt((PW.SCALE && PW.SCALE.unit) || 1)) * f / (PW.GRAVITY || sc(260)) + 0.4); };
+    const waist = Math.floor(H / 2), dryReach = reachAt(0), wetReach = reachAt(waist);
+    // (the course: stone, a basin `depth` deep its sides shelving a row a column, a pit w wide at E, full
+    // of water in the basin, a plank over it if asked)
+    const lay = (depth, w, plank) => {
+      fill(x0, g - sci(150), x0 + sci(700), g - 1, M.AIR);
+      fill(x0, g, x0 + sci(700), g + sci(70), M.STONE);
+      if (depth) { const a = x0 + sci(200), b = x0 + sci(460); for (let x = a; x <= b; x += 1) { const d = Math.min(depth, x - a + 1, b - x + 1); fill(x, g, x, g + d - 1, M.WATER); } }
+      // (deeper than it drops unhurt: a pit, not a dip it climbs down into)
+      fill(E + 1, g + depth, E + w, g + sci(60), depth ? M.WATER : M.AIR);
+      if (plank) fill(E - sci(20), g - 2, E + w + sci(20), g - 2, M.WOOD);
+      PW.rebuildGroundTop(world);
+    };
+    // (a man told from `from` cells before the pit to as far past it: whether a jump was planned, whether
+    // it got there, whether it fell in (under the bed) and got out, alive)
+    const cross = (depth, from) => {
+      fresh();
+      const t = U.create(world, { x: E - from + 0.5, y: g + depth - 1, side: 'left', facing: 1 });
+      world.tick = (world.tick || 0) + 13;
+      const r = U.goTo(world, t, E + from, g + depth - 1);
+      let lowest = -Infinity;
+      for (let k = 0; k < 60 * 30 && t.route; k += 1) { U.step(world, DT); world.tick += 1; lowest = Math.max(lowest, t.y); }
+      return { planned: !!(r && r.reached), jump: !!(r && r.legs.some((l) => l.mode === 'jump')), there: Math.abs(t.x - E - from - 0.5) < 2, fell: lowest > g + depth, alive: !t.dead && t.hp === 100, x: t.x };
+    };
+    lay(0, Math.floor(dryReach * 0.75));
+    const dry = cross(0, sci(120));
+    lay(waist, Math.floor(wetReach * 0.75));
+    const wet = cross(waist, sci(60));
+    lay(0, dryReach + 2);
+    const wide = cross(0, sci(120));
+    lay(0, Math.floor(dryReach * 0.75), true);
+    const plank = cross(0, sci(120));
+    // (forty a pit its whole reach wide, wading; forty one three-quarters of it)
+    const many = (w) => {
+      lay(waist, w);
+      const m0 = U.stats.misjudged || 0, out = { misjudged: 0, fell: 0, there: 0, alive: 0 };
+      for (let k = 0; k < 40; k += 1) { const c = cross(waist, sci(40)); out.fell += c.fell ? 1 : 0; out.there += c.there ? 1 : 0; out.alive += c.alive ? 1 : 0; }
+      out.misjudged = (U.stats.misjudged || 0) - m0;
+      return out;
+    };
+    const full = many(wetReach), easy = many(Math.floor(wetReach * 0.75));
+    const say = (c) => `${c.jump ? 'a jump planned' : c.planned ? 'a way without a jump' : 'no way'}, ${c.there ? 'there' : `stopped ${(c.x - E).toFixed(0)} from the lip`}${c.fell ? ', FELL IN' : ''}`;
+    check(dry.jump && dry.there && !dry.fell && wet.jump && wet.there && !wet.fell && !wide.planned && !wide.fell && wide.x - U.HALF < E + 1 && plank.planned && !plank.jump && plank.there
+      && full.misjudged >= 4 && full.misjudged <= 16 && full.fell >= full.misjudged && full.alive === 40 && full.there === 40 && easy.misjudged === 0 && easy.fell === 0 && easy.there === 40,
+      `over a gap: its reach ${dryReach} cells on dry ground, ${wetReach} wading to its waist (${waist} deep); a dry pit ${Math.floor(dryReach * 0.75)} wide: ${say(dry)}; wading, one ${Math.floor(wetReach * 0.75)} wide: ${say(wet)}; one ${dryReach + 2} wide: ${say(wide)}; with a plank over it: ${say(plank)}; forty over one ${wetReach} wide (its whole reach) wading: ${full.misjudged} misjudged, ${full.fell} fell in, ${full.there} got there, ${full.alive} alive; forty over one ${Math.floor(wetReach * 0.75)} wide: ${easy.misjudged} misjudged, ${easy.fell} fell in, ${easy.there} got there`);
+  }
+}
+
 // 5. A blast throws it and hurts it by how near and hard; behind a wall of rock, the same blast
 // nothing. Buried under a heap of debris 20 cells over its head, it digs itself out, sideways and
 // up, never straight up; under 40 over its head, it dies.

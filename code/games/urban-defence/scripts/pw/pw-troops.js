@@ -56,6 +56,12 @@
   // WADE_TO of its height, and swims deeper; crouched or lying in water over its knees, KNEE_DEEP, it
   // stands up in it)
   const WADE_SLOW = 0.7, WADE_TO = 0.75, KNEE_DEEP = 0.3;
+  // (over a gap - the user's sinkholes, 2026-12-06 - it jumps, as far as its jump carries it from where
+  // it stands: the water it stands in weakens its jump as its pace, WADE_SLOW x its depth (the user's
+  // rule, the planned one). A jump over more than MISJUDGE_FROM of its reach falls short now and then,
+  // MISJUDGE_MOST of them at its whole reach - SHORT of its way and height; and a way round no longer
+  // than JUMP_RISK more it takes instead - see plan)
+  const MISJUDGE_FROM = 0.8, MISJUDGE_MOST = 0.25, SHORT = 0.8;
   const ACCEL = sc(320), BRAKE = sc(440), AIR_ACCEL = sc(40);   // cells/s^2
   const JUMP = sc(64) / Math.sqrt(UNIT);   // cells/s up: half a metre's jump (a body's: its height over the unit scale too)
   const STEP_UP = uci(9);       // cells it steps straight up, room for its head over it (a third of its height)
@@ -290,7 +296,12 @@
       t.vx = 0; break;
     }
     // Up and down: a jump; falling, or held up by the water; landing - hurt by a hard landing.
-    if (t.wantUp && t.onGround && !t.swim) { t.vy = -JUMP; t.onGround = false; }
+    // (its jump the weaker, the deeper the water it stands in - as its pace; and a misjudged one SHORT -
+    // see jumpOff)
+    if (t.wantUp && t.onGround && !t.swim) {
+      const f = (1 - WADE_SLOW * (t.deep || 0)) * (t.jumpShort || 1);
+      t.vy = -JUMP * f; t.vx *= t.jumpShort || 1; t.jumpShort = 1; t.onGround = false;
+    }
     t.wantUp = 0;
     if (t.swim) {
       // (its head kept over the surface: it rises when under, sinks a little when out - the row
@@ -470,7 +481,8 @@
   const SWIM_COST = 4;          // a cell's going in water deeper than its chest, against a walked one's 1
   const CREST = 0.55;           // of a mountain's height over the land's level: its open ground higher is no way (N124)
   const PLAN = { n: 0, free: null, foot: null, cost: null, prev: null, how: null, cols: 0, run: null, own: null, spans: null };
-  const HOW = { WALK: 1, CROUCH: 2, UP: 3, DOWN: 4, PRONE: 5 };
+  const HOW = { WALK: 1, CROUCH: 2, UP: 3, DOWN: 4, PRONE: 5, JUMP: 6 };
+  const JUMP_RISK = sci(20);    // cells' going a jump costs besides its width: a way round no longer, it takes
   // (crawling: a cell's going as the time it takes against walking's; and getting down to crawl and up
   // again, in walked cells, once, where it gets down)
   const CRAWL_COST = WALK / CRAWL, PRONE_COST = (PRONE_DOWN + PRONE_UP) * WALK;
@@ -603,7 +615,34 @@
       if (m) { let k = 0; for (;;) { let s = 2 * k + 1; if (s >= m) break; if (s + 1 < m && heapC[s + 1] < heapC[s]) s += 1; if (heapC[s] >= c) break; heapC[k] = heapC[s]; heapI[k] = heapI[s]; k = s; } heapC[k] = c; heapI[k] = i; }
       return top;
     };
-    const relax = (from, i, c, kind) => { if (c < cost[i]) { cost[i] = c; prev[i] = from; how[i] = kind; push(c, i); } };
+    const relax = (from, i, c, kind) => { if (c < cost[i]) { cost[i] = c; prev[i] = from; how[i] = kind; push(c, i); return true; } return false; };
+    // Over a gap (the user's sinkholes, 2026-12-06): standing with its front over the last of the ground
+    // - a hole ahead, nothing under it within a step down - it jumps to the far lip, ground again near its
+    // level, no further than its reach from there (its run-up's pace and its jump, both less the water it
+    // stands in - see move), the room over the gap for its body; it lands standing, its body past the
+    // lip. (lip: the last column of the ground it takes off from; w: the gap's width in columns)
+    const jumps = new Map();
+    const jumpFrom = (x, y, dir) => {
+      const lip = dir > 0 ? x + HALF - 1 : x - HALF, gap = lip + dir;
+      if (!inBox(gap, y) || !(foot[at(lip, y + 1)] & 1)) return null;
+      for (let k = 1; k <= STEP_DOWN + 1 && y + k <= y1; k += 1) if (foot[at(gap, y + k)] & 1) return null;
+      let n = 0;
+      while (n < WADE && (foot[at(x, y - n)] & 4)) n += 1;
+      const f = 1 - WADE_SLOW * n / HEIGHT, reach = Math.floor(WALK * f * 2 * JUMP * f / G() + 0.4);
+      for (let c = gap, w = 0; w <= reach; c += dir, w += 1) {
+        if (!inBox(c, y) || free[at(c, y)] < HEIGHT) return null;
+        let ly = -1;
+        for (let yy = y - 1; yy <= y + STEP_DOWN && yy + 1 <= y1; yy += 1) if (foot[at(c, yy + 1)] & 1) { ly = yy; break; }
+        if (ly < 0) continue;
+        if (w === 0) return null;
+        const jx = dir > 0 ? c + HALF : c - HALF + 1;
+        if (!inBox(jx, ly)) return null;
+        const land = landAt(jx, ly, HEIGHT);
+        if (land < 0 || Math.abs(land - y) > STEP_DOWN || standH(jx, land) !== HEIGHT) return null;
+        return { x: jx, y: land, dir, lip, w, reach };
+      }
+      return null;
+    };
     push(0, start);
     let best = start, bestD = Math.hypot(sx - gx, sy - gy), seen = 0;
     while (heapC.length && seen < PLAN_NODES) {
@@ -636,6 +675,11 @@
         const getDown = h === PRONE && hNow !== PRONE ? PRONE_COST : 0;
         relax(i, at(nx, land), c0 + (lying ? CRAWL_COST : crouched ? 2.2 : wet(nx, land) ? SWIM_COST : wading(nx, land)) + getDown + (land - y2 > STEP_DOWN ? sc(2) : 0), lying ? HOW.PRONE : crouched ? HOW.CROUCH : HOW.WALK);
       }
+      // Over a gap, standing (see jumpFrom): its going the jump's width, and JUMP_RISK more.
+      if (hNow === HEIGHT && !wet(x, y)) for (const dir of [-1, 1]) {
+        const j = jumpFrom(x, y, dir);
+        if (j && relax(i, at(j.x, j.y), c0 + j.w + 2 * HALF + JUMP_RISK, HOW.JUMP)) jumps.set(at(j.x, j.y), j);
+      }
       // Up a ladder from its foot, to where it stands at its top; down one, to what bears it at its
       // foot (not lying: there is room on a ladder to crouch at least).
       const xi = at(x, y);
@@ -662,6 +706,7 @@
     for (const i of steps) {
       const x = x0 + i % bw, y = y0 + ((i / bw) | 0), k = how[i];
       if (k === HOW.UP || k === HOW.DOWN) legs.push({ mode: k === HOW.UP ? 'up' : 'down', x, y });
+      else if (k === HOW.JUMP) { const j = jumps.get(i); legs.push({ mode: 'jump', x, y, dir: j.dir, lip: j.lip, w: j.w, reach: j.reach }); }
       else {
         const dir = Math.sign(x - px), prone = k === HOW.PRONE, crouch = prone || k === HOW.CROUCH, last = legs[legs.length - 1];
         if (last && last.mode === 'walk' && last.dir === dir && last.crouch === crouch && !!last.prone === prone) { last.x = x; last.y = y; } else legs.push({ mode: 'walk', x, y, dir, crouch, ...(prone ? { prone } : {}) });
@@ -680,6 +725,17 @@
     t.route = { legs: p.legs, at: 0, goal: { x, y }, reached: p.reached, lastX: t.x, lastY: t.y, idle: 0, tries: 0, climbed: false };
     t.lost = false;
     return t.route;
+  }
+  // (off a lip: how far short of its reach, and the roll on misjudging it - see MISJUDGE_FROM; the same
+  // for the same man at the same tick)
+  const RUN_UP = Math.ceil(WALK * WALK / (2 * ACCEL)) + 1;   // cells back it takes to run at a lip from
+  function jumpOff(world, t, w) {
+    const ratio = w.w / Math.max(1, w.reach);
+    const p = ratio > MISJUDGE_FROM ? MISJUDGE_MOST * Math.min(1, (ratio - MISJUDGE_FROM) / (1 - MISJUDGE_FROM)) : 0;
+    t.jumpShort = (PW.hash3(t.seed, world.tick || 0, 0x6a) & 1023) / 1024 < p ? SHORT : 1;
+    t.wantUp = 1;
+    stats.jumps = (stats.jumps || 0) + 1;
+    if (t.jumpShort < 1) stats.misjudged = (stats.misjudged || 0) + 1;
   }
   const REPLAN_IDLE = 2;        // s held up on a leg before it looks for the way again...
   const REPLAN_TRIES = 3;       // ...this many times, before it gives up
@@ -712,6 +768,32 @@
       else if (t.crouch && clear(world, t.x, t.y, HEIGHT)) t.crouch = false;
       const dx = w.x + 0.5 - t.x;
       if (Math.abs(dx) < 0.8 || Math.sign(dx) !== w.dir) { r.at += 1; if (!r.legs[r.at]) t.walk = 0; return; }
+      t.walk = w.dir;
+      return;
+    }
+    if (w.mode === 'jump') {
+      // (over a gap: to its lip at its pace, standing; off it as its front passes the lip - first a
+      // run-up, back a little and on, if it gets there too slow to make it; through the air to the far
+      // side, and on. Fallen short into it, it looks for the way again from there - out of it)
+      if (t.crouch && clear(world, t.x, t.y, HEIGHT)) t.crouch = false;
+      const front = cx + (w.dir > 0 ? HALF - 1 : -HALF), past = w.dir > 0 ? front > w.lip : front < w.lip;
+      if (!w.off) {
+        if (w.back) { if ((w.lip - front) * w.dir >= RUN_UP) w.back = false; else { t.walk = -w.dir; return; } }
+        if (past && t.onGround && !t.swim) {
+          if (Math.abs(t.vx) < 0.85 * WALK * (1 - WADE_SLOW * (t.deep || 0)) || Math.sign(t.vx) !== w.dir) { w.back = true; t.walk = -w.dir; return; }
+          w.off = true;
+          jumpOff(world, t, w);
+        }
+        t.walk = w.dir;
+        return;
+      }
+      if (t.swim || (t.onGround && t.y > w.y + STEP_DOWN + 1)) {
+        stats.fellShort = (stats.fellShort || 0) + 1;
+        if (!goTo(world, t, r.goal.x, r.goal.y)) { t.route = null; t.walk = 0; t.lost = true; }
+        return;
+      }
+      const dx = w.x + 0.5 - t.x;
+      if (t.onGround && (Math.abs(dx) < 0.8 || Math.sign(dx) !== w.dir)) { r.at += 1; if (!r.legs[r.at]) t.walk = 0; return; }
       t.walk = w.dir;
       return;
     }
