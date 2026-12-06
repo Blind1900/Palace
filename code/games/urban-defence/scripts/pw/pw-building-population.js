@@ -139,8 +139,12 @@
           }
           c.doors.push({ x: side < 0 ? span.left : span.right, side, top: fRow - S.DOOR_H, bottom: fRow - 1 });
         } else {
-          // Side window through the wall thickness.
-          const winTop = fRow - 29, winBottom = fRow - 12;
+          // Side window through the wall thickness. The sill obeys the muzzle (PS's rule,
+          // 2026-12-06: sill <= muzzle, measured floor to the window's bottom open row): at the
+          // game scale the band reaches down to 10 old rows - 5 cells - under both today's
+          // muzzle (8.5) and the shrunk one (5.7); at scale 1 the 12 it always had sits under
+          // the k1 muzzle's 17 and stays.
+          const winTop = fRow - 29, winBottom = fRow - (((PW.SCALE && PW.SCALE.k) || 1) > 1 ? 10 : 12);
           for (let d = 0; d < span.wall; d += 1) {
             const x = outer - side * d;
             for (let y = winTop; y <= winBottom; y += 1) {
