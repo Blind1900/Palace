@@ -1370,6 +1370,11 @@
       while (shoreRight < right && Math.round(surface[shoreRight + 1]) > level) shoreRight += 1;
       lake.left = shoreLeft;
       lake.right = shoreRight;
+      // (the record's x is re-centred on the WATER once the shores are known: a lake on sloped
+      // ground fills asymmetrically, and the cut-centre x drifted to a shore - PS's drops landed
+      // on the dry bank, and any consumer reading x as the middle (pumps, risers, the pits'
+      // walk) inherited the same lean)
+      lake.x = (shoreLeft + shoreRight) / 2;
       // (the wading cap is a GUARANTEE, not a design intention: a lake lying on a natural dip
       // stood deeper than its bowl's cut - PS measured seed 3's centre at 17 cells against a
       // designed 15 - so the bed is raised in the lake's own silt wherever the water would

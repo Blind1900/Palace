@@ -1621,9 +1621,13 @@
       // N94 (the user's): and the further out a ring, the further apart - the capital's middle
       // the densest
       // (the compact pass, 2026-12-06: the random part of a street gap trimmed ~10% - towns
-      // pack tighter and the open country reads wider; GAP_MIN and the terrain's own gap stay)
-      lot.gapWant = GAP_MIN + L(rand.int(7, 30)) + (rand.int(0, 5) === 0 ? L(100 + rand.int(0, 45)) : 0)
-        + terrainGap(city.edge[side], city.edge[side] + dir * (w + L(36))) + (PW.NO_RING_SPREAD ? 0 : ring * SPREAD_RING);
+      // pack tighter and the open country reads wider; GAP_MIN and the terrain's own gap stay.
+      // FLOOR at L(24): a doorway keeps a working apron - the sim sets carried debris down
+      // CARRY_AWAY off the door AND off the neighbour, flatter than repose, and gaps tighter
+      // than that read 'the way out is shut': the clearing stalled and a poured storey kept
+      // its rubble, pw-physics' tower check)
+      lot.gapWant = Math.max(L(24), GAP_MIN + L(rand.int(7, 30)) + (rand.int(0, 5) === 0 ? L(100 + rand.int(0, 45)) : 0)
+        + terrainGap(city.edge[side], city.edge[side] + dir * (w + L(36))) + (PW.NO_RING_SPREAD ? 0 : ring * SPREAD_RING));
       let cursor = city.edge[side] + dir * lot.gapWant;
       let far = cursor + dir * (w + Li(6));
       if (far < Li(80) || far > world.width - Li(80)) { city.blocked[side] = 'edge'; return false; }
