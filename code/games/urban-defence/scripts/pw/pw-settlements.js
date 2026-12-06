@@ -229,33 +229,40 @@
       // judged from it. Building cells are not skyline by design, so the line falls to the land.)
       if ((PW.get(world, x, world.groundTop[x]) & 63) === M.AIR) PW.refreshGroundTop(world, x);
       const g = world.groundTop[x];
-      let roof = -1, owned = 0;
-      for (let y = Math.max(1, g - Li(2)); y < Math.min(world.height - 2, g + Li(100)); y += 1) {
+      // (EVERY roof down the band is judged with the pocket under it - picking one roof per
+      // column let the buried footing below a wedge claim the roof's place, and the wedge
+      // between the two stood through three probes)
+      let y = Math.max(1, g - Li(2));
+      const yEnd = Math.min(world.height - 2, g + Li(100));
+      while (y < yEnd) {
         const id = PW.get(world, x, y) & 63;
-        if (id === M.BRIDGE) { roof = -1; break; }
-        if (id === M.AIR) continue;
-        const o = PW.getOwner(world, x, y);
-        if (MADE_ROOF.has(id) && !o) { roof = y; owned = 0; } else if (o > 0 && o < 50000) { roof = y; owned = o; }
-      }
-      if (roof < 0) continue;
-      // (the walk STOPS at an owned cell, a flagged gallery or a back-walled room and fills what
-      // lies above it: a supply-line lane crossing a wedge once vetoed the whole column, and the
-      // wedge stood - the bundle keeps its gallery, the wedge over it still goes)
-      let foot = roof + 1;
-      while (foot < world.height - 2 && foot - roof <= CAP) {
-        const id = PW.get(world, x, foot) & 63;
-        if (id !== M.AIR) break;
-        if (PW.getOwner(world, x, foot) || (PW.getFlags(world, x, foot) & (FLAG.TUNNEL | FLAG.HOLLOW | FLAG.HATCH)) || PW.getLayer(world, 'back', x, foot)) break;
-        foot += 1;
-      }
-      if (foot === roof + 1 || foot - roof > CAP) continue;
-      // (under a BUILDING'S roof the pocket is that building's own room - a canvas band below
-      // the grade, a gate hall, the space its legs stand over: it gets a back wall and stays
-      // open for whatever passes there; only an unowned bed's wedge is filled solid)
-      if (owned) {
-        for (let y = roof + 1; y < foot; y += 1) PW.setLayer(world, 'back', x, y, rgb(tone(TUNNEL.back, (PW.hash2(x, y) & 15) === 0 ? 0.82 : 0.68)));
-      } else {
-        for (let y = roof + 1; y < foot; y += 1) PW.set(world, x, y, M.FILL | (PW.hash2(x, y) & 3) << 6, { quiet: true });
+        if (id === M.BRIDGE) break;
+        let roof = -1, owned = 0;
+        if (id !== M.AIR) {
+          const o = PW.getOwner(world, x, y);
+          if (MADE_ROOF.has(id) && !o) { roof = y; owned = 0; } else if (o > 0 && o < 50000) { roof = y; owned = o; }
+        }
+        if (roof < 0) { y += 1; continue; }
+        // (the walk STOPS at an owned cell, a flagged gallery or a back-walled room and fills
+        // what lies above it: the bundle keeps its gallery, the wedge over it still goes)
+        let foot = roof + 1, blockedAt = false;
+        while (foot < world.height - 2 && foot - roof <= CAP) {
+          const fid = PW.get(world, x, foot) & 63;
+          if (fid !== M.AIR) break;
+          if (PW.getOwner(world, x, foot) || (PW.getFlags(world, x, foot) & (FLAG.TUNNEL | FLAG.HOLLOW | FLAG.HATCH)) || PW.getLayer(world, 'back', x, foot)) { blockedAt = true; break; }
+          foot += 1;
+        }
+        if (foot > roof + 1 && foot - roof <= CAP) {
+          // (under a BUILDING'S roof the pocket is that building's own room - a canvas band
+          // below the grade, a gate hall, the space its legs stand over: it gets a back wall
+          // and stays open for whatever passes there; an unowned bed's wedge fills solid)
+          if (owned) {
+            for (let yy = roof + 1; yy < foot; yy += 1) PW.setLayer(world, 'back', x, yy, rgb(tone(TUNNEL.back, (PW.hash2(x, yy) & 15) === 0 ? 0.82 : 0.68)));
+          } else {
+            for (let yy = roof + 1; yy < foot; yy += 1) PW.set(world, x, yy, M.FILL | (PW.hash2(x, yy) & 3) << 6, { quiet: true });
+          }
+        }
+        y = Math.max(foot, roof + 1) + (blockedAt ? 1 : 0);
       }
     }
   }
