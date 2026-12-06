@@ -84,7 +84,9 @@
     // Doorways are the spans between gate piers; each must stand open a trooper's height
     // off its own floor line. The crews clear what blocks a doorway - unowned, not the
     // bundle's, not water - and a doorway another's cells wall stays a site's problem.)
-    const TROOPER_H = Li(25);
+    // (the doorway rule reads the TROOPS' OWN height, not a copy: when PS's shrink lands the
+    // unit at 8 cells, the gates clear the real man - the 25 stands only while troops stand 25)
+    const TROOPER_H = (PW.troops && PW.troops.HEIGHT) || Li(25);
     const doorways = (b) => {
       const piers = (b.gates || []).slice().sort((p, q) => p.x - q.x), out = [];
       for (let i = 0; i + 1 < piers.length; i += 1) {

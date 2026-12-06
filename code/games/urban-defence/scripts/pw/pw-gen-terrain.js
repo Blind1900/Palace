@@ -1405,21 +1405,27 @@
         lake.sinkholes = [];
         const n = 1 + (PW.hash2(Math.round(lake.x), 0x51e) & 1);
         const WAIST = 8, ARM = 10;
+        // (PAIR-ALIGNED to the reduce, PS's joined-tree find: an odd-aligned pit smears its
+        // edge pair at the reduce - a gap of 5 cells past the man's 4-reach, or a lip column
+        // one row deeper reading "5,4,4,4" - so the pit's span starts and ends on even
+        // columns: it reduces to exactly w/2 cells of gap with pure-shelf lips both sides)
         for (let k = 0; k < n; k += 1) {
           const side = k % 2 ? -1 : 1;
           const w = 6 + (PW.hash2(Math.round(lake.x), 9 + k) & 2), pit = level + WADE + 24;
           const half = (w >> 1) + ARM;
-          const sx = Math.round(lake.x) + side * (20 + half + (PW.hash2(Math.round(lake.x), 13 + k) % 20));
+          let sx = Math.round(lake.x) + side * (20 + half + (PW.hash2(Math.round(lake.x), 13 + k) % 20));
+          sx -= sx & 1;   // even
           if (sx - half <= shoreLeft + 8 || sx + half >= shoreRight - 8) continue;
-          for (let x = sx - half; x <= sx + half; x += 1) {
-            const inPit = Math.abs(x - sx) <= (w >> 1);
+          const px0 = sx - (w >> 1), px1 = sx + (w >> 1) - 1;   // w columns, even-aligned both ends
+          for (let x = px0 - ARM; x <= px1 + ARM; x += 1) {
+            const inPit = x >= px0 && x <= px1;
             const target = inPit ? pit : level + WAIST;
             const ground = Math.round(surface[x]);
             if (ground <= level) continue;
             for (let y = level; y < target; y += 1) mat[y * W + x] = M.WATER;
             for (let y = target; y < Math.max(ground, target) + 4; y += 1) mat[y * W + x] = M.SAND | (PW.hash2(x, y) & 3) << 6;
           }
-          lake.sinkholes.push({ x0: sx - (w >> 1), x1: sx + (w >> 1), floor: pit, shelf: { x0: sx - half, x1: sx + half, bed: level + WAIST } });
+          lake.sinkholes.push({ x0: px0, x1: px1, floor: pit, shelf: { x0: px0 - ARM, x1: px1 + ARM, bed: level + WAIST } });
         }
       }
       // Sandy shore just above the waterline.
