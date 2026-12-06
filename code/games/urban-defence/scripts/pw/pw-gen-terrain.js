@@ -1413,10 +1413,14 @@
           const side = k % 2 ? -1 : 1;
           const w = 6 + (PW.hash2(Math.round(lake.x), 9 + k) & 2), pit = level + WADE + 24;
           const half = (w >> 1) + ARM;
-          let sx = Math.round(lake.x) + side * (20 + half + (PW.hash2(Math.round(lake.x), 13 + k) % 20));
-          sx -= sx & 1;   // even
+          const sx = Math.round(lake.x) + side * (20 + half + (PW.hash2(Math.round(lake.x), 13 + k) % 20));
           if (sx - half <= shoreLeft + 8 || sx + half >= shoreRight - 8) continue;
-          const px0 = sx - (w >> 1), px1 = sx + (w >> 1) - 1;   // w columns, even-aligned both ends
+          // (BOTH edges on pair boundaries: evening the centre left a 6-wide pit starting on an
+          // odd column, and its left lip smeared a row deep at the reduce - PS's "5,4,4,4" on
+          // every two-pit lake. The span's START is evened instead: px0 even, px1 odd, every
+          // reduce pair wholly pit or wholly shelf, both lips clean at either width.)
+          let px0 = sx - (w >> 1); px0 += px0 & 1;
+          const px1 = px0 + w - 1;
           for (let x = px0 - ARM; x <= px1 + ARM; x += 1) {
             const inPit = x >= px0 && x <= px1;
             const target = inPit ? pit : level + WAIST;
