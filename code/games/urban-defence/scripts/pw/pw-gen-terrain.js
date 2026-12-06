@@ -248,6 +248,21 @@
           if (laid) break;
         }
       });
+      // (the user's 2026-12-06 ruling: mountains and lakes spawn INTERCHANGEABLY - a slot with
+      // room holds either, and no lake is squeezed out by a kept range. A reach its mountain
+      // took hands its lake on to the next free stretch of wild, trying each in turn.)
+      let laidCount = lakes.filter((l) => l.added).length;
+      for (let w = 0; w < wilds.length && laidCount < extra; w += 1) {
+        const zone = wilds[w];
+        for (let half = 350; half >= 120 && laidCount < extra; half -= 60) {
+          for (let t = 0; t < 24; t += 1) {
+            const x = Math.round(zone.x0 + (zone.x1 - zone.x0) * (0.5 + (t % 2 ? -1 : 1) * Math.ceil(t / 2) * 0.04));
+            if (x - half < zone.x0 + 150 || x + half > zone.x1 - 150 || !clear(x, half)) continue;
+            lakes.push({ x, half, depth: Math.round(90 + crest(60 + w) * 60), added: true });
+            laidCount += 1; break;
+          }
+        }
+      }
     }
     // Pockets of flat land in the wild, good ground for a city, a farm or both: the valley floors
     // above, and on a broad mountain now and then a bench, a flat shelf partway up one flank.
