@@ -1365,15 +1365,22 @@
       while (shoreRight < right && Math.round(surface[shoreRight + 1]) > level) shoreRight += 1;
       lake.left = shoreLeft;
       lake.right = shoreRight;
+      // (the wading cap is a GUARANTEE, not a design intention: a lake lying on a natural dip
+      // stood deeper than its bowl's cut - PS measured seed 3's centre at 17 cells against a
+      // designed 15 - so the bed is raised in the lake's own silt wherever the water would
+      // stand deeper than WADE rows under its level. Rivers keep their channels: bridged
+      // pockets, and the router walks troopers round over-waist water.)
+      const WADE = 8;   // old-grid rows: 4 cells at the game scale, waist on the shrunk trooper
       for (let x = shoreLeft; x <= shoreRight; x += 1) {
         const ground = Math.round(surface[x]);
         if (ground <= level) continue;
-        for (let y = level; y < ground; y += 1) mat[y * W + x] = M.WATER;   // calm water: no momentum bits
-        // Lake beds are sand and silt rather than grass.
-        for (let y = ground; y < ground + 6; y += 1) {
+        const bed = lake.river ? ground : Math.min(ground, level + WADE);
+        for (let y = level; y < bed; y += 1) mat[y * W + x] = M.WATER;   // calm water: no momentum bits
+        // Lake beds are sand and silt rather than grass (the raised bed is the silt itself).
+        for (let y = bed; y < ground + 6; y += 1) {
           const index = y * W + x;
           const id = mat[index] & 63;
-          if (id === M.GRASS || id === M.TOPSOIL) mat[index] = M.SAND | (PW.hash2(x, y) & 3) << 6;
+          if (y < ground || id === M.GRASS || id === M.TOPSOIL) mat[index] = M.SAND | (PW.hash2(x, y) & 3) << 6;
         }
       }
       // Sandy shore just above the waterline.
