@@ -146,15 +146,28 @@ const pump = water.risers.find((r) => r.kind === 'pump');
 const towns = water.cores.map((c) => c.x);
 const town = pump.x < Math.min(...towns) ? Math.min(...towns) : Math.max(...towns);
 const cutX = Math.round(pump.x + (town - pump.x) * 0.5);
-const cutY = water.ys[cutX - water.x0] + HALF;
+// (the blast aims at the PIPE CELLS it finds, not the recorded line row alone: on the shape
+// batch's world the span at the midpoint lay a few rows off the record - bedded deeper by the
+// street's underpin - and a record-aimed blast broke nothing)
+let cutY = water.ys[cutX - water.x0] + HALF;
+{
+  let found = -1;
+  for (let dy = -sci(14); dy <= sci(20); dy += 1) { if ((PW.get(world, cutX, cutY + dy) & 63) === M.PIPE) { found = cutY + dy; break; } }
+  if (found >= 0) cutY = found;
+}
 const waterBefore = pwApp.countWater();
 // (past the flip the farms' water roots drink from the lakes on purpose - counted back, in cells)
 const drunk = () => (world.roots && world.roots.stats ? world.roots.stats.drunk || 0 : 0), drunk0 = drunk();
 // (retired: the crews' HM comes from the roots later - granted here, the regrowth itself is the test)
 if (PW.RETIRED) for (const s of ['left', 'right', 'neutral']) { if (world.stock && world.stock[s]) world.stock[s].hm = (world.stock[s].hm || 0) + 500; }
 pwApp.explode(cutX, cutY, sci(12), 1);
-pwApp.stepWorld(60);
+// (read the CUT before the crews close it: the compact towns put the crew a short walk away
+// and the granted HM lets them re-lay inside the old 60-tick wait - the test out-raced itself,
+// reading 0 broken columns AFTER the repair. The spill waits for a packet to reach the break:
+// with the farms dry the flow runs sparse, and the span can be empty at the blast's instant.)
+pwApp.stepWorld(6);
 const broken = [...water.broken].filter(Boolean).length;
+for (let t = 0; t < 20 && !(pipes.stats.spilled > 0); t += 1) pwApp.stepWorld(6);
 check(broken > 0 && pipes.stats.spilled > 0, `a blast cuts the bundle and the water in it spills (${broken} columns, ${pipes.stats.spilled} spilled)`);
 pwApp.stepWorld(60 * 3);
 const dir = Math.sign(town - pump.x);
