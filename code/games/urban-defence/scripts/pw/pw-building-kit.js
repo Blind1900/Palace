@@ -25,7 +25,7 @@
     // raised by HALL_RAISE over the plain pitch (the hall's FLOOR - SLAB + 1 rows, slab absorbed,
     // plus this - 41 + 55: the storey's 44 left the hall as tall as before, the tunnels' 96)
     HALL: 96,
-    HALL_RAISE: 55,
+    HALL_RAISE: 61,   // (re-paired with the compact FLOOR 38: hall = FLOOR - SLAB + 1 + raise = 96, the tunnels' height held; was 55 against the old 44)
   });
 
   // Faction styles from the building style lab (frame colour, ornament colour, lamp light).
