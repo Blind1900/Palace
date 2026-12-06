@@ -976,8 +976,10 @@
   }
 
   // ---- Drawn -----------------------------------------------------------------------------------------------
-  // The GIF's clips: walking, crouched and crouch-walking, jumping; and PS's poses past them (the
-  // user's go, 2026-12-05 - pw-unit-art's poses): standing or crouched still, a breath now and then;
+  // The GIF's clips: walking and jumping; and PS's poses past them (the user's go, 2026-12-05 -
+  // pw-unit-art's poses), crouched down on one knee and walking crouched as the user's GIF references
+  // have it (the user's, 2026-12-06: in place of the GIF's own crouch) - going down on to its knee and
+  // up from it, working at a panel kneeling; standing or kneeling still, a breath now and then;
   // its rifle up, aimed as it fires - level, up or down, the way it aims - its upper body rocked back
   // by each round; the rifle tipped for its reload, its magazine out and in, its handle worked; up a
   // ladder, its rifle slung, hand over hand; an arm over its head for a grenade; landing, its knees
@@ -985,15 +987,18 @@
   const AIMED_FOR = 90;         // ticks it is drawn with its rifle up after a round
   const RECOIL_FOR = 4;         // ticks of each round's recoil
   const LANDING_FOR = 9;        // ticks its knees give, landed
+  const KNEEL_FOR = 8;          // ticks going down on to its knee, or up from it
   const BREATHING = 54;         // ticks a breath, standing still
   const AIM_BAND = 0.35;        // radians off level its aim is drawn up or down past
   const drawn = new WeakMap();  // (what the drawing keeps of a man: when it last saw him off the ground)
   function frameOf(t, now) {
     const A = PW.unitArt;
-    if (t.dead || t.buried) return ['crouch', 0];
-    // (at a panel: crouched at it, working - its hands busy, the frame turning over)
-    if (t.working) return ['crouch', Math.floor(t.working.at * 3) % A.frameCount('crouch')];
-    const d = drawn.get(t) || (drawn.set(t, { airAt: -1e9 }), drawn.get(t));
+    // (dead: the standing frame, drawn on its side)
+    if (t.dead || t.buried) return ['walk', 0];
+    // (at a panel: down on one knee at it, working - its hands busy, the frame turning over)
+    if (t.working) return ['kneelWork', Math.floor(t.working.at * 3) % A.frameCount('kneelWork')];
+    const d = drawn.get(t) || (drawn.set(t, { airAt: -1e9, crouch: t.crouch, crouchAt: -1e9 }), drawn.get(t));
+    if (d.crouch !== t.crouch) { d.crouch = t.crouch; d.crouchAt = now; }
     if (t.climbing) return ['climb', Math.floor(Math.max(0, t.y) / sci(3)) % A.frameCount('climb')];
     if (!t.onGround && !t.swim) { d.airAt = now; return ['jump', Math.min(A.frameCount('jump') - 1, Math.max(0, Math.floor((t.vy + JUMP) / (2 * JUMP) * A.frameCount('jump'))))]; }
     if (t.throwT > 0) return ['throw', t.throwT > THROW_POSE / 2 ? 0 : 1];
@@ -1006,7 +1011,10 @@
       const band = a > AIM_BAND ? 1 : a < -AIM_BAND ? 2 : 0;
       return [t.crouch ? 'crouchFire' : 'fire', band * 2 + (since < RECOIL_FOR ? 1 : 0)];
     }
-    if (!moving && now - d.airAt < LANDING_FOR) return ['crouch', 1];
+    if (!moving && now - d.airAt < LANDING_FOR) return ['crouch', 0];
+    // (going down on to its knee, or up from it: the crouch's first two frames, down - or up - in turn)
+    const since2 = now - d.crouchAt;
+    if (!moving && since2 >= 0 && since2 < KNEEL_FOR) { const k = since2 < KNEEL_FOR / 2 ? 0 : 1; return ['crouch', t.crouch ? k : 1 - k]; }
     if (!moving) return [t.crouch ? 'crouchIdle' : 'idle', Math.floor((now + (t.seed || 0) * 7) / BREATHING) % 2];
     const clip = t.crouch ? 'crouchWalk' : 'walk';
     return [clip, Math.floor(t.travel / sc(5)) % A.frameCount(clip)];

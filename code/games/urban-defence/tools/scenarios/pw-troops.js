@@ -369,23 +369,45 @@ const fresh = () => { world.troops = []; world.grenades = []; };
     for (let k = 0; k < 120; k += 1) { world.tick = (world.tick || 0) + 1; U.step(world, DT); const p = U.frameOf(c, world.tick).join(':'); if (p.startsWith('climb')) climbs.add(p); }
     U.key({ code: 'KeyW', type: 'keyup' }); U.hold(null);
     fresh();
-    // (each pose's height: the standing frame's, the crouched one's; and its faction's kit on it)
+    // (down on to its knee and up again: the crouch's two frames between, in turn - then kneeling;
+    // at a panel, kneeling at work; dead, the standing frame on its side)
+    const kn = U.create(world, { x: x0 + sci(100) + 0.5, y: g - 1, side: 'left', facing: 1 });
+    const kneels = [], rises = [];
+    const watch = (u, n, into) => { for (let k = 0; k < n; k += 1) { world.tick = (world.tick || 0) + 1; U.step(world, DT); const p = U.frameOf(u, world.tick).join(':'); if (into[into.length - 1] !== p) into.push(p); } };
+    watch(kn, 20, []);
+    kn.crouch = true; watch(kn, 14, kneels);
+    kn.crouch = false; watch(kn, 14, rises);
+    kn.working = { at: 0 };
+    const work = [U.frameOf(kn, world.tick).join(':')];
+    kn.working.at = 0.4; work.push(U.frameOf(kn, world.tick).join(':'));
+    kn.working = null; kn.dead = true;
+    const lies = U.frameOf(kn, world.tick).join(':');
+    fresh();
+    // (each pose's height: the standing frame's; kneeling and crouched, the crouched body's - its height
+    // in the world, PW.troops.CROUCH, the frames drawn to it; lying, no more than 8 rows at today's scale)
     const A = PW.unitArt, tall = (s) => s.footY - s.top + 1;
-    const standT = tall(A.sprite('trooper', 'walk', 0, '')), crouchT = tall(A.sprite('trooper', 'crouch', 3, ''));
+    const standT = tall(A.sprite('trooper', 'walk', 0, '')), crouchT = tall(A.sprite('trooper', 'crouchIdle', 0, '')), lowT = Math.ceil(8 / K);
     const wrong = [];
-    for (const [clip, n, want] of [['idle', 2, standT], ['fire', 6, standT], ['reload', 4, standT], ['climb', 4, standT], ['throw', 2, standT], ['crouchIdle', 2, crouchT], ['crouchFire', 6, crouchT], ['crouchReload', 4, crouchT]]) {
-      for (let f = 0; f < n; f += 1) { const h = tall(A.sprite('trooper', clip, f, '')); if (Math.abs(h - want) > 1) wrong.push(`${clip}${f}:${h}`); }
+    if (Math.abs(crouchT - U.CROUCH) > 1) wrong.push(`kneeling ${crouchT} rows, the crouched body ${U.CROUCH}`);
+    for (const [clip, n, want] of [['idle', 2, standT], ['fire', 6, standT], ['reload', 4, standT], ['climb', 4, standT], ['throw', 2, standT], ['crouchIdle', 2, crouchT], ['crouchFire', 6, crouchT], ['crouchReload', 4, crouchT],
+      ['crouchWalk', 4, crouchT], ['kneelWork', 2, crouchT], ['crouch', 4, null], ['proneDown', 3, null], ['prone', 2, -lowT], ['proneFire', 2, -lowT], ['proneCrawl', 4, -lowT]]) {
+      for (let f = 0; f < n; f += 1) {
+        const h = tall(A.sprite('trooper', clip, f, ''));
+        if (want === null ? h > standT : want < 0 ? h > -want : Math.abs(h - want) > 1) wrong.push(`${clip}${f}:${h}`);
+      }
       if (A.frameCount(clip) !== n) wrong.push(`${clip} has ${A.frameCount(clip)} frames`);
     }
+    const kneelOk = kneels.join(' ').startsWith('crouch:0 crouch:1 crouchIdle') && rises.join(' ').startsWith('crouch:1 crouch:0 idle');
+    const workOk = work.join(' ') === 'kneelWork:0 kneelWork:1' && lies === 'walk:0';
     const colours = (style) => { const s = A.sprite('trooper', 'fire', 2, style), d = s.canvas.getContext('2d').getImageData(0, 0, s.width, s.height).data, set = new Set(); for (let i = 0; i < d.length; i += 4) if (d[i + 3]) set.add(`${d[i]},${d[i + 1]},${d[i + 2]}`); return set; };
     const kits = ['asian', 'gothic', 'modern'].map(colours), shared = (a, b) => [...a].filter((x) => b.has(x)).length / Math.min(a.size, b.size);
     const dressed = shared(kits[0], kits[1]) < 0.3 && shared(kits[0], kits[2]) < 0.3 && shared(kits[1], kits[2]) < 0.3;
     const reloads = order.join(' ') === 'reload:0 reload:1 reload:2 reload:3';
     const throws = thrown[0] === 'throw:0' && thrown[1] === 'throw:1' && !thrown[thrown.length - 1].startsWith('throw');
-    const jumps = jumpSeen.some((p) => p.startsWith('jump')) && jumpSeen.indexOf('crouch:1') > jumpSeen.findIndex((p) => p.startsWith('jump'));
+    const jumps = jumpSeen.some((p) => p.startsWith('jump')) && jumpSeen.indexOf('crouch:0') > jumpSeen.findIndex((p) => p.startsWith('jump'));
     check(PW.unitArt.hasPoses() && breathes && level === 'fire:1 fire:0' && up === 'fire:3 fire:2' && down === 'fire:5 fire:4' && crouchFire === 'crouchFire:1 crouchFire:0'
-      && reloads && throws && jumps && climbs.size >= 3 && !wrong.length && dressed,
-      `its poses: standing still it breathes (${breathes}); firing level ${level || '-'}, up ${up || '-'}, down ${down || '-'} (aim, then the round's recoil), crouched ${crouchFire || '-'}; reloading ${order.join(' ') || '-'}; a grenade ${thrown.join(' ')}; a jump ${jumpSeen.join(' ')}; up a ladder ${[...climbs].sort().join(' ')}; each as tall as its GIF frame - ${standT} rows standing, ${crouchT} crouched (${wrong.join(' ') || 'all'}); dressed by faction (${dressed})`);
+      && reloads && throws && jumps && climbs.size >= 3 && kneelOk && workOk && !wrong.length && dressed,
+      `its poses: standing still it breathes (${breathes}); firing level ${level || '-'}, up ${up || '-'}, down ${down || '-'} (aim, then the round's recoil), kneeling ${crouchFire || '-'}; reloading ${order.join(' ') || '-'}; a grenade ${thrown.join(' ')}; a jump ${jumpSeen.join(' ')}; up a ladder ${[...climbs].sort().join(' ')}; down on to its knee ${kneels.join(' ')}, up ${rises.join(' ')}; at a panel ${work.join(' ')}; dead ${lies}; each as tall as it should be - ${standT} rows standing, ${crouchT} kneeling (the crouched body ${U.CROUCH}), lying ${lowT} at most (${wrong.join(' ') || 'all'}); dressed by faction (${dressed})`);
   }
 }
 

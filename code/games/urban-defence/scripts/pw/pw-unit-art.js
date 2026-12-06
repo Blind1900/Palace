@@ -71,6 +71,7 @@
   // arms, rifle and grenade beside and over it not coloured as a helmet - and its rifle wherever it
   // is turned; and its muzzle's cell, for its flash.
   function bake(clip, frame, lookName, style = '', pose = false) {
+    if (frame.regions) return bakeRegions(clip, frame, lookName, style);
     const D = lookName === 'trooper' ? DRESS[style] : null;
     const L = { ...LOOKS[lookName], ...(D ? { helmet: D.helmet, boots: D.boots, tool: D.tool } : {}) };
     if (lookName === 'miner' && DRESS[style]) L.trousers = DRESS[style].camo.base.map((v) => v * 0.8);
@@ -153,6 +154,79 @@
     const K = (PW.SCALE && PW.SCALE.k) || 1;
     return K > 1 ? shrink(full, pixels, w, h, K) : full;
   }
+  // A frame drawn in regions (PS's, from the user's GIF references - the kneel, the crouched walk,
+  // prone): each cell coloured as its region (its runs' colour field: 1 helmet, 2 face, 3 jacket, 4
+  // vest, 5 trousers, 6 boots, 7 rifle, 8 magazine, 9 belt), dressed and lit as the GIF frames are -
+  // nothing guessed from its outline, which a man down on one knee or lying along the ground does not
+  // share with one standing. Its foot is the middle of its belt: kneeling, walking crouched or lying,
+  // its body over the same column as standing.
+  const RG = { H: 1, F: 2, J: 3, V: 4, T: 5, B: 6, R: 7, M: 8, K: 9 };
+  function bakeRegions(clip, frame, lookName, style) {
+    const D = lookName === 'trooper' ? DRESS[style] : null;
+    const L = { ...LOOKS[lookName], ...(D ? { helmet: D.helmet, boots: D.boots, tool: D.tool } : {}) };
+    if (lookName === 'miner' && DRESS[style]) L.trousers = DRESS[style].camo.base.map((v) => v * 0.8);
+    const w = clip.width, h = clip.height, reg = new Uint8Array(w * h);
+    for (const [x, y, n, r] of frame.runs) for (let i = 0; i < n; i += 1) reg[y * w + x + i] = r;
+    const on = (x, y) => x >= 0 && y >= 0 && x < w && y < h && reg[y * w + x] > 0;
+    const regAt = (x, y) => (on(x, y) ? reg[y * w + x] : 0);
+    let x0 = w, x1 = -1, y0 = h, y1 = -1, kx0 = w, kx1 = -1, hy = h, vy = h;
+    for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) {
+      const r = reg[y * w + x];
+      if (!r) continue;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      if (r === RG.K) { kx0 = Math.min(kx0, x); kx1 = Math.max(kx1, x); }
+      if (r === RG.H) hy = Math.min(hy, y);
+      if (r === RG.V) vy = Math.min(vy, y);
+    }
+    // (the helmet's front on a row of it - its first cell; and the chest's on the vest's first row)
+    const front = (y, r) => { for (let x = 0; x < w; x += 1) if (regAt(x, y) === r) return x; return -1; };
+    const g1 = front(hy + 1, RG.H), g0 = front(hy, RG.H), chest = front(vy, RG.V);
+    const kitBase = D ? (D.vest || D.camo.base) : L.jacket;
+    const pixels = new Uint32Array(w * h);
+    for (let y = y0; y <= y1; y += 1) {
+      for (let x = 0; x < w; x += 1) {
+        const r = regAt(x, y);
+        if (!r) continue;
+        let c;
+        if (r === RG.H) c = L.helmet;
+        else if (r === RG.F) c = L.face;
+        else if (r === RG.J || r === RG.V) c = D ? camoAt(D.camo, x, y) : L.jacket;
+        else if (r === RG.T) c = D ? camoAt(D.camo, x, y) : L.trousers;
+        else if (r === RG.B) c = on(x, y + 1) ? L.boots : tone(L.boots, 0.62);                    // (its soles)
+        else if (r === RG.R) c = L.tool;
+        else if (r === RG.M) c = D && D.mag ? D.mag : tone(L.tool, 1.45);
+        else c = tone(kitBase, 0.62);                                                                 // (its belt)
+        if (r === RG.V && D && D.vest) c = regAt(x + 1, y) !== RG.V || regAt(x, y - 1) !== RG.V ? D.vestDark : D.vest;
+        if (L.stripe && (r === RG.V || r === RG.J) && y === vy) c = L.stripe;
+        if (D) {
+          if (D.goggles && r === RG.H && y === hy + 1 && x <= g1 + 1) c = x === g1 ? D.gogglesLit : D.goggles;   // goggles up on the helmet
+          if (D.mount && r === RG.H && y === hy && x === g0) c = D.mount;                                        // night sight mount
+          if (D.patch && r === RG.V && y === vy + 1 && x === chest + 1) c = D.patch;
+        }
+        // Light from the upper left, shade on the lower right; thin parts stay mid-tone; the face flat,
+        // the helmet's top edge caught by the light.
+        const lit = !on(x - 1, y) || !on(x, y - 1), dark = !on(x + 1, y) || !on(x, y + 1);
+        const k = lit && !dark ? 1.2 : dark && !lit ? 0.72 : 1;
+        c = r === RG.F ? c : tone(c, r === RG.H && !on(x, y - 1) ? 1.35 : k);
+        pixels[y * w + x] = PW.abgr(c[0], c[1], c[2]);
+      }
+    }
+    let lamp = null;
+    if (L.lamp && g1 >= 0) {
+      // (a miner's: the hard hat's brim jutting forward, its headlamp on the front of it)
+      if (g1 > 0 && !on(g1 - 1, hy + 2)) pixels[(hy + 2) * w + g1 - 1] = PW.abgr(...L.brim);
+      pixels[(hy + 1) * w + g1] = PW.abgr(...L.lamp);
+      lamp = { x: g1, y: hy + 1 };
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    canvas.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer), w, h), 0, 0);
+    const muzzle = frame.muzzle ? { x: frame.muzzle[0], y: frame.muzzle[1] } : null;
+    const footX = kx1 >= 0 ? Math.round((kx0 + kx1) / 2) : Math.round((x0 + x1) / 2);
+    const full = { canvas, footX, footY: y1, top: y0, width: w, height: h, lamp, muzzle, lying: !!frame.lying };
+    const K = (PW.SCALE && PW.SCALE.k) || 1;
+    return K > 1 ? shrink(full, pixels, w, h, K) : full;
+  }
   // At the game's scale (pw-core's PW.SCALE: k cells of today a cell) a frame is drawn k times smaller:
   // each k x k block of the GIF's cells one cell, coloured as most of the block's body is - the
   // body's cells counted by their colour, the most of them taking it; a block a quarter body or more
@@ -190,10 +264,12 @@
   // assets/unit-reference.js declares a top-level const (not a window property).
   // eslint-disable-next-line no-undef
   const reference = () => (typeof PIXEL_UNIT_REFERENCE !== 'undefined' ? PIXEL_UNIT_REFERENCE : null);
-  // The trooper's poses past the user's GIFs (assets/unit-poses.js: idle, crouchIdle, fire,
-  // crouchFire, reload, crouchReload, climb, throw), loaded beside the page's scripts once; till they
-  // are in, each is drawn as the GIF frame it was before them (POSE_BEFORE). Drawing only - nothing
-  // the world does turns on them.
+  // The trooper's poses past the user's GIFs (assets/unit-poses.js: idle, fire, reload, climb, throw
+  // standing; the kneel - crouch, crouchIdle, crouchFire, crouchReload, kneelWork - and the crouched
+  // walk, crouchWalk, from the user's GIF references, in place of the GIF's own crouch and crouched walk
+  // (the user's, 2026-12-06); prone - proneDown, prone, proneFire, proneCrawl), loaded beside the
+  // page's scripts once; till they are in, each is drawn as the GIF frame it was before them
+  // (POSE_BEFORE, the GIF's own clips). Drawing only - nothing the world does turns on them.
   // eslint-disable-next-line no-undef
   const poses = () => (typeof PIXEL_UNIT_POSES !== 'undefined' ? PIXEL_UNIT_POSES : null);
   if (!poses() && typeof document !== 'undefined') {
@@ -201,16 +277,19 @@
     el.src = 'assets/unit-poses.js';
     document.head.appendChild(el);
   }
-  const POSE_BEFORE = { idle: ['walk', 0], crouchIdle: ['crouch', 3], fire: ['walk', 0], crouchFire: ['crouch', 3], reload: ['walk', 0], crouchReload: ['crouch', 3], climb: ['walk', null], throw: ['walk', 0] };
+  const POSE_BEFORE = { idle: ['walk', 0], crouchIdle: ['crouch', 3], fire: ['walk', 0], crouchFire: ['crouch', 3], reload: ['walk', 0], crouchReload: ['crouch', 3], climb: ['walk', null], throw: ['walk', 0],
+    kneelWork: ['crouch', 3], proneDown: ['crouch', null], prone: ['crouch', 3], proneFire: ['crouch', 3], proneCrawl: ['crouchWalk', null] };
   const cache = new Map();
   // style: the faction ('asian' | 'gothic' | 'modern'), or '' for the plain olive trooper.
   function sprite(lookName, clipName, frameIndex, style = '') {
     const REF = reference();
     if (!REF) return null;
     const P = poses();
-    let name = clipName, clip = REF.clips[clipName], pose = false;
-    if (!clip && P && P.clips[clipName]) { clip = P.clips[clipName]; pose = true; }
-    else if (!clip && POSE_BEFORE[clipName]) { const [c, f] = POSE_BEFORE[clipName]; name = c; clip = REF.clips[c]; if (f !== null) frameIndex = f; }
+    // (a pose of PS's first - the kneel and the crouched walk in place of the GIF's - then the GIF's)
+    let name = clipName, clip = null, pose = false;
+    if (P && P.clips[clipName]) { clip = P.clips[clipName]; pose = true; }
+    else if (REF.clips[clipName]) clip = REF.clips[clipName];
+    else if (POSE_BEFORE[clipName]) { const [c, f] = POSE_BEFORE[clipName]; name = c; clip = REF.clips[c]; if (f !== null) frameIndex = f; }
     if (!clip) { name = 'walk'; clip = REF.clips.walk; }
     const index = ((frameIndex % clip.frames.length) + clip.frames.length) % clip.frames.length;
     const key = `${lookName}|${pose ? '+' : ''}${name}|${index}|${style}`;
@@ -221,7 +300,7 @@
   function frameCount(clipName) {
     const REF = reference(), P = poses();
     if (!REF) return 1;
-    const clip = REF.clips[clipName] || (P && P.clips[clipName]) || (POSE_BEFORE[clipName] && REF.clips[POSE_BEFORE[clipName][0]]) || REF.clips.walk;
+    const clip = (P && P.clips[clipName]) || REF.clips[clipName] || (POSE_BEFORE[clipName] && REF.clips[POSE_BEFORE[clipName][0]]) || REF.clips.walk;
     return clip.frames.length;
   }
   const hasPoses = () => !!poses();
