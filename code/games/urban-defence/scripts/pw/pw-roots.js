@@ -73,7 +73,7 @@
     const CLEAR_RT = (PW.roadTunnels && PW.roadTunnels.CLEAR) || sci(96);
     const systems = [];              // one a capital (ore) or a dry farm (water): its core, its cells, its tips
     const grips = new Map();         // ore body or lake -> tips gripping it
-    const stats = { systems: 0, cells: 0, tips: 0, gripping: 0, harvested: 0, hm: 0, died: 0, cuts: 0, regrown: 0, waiting: 0, relinks: 0, steps: 0, farms: 0, watered: 0, drunk: 0, water: 0 };
+    const stats = { systems: 0, cells: 0, tips: 0, gripping: 0, harvested: 0, hm: 0, died: 0, cuts: 0, regrown: 0, waiting: 0, relinks: 0, steps: 0, farms: 0, watered: 0, drunk: 0, metered: 0, water: 0 };
     let gen = 0;
     // (ground a root may grow into: the land's own - nobody's, not a tunnel, a bore, a road or a
     // pipe, not bedrock, ore or another root - under COVER rows of it)
@@ -347,17 +347,19 @@
         if (n.rootLeft <= 0) { release(tip); tip.target = null; return; }
       }
     }
-    // A water tip drinks: every DRINK_TIME the water cell nearest it - through the bed over it - is
-    // taken, the lake the lower for it (the water over the cell runs down into it), and the farm is
-    // watered while it does; the lake gone from over it, it lets go and feels for another.
+    // A water tip drinks: every DRINK_TIME, while water lies within its reach - through the bed over it
+    // - a cell's worth is metered to the farm's side, and the farm is watered while it does; the water
+    // gone from over it, it lets go and feels for another. The lake is not drawn down: a well meters,
+    // it moves no cell (the user's standing water rule, 2026-12-06 - pumps never drain basins: the
+    // shallow, wadeable lakes stay as they are and go on feeding the farms. It took the cell before,
+    // stats.drunk; stats.metered counts its draws now)
     function drink(sys, tip, dt) {
       tip.timer += dt;
       while (tip.timer >= DRINK_TIME) {
         tip.timer -= DRINK_TIME;
         const at = waterNear(tip.x, tip.y, WATER_REACH + 1);
         if (!at) { release(tip); tip.target = null; return; }
-        PW.set(world, at[0], at[1], M.AIR);
-        stats.drunk += 1;
+        stats.metered += 1;
         deliverWater(sys, WATER_PER);
       }
     }

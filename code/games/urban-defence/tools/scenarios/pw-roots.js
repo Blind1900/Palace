@@ -162,15 +162,17 @@ await view('roots-5-overview', sys.ox, sys.oy + sc(80), 2);
   const farmSys = R.systems.find((q) => q.farm === farm);
   check(!!farmSys && wateredAt > 0, `a farm with no water in reach grows water roots to a lake ${sci(500)} cells off and is watered once one drinks (${farmSys ? `its roots from ${farmSys.ox},${farmSys.oy}, ${farmSys.cells.size} cells` : 'no roots'}; ${wateredAt > 0 ? `watered after ${wateredAt.toFixed(1)} s` : 'never watered in 120 s'})`);
   if (farmSys) await view('roots-6-water-roots', (fx + lx) / 2, fg + sc(40), 3);
-  // (the drinking: over 20 s, a cell each DRINK_TIME a tip at most; the lake the lower by them all)
+  // (the drinking: over 20 s, a cell's worth each DRINK_TIME a tip at most, metered - the lake not drawn
+  // down: a well meters, it moves no cell (the user's standing water rule, 2026-12-06; it took the cells
+  // before, the lake the lower by them all))
   const drinking = farmSys && farmSys.tips.find((t) => t.grip), from = drinking && drinking.grip.lake ? drinking.grip.lake : lake;
   // (what it drinks goes to its side's stock whole - WGM's pick (b))
   const stockWater = () => ((world.stock || {})[farm.faction] || {}).water || 0;
-  const d1 = R.stats.drunk || 0, w1 = lakeWater(from), s1 = stockWater();
+  const d1 = R.stats.metered || 0, w1 = lakeWater(from), s1 = stockWater();
   for (let s = 0; s < 20 * 60; s += 1) pwLab.stepWorld(1);
-  const drunk = (R.stats.drunk || 0) - d1, lost = w1 - lakeWater(from), tipsDrinking = farmSys ? farmSys.tips.filter((t) => t.grip).length || 1 : 1, stocked = stockWater() - s1;
-  check(drunk > 0 && drunk <= tipsDrinking * 20 / R.DRINK_TIME + 1 && Math.abs(lost - drunk) <= Math.max(2, drunk * 0.1) && stocked >= drunk * K * K,
-    `it drinks the lake through its bed: ${drunk} cells in 20 s by ${tipsDrinking} tip(s) - no faster than ${(1 / R.DRINK_TIME).toFixed(2)} a tip - and the lake is ${lost} cells the lower (${w0} at first); its side's stock ${stocked} water the richer (${K * K} a cell)`);
+  const drunk = (R.stats.metered || 0) - d1, lost = w1 - lakeWater(from), tipsDrinking = farmSys ? farmSys.tips.filter((t) => t.grip).length || 1 : 1, stocked = stockWater() - s1;
+  check(drunk > 0 && drunk <= tipsDrinking * 20 / R.DRINK_TIME + 1 && lost === 0 && stocked >= drunk * K * K,
+    `it meters the lake through its bed: ${drunk} cells' worth in 20 s by ${tipsDrinking} tip(s) - no faster than ${(1 / R.DRINK_TIME).toFixed(2)} a tip - and the lake is not drawn down (${lost} cells the lower, ${w0} at first); its side's stock ${stocked} water the richer (${K * K} a cell)`);
   // (WGM's stepWells reads the roots for a farm with no well (71f977f): watered, its field is not dry -
   // pw-pipes' farmYield gives its SM again)
   check(farm.dry === false, `the farm's field while its roots drink is watered - WGM's stepWells reads them (b.dry ${farm.dry})`);
