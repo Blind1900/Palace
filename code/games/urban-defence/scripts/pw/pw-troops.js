@@ -54,6 +54,7 @@
   const DIG_HARD = 0.5;         // what it can dig through with its hands and its rifle butt
   const MAG = 30, ROF = 0.14, RELOAD = 2.4;   // a magazine, s between rounds, s to reload
   const PULLS = 3, PULL_WAIT = RELOAD + 0.3;  // rounds clicked for kept, and how long, till it can fire (N102)
+  const THROW_POSE = 0.3;       // s it is drawn throwing (see frameOf)
   const GRENADES = 3, FUSE = 2.6, THROW = sc(150);  // grenades, s on the fuse, cells/s thrown
   const CORPSE = 15;            // s a dead trooper lies there before it is gone
   const DAMAGE = { bullet: 34, ap: 200, he: 160, cannon: 90, missile: 200 };   // of its 100, by what strikes it
@@ -193,6 +194,7 @@
   function stepOne(world, t, dt) {
     if (t.dead) { t.deadFor += dt; return; }
     if (t.reload > 0) { t.reload -= dt; if (t.reload <= 0) { const n = Math.min(MAG - t.mag, t.ammo); t.mag += n; t.ammo -= n; } }
+    if (t.throwT > 0) t.throwT -= dt;
     if (t.cooldown > 0) t.cooldown -= dt;
     // (rounds clicked for, still to go - see click)
     if (t.pull > 0) { t.pullT -= dt; if (fire(world, t)) t.pull -= 1; else if (t.pullT <= 0) t.pull = 0; }
@@ -935,7 +937,7 @@
     // ground it is thrown along - as hard as an arm throws at most)
     const dx = aim.x - m.x, a = -Math.PI / 4, sp = Math.min(THROW, Math.sqrt(Math.max(sc(8), Math.abs(dx) - 0.6 * (aim.y - m.y)) * G()));
     const g = { x: m.x, y: m.y - sc(2), vx: Math.sign(dx || t.facing) * sp * Math.cos(a), vy: sp * Math.sin(a), fuse: FUSE, side: t.side };
-    t.grenades -= 1;
+    t.grenades -= 1; t.throwT = THROW_POSE;
     (world.grenades || (world.grenades = [])).push(g);
     return g;
   }
@@ -974,17 +976,39 @@
   }
 
   // ---- Drawn -----------------------------------------------------------------------------------------------
-  // The GIF's clips: walking (and standing: its first frame), crouched and crouch-walking, jumping;
-  // a dead one lies on its side.
-  function frameOf(t) {
+  // The GIF's clips: walking, crouched and crouch-walking, jumping; and PS's poses past them (the
+  // user's go, 2026-12-05 - pw-unit-art's poses): standing or crouched still, a breath now and then;
+  // its rifle up, aimed as it fires - level, up or down, the way it aims - its upper body rocked back
+  // by each round; the rifle tipped for its reload, its magazine out and in, its handle worked; up a
+  // ladder, its rifle slung, hand over hand; an arm over its head for a grenade; landing, its knees
+  // giving. A dead one lies on its side. (Drawing only - what it does is the same.)
+  const AIMED_FOR = 90;         // ticks it is drawn with its rifle up after a round
+  const RECOIL_FOR = 4;         // ticks of each round's recoil
+  const LANDING_FOR = 9;        // ticks its knees give, landed
+  const BREATHING = 54;         // ticks a breath, standing still
+  const AIM_BAND = 0.35;        // radians off level its aim is drawn up or down past
+  const drawn = new WeakMap();  // (what the drawing keeps of a man: when it last saw him off the ground)
+  function frameOf(t, now) {
     const A = PW.unitArt;
     if (t.dead || t.buried) return ['crouch', 0];
     // (at a panel: crouched at it, working - its hands busy, the frame turning over)
     if (t.working) return ['crouch', Math.floor(t.working.at * 3) % A.frameCount('crouch')];
-    if (!t.onGround && !t.climbing && !t.swim) return ['jump', Math.min(A.frameCount('jump') - 1, Math.max(0, Math.floor((t.vy + JUMP) / (2 * JUMP) * A.frameCount('jump'))))];
-    const moving = Math.abs(t.vx) > sc(2) || t.climbing;
-    const clip = t.crouch ? (moving ? 'crouchWalk' : 'crouch') : 'walk';
-    if (!moving) return [clip, 0];
+    const d = drawn.get(t) || (drawn.set(t, { airAt: -1e9 }), drawn.get(t));
+    if (t.climbing) return ['climb', Math.floor(Math.max(0, t.y) / sci(3)) % A.frameCount('climb')];
+    if (!t.onGround && !t.swim) { d.airAt = now; return ['jump', Math.min(A.frameCount('jump') - 1, Math.max(0, Math.floor((t.vy + JUMP) / (2 * JUMP) * A.frameCount('jump'))))]; }
+    if (t.throwT > 0) return ['throw', t.throwT > THROW_POSE / 2 ? 0 : 1];
+    if (t.reload > 0 && !t.swim) return [t.crouch ? 'crouchReload' : 'reload', Math.min(3, Math.floor((1 - t.reload / RELOAD) * 4))];
+    const moving = Math.abs(t.vx) > sc(2);
+    const since = now - (t.firedAt ?? -1e9);
+    if (!moving && !t.swim && since >= 0 && since < AIMED_FOR) {
+      // (its aim: from its muzzle to what it aims at - drawn level, up or down)
+      const m = muzzle(t), a = t.aim ? Math.atan2(m.y - t.aim.y, Math.abs(t.aim.x - m.x) || 1) : 0;
+      const band = a > AIM_BAND ? 1 : a < -AIM_BAND ? 2 : 0;
+      return [t.crouch ? 'crouchFire' : 'fire', band * 2 + (since < RECOIL_FOR ? 1 : 0)];
+    }
+    if (!moving && now - d.airAt < LANDING_FOR) return ['crouch', 1];
+    if (!moving) return [t.crouch ? 'crouchIdle' : 'idle', Math.floor((now + (t.seed || 0) * 7) / BREATHING) % 2];
+    const clip = t.crouch ? 'crouchWalk' : 'walk';
     return [clip, Math.floor(t.travel / sc(5)) % A.frameCount(clip)];
   }
   function draw(renderer) {
@@ -994,14 +1018,17 @@
     const list = world.troops;
     if (list && list.length) {
       const { ctx, camera } = renderer, z = camera.zoom;
+      const now = world.tick || 0;
       for (const t of list) {
         if (t.buried && !t.dead) continue;
-        const [clip, frame] = frameOf(t), s = A.sprite(t.look || 'trooper', clip, frame, t.style);
+        const [clip, frame] = frameOf(t, now), s = A.sprite(t.look || 'trooper', clip, frame, t.style);
         if (!s) continue;
         // (the sprite is drawn a GIF pixel a cell - right at k = 1; at k > 1 pw-unit-art is to
         // downsample it, the dead one's drawImage below too)
         if (!t.dead) {
           A.draw(renderer, s, t.x, t.y, t.facing);
+          // (a round's flash at its muzzle, the recoil's tick)
+          if ((clip === 'fire' || clip === 'crouchFire') && frame % 2 === 1 && A.flash) A.flash(renderer, s, t.x, t.y, t.facing);
           if (t.drilling || t.working) busy(renderer, t);
           continue;
         }
@@ -1165,6 +1192,6 @@
   // (driving it by code, as the keys do: walk -1 / 0 / +1)
   function walk(t, dir) { t.route = null; stopDrill(t); t.walk = Math.sign(dir); if (dir) { t.climbing = false; t.wantUp = 0; } }
 
-  PW.troops = { create, step, draw, walk, goTo, plan, underground, inBore, fire, throwGrenade, reload, drill, stopDrill, items, select, use, work, hurt, blast, touches, struck, target, tool, key, click, release, hold, held: () => held, stats, warn, fallZone,
+  PW.troops = { create, step, draw, frameOf, walk, goTo, plan, underground, inBore, fire, throwGrenade, reload, drill, stopDrill, items, select, use, work, hurt, blast, touches, struck, target, tool, key, click, release, hold, held: () => held, stats, warn, fallZone,
     clear, blocks, HEIGHT, CROUCH, HALF, WALK, STEP_UP, STEP_DOWN, FALL_SAFE, SAFE_DROP, HP, MAG, GRENADES, DIG_HARD, DRILL_H, SHAFT_W, UNITS };
 })();

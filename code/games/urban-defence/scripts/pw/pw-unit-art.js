@@ -19,11 +19,11 @@
   // (N128, the user's war-zone look: the colours of the war photos - kit dull, dark and low in
   // colour; the 22% less colour over all is pw-look's, at draw time)
   const DRESS = {
-    asian: { helmet: [56, 70, 47], boots: [30, 28, 26], tool: [30, 30, 32], goggles: [28, 30, 34], gogglesLit: [110, 124, 132], patch: [200, 42, 34],
+    asian: { helmet: [56, 70, 47], boots: [30, 28, 26], tool: [30, 30, 32], goggles: [28, 30, 34], gogglesLit: [110, 124, 132], patch: [200, 42, 34], mag: [50, 52, 56],
       camo: { base: [68, 83, 56], spots: [[42, 54, 36], [97, 94, 72], [71, 61, 45], [90, 105, 69]], cell: 1, density: 0.55 } },
-    gothic: { helmet: [41, 42, 44], boots: [31, 26, 23], tool: [48, 37, 28], vest: [88, 77, 60], vestDark: [68, 58, 45],
+    gothic: { helmet: [41, 42, 44], boots: [31, 26, 23], tool: [48, 37, 28], vest: [88, 77, 60], vestDark: [68, 58, 45], mag: [66, 62, 56],
       camo: { base: [93, 90, 74], spots: [[68, 72, 53], [73, 62, 48], [52, 54, 41]], cell: 2, density: 0.55 } },
-    modern: { helmet: [105, 97, 78], boots: [123, 107, 83], tool: [30, 30, 32], vest: [66, 70, 54], vestDark: [51, 54, 42], mount: [34, 34, 36],
+    modern: { helmet: [105, 97, 78], boots: [123, 107, 83], tool: [30, 30, 32], vest: [66, 70, 54], vestDark: [51, 54, 42], mount: [34, 34, 36], mag: [118, 104, 80],
       camo: { base: [110, 104, 85], spots: [[78, 82, 61], [83, 71, 56], [133, 128, 108]], blob: 3, density: 0.5 } },
   };
   // Camouflage colour at GIF cell (x, y): digital pixels, pixel blocks, or soft blotches.
@@ -52,9 +52,25 @@
     for (const [x, y, n] of frame.runs) for (let i = 0; i < n; i += 1) mask[y * w + x + i] = 1;
     return mask;
   }
+  // (a pose's head: the run on its top row - the longest, a raised hand's or a grenade's beside it
+  // not - and down from it the runs touching the one over them, five rows: the cells coloured helmet
+  // and face, the rest of those rows its arms, its rifle, a grenade)
+  function headOf(on, w, y0) {
+    const head = new Set();
+    const runsOf = (y) => { const r = []; for (let x = 0; x < w; x += 1) if (on(x, y) && !on(x - 1, y)) { let n = 0; while (on(x + n, y)) n += 1; r.push([x, x + n - 1]); } return r; };
+    let prev = runsOf(y0).sort((a, b) => (b[1] - b[0]) - (a[1] - a[0])).slice(0, 1);
+    for (let y = y0; y <= y0 + 4 && prev.length; y += 1) {
+      const rows = y === y0 ? prev : runsOf(y).filter(([a, b]) => prev.some(([c, d]) => a <= d + 1 && b >= c - 1));
+      for (const [a, b] of rows) for (let x = a; x <= b; x += 1) head.add(y * w + x);
+      prev = rows;
+    }
+    return head;
+  }
   // Colour one silhouette frame. Returns { canvas, footX, footY, top, width, height } in GIF cells
-  // (native facing: left).
-  function bake(clip, frame, lookName, style = '') {
+  // (native facing: left). A pose of PS's (pose: true) has its head found as its own (headOf) - its
+  // arms, rifle and grenade beside and over it not coloured as a helmet - and its rifle wherever it
+  // is turned; and its muzzle's cell, for its flash.
+  function bake(clip, frame, lookName, style = '', pose = false) {
     const D = lookName === 'trooper' ? DRESS[style] : null;
     const L = { ...LOOKS[lookName], ...(D ? { helmet: D.helmet, boots: D.boots, tool: D.tool } : {}) };
     if (lookName === 'miner' && DRESS[style]) L.trousers = DRESS[style].camo.base.map((v) => v * 0.8);
@@ -76,19 +92,30 @@
     let headFront = w;
     for (let y = y0; y <= y0 + 4; y += 1) for (let x = 0; x < w; x += 1) if (on(x, y)) { headFront = Math.min(headFront, x); break; }
     const hips = y0 + Math.round(tall * 0.5);
+    const head = pose ? headOf(on, w, y0) : null;
+    if (head) { headFront = w; for (const i of head) if (Math.floor(i / w) <= y0 + 4) headFront = Math.min(headFront, i % w); }
+    // (its rifle: left of its legs, from under its head to a little under its hips - a pose's turned
+    // down further; its kit, the trooper's: a belt at its waist, pouches over it, soles under its boots)
+    const toolTo = pose ? hips + Math.max(2, Math.round(tall * 0.16)) : hips + 2;
+    // (its kit in its own faction's colours - a plate carrier's, or its camouflage's - and a faction's magazines: steel, or coyote polymer)
+    const kitBase = D ? (D.vest || D.camo.base) : L.jacket;
     const pixels = new Uint32Array(w * h);
     for (let y = y0; y <= y1; y += 1) {
       for (let x = 0; x < w; x += 1) {
         if (!on(x, y)) continue;
-        const ry = y - y0;
+        const ry = y - y0, inHead = head ? head.has(y * w + x) : ry <= 4;
         let c;
-        if (ry <= 2) c = L.helmet;
-        else if (ry <= 4) c = x <= headFront + 3 ? L.face : L.helmet;
+        if (inHead && ry <= 2) c = L.helmet;
+        else if (inHead) c = x <= headFront + 3 ? L.face : L.helmet;
         else if (y >= y1 - 1) c = L.boots;
-        else if (x < bx0 - 1 && y > y0 + 4 && y < hips + 2) c = L.tool;
+        else if (x < bx0 - 1 && (head || y > y0 + 4) && y < toolTo) c = L.tool;
         else if (y < hips) c = L.jacket;
         else c = L.trousers;
         if (L.stripe && c === L.jacket && y === y0 + 9) c = L.stripe;
+        const kit = lookName !== 'miner' && x >= bx0 && x <= bx1;
+        if (kit && c === L.jacket && y === hips - 1) c = tone(kitBase, 0.62);                                    // belt
+        else if (kit && c === L.jacket && y === hips - 2 && (x - bx0) % 2 === 1) c = tone(kitBase, 0.78);          // pouches
+        if (c === L.boots && y === y1) c = tone(L.boots, 0.62);                                                    // soles
         if (D) {
           const cloth = c === L.jacket || c === L.trousers;
           if (cloth) c = camoAt(D.camo, x, y);
@@ -98,10 +125,14 @@
           if (D.mount && ry === 0 && x === headFront + 1) c = D.mount;                                     // night sight mount
           if (D.patch && cloth && y === y0 + 7 && x === bx0 + 1) c = D.patch;
         }
+        // (and the magazine under its rifle: the rifle's cell with none of it under, rifle over it -
+        // a lighter steel)
+        if (c === L.tool && on(x, y - 1) && on(x, y - 2) && !on(x, y + 1) && y > y0 + 6) c = D && D.mag ? D.mag : tone(L.tool, 1.45);
         // Light from the upper left, shade on the lower right; thin parts stay mid-tone.
         const lit = !on(x - 1, y) || !on(x, y - 1), dark = !on(x + 1, y) || !on(x, y + 1);
         const k = lit && !dark ? 1.2 : dark && !lit ? 0.72 : 1;
-        c = c === L.face ? c : tone(c, k);
+        // (the helmet's top edge caught by the light)
+        c = c === L.face ? c : tone(c, c === L.helmet && !on(x, y - 1) ? 1.35 : k);
         pixels[y * w + x] = PW.abgr(c[0], c[1], c[2]);
       }
     }
@@ -117,7 +148,8 @@
     // The lamp cell (for the light cone), in native-facing coordinates.
     let lamp = null;
     if (L.lamp) for (let x = 0; x < w; x += 1) if (on(x, y0 + 1)) { lamp = { x, y: y0 + 1 }; break; }
-    const full = { canvas, footX: Math.round((bx0 + bx1) / 2), footY: y1, top: y0, width: w, height: h, lamp };
+    const muzzle = frame.muzzle ? { x: frame.muzzle[0], y: frame.muzzle[1] } : null;
+    const full = { canvas, footX: Math.round((bx0 + bx1) / 2), footY: y1, top: y0, width: w, height: h, lamp, muzzle };
     const K = (PW.SCALE && PW.SCALE.k) || 1;
     return K > 1 ? shrink(full, pixels, w, h, K) : full;
   }
@@ -152,28 +184,47 @@
     canvas.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(out.buffer), sw, sh), 0, 0);
     const at = (v, o) => Math.floor((v + o) / K);
     return { canvas, footX: at(s.footX, ox), footY: at(s.footY, oy), top: at(s.top, oy), width: sw, height: sh,
-      lamp: s.lamp ? { x: at(s.lamp.x, ox), y: at(s.lamp.y, oy) } : null };
+      lamp: s.lamp ? { x: at(s.lamp.x, ox), y: at(s.lamp.y, oy) } : null, muzzle: s.muzzle ? { x: at(s.muzzle.x, ox), y: at(s.muzzle.y, oy) } : null };
   }
 
   // assets/unit-reference.js declares a top-level const (not a window property).
   // eslint-disable-next-line no-undef
   const reference = () => (typeof PIXEL_UNIT_REFERENCE !== 'undefined' ? PIXEL_UNIT_REFERENCE : null);
+  // The trooper's poses past the user's GIFs (assets/unit-poses.js: idle, crouchIdle, fire,
+  // crouchFire, reload, crouchReload, climb, throw), loaded beside the page's scripts once; till they
+  // are in, each is drawn as the GIF frame it was before them (POSE_BEFORE). Drawing only - nothing
+  // the world does turns on them.
+  // eslint-disable-next-line no-undef
+  const poses = () => (typeof PIXEL_UNIT_POSES !== 'undefined' ? PIXEL_UNIT_POSES : null);
+  if (!poses() && typeof document !== 'undefined') {
+    const el = document.createElement('script');
+    el.src = 'assets/unit-poses.js';
+    document.head.appendChild(el);
+  }
+  const POSE_BEFORE = { idle: ['walk', 0], crouchIdle: ['crouch', 3], fire: ['walk', 0], crouchFire: ['crouch', 3], reload: ['walk', 0], crouchReload: ['crouch', 3], climb: ['walk', null], throw: ['walk', 0] };
   const cache = new Map();
   // style: the faction ('asian' | 'gothic' | 'modern'), or '' for the plain olive trooper.
   function sprite(lookName, clipName, frameIndex, style = '') {
     const REF = reference();
     if (!REF) return null;
-    const clip = REF.clips[clipName] || REF.clips.walk;
+    const P = poses();
+    let name = clipName, clip = REF.clips[clipName], pose = false;
+    if (!clip && P && P.clips[clipName]) { clip = P.clips[clipName]; pose = true; }
+    else if (!clip && POSE_BEFORE[clipName]) { const [c, f] = POSE_BEFORE[clipName]; name = c; clip = REF.clips[c]; if (f !== null) frameIndex = f; }
+    if (!clip) { name = 'walk'; clip = REF.clips.walk; }
     const index = ((frameIndex % clip.frames.length) + clip.frames.length) % clip.frames.length;
-    const key = `${lookName}|${clipName}|${index}|${style}`;
+    const key = `${lookName}|${pose ? '+' : ''}${name}|${index}|${style}`;
     let s = cache.get(key);
-    if (!s) { s = bake(clip, clip.frames[index], lookName, style); cache.set(key, s); }
+    if (!s) { s = bake(clip, clip.frames[index], lookName, style, pose); cache.set(key, s); }
     return s;
   }
   function frameCount(clipName) {
-    const REF = reference();
-    return REF ? (REF.clips[clipName] || REF.clips.walk).frames.length : 1;
+    const REF = reference(), P = poses();
+    if (!REF) return 1;
+    const clip = REF.clips[clipName] || (P && P.clips[clipName]) || (POSE_BEFORE[clipName] && REF.clips[POSE_BEFORE[clipName][0]]) || REF.clips.walk;
+    return clip.frames.length;
   }
+  const hasPoses = () => !!poses();
 
   // Draw a unit with its feet on world cell (x, y), facing -1 (left, the GIF's own facing) or +1.
   function draw(renderer, s, x, y, facing) {
@@ -213,5 +264,18 @@
     ctx.fill();
   }
 
-  PW.unitArt = { LOOKS, DRESS, sprite, frameCount, draw, lampCone, bake };
+  // A shot's flash at the muzzle of a firing frame - two cells, the second past it, warm white and
+  // amber (at the game's scale a cell of the world's, the same as the frame's own).
+  function flash(renderer, s, x, y, facing) {
+    if (!s.muzzle) return;
+    const { ctx, camera } = renderer, z = camera.zoom, size = Math.max(1, Math.round(z));
+    const mx = facing < 0 ? Math.round(x) - s.footX + s.muzzle.x : Math.round(x) + s.footX - s.muzzle.x;
+    const my = Math.round(y) - s.footY + s.muzzle.y;
+    ctx.fillStyle = 'rgb(255,244,200)';
+    ctx.fillRect(Math.round((mx - camera.x) * z), Math.round((my - camera.y) * z), size, size);
+    ctx.fillStyle = 'rgba(255,176,64,0.8)';
+    ctx.fillRect(Math.round((mx + facing - camera.x) * z), Math.round((my - camera.y) * z), size, size);
+  }
+
+  PW.unitArt = { LOOKS, DRESS, sprite, frameCount, draw, lampCone, bake, flash, hasPoses };
 })();
