@@ -345,6 +345,7 @@
   // ---- Moving --------------------------------------------------------------------------------------
   function stepOne(world, m, dt) {
     const g = G();
+    m.ticks = (m.ticks || 0) + 1;
     if (m.reload > 0) { m.reload -= dt; if (m.reload <= 0) { const n = Math.min(MAG - m.mag, m.ammo); m.mag += n; m.ammo -= n; } }
     // (a burst clicked for, still to go - see click)
     if (m.pullT > 0) { m.pullT -= dt; if (fire(world, m)) m.pullT = 0; }
@@ -363,7 +364,11 @@
         if (m.walk) m.vx = m.walk * Math.max(Math.abs(m.vx), AIR_V);
       }
     }
-    if (m.walk) m.facing = m.walk;
+    // (going round a foe on its feet it keeps its face - and its guns - to it, hopping back from it as
+    // it must: see circle)
+    const toFoe = m.faceFoe && !m.faceFoe.dead && m.ticks <= m.faceUntil && m.onGround ? Math.sign(m.faceFoe.x - m.x) : 0;
+    if (toFoe) m.facing = toFoe;
+    else if (m.walk) m.facing = m.walk;
     // (its jump key held on in hand, past the top of its leap: its jets light, and carry it on up)
     // (a speed the world's: about 0.3 s short of the top at any scale)
     if (m.jumpHeld && m === held && !m.onGround && m.charge <= 0 && m.vy > -sc(80) && !m.boosting && m.fuel > 0) m.keyJets = boost(m, true);
@@ -376,8 +381,9 @@
     // body goes as far as theirs between the frames (their feet stay planted), at their pace.
     // (the drawings' going a body length: over mech, as they are drawn)
     if (m.onGround && (mode === 'hop' || mode === 'idle' || mode === 'dash' || mode === 'land' || mode === 'windup')) {
+      // (hopping back, its face to a foe: shorter hops, BACK_HOP of its stride)
       const d = mode === 'land' || mode === 'windup' ? 0 : going(m.an.a, m.an.b);
-      m.vx = m.facing * mc(d) / paceOf(mode);
+      m.vx = (m.walk && m.walk !== m.facing ? m.walk * BACK_HOP : m.facing) * mc(d) / paceOf(mode);
     } else if (!m.onGround && m.walk) {
       // (in the air it steers a little)
       const want = m.walk * AIR_V, a = AIR_ACCEL * dt;
@@ -886,6 +892,302 @@
     return PW.shots.fire(world, { kind: 'missile', x, y: y - mc(2), dx: way * Math.cos(up), dy: -Math.sin(up), side: m.side, from: m, target: target || aim, aimDy, tier: cityLevel(world, m) });
   }
 
+  // ---- Finding its way (the user's, 2026-12-06) -----------------------------------------------------------
+  // A way to a goal, column by column over the places it can stand - the ground under its soles, its
+  // body clear over it: on along it, hopping up what it hops (STEP_UP); a leap up what its leap clears;
+  // a leap and its jets lit at the top of it up what that clears; down any drop on its spread wings (a
+  // short one only, torn to tatters); under what has room for it. The cheapest found, near it and the
+  // goal and round both (around - another way up or over, back the way it came if it must). Looked for
+  // again as the ground changes - a blast in its way since - every few seconds, and when it is stuck;
+  // a move that failed it - a leap that did not get it up, a way it could not go - it does not try
+  // again there for a while (FAILED_FOR): over, under or around, not the same failing move.
+  const PLAN_STEP = sci(4);     // columns between the places it plans by
+  const SKIP = Math.ceil((2 * HALF + PLAN_STEP) / PLAN_STEP);   // (a body's breadth of them, at most, from one to the next)
+  const PLAN_MARGIN = sci(160); // columns past it and past the goal it looks over
+  const PLAN_REACH = sci(900);  // columns towards a goal further off it looks for its way over at a time
+  const PLAN_DEEP = sci(80);    // rows under the lowest ground in its way it looks at (caves, tunnels)
+  const REPLAN = 120;           // ticks between its looks for a way, at most
+  const FAILED_FOR = 30 * 60;   // ticks a failed move is not tried there again
+  const STUCK_TICKS = 40;       // ticks without headway, on its feet, before it counts a move failed
+  const COST = { walk: 1, drop: 1.2, leap: 1, boost: 1 };
+  const EXTRA = { walk: 0, drop: 6, leap: 40, boost: 140 };   // what each costs beyond its going along
+  const PLAN_PER_TICK = 1;      // looks for a way, all the mechs', a tick at most (a blast in many ways: over the next ticks)
+  let looks = 0, looksAt = -1;
+  const KIND_N = { walk: 0, drop: 1, leap: 2, boost: 3 };
+  const failKey = (kind, x) => KIND_N[kind] * 1048576 + Math.round(x / PLAN_STEP);
+  // (how high it gets: its leap alone; its leap and, at the top of it, its jets for the fuel it has -
+  // the world's gravity, its own leap and jets, worked out a tick at a time; a margin for its body)
+  function reach(m, jets) {
+    const g = G(), dt = 1 / 60;
+    let v = JUMP, h = 0, fuel = jets ? Math.max(0, m.fuel) : 0, lit = false;
+    for (let t = 0; t < 900; t += 1) {
+      // (its jets lit at the top of its leap, while their fuel lasts; then it coasts up and stops)
+      if (!lit && v <= 0) { if (fuel > 0) lit = true; else break; }
+      if (lit && fuel > 0) { v = Math.min(BOOST_VMAX, v + (BOOST_UP - g) * dt); fuel -= dt; } else v -= g * dt;
+      if (lit && fuel <= 0 && v <= 0) break;
+      h += Math.max(0, v) * dt;
+    }
+    return Math.max(0, h - mci(6));
+  }
+  // (the plan's window of the world, its cells read once, a row at a time: for each of its columns of
+  // places, on each row, its body clear standing there (FITS) - every cell column of its breadth open
+  // as high as its body, up from that row - and a floor in its breadth on that row (FLOOR). Cell for
+  // cell the test of clear and bears - its own side's barricades and gate piers passing, the side's as
+  // it plans for)
+  const FITS = 1, FLOOR = 2;
+  function sight(world, cols, ya, yb) {
+    const W = world.width, mat = world.mat, n = cols.length, H = yb - ya + 1, B = 2 * HALF;
+    const xa = cols[0] - HALF, CW = cols[n - 1] + HALF - xa, PLATFORM = M.PLATFORM;
+    const solid = new Uint8Array(64);
+    for (let id = 0; id < 64; id += 1) solid[id] = phase[id] >= POWDER && !passable[id] && id !== PLATFORM ? 1 : 0;
+    // (the cells whose blocking turns on the side passing, as in blocks: its own side's gate piers -
+    // each column's spans of them - and a barricade's concrete and steel, in a barricade's bounds
+    // asked of blocks itself)
+    const gates = passing && PW.tanks && PW.tanks.gatesOf ? PW.tanks.gatesOf(world) : null;
+    const piers = gates ? new Array(CW).fill(null) : null;
+    if (gates) {
+      for (let k = 0; k < CW; k += 1) {
+        const a = gates.get(xa + k);
+        if (a) for (let q = 0; q < a.length; q += 5) if (a[q + 3] === PIER && a[q + 2] === passing) (piers[k] || (piers[k] = [])).push(a[q], a[q + 1]);
+      }
+    }
+    const bars = passing && world.barricades ? world.barricades.filter((b) => b.cells && b.cells.length && b.x1 + 2 >= xa && b.x0 - 2 < xa + CW && b.y1 >= ya && b.y0 <= yb) : [];
+    // (the rows over everything in it - open from side to side - read as such, not cell by cell: from
+    // its body's height over the highest thing in it)
+    let first = yb;
+    for (let k = 0; k < CW && first > ya; k += 1) for (let y = ya, i = ya * W + xa + k; y < first; y += 1, i += W) { const id = mat[i] & ID_MASK; if (solid[id] === 1 || id === PLATFORM) { first = y; break; } }
+    const r0 = Math.max(0, first - HEIGHT - ya);
+    const up = new Int16Array(CW).fill(r0), fit = new Uint8Array(n * H);
+    for (let c = 0; c < n; c += 1) for (let r = HEIGHT - 1; r < r0; r += 1) fit[c * H + r] = FITS;
+    for (let r = r0; r < H; r += 1) {
+      const y = ya + r, row = y * W + xa;
+      // (the last cell column too low for its body on this row, the last with a floor; the next column
+      // of places' right-hand edge)
+      let low = -1, flat = -1, next = B - 1, o = r;
+      for (let k = 0; k < CW; k += 1) {
+        const id = mat[row + k] & ID_MASK;
+        let b = solid[id] === 1;
+        if (b && piers !== null && piers[k] !== null) { const s = piers[k]; for (let q = 0; q < s.length; q += 2) if (y >= s[q] && y <= s[q + 1]) { b = false; break; } }
+        if (b && bars.length && (id === M.CONCRETE || id === M.STEEL)) {
+          const x = xa + k;
+          for (const bx of bars) if (x >= bx.x0 - 2 && x <= bx.x1 + 2 && y >= bx.y0 && y <= bx.y1) { b = blocks(world, x, y); break; }
+        }
+        if (b) up[k] = 0;
+        else { up[k] += 1; if (id === PLATFORM) flat = k; }
+        if (up[k] < HEIGHT) low = k;
+        if (k === next) { fit[o] = (low <= k - B ? FITS : 0) | (flat > k - B ? FLOOR : 0); o += H; next += PLAN_STEP; }
+      }
+    }
+    return { fit, H, r0 };
+  }
+  function plan(world, m, gx, gy) {
+    passing = m.side || null;
+    const dir = Math.sign(gx - m.x) || m.facing;
+    // (a goal further off than PLAN_REACH: the way that far towards it, looked for again from there)
+    const partial = Math.abs(gx - m.x) > PLAN_REACH;
+    if (partial) { gx = m.x + dir * PLAN_REACH; gy = undefined; }
+    const lo = Math.min(m.x, gx) - PLAN_MARGIN, hi = Math.max(m.x, gx) + PLAN_MARGIN;
+    const x0 = Math.max(HALF + 1, Math.floor(lo)), x1 = Math.min(world.width - HALF - 2, Math.ceil(hi));
+    const leapH = reach(m, false), boostH = reach(m, true);
+    const dropOk = m.hp >= ARMOUR * TATTERS ? Infinity : FALL_SAFE * FALL_SAFE / (2 * G());
+    const now = m.tickNow || 0, failed = m.failed && m.failed.size ? m.failed : null;
+    const failedAt = (kind, x) => failed !== null && (now - (failed.get(failKey(kind, x)) ?? -1e9)) < FAILED_FOR;
+    // (the columns it plans by, the one it stands in one of them)
+    const cols = [], start = Math.round(m.x);
+    for (let x = start - Math.floor((start - x0) / PLAN_STEP) * PLAN_STEP; x <= x1; x += PLAN_STEP) cols.push(x);
+    const ci = cols.indexOf(start);
+    if (ci < 0) { passing = null; return null; }
+    // (the rows: from the highest ground in its way - its leap and jets over that, and its body over
+    // them - down to PLAN_DEEP under the lowest. Every ground's top, a roof or a deck on it, a ledge, a
+    // cave's floor in that)
+    let top = Math.min(m.y, gy ?? m.y), bot = Math.max(m.y, gy ?? m.y);
+    for (let x = cols[0] - HALF; x < cols[cols.length - 1] + HALF; x += 1) { const t = world.groundTop[x]; if (t < top) top = t; if (t > bot) bot = t; }
+    const ya = Math.max(0, Math.floor(top - boostH) - HEIGHT - 1), yb = Math.min(world.height - 1, Math.ceil(bot) + PLAN_DEEP);
+    const { fit, H, r0 } = sight(world, cols, ya, yb);
+    const fits = (c, y) => (fit[c * H + y - ya] & FITS) !== 0;
+    // (each column's places to stand, top down: its body clear on the row, and on the row under it
+    // something that bears it - a cell its body is not clear for, or a floor; and for each the top of
+    // the room it stands in there, its body clear on every row from it down to the place)
+    const spots = [], tops = [], base = [];
+    let n = 0;
+    for (let c = 0; c < cols.length; c += 1) {
+      const s = [], t = [], o = c * H;
+      let room = -1;
+      for (let r = Math.max(0, r0 - 1); r < H - 1; r += 1) {
+        const f = fit[o + r];
+        if (!(f & FITS)) { room = -1; continue; }
+        if (room < 0) room = r;
+        const u = fit[o + r + 1];
+        if (!(u & FITS) || (u & FLOOR)) { s.push(ya + r); t.push(ya + (r0 > 0 && room === Math.max(0, r0 - 1) ? 0 : room)); }
+      }
+      spots.push(s); tops.push(t); base.push(n); n += s.length;
+    }
+    if (!n || !spots[ci].length) { passing = null; return null; }
+    const colOf = new Int32Array(n);
+    for (let c = 0; c < cols.length; c += 1) colOf.fill(c, base[c], base[c] + spots[c].length);
+    const cost = new Float64Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1), how = new Array(n), done = new Uint8Array(n);
+    // (it stands where it is, or nearest it in its column)
+    let s0 = -1, best = Infinity;
+    spots[ci].forEach((y, k) => { const d = Math.abs(y - m.y); if (d < best) { best = d; s0 = base[ci] + k; } });
+    cost[s0] = 0;
+    // (the places to go on from, cheapest first: a heap)
+    const hk = [], hn = [];
+    const push = (key, v) => {
+      let i = hk.length; hk.push(key); hn.push(v);
+      while (i > 0) { const p = (i - 1) >> 1; if (hk[p] <= key) break; hk[i] = hk[p]; hn[i] = hn[p]; i = p; }
+      hk[i] = key; hn[i] = v;
+    };
+    const pop = () => {
+      const v = hn[0], key = hk.pop(), w = hn.pop(), L = hk.length;
+      if (L) {
+        let i = 0;
+        for (;;) { let c = 2 * i + 1; if (c >= L) break; if (c + 1 < L && hk[c + 1] < hk[c]) c += 1; if (hk[c] >= key) break; hk[i] = hk[c]; hn[i] = hn[c]; i = c; }
+        hk[i] = key; hn[i] = w;
+      }
+      return v;
+    };
+    const go = (i, j, d, kind) => {
+      const w = cost[i] + Math.abs(d) * PLAN_STEP * COST[kind] + EXTRA[kind];
+      if (w < cost[j]) { cost[j] = w; prev[j] = i; how[j] = kind; push(w, j); }
+    };
+    push(0, s0);
+    while (hk.length) {
+      const k0 = hk[0], i = pop();
+      if (done[i] || k0 > cost[i]) continue;
+      done[i] = 1;
+      const c = colOf[i], ya2 = spots[c][i - base[c]], room = tops[c][i - base[c]];
+      // (on to the places up to a body's breadth along - beside a wall there is nowhere to stand, its
+      // body too broad for the ground there and the wall's top both: it goes over that from one to the
+      // other - its body clear all the way over, at the higher of the two)
+      for (let d = -SKIP; d <= SKIP; d += 1) {
+        const c2 = c + d;
+        if (!d || c2 < 0 || c2 >= cols.length) continue;
+        const xb = cols[c2], s2 = spots[c2];
+        // (its places there from the top down: the first on its row or under it; those over it)
+        let lo2 = 0, hi2 = s2.length;
+        while (lo2 < hi2) { const mid = (lo2 + hi2) >> 1; if (s2[mid] < ya2) lo2 = mid + 1; else hi2 = mid; }
+        const across = (yb2) => {
+          if (d > 1 || d < -1) { const h = Math.min(ya2, yb2), e1 = Math.sign(d); for (let e = e1; e !== d; e += e1) if (!fits(c + e, h)) return false; }
+          return true;
+        };
+        // (along and down: off its edge on its row into the room there, and down it - as far as the first
+        // place under, where it lands: a step, or a drop on its wings)
+        if (lo2 < s2.length && tops[c2][lo2] <= ya2) {
+          const yb2 = s2[lo2], j = base[c2] + lo2, fall = yb2 - ya2;
+          const kind = fall <= STEP_DOWN ? 'walk' : fall <= dropOk ? 'drop' : null;
+          if (kind && !done[j] && !failedAt(kind, xb) && across(yb2)) go(i, j, d, kind);
+        }
+        // (up: in the room it stands in, a hop, a leap, a leap and its jets - as high as the place - and
+        // along at that height)
+        for (let k = lo2 - 1; k >= 0; k -= 1) {
+          const yb2 = s2[k], rise = ya2 - yb2;
+          if (rise > boostH || yb2 < room) break;
+          const j = base[c2] + k;
+          if (done[j]) continue;
+          const kind = rise <= STEP_UP ? 'walk' : rise <= leapH && !failedAt('leap', xb) ? 'leap' : !failedAt('boost', xb) ? 'boost' : null;
+          if (kind && !failedAt(kind, xb) && across(yb2)) go(i, j, d, kind);
+        }
+      }
+    }
+    // (the goal: the place in the column nearest it, nearest its row)
+    const cg = Math.max(0, Math.min(cols.length - 1, Math.round((gx - cols[0]) / PLAN_STEP)));
+    let gi = -1, gb = Infinity;
+    spots[cg].forEach((y, k) => { const j = base[cg] + k, w = cost[j] + Math.abs(y - (gy ?? y)) * 0.5; if (cost[j] < Infinity && w < gb) { gb = w; gi = j; } });
+    passing = null;
+    if (gi < 0) return { way: null, leapH, boostH, dir, partial };
+    const way = [];
+    for (let i = gi; i >= 0 && i !== s0; i = prev[i]) { const c = colOf[i]; way.push({ x: cols[c], y: spots[c][i - base[c]], kind: how[i] }); }
+    way.reverse();
+    return { way, leapH, boostH, dir, partial };
+  }
+  // On its way to (gx, gy): looks for its way when it must, and goes along it - its walk, its leaps,
+  // its jets at the top of a leap that needs them. True while it has a way.
+  function steer(world, m, gx, gy) {
+    // (its own clock - its steps, a tick each: the world's may not be running its count)
+    const now = m.ticks || 0;
+    m.tickNow = now;
+    if (!m.failed) m.failed = new Map();
+    // (a blast in its way since it last looked: the blasts after the last it knew of - the log runs
+    // oldest first, and that one gone from it, every one in it is since)
+    const log = world.blastLog || [];
+    let blasted = false;
+    for (let i = log.indexOf(m.wayBlast) + 1; i < log.length; i += 1) if (log[i].x > Math.min(m.x, gx) - PLAN_MARGIN && log[i].x < Math.max(m.x, gx) + PLAN_MARGIN) blasted = true;
+    const moved = !m.wayGoal || Math.abs(m.wayGoal.x - gx) > sc(20);
+    // (the end of a way part of the way to a goal further off: on from there)
+    const ended = m.wayPlan && m.wayPlan.partial && m.wayPlan.way && m.wayI >= m.wayPlan.way.length;
+    // (the mechs' looks PLAN_PER_TICK a tick at most: one put off goes on its way as it was, or waits)
+    if ((world.tick || 0) !== looksAt) { looksAt = world.tick || 0; looks = 0; }
+    const due = m.onGround && (!m.wayPlan || moved || blasted || ended || m.replan || now - (m.wayAt ?? -1e9) > REPLAN);
+    if (due && looks >= PLAN_PER_TICK) { stats.looksPutOff = (stats.looksPutOff || 0) + 1; if (!m.wayPlan) { walk(m, 0); return true; } }
+    else if (due) {
+      looks += 1;
+      m.wayPlan = plan(world, m, gx, gy) || { way: null }; m.wayAt = now; m.wayBlast = log[log.length - 1] || null; m.wayGoal = { x: gx, y: gy }; m.replan = false; m.wayI = 0;
+      m.plans = (m.plans || 0) + 1; stats.plans = (stats.plans || 0) + 1;
+      m.progress = { x: m.x, y: m.y, at: now };
+    }
+    const way = m.wayPlan && m.wayPlan.way;
+    // (no way at all: it stands, and says so)
+    if (!way) { walk(m, 0); m.wayless = true; return false; }
+    m.wayless = false;
+    // (past the places it has reached - on its feet within a step of them)
+    while (m.wayI < way.length && Math.abs(way[m.wayI].x - m.x) <= PLAN_STEP && (!m.onGround || Math.abs(way[m.wayI].y - m.y) <= STEP_UP)) m.wayI += 1;
+    const next = way[Math.min(m.wayI, way.length - 1)];
+    if (!next || (m.wayI >= way.length && Math.abs(gx - m.x) <= PLAN_STEP)) { walk(m, 0); return true; }
+    const dir = Math.sign(next.x - m.x) || m.facing;
+    walk(m, dir);
+    // (at the foot of a leap: up it - and its jets lit at the top for one that needs them)
+    // (its take-off the place before it on its way: there, or past it towards where it leaps to)
+    const from = way[m.wayI - 1] || { x: m.x };
+    if (m.onGround && (next.kind === 'leap' || next.kind === 'boost') && Math.abs(next.x - m.x) <= Math.abs(next.x - from.x) + PLAN_STEP && m.charge <= 0) {
+      leap(m); m.leapFor = { kind: next.kind, x: next.x, y: next.y, at: now };
+      if (next.kind === 'boost') m.jetsAtTop = true;
+      stats.planLeaps = (stats.planLeaps || 0) + 1;
+    }
+    if (!m.onGround && m.jetsAtTop && m.vy > -sc(30) && m.fuel > 0 && !m.boosting) { boost(m, true); m.jetsAtTop = false; }
+    // (landed from a leap short of where it was for: that leap failed there)
+    if (m.onGround && m.leapFor && now - m.leapFor.at > 20) {
+      if (m.y > m.leapFor.y + STEP_UP) { m.failed.set(failKey(m.leapFor.kind, m.leapFor.x), now); m.replan = true; stats.leapsFailed = (stats.leapsFailed || 0) + 1; }
+      m.leapFor = null; m.jetsAtTop = false; if (m.boosting && m.onGround) boost(m, false);
+    }
+    // (no headway on its feet for a while: the way it was going failed it there)
+    if (Math.abs(m.x - m.progress.x) > sc(3) || Math.abs(m.y - m.progress.y) > sc(3)) m.progress = { x: m.x, y: m.y, at: now };
+    else if (m.onGround && now - m.progress.at > STUCK_TICKS) {
+      m.failed.set(failKey(next.kind || 'walk', next.x), now); m.replan = true; m.progress.at = now;
+      stats.stuck = (stats.stuck || 0) + 1;
+    }
+    return true;
+  }
+
+  // ---- Fighting on the move (the user's, 2026-12-06: mechs circle their enemies) --------------------------
+  // A foe in sight, it keeps to a band round it - in its guns' reach, never closer than CLOSE - going
+  // back and forth along it, never standing still; and now and then over the foe to its other side, a
+  // leap and its jets (to flank it), sooner while the foe is reloading. In two dimensions its circle is
+  // both sides of the foe, and up.
+  const BAND_NEAR = sc(300), BAND_FAR = sc(450), SWAP_MIN = 8 * 60, SWAP_SPAN = 6 * 60;
+  const BACK_HOP = 0.6;         // its hops back from a foe, of its stride
+  const CROSS_FUEL = 0.8;       // of its jets' fuel, at least, to go over a foe - short of it, it waits
+  function circle(world, m, f) {
+    const now = m.ticks || 0;
+    m.faceFoe = f; m.faceUntil = now + 2;
+    let c = m.circle;
+    if (!c || c.foe !== f) c = m.circle = { foe: f, side: Math.sign(m.x - f.x) || -m.facing, far: false, swapAt: now + SWAP_MIN + (PW.hash2(m.seed || 1, now) % SWAP_SPAN) };
+    // (over to its other side, its time come - or the foe busy reloading its gun)
+    if ((now >= c.swapAt || (f.reload > 0 && f.kind === 'tank' && now >= c.swapAt - SWAP_MIN / 2)) && m.fuel >= FUEL * CROSS_FUEL) {
+      c.side = -c.side; c.swapAt = now + SWAP_MIN + (PW.hash2(m.seed || 1, now) % SWAP_SPAN); c.crossing = true;
+      stats.flanks = (stats.flanks || 0) + 1;
+    }
+    const tx = f.x + c.side * (c.far ? BAND_FAR : BAND_NEAR);
+    if (Math.abs(m.x - tx) < sc(20) && m.onGround) c.far = !c.far;
+    // (crossing: over the foe, not through it - a leap and its jets from the near edge of its band,
+    // carrying it as far past it)
+    if (c.crossing && m.onGround && Math.abs(m.x - f.x) < BAND_NEAR + sc(20) && Math.sign(tx - m.x) === Math.sign(f.x - m.x) && m.charge <= 0) {
+      walk(m, Math.sign(tx - m.x)); leap(m); m.jetsAtTop = true; c.crossing = false;
+      return;
+    }
+    if (c.crossing && Math.sign(m.x - f.x) === c.side) c.crossing = false;
+    steer(world, m, tx, world.groundTop[Math.max(0, Math.min(world.width - 1, Math.round(tx)))]);
+  }
+
   // ---- Struck, hurt, destroyed ------------------------------------------------------------------------------
   function hurt(world, m, amount, cause) {
     if (m.dead || !(amount > 0)) return;
@@ -989,6 +1291,7 @@
 
   // ---- The step ------------------------------------------------------------------------------------------------
   function step(world, dt) {
+    looks = 0;
     if (PW.shots && PW.shots.addTarget && !target.added) { PW.shots.addTarget(target); target.added = true; }
     const list = world.mechs;
     if (!list || !list.length) return;
@@ -1143,7 +1446,7 @@
   }
 
   decode();
-  PW.mechs = { create, step, draw, walk, leap, boost, fire, launch, reload, hurt, blast, touches, struck, target, tool, key, click, release, hold, held: () => held, pixel, pose, stats, clear,
+  PW.mechs = { create, step, draw, walk, leap, boost, fire, launch, reload, hurt, blast, touches, struck, target, tool, key, click, release, hold, held: () => held, pixel, pose, stats, clear, plan, steer, circle, reach,
     STYLES: Object.keys(STYLES), palette: (style) => STYLES[style], LENS, MARKER, DUST, LEGS, WINGS, DUSTED,
     frames: () => FR, clips: () => CLIP, bullet: () => BULLET, linkOf,
     HIP, HEIGHT, HALF, get WALK() { return WALK; }, STEP_UP, JUMP, FUEL, FALL_SAFE, GLIDE_FALL, TATTERS, FRAME_T, ARMOUR, SIGHT, DODGE_COOL, MAG, MISSILES };

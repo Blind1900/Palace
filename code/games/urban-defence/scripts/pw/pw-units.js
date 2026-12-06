@@ -268,9 +268,9 @@
   // (lengths and speeds at the scale, over k: a guard this far off its post goes back; a grenade at
   // one no more than THROW_RISE above or below, aimed THROW_UP over where it was; cover's far side
   // COVER_PAST past the man's half, reached within COVER_THERE; a tank or a mech there within
-  // THERE; a mech stopped under STOPPED cells/s, and boosting once falling slower than BOOST_FALL)
+  // THERE - a mech finds its own way there: see PW.mechs' steer)
   const OFF_POST = sc(30), THROW_RISE = sc(40), THROW_UP = sc(4), COVER_STEP = sci(2), COVER_PAST = sc(4), COVER_THERE = sc(2);
-  const THERE = sc(20), STOPPED = sc(2), BOOST_FALL = sc(20), STRIKE_MOVED = sc(4);
+  const THERE = sc(20), STRIKE_MOVED = sc(4);
   function trooper(world, t, o) {
     const U = PW.troops, f = t.foe;
     if (t.sneak) { if (!t.crouch && !t.swim) t.crouch = U.clear(world, t.x, t.y, U.CROUCH); return; }
@@ -334,20 +334,24 @@
   }
   function mech(world, m, o) {
     const X = PW.mechs, f = m.foe;
-    if (o.type === 'move' || (o.type === 'attack' && !m.foeInSight)) {
-      const gx = o.type === 'attack' && o.target && !o.target.dead ? o.target.x : o.x;
+    // (fighting: a foe in sight, or one it saw a moment ago - out of its sight as it went round it -
+    // it goes round, never still: see PW.mechs' circle. Not a jet's: that it shoots at where it stands)
+    const fighting = f && !f.dead && f.kind !== 'jet' && o.type !== 'hold' && o.type !== 'move';
+    if (o.type === 'move' || (o.type === 'attack' && !fighting)) {
+      const tgt = o.type === 'attack' && o.target && !o.target.dead ? o.target : null;
+      const gx = tgt ? tgt.x : o.x, gy = tgt ? tgt.y : o.y;
       if (Number.isFinite(gx)) {
-        const dir = Math.abs(gx - m.x) < THERE ? 0 : Math.sign(gx - m.x);
+        // (there once on its feet there - not as it flies over it, gliding on past)
+        const dir = Math.abs(gx - m.x) < THERE && m.onGround ? 0 : Math.sign(gx - m.x);
         // (its group's men well behind it: it waits for them - N142)
         const waits = waitsForGroup(world, m, dir);
-        X.walk(m, waits ? 0 : dir);
-        // (stopped by what it cannot step up: it leaps it; still stopped, its jets take it up)
-        if (dir && !waits && m.onGround && Math.abs(m.vx) < STOPPED) { m.stuck = (m.stuck || 0) + 1; if (m.stuck > 20) { X.leap(m); m.stuck = 0; m.leaptAt = world.tick; } }
-        else m.stuck = 0;
-        if (!m.onGround && m.leaptAt && world.tick - m.leaptAt > 40 && m.vy > -BOOST_FALL && m.fuel > 0.4 && !m.boosting) X.boost(m, true);
+        // (on its way: its own way found over the ground, over, under or round what is in it, and
+        // found again as the ground changes - the user's, 2026-12-06; see PW.mechs' steer)
+        if (!dir || waits) X.walk(m, 0);
+        else X.steer(world, m, gx, Number.isFinite(gy) ? gy : world.groundTop[Math.max(0, Math.min(world.width - 1, Math.round(gx)))]);
         if (o.type === 'move' && !dir) m.order = { type: 'hold', at: world.tick || 0 };
       }
-    }
+    } else if (fighting) X.circle(world, m, f);
     if (!f || f.dead || !m.foeInSight) { if (!f || f.dead) m.foe = null; return; }
     const p = body(f);
     m.aim = { x: p.x, y: p.y };

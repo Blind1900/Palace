@@ -419,6 +419,89 @@ const asDrawn = (F) => {
   }
 }
 
+// 7d. Finding its way (the user's, 2026-12-06): under an order it finds its own way - over a ledge
+// higher than its leap, a leap and its jets lit at the top; under an overhang with room for it, not
+// leaping; round what it cannot get over - and, with no way at all, it stands and says so rather than
+// leaping at it again and again; its way found again when the ground in it is blown out. In a fight it
+// goes round its foe: in its guns' reach and never closer than it means, never standing still, and over
+// it to its other side. (Each on its own course; stepped with PW.units as the game steps them.)
+if (PW.units && PW.units.order && PW.units.step && X.steer) {
+  const S = site(sci(1400), sci(900));
+  if (!S) check(false, 'a stretch of the wilds for finding its way');
+  else {
+    const { x0, g } = S;
+    const N = PW.units;
+    // (the world's clock run as the game runs it - the units' orders and sight go by it)
+    const tick = () => { world.tick = (world.tick || 0) + 1; T.step(world, DT); N.step(world, DT); };
+    const go = (u, gx, secs, each) => { N.order(world, u, { type: 'move', x: gx, y: g - 1 }); for (let k = 0; k < secs * 60; k += 1) { tick(); if (each && each(k) === false) return; } };
+    const at = (u, gx) => Math.abs(u.x - gx) < sc(25) && u.onGround;
+    const leapH = X.reach(X.create(world, { x: x0 + sci(30), side: 'left' }), false), boostH = X.reach(world.mechs[world.mechs.length - 1], true);
+    // (a) over: a ledge higher than its leap, lower than its leap and jets
+    fresh();
+    const L0 = x0 + sci(300), LH = Math.round((leapH + boostH) / 2);
+    fill(L0, g - LH, x0 + sci(700), g - 1, M.STONE);
+    const a = X.create(world, { x: x0 + sci(120), side: 'left', facing: 1 });
+    let lit = false;
+    go(a, x0 + sci(500), 10, () => { if (a.boosting) lit = true; if (at(a, x0 + sci(500))) return false; });
+    const overOk = at(a, x0 + sci(500)) && a.y <= g - LH && lit;
+    fill(L0, g - LH, x0 + sci(700), g - 1, M.AIR);
+    // (b) under: an overhang with room for its body under it
+    fresh();
+    const O0 = x0 + sci(300), O1 = x0 + sci(500), roof = g - X.HEIGHT - sci(6);
+    fill(O0, roof - sci(30), O1, roof, M.STONE);
+    const b = X.create(world, { x: x0 + sci(120), side: 'left', facing: 1 });
+    const leaps0 = X.stats.leapt;
+    go(b, x0 + sci(700), 10, () => { if (at(b, x0 + sci(700))) return false; });
+    const underOk = at(b, x0 + sci(700)) && X.stats.leapt === leaps0;
+    fill(O0, roof - sci(30), O1, roof, M.AIR);
+    // (c) no way: a wall higher than its leap and jets from the ground to the sky - it stands and
+    // says so, and its leaps at it stop
+    fresh();
+    const H0 = x0 + sci(400);
+    fill(H0, Math.max(1, g - sci(880)), H0 + sci(12), g - 1, M.STONE);
+    const c = X.create(world, { x: x0 + sci(120), side: 'left', facing: 1 });
+    const cl0 = X.stats.leapt;
+    go(c, x0 + sci(700), 12);
+    const leapsAtWall = X.stats.leapt - cl0;
+    const noWayOk = c.wayless === true && leapsAtWall <= 2 && c.x < H0;
+    fill(H0, Math.max(1, g - sci(880)), H0 + sci(12), g - 1, M.AIR);
+    // (d) found again: on its way over the flat, the ground ahead of it blown into a pit wider than it
+    // steps - its way is found again, and it gets there
+    fresh();
+    const d = X.create(world, { x: x0 + sci(120), side: 'left', facing: 1 });
+    // (looked for again at the blast - within a few ticks, on its feet - not at its next look anyway)
+    let plans0 = 0, blown = false, lookedIn = Infinity;
+    go(d, x0 + sci(900), 16, (k) => {
+      if (k === 30) { plans0 = d.plans || 0; PW.explode(world, world.particles, { x: x0 + sci(400), y: g, radius: sc(40), power: 1 }); blown = true; }
+      if (blown && lookedIn === Infinity && (d.plans || 0) > plans0) lookedIn = k - 30;
+      if (at(d, x0 + sci(900))) return false;
+    });
+    const replanOk = blown && lookedIn <= 12 && at(d, x0 + sci(900));
+    // (e) round its foe: a tank 380 off, the mech on 'attack' at it - 20 s
+    fresh();
+    PW.rebuildGroundTop(world);
+    const e = X.create(world, { x: x0 + sci(300), side: 'left', facing: 1 });
+    const tk = T.create(world, { style: 'modern', side: 'right', x: x0 + sci(300) + sc(380), y: g, facing: -1 });
+    tk.hp = 1e6; e.hp = 1e6;
+    N.order(world, e, { type: 'attack', x: tk.x, target: tk });
+    let near = Infinity, still = 0, stillMost = 0, lastX = e.x, sides = new Set(), flips = 0, lastSide = Math.sign(e.x - tk.x);
+    for (let k = 0; k < 60 * 20; k += 1) {
+      tick();
+      const dist = Math.abs(e.x - tk.x), side = Math.sign(e.x - tk.x);
+      if (e.onGround) near = Math.min(near, dist);
+      if (Math.abs(e.x - lastX) < 0.05 && e.onGround) { still += 1; stillMost = Math.max(stillMost, still); } else still = 0;
+      lastX = e.x;
+      if (side && side !== lastSide) { flips += 1; lastSide = side; }
+      sides.add(side);
+    }
+    const circleOk = near > sc(150) && stillMost < 2 * 60 && flips >= 1;
+    fresh();
+    await view('mech-circling', tk.x, g - sc(60), 3);
+    check(overOk && underOk && noWayOk && replanOk && circleOk,
+      `finding its way under orders: over a ${LH}-cell ledge (its leap ${leapH.toFixed(0)}, with its jets ${boostH.toFixed(0)}) - ${overOk ? 'up, its jets lit at the top' : `not up (at ${a.x.toFixed(0)},${a.y}, jets ${lit})`}; under an overhang with room for it - ${underOk ? 'walked under' : `not (at ${b.x.toFixed(0)}, ${X.stats.leapt - leaps0} leaps)`}; a wall it cannot get over - ${noWayOk ? `stands and says so (${leapsAtWall} leaps)` : `${c.wayless ? 'wayless' : 'still trying'}, ${leapsAtWall} leaps, at ${c.x.toFixed(0)}`}; the ground ahead blown out - ${replanOk ? `its way found again ${lookedIn} ticks after, there` : `not (looked again ${lookedIn} ticks after, at ${d.x.toFixed(0)})`}; round a tank for 20 s - ${circleOk ? `nearest ${near.toFixed(0)}, never still over ${(stillMost / 60).toFixed(1)} s, over to its other side ${flips} times` : `nearest ${near.toFixed(0)}, still ${(stillMost / 60).toFixed(1)} s, ${flips} side changes`}`);
+  }
+}
+
 // 8. Destroyed: its armour gone it falls apart where it stands, burning - its wreck's pieces thrown
 // down, flames, a wreck's fire left - and no blast: not a cell of the ground round it broken.
 {
