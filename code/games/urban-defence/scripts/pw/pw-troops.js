@@ -628,18 +628,24 @@
       for (let k = 1; k <= STEP_DOWN + 1 && y + k <= y1; k += 1) if (foot[at(gap, y + k)] & 1) return null;
       let n = 0;
       while (n < WADE && (foot[at(x, y - n)] & 4)) n += 1;
-      const f = 1 - WADE_SLOW * n / HEIGHT, reach = Math.floor(WALK * f * 2 * JUMP * f / G() + 0.4);
+      // (its reach landing `up` rows over where it takes off - lower, the further: how far it goes by the
+      // time its arc comes down to that height; none higher than its arc)
+      const f = 1 - WADE_SLOW * n / HEIGHT, vx = WALK * f, vy = JUMP * f, g = G();
+      const reachTo = (up) => { const d = vy * vy - 2 * g * up; return d < 0 ? -1 : Math.floor(vx * (vy + Math.sqrt(d)) / g + 0.4); };
+      const reach = reachTo(-STEP_DOWN);
       for (let c = gap, w = 0; w <= reach; c += dir, w += 1) {
-        if (!inBox(c, y) || free[at(c, y)] < HEIGHT) return null;
+        if (!inBox(c, y)) return null;
         let ly = -1;
         for (let yy = y - 1; yy <= y + STEP_DOWN && yy + 1 <= y1; yy += 1) if (foot[at(c, yy + 1)] & 1) { ly = yy; break; }
-        if (ly < 0) continue;
-        if (w === 0) return null;
+        // (over the gap, the room for its body; the far lip may stand a little higher than it takes off)
+        if (ly < 0) { if (free[at(c, y)] < HEIGHT) return null; continue; }
+        const span = reachTo(y - ly);
+        if (w === 0 || w > span || free[at(c, ly)] < HEIGHT) return null;
         const jx = dir > 0 ? c + HALF : c - HALF + 1;
         if (!inBox(jx, ly)) return null;
         const land = landAt(jx, ly, HEIGHT);
         if (land < 0 || Math.abs(land - y) > STEP_DOWN || standH(jx, land) !== HEIGHT) return null;
-        return { x: jx, y: land, dir, lip, w, reach };
+        return { x: jx, y: land, dir, lip, w, reach: span };
       }
       return null;
     };
