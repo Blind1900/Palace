@@ -6,18 +6,20 @@
   const { M } = PW;
 
   const S = Object.freeze({
-    TROOPER: 25,      // standing trooper height (GIF art, 1:1)
-    FLOOR: 44,        // floor-to-floor pitch (about 3.1 m - the user's real-world storey, 2026-12-04: about 22 cells at the game's scale 2)
+    TROOPER: 25,      // standing trooper height (GIF art, 1:1 - UNCHANGED by the compact pass)
+    // (the compact pass, the user's 2026-12-06: buildings smaller and more compact so the map
+    // feels larger - the units themselves unchanged, so every vehicle-sized opening holds)
+    FLOOR: 38,        // floor-to-floor pitch (about 2.7 m - was 44; 19 cells at the game's scale 2)
     SLAB: 4,          // floor slab thickness
-    CLEAR: 40,        // clear height inside a storey (20 at scale 2)
-    WALL: 6,          // exterior wall thickness (lower storeys)
-    WALL_UPPER: 5,    // exterior wall thickness (upper half of tall towers)
-    DOOR_H: 30,       // door opening height
-    STAIR_RUN: 44,    // a flight rises one storey over 44 columns (45 degrees)
+    CLEAR: 34,        // clear height inside a storey (17 at scale 2; the trooper's 25 passes)
+    WALL: 5,          // exterior wall thickness (lower storeys; was 6)
+    WALL_UPPER: 4,    // exterior wall thickness (upper half of tall towers; was 5)
+    DOOR_H: 28,       // door opening height (trooper 25 + 3 clear; was 30)
+    STAIR_RUN: 38,    // a flight rises one storey over 38 columns (45 degrees, the compact pitch)
     STEP: 4,          // step rise and tread
     STAIR_THICK: 4,
     LANDING: 10,
-    SLOT: 26,         // spacing between guard positions
+    SLOT: 22,         // spacing between guard positions (was 26 - the compact pass)
     // N121 (the user's: surface doorways as tall as the mountain road tunnels - raised): a ground
     // storey that is a vehicle GATE HALL stands HALL clear (the road tunnels' 96), its floors above
     // raised by HALL_RAISE over the plain pitch (the hall's FLOOR - SLAB + 1 rows, slab absorbed,

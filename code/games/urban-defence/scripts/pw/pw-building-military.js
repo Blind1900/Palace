@@ -1273,7 +1273,10 @@
   // The faction shows in the detail, not by going cartoon: modern a bare precast shaft in a
   // scaffold frame; gothic a tapering stone shaft, pointed cab lights, buttressed wing corners;
   // asian a steel-framed shaft with a prefab cab under a tiled cap, slatted screens.
-  const WATCH = Object.freeze({ hallClear: 108, hallRoof: 8, shaftW: 44, cabW: 76, cabH: 44, wingW: 124, annexW: 76 });
+  // (the compact pass, 2026-12-06: the ops wing and annex trimmed ~15%; the tower's shaft and
+  // cab KEEP their width - the watch silhouette is the base's identity - and the hall stays
+  // vehicle-sized)
+  const WATCH = Object.freeze({ hallClear: 108, hallRoof: 8, shaftW: 44, cabW: 76, cabH: 44, wingW: 106, annexW: 64 });
   // (the war photos' own materials: precast and rendered concrete, sand-render, stone, olive steel)
   const WATCH_MAT = {
     modern: { shaft: [120, 124, 112], shaftDark: [96, 100, 90], joint: [86, 90, 80], cab: [84, 92, 80], trim: [70, 74, 66], mat: M.CONCRETE },

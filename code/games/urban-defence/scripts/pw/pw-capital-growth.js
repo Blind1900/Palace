@@ -1620,7 +1620,9 @@
       // on level-up pulls the centre in besides).
       // N94 (the user's): and the further out a ring, the further apart - the capital's middle
       // the densest
-      lot.gapWant = GAP_MIN + L(rand.int(8, 34)) + (rand.int(0, 5) === 0 ? L(110 + rand.int(0, 50)) : 0)
+      // (the compact pass, 2026-12-06: the random part of a street gap trimmed ~10% - towns
+      // pack tighter and the open country reads wider; GAP_MIN and the terrain's own gap stay)
+      lot.gapWant = GAP_MIN + L(rand.int(7, 30)) + (rand.int(0, 5) === 0 ? L(100 + rand.int(0, 45)) : 0)
         + terrainGap(city.edge[side], city.edge[side] + dir * (w + L(36))) + (PW.NO_RING_SPREAD ? 0 : ring * SPREAD_RING);
       let cursor = city.edge[side] + dir * lot.gapWant;
       let far = cursor + dir * (w + Li(6));

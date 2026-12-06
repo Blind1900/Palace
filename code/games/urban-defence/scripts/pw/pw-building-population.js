@@ -41,7 +41,8 @@
     const storeys = options.storeys || populationStoreys(level);
     const soldiers = 2 + Math.floor(level / 2);
     const interior = Math.max(INTERIOR_MIN, soldiers * S.SLOT + BAND * 0.6 | 0);
-    const extra = { slab: 0, crown: 0, setback: 30, tapered: 30, spire: 30, needle: 30, offset: 56 }[variant] || 0;
+    // (the compact pass: the variant allowances trimmed ~15% with the rest of the footprint)
+    const extra = { slab: 0, crown: 0, setback: 26, tapered: 26, spire: 26, needle: 26, offset: 48 }[variant] || 0;
     const bodyWidth = interior + 2 * S.WALL + extra;
     // (N121: the ground storey a gate hall as tall as the road tunnels - the floors above it raised)
     const raise = PW.NO_UNDERCROFT || PW.NO_HALL_RAISE ? 0 : S.HALL_RAISE;

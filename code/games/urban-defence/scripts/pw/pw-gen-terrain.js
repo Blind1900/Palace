@@ -184,11 +184,12 @@
     let centre;
     if (centreMountain) {
       const tallest = 1000;
-      // (the user's 2026-12-06 option A: the sky headroom is 300 old-grid rows - 150 at the game
-      // scale - and the centre peak stands about 76 game rows over the edge walls. The peak is
-      // PINNED to the cap: a low roll once left the rim walls out-topping it, the sketch upside
-      // down. The seeds still vary its flanks, spurs and crest.)
-      const height = baseY - 300, half = (c1 - c0) / 2;
+      // (the user's final wall ruling, 2026-12-06 late: the side walls and the centre peak read
+      // as NEAR-EQUAL summits - option (i), walls kept at full height. The peak's design row is
+      // set at the walls' line less half the seeds' measured wear (0-45 rows), so the realized
+      // summit lands roughly level with the walls on every seed, a little over or a little
+      // under: design row 168 against wall tops at 185-189, realized 168-213 measured wear-in.)
+      const height = baseY - 336, half = (c1 - c0) / 2;
       // (the main cone is laid at a slope the grade comb passes - a shape over 1 steepens the
       // tip past 38 degrees and the comb shaved the summit by a different cut each seed, leaving
       // the rim walls above the peak; straight flanks wide enough hold the designed row)
