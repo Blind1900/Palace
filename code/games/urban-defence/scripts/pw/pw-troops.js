@@ -309,6 +309,11 @@
       if (up) { t.x = nx; t.y -= up; t.stepped = (t.stepped || 0) + up; dx -= d; continue; }
       t.vx = 0; break;
     }
+    // (sand and rubble come down round its feet - a pond's bank settling under the water - lift it on to
+    // them, a row a tick, as a step up would: sunk a row in them, not buried, a man could neither stand
+    // nor walk out of the pond's edge, and crouched there in water over his head he drowned - the
+    // assault group at ?scale=2 seed 3)
+    if (t.onGround && !t.buried && !t.climbing && !t.drilling && !clear(world, t.x, t.y, 1, half) && clear(world, t.x, t.y - 1, h, half)) t.y -= 1;
     // Up and down: a jump; falling, or held up by the water; landing - hurt by a hard landing.
     // (its jump the weaker, the deeper the water it stands in - as its pace; and a misjudged one SHORT -
     // see jumpOff)
