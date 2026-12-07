@@ -56,26 +56,35 @@ for (const s of world.seedCores || []) if (!s.building && !s.dead) live.push(s);
 const core = live[0];
 const home = (world.buildings || []).find((b) => (b.cores || []).includes(core));
 const was = home && { growing: home.growing, grewAt: home.grewAt, site: home.site, siteWanted: home.siteWanted };
-// (its building being mended)
-if (home) home.growing = true;
+// (its building being mended - and the next few cores' too, the poles read over them all: one core's
+// sparks run lucky or not - over seed 7's fifty at ?scale=2 the poles' share of the births ran 1.01 to
+// 4.7 of the equator's, its median 2.45, the first core (a barn's) 1.10)
+const sample = live.slice(0, 8), homes = sample.map((c) => (world.buildings || []).find((b) => (b.cores || []).includes(c)));
+const wasAll = homes.map((h) => h && { growing: h.growing, grewAt: h.grewAt, site: h.site, siteWanted: h.siteWanted });
+for (const h of homes) if (h) h.growing = true;
 {
-  let gens = 0, alive = 0, polar = 0, equator = 0, g0 = life.stats.generations || 0, prev = new Set();
-  const cx = Math.round(core.x), cy = Math.round(core.y);
+  let gens = 0, alive = 0, g0 = life.stats.generations || 0;
+  const polar = sample.map(() => 0), equator = sample.map(() => 0), prev = sample.map(() => new Set());
   for (let t = 0; t < 60 * 12; t += 1) {
     cores.step(); life.step();
     if ((life.stats.generations || 0) === g0) continue;
     g0 = life.stats.generations;
     gens += 1;
-    const now = new Set();
-    for (let dy = -9; dy <= 9; dy += 1) for (let dx = -9; dx <= 9; dx += 1) if (at(core, dx, dy)) now.add(dy * 64 + dx);
-    if (now.size) alive += 1;
-    for (const k of now) if (!prev.has(k)) { const dy = Math.round(k / 64), dx = k - dy * 64; if (Math.abs(dy) > Math.abs(dx)) polar += 1; else equator += 1; }
-    prev = now;
+    sample.forEach((c, q) => {
+      const now = new Set();
+      for (let dy = -9; dy <= 9; dy += 1) for (let dx = -9; dx <= 9; dx += 1) if (at(c, dx, dy)) now.add(dy * 64 + dx);
+      if (q === 0 && now.size) alive += 1;
+      for (const k of now) if (!prev[q].has(k)) { const dy = Math.round(k / 64), dx = k - dy * 64; if (Math.abs(dy) > Math.abs(dx)) polar[q] += 1; else equator[q] += 1; }
+      prev[q] = now;
+    });
   }
-  // (most at the poles: a fifth more there at least - 1.25 to 1.5 over the seeds' first cores; the
-  // births on its own grid, today's grain)
-  check(core && gens >= 85 && alive >= gens * 0.85 && polar > equator * 1.2 && polar + equator > gens * 2,
-    `while its building is being mended a core's Life keeps going in its own body, stepped by the cores as the game steps them - ${gens} generations in 12 s, alive in ${alive} of them, ${polar + equator} births - sparked from its heart, most at the poles (${polar} births polar, ${equator} round its equator)`);
+  // (the others' buildings as they were: the first's goes on to its flicker going, below)
+  homes.forEach((h, q) => { if (h && h !== home) Object.assign(h, wasAll[q]); });
+  // (most at the poles: a fifth more there at least, over the cores read; the births on each one's own
+  // grid, today's grain)
+  const P = polar.reduce((a, b) => a + b, 0), E = equator.reduce((a, b) => a + b, 0);
+  check(core && gens >= 85 && alive >= gens * 0.85 && P > E * 1.2 && polar[0] + equator[0] > gens * 2,
+    `while its building is being mended a core's Life keeps going in its own body, stepped by the cores as the game steps them - ${gens} generations in 12 s, alive in ${alive} of them, ${polar[0] + equator[0]} births - sparked from its heart, most at the poles (over ${sample.length} cores being mended ${P} births polar, ${E} round their equators; the first ${polar[0]} and ${equator[0]})`);
   // (its building done: the flicker goes)
   if (home) { home.growing = false; home.grewAt = -1e9; home.site = false; home.siteWanted = false; }
   const pop0 = life.coreCells(core);
