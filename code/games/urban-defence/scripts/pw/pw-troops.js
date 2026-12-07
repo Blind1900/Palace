@@ -64,7 +64,9 @@
   const MISJUDGE_FROM = 0.8, MISJUDGE_MOST = 0.25, SHORT = 0.8;
   const ACCEL = sc(320), BRAKE = sc(440), AIR_ACCEL = sc(40);   // cells/s^2
   const JUMP = sc(64) / Math.sqrt(UNIT);   // cells/s up: half a metre's jump (a body's: its height over the unit scale too)
-  const STEP_UP = uci(9);       // cells it steps straight up, room for its head over it (a third of its height)
+  // (the world's, not the body's: 5 at ?scale=2 as before the units shrank - the user's (a), 2026-12-06,
+  // so every rise the land and the buildings were made for stays walkable to the smaller man)
+  const STEP_UP = sci(9);       // cells it steps straight up, room for its head over it
   const STEP_DOWN = uci(6);     // cells it steps down without leaving the ground
   const CRAWL_UP = uci(3), CRAWL_DOWN = uci(4);   // ... crawling
   const MAX_FALL = sc(320);     // cells/s

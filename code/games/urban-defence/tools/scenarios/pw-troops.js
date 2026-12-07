@@ -68,17 +68,19 @@ const fresh = () => { world.troops = []; world.grenades = []; };
   if (!S) check(false, 'a stretch of the wilds for the walk');
   else {
     const { x0, g } = S;
-    fill(x0 + sci(200), g - uci(8), x0 + sci(260), g - 1, M.STONE);                // a step 8 high
+    // (the step and the wall the world's, as its step up is - the user's (a), 2026-12-06: 5 at ?scale=2
+    // for the smaller man as before; the ledge his, as his step down is)
+    fill(x0 + sci(200), g - sci(8), x0 + sci(260), g - 1, M.STONE);                // a step 8 high
     fill(x0 + sci(260), g - uci(5), x0 + sci(300), g - 1, M.STONE);                // ... down 3 onto a ledge 5 high, then off it
     for (let d = 0; d < sci(60); d += 1) fill(x0 + sci(380) + d, g - sci(35) + Math.round(d * Math.tan(30 * Math.PI / 180)), x0 + sci(380) + d, g - 1, M.STONE);
     fill(x0 + sci(340), g - sci(35), x0 + sci(380), g - 1, M.STONE);                // (the top the slope runs down from)
     fill(x0 + sci(330), g - sci(35), x0 + sci(339), g - sci(9), M.STONE);               // (a wall 27 over the ledge's foot, beyond the 12 below)
-    fill(x0 + sci(600), g - uci(12), x0 + sci(610), g - 1, M.STONE);               // a wall 12 high
+    fill(x0 + sci(600), g - sci(12), x0 + sci(610), g - 1, M.STONE);               // a wall 12 high
     fresh();
     const t = U.create(world, { x: x0 + sci(170) + 0.5, y: g - 1, side: 'left', style: 'modern' });
     U.walk(t, 1);
     let top = 0, airTicks = 0, upStep = false, offLedge = false;
-    run(9, () => { top = Math.max(top, Math.abs(t.vx)); if (!t.onGround) airTicks += 1; if (t.x > x0 + sci(205) && t.y === g - uci(8) - 1) upStep = true; if (t.x > x0 + sci(305) && t.x < x0 + sci(320) && t.onGround && t.y === g - 1) offLedge = true; });
+    run(9, () => { top = Math.max(top, Math.abs(t.vx)); if (!t.onGround) airTicks += 1; if (t.x > x0 + sci(205) && t.y === g - sci(8) - 1) upStep = true; if (t.x > x0 + sci(305) && t.x < x0 + sci(320) && t.onGround && t.y === g - 1) offLedge = true; });
     const stoppedAt = t.x;
     // (on to the slope: from its top, down it)
     fresh();
