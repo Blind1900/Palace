@@ -6,6 +6,9 @@ const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
 const info = (t) => checks.push(`INFO ${t}`);
 const shots = [];
+// (the user's 2026-12-07 ruling: the old scale is no longer a gate for the retired runtime
+// mine/shaft/tunnel family - skipped at scale 1; k2, the labyrinth's scale, is the game)
+if (((PW.SCALE && PW.SCALE.k) || 1) === 1) { check(true, 'skipped at scale 1 (the user, 2026-12-07: the old scale no longer gates the retired family)'); return { checks, shots: [] }; }
 const { world, layout } = pwApp;
 const eng = world.capitalGrowth, M = PW.M;
 const view = async (name, x, y, z) => { pwApp.focus(x, y, z); for (let t = 0; t < 6; t += 1) await sleep(100); shots.push(await shot(name)); };

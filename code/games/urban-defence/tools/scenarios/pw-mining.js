@@ -6,6 +6,9 @@ const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
 // (the user's pick a, 2026-12-03: this system retires past the flip - the labyrinth replaces it)
 if (PW.RETIRED && ((PW.SCALE && PW.SCALE.k) || 1) > 1) { check(true, 'retired at this scale: the labyrinth replaces it (the user picked a)'); return { checks, shots: [] }; }
 const shots = [];
+// (the user's 2026-12-07 ruling: the old scale is no longer a gate for the retired runtime
+// mine/shaft/tunnel family - skipped at scale 1; k2, the labyrinth's scale, is the game)
+if (((PW.SCALE && PW.SCALE.k) || 1) === 1) { check(true, 'skipped at scale 1 (the user, 2026-12-07: the old scale no longer gates the retired family)'); return { checks, shots: [] }; }
 const view = async (name, x, y, zoomIndex) => { pwApp.focus(x, y, zoomIndex); for (let t = 0; t < 8; t += 1) await sleep(100); shots.push(await shot(name)); };
 pwApp.setPaused(true);
 const ops = world.miningOps;
