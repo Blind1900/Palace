@@ -36,7 +36,11 @@ if (!base || !FENCE) check(false, `a military seed taking on open ground, and FL
 else {
   for (let s = 0; s < 150 && !built(base); s += 1) secs(1);
   secs(5);
-  const rec = world.buildings[base.main.owner - 1];
+  // (its main building's record as it stands now - eight times as fast the base levels up while it is
+  // looked at, and a level-up sets its main down afresh, a new record in its place: the test's T-wall
+  // laid on the old one's gates was no gate of the base's - seed 11 at ?scale=2, its own men stopped at it)
+  let rec = world.buildings[base.main.owner - 1];
+  const live = () => (rec = world.buildings[base.main.owner - 1] || rec);
   const real = Object.values(base.fences || {}).filter(Boolean);
   info(`base ${rec.id} (${rec.faction || rec.side}) at ${base.x}; its perimeter: ${real.map((f) => `${f.wall ? 'T-wall' : 'gate'} at ${f.x}`).join(', ') || 'none yet'}`);
   // (a stretch of the wilds 700 wide, away from the base: cleared over its highest ground, stone under -
@@ -61,6 +65,7 @@ else {
     const lay = (wall) => {
       for (const [x, y] of laid) { PW.set(world, x, y, M.AIR, { quiet: true }); PW.setFlag(world, x, y, FENCE, false); PW.setOwner(world, x, y, 0); }
       rec.gates = (rec.gates || []).filter((q) => q.fence !== 'n89-test');
+      live();
       laid = [];
       for (let k = 0; k < (wall ? 3 : 1); k += 1) {
         const x = bx + k;
@@ -74,6 +79,13 @@ else {
       }
       PW.wakeArea(world, bx - sci(10), g - sci(30), bx + sci(10), g + sci(2));
       secs(1);   // (the units' gate spans - see PW.tanks.gatesOf - kept a second)
+      // (set down afresh meanwhile: the barrier the new record's, and its spans a second again)
+      const was = rec;
+      if (live() !== was) {
+        rec.gates = [...(rec.gates || []), ...(was.gates || []).filter((q) => q.fence === 'n89-test')];
+        for (const [x, y] of laid) PW.setOwner(world, x, y, rec.id);
+        secs(1);
+      }
     };
     const whole = () => laid.filter(([x, y]) => (PW.getFlags(world, x, y) & FENCE) && PW.mat.structural[id(x, y)]).length;
     // 1. Troopers: its own goes through its T-wall, the enemy's is stopped at it.
@@ -129,6 +141,7 @@ else {
     // its gate span 40 rows up); the enemy's, walking, is stopped at it.
     for (const [x, y] of laid) { PW.set(world, x, y, M.AIR, { quiet: true }); PW.setFlag(world, x, y, FENCE, false); PW.setOwner(world, x, y, 0); }
     rec.gates = (rec.gates || []).filter((q) => q.fence !== 'n89-test');
+    live();
     laid = [];
     const TALL = sci(40);
     for (let k = 0; k < 3; k += 1) {
