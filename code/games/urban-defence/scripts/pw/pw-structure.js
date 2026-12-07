@@ -582,6 +582,14 @@
       const site = !!b.site, working = site && (world.tick || 0) - (b.grewAt ?? -1e9) <= SITE_IDLE;
       const struck = site && b.struckAt !== undefined && b.struckAt >= (b.lookedAt ?? -1);
       const bp = blueprintOf(b);
+      // (a site its crews have let down since it was last looked at - on to what is left of its heap,
+      // see PW.repair's sink - has not lost to a blow what the move cost it: what it has now is what it
+      // goes on from. Let down two rows on seed 7 at ?scale=2, a tower going up again left 52 cells of
+      // its frame on the bundle under it, and judged as one blown, the new columns its crews had just
+      // put up gave way. Its storeys are still looked at as a site's are - see gave below)
+      const moved = site && b.siteSunk !== undefined && (b.sunk || 0) !== b.siteSunk;
+      b.siteSunk = site ? (b.sunk || 0) : undefined;
+      if (moved && b.grownFrame !== undefined) b.grownFrame = Math.min(b.grownFrame, report.frame);
       const lost = site && !!b.asBuilt && report.frame < (b.grownFrame ?? 0) - GROW_LOSS;
       // Parts no longer joined to anything fall; small bits crumble.
       if (report.anchored < report.frame) {
