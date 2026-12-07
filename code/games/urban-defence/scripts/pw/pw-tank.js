@@ -620,9 +620,22 @@
       // of it do not walk in, till its boughs are down, a fall from its top; those in it walk on out,
       // its tank waiting for them. A man walked in under one from 48 behind its trunk as it went over,
       // the tank already braking: seed 3 at ?scale=2)
-      const z = { x0: dir > 0 ? rx - back : rx - tall - sc(30), x1: dir > 0 ? rx + tall + sc(30) : rx + back, y0: row - tall - sc(20), y1: row + sc(60), keepOut: true };
+      // (and down a slope the way it falls, to the lowest ground under its fall: a man wading a pond 80
+      // rows under a tree's root row was under it as it came down the bank, neither held for nor told -
+      // ?scale=1 seed 3, the patrol on the relocated world. Held for near its root row, either side, as
+      // before; further down on its fall's side, within its height of its foot - far down a slope, only
+      // so far out: held for all the zone's men down there, a group's pace fell 9% short at ?scale=2)
+      const far = tall + sc(30);
+      let low = row;
+      for (let d = 0; d <= far; d += 1) {
+        const gx = rx + dir * d;
+        if (gx < 0 || gx >= world.width) break;
+        if (world.groundTop[gx] > low) low = world.groundTop[gx];
+      }
+      const z = { x0: dir > 0 ? rx - back : rx - far, x1: dir > 0 ? rx + far : rx + back, y0: row - tall - sc(20), y1: Math.max(row + sc(60), low + sc(10)), keepOut: true };
       const NEAR = sc(24);
-      const held = world.troops.some((m) => !m.dead && m.side === t.side && m.x >= z.x0 - NEAR && m.x <= z.x1 + NEAR && Math.abs(m.y - row) < sc(60));
+      const under = (m) => Math.abs(m.y - row) < sc(60) || ((m.x - rx) * dir > 0 && m.y > row && m.y <= z.y1 && Math.hypot(m.x - rx, m.y - row) <= tall);
+      const held = world.troops.some((m) => !m.dead && m.side === t.side && m.x >= z.x0 - NEAR && m.x <= z.x1 + NEAR && under(m));
       if (!held && PW.troops && PW.troops.warnZone) PW.troops.warnZone(world, `tree ${rx},${row}`, z, Math.ceil(60 * (Math.sqrt(2 * tall / G) + 0.5)));
       return held;
     }
