@@ -736,11 +736,14 @@
       // the floor, or off a tread's edge, onto the next - or up a face onto it: a step, a tread)
       if (!roomAt(i + W)) {
         const s0 = ((x + y + simTick) & 1) ? 1 : -1, onTread = grateOf(i + W) === 3;
+        // (on a tread at a flight's foot sunk in the floor - its last step level with the floor it came
+        // along, behind it: on the floor, the foot passed along it - see pw-structure's footAt)
+        const footAt = (s) => { const kf = kOf(i + W - s), kb = kOf(i - s); return kf >= 0 && kb >= 0 && c.dist[kf] === -1 && c.dist[kb] >= 0 && c.grates[kb] === 0; };
         for (let s = s0, q = 0; q < 2; q += 1, s = -s) {
           j = i + s;
           let past = false;
           for (let g = 0; g < CARRY_GRATE && grateOf(j) !== 0; g += 1) { past = past || grateOf(j) >= 3; j += s; }
-          if (!(past && onTread)) consider(j, j !== i + s);
+          if (!(past && onTread && !footAt(s))) consider(j, j !== i + s);
           for (let h = 1; h <= CARRY_CLIMB; h += 1) {
             const f = i + s - (h - 1) * W;
             if (roomAt(f) || !roomAt(i - h * W)) break;

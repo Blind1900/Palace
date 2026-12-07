@@ -1151,6 +1151,11 @@
         // (falling from k, it comes down on a tread - of the flight under a stairwell's opening - or on
         // what lies on one)
         const ontoTread = (k) => { let m = k; for (let t = 0; t < CLEAR_FALL && m < n && (room(m) || heap[m]); t += 1) m += w; return m < n && grates[m] === TREAD; };
+        // (j, lying on a tread, at a flight's foot sunk in the floor - its last step level with the
+        // floor beside it, the floor's room on over that: on the floor, the foot passed along it as the
+        // troops pass it. At ?scale=2 a flight's last step lies in the floor's row, and what came down
+        // the flight was held there: never carried on past its foot to the stairwell's opening beyond)
+        const footAt = (j, s) => { const jx = j % w; return jx - s >= 0 && jx - s < w && j + w - s < n && dist[j + w - s] === -1 && can(j - s); };
         let d = 0;
         const reach = (j) => { if (dist[j] > d && grates[j] === 0) { dist[j] = d; if (!heap[j]) q[c.qn++] = j; } };
         while (c.head < c.qn && used < budget) {
@@ -1168,7 +1173,7 @@
             // a pier standing on the floor, from the floor: never along a tread into its flight)
             let j = k - s, jx = kx - s, past = false;
             for (let g = 0; g < CLEAR_GRATE && jx > 0 && jx < w - 1 && grates[j] !== 0; g += 1) { past = past || grates[j] >= TREAD; j -= s; jx -= s; }
-            if (jx >= 0 && jx < w && can(j) && bears(j) && !(past && j + w < n && grates[j + w] === TREAD)) reach(j);
+            if (jx >= 0 && jx < w && can(j) && bears(j) && !(past && j + w < n && grates[j + w] === TREAD && !footAt(j, s))) reach(j);
             // (up onto k, standing on its face, from beside the face's foot: the cells over the one
             // it comes from open up to k's height)
             if (kx - s < 0 || kx - s >= w) continue;
