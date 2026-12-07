@@ -3420,12 +3420,23 @@
     function exitPlan(city, s) {
       const rel = world.layout && world.layout.relief;
       if (!rel) return null;
-      const dir = front(city);
-      let x = s.x;
-      while (x > Li(80) && x < world.width - Li(80) && rel[x] > 0.15) x += dir * Li(8);
-      const row = world.groundTop[x] - 1;
-      if (row - s.top < Li(60) || row > world.height - Li(160)) return null;   // (a base at the foot: its gate is its way)
-      return { dir, row, x: s.x + dir * Li(11), footX: x, done: false, why: null, room: null, core: null };
+      // The adit drives DOWN to the mountain's foot - so it goes the way the flank actually
+      // descends, not blindly toward the enemy. An outpost on a flank that RISES to its front
+      // (into a taller neighbour - the reshaped world's ranges climbing to the centre: seed 3's
+      // base at 5485 on a range rising right, its front 'foot' higher than the shaft) would find
+      // no foot that way and never plan an adit (mil-exits' 'no exit planned'). Both sides are
+      // measured; the front is kept when it descends enough, else the downhill side carries the
+      // way out. (A man still walks from the mouth round to the front over open ground.)
+      const foot = (dir) => {
+        let x = s.x;
+        while (x > Li(80) && x < world.width - Li(80) && rel[x] > 0.15) x += dir * Li(8);
+        return { dir, x, row: world.groundTop[x] - 1 };
+      };
+      const f = foot(front(city)), b = foot(-front(city));
+      // (prefer the front where it drops a real adit's worth; else whichever side drops more)
+      const pick = (f.row - s.top >= Li(60)) ? f : (b.row - s.top > f.row - s.top ? b : f);
+      if (pick.row - s.top < Li(40) || pick.row > world.height - Li(160)) return null;   // (truly at the foot: its gate is its way)
+      return { dir: pick.dir, row: pick.row, x: s.x + pick.dir * Li(11), footX: pick.x, done: false, why: null, room: null, core: null };
     }
     function stepExit(city, s, net, T) {
       const e = s.exit;
@@ -3476,7 +3487,11 @@
           const id = PW.get(world, x, y) & 63;
           if (!PW.mat.open[id]) { e.room.at = T.time; return; }
         }
-        e.core = { x: Math.round((r.x0 + r.x1) / 2), y: r.y1, build: 0, ready: false, dead: false, spawn: true };
+        // (the spawn core carries its adit's daylight mouth, so the deploy's way-out aims there -
+        // not at the front: an outpost on a flank that rises to its front drives its adit DOWNHILL
+        // the other way, and a man comes up at the core and walks out that mouth to daylight, then
+        // round to the battle over open ground - mil-exits seed 3/11, 'no path down from the mountain')
+        e.core = { x: Math.round((r.x0 + r.x1) / 2), y: r.y1, build: 0, ready: false, dead: false, spawn: true, mouth: e.mouth, mouthRow: e.row, outDir: e.dir };
       }
       if (rec && rec.body && !(rec.spawnCores || []).includes(e.core)) rec.spawnCores = [e.core];   // (a re-seat's fresh record)
       if (!e.core.ready) {

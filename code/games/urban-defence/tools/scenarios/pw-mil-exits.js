@@ -41,14 +41,29 @@ check(!!start, `the side's capital stands (${start ? `at ${start.x}` : 'none'})`
 if (!start) return { checks };
 for (let s = 0; s < 120 && !built(start); s += 1) secs(1);
 
-// 2. A military base up on a mountain: on its front flank, well above the foot.
+// 2. A military base up on a mountain: on its front flank, well above the foot - on a real
+// PERCH that DESCENDS to daylight, not a saddle between two higher peaks. A gen outpost is
+// peak-found and always has a way down; this test's own crude drop must pick the same kind of
+// spot, or it lands in a dip where no adit can be driven down (the reshaped world's ranges
+// climbing to the centre: seed 11's x5250 saddle, both flanks higher than it - 'no exit planned').
 const rel = layout.relief;
+const g = (x) => world.groundTop[Math.max(0, Math.min(world.width - 1, Math.round(x)))];
 const footFrom = (x) => { let f = x; while (f < world.width - sci(80) && rel[f] > 0.15) f += sci(8); return f - x; };
+// The deepest descent to daylight from x, either way: how far the ground DROPS before the relief
+// gives out. A real perch drops a good many rows on at least one side.
+const descent = (x) => {
+  let best = 0;
+  for (const dir of [1, -1]) {
+    let f = x; while (f > sci(80) && f < world.width - sci(80) && rel[f] > 0.15) f += dir * sci(8);
+    best = Math.max(best, g(f) - g(x));   // rows DOWN from the base to the foot (positive = descends)
+  }
+  return best;
+};
 let base = null;
 const tried = [];
 for (const mt of eng.barriers.filter((q) => q.kind === 'mountain')) {
   for (let x = mt.x0 + sci(30); x <= mt.x1 - sci(30) && !base && tried.length < 60; x += sci(40)) {
-    if (!(rel[x] > 0.3) || footFrom(x) > sci(1400) || footFrom(x) < sci(200)) continue;
+    if (!(rel[x] > 0.3) || footFrom(x) > sci(1400) || footFrom(x) < sci(200) || descent(x) < sci(60)) continue;
     const r = eng.drop(x, 'military', 'modern', 'left');
     tried.push(`${x}: ${r && r.city ? `${r.city.setting}` : r && r.note}`);
     if (r && r.city && r.city.setting === 'mountain') base = r.city;

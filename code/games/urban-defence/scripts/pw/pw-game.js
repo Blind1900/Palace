@@ -650,12 +650,19 @@
       const exits = [at];
       if (kind === 'trooper' && tunnelCore(b)) { const k = tunnelCore(b); exits.push({ x: k.x, y: k.y, core: k, tunnel: true }); }
       r = { ok: false, why: kind === 'trooper' ? 'no way out yet: no path down from the mountain' : 'no way out yet: the road tunnel is still to come' };
-      for (const e of goal ? exits : []) {
+      for (const e of exits) {
+        // (a tunnel spawn core's way out is its adit's DAYLIGHT MOUTH, not the front: a downhill
+        // adit reaches daylight the other way, and the man joins the battle over open ground from
+        // there - N130. Other exits aim at the front ground as before.)
+        const egoal = (e.tunnel && e.core && e.core.mouth !== undefined)
+          ? { x: Math.max(Li(60), Math.min(world.width - Li(60), e.core.mouth + (e.core.outDir || dir) * Li(40))), y: world.groundTop[Math.max(0, Math.min(world.width - 1, e.core.mouth + (e.core.outDir || dir) * Li(40)))] - 1 }
+          : goal;
+        if (!egoal) continue;
         const p = PW.units && PW.units.spawnPoint ? PW.units.spawnPoint(world, kind, e.x, e.y) : { x: e.x, y: e.y - 1 };
         if (!p) continue;
         driveable.stop = null;
-        const reached = kind === 'trooper' ? walkable(world, p, goal) : driveable(world, kind, p.x, p.y + 1, dir, goal);
-        if (reached) { r = { ok: true, from: e, goal }; break; }
+        const reached = kind === 'trooper' ? walkable(world, p, egoal) : driveable(world, kind, p.x, p.y + 1, dir, egoal);
+        if (reached) { r = { ok: true, from: e, goal: egoal }; break; }
         (r.tried = r.tried || []).push({ from: { x: p.x, y: p.y }, stop: driveable.stop });   // (where each try stopped: for the suites)
       }
       if (!r.ok && kind !== 'trooper' && wayOut(match, b, 'trooper').ok) r.why = `${UNIT_KINDS[kind].label.toLowerCase()}s need the road tunnel; troopers can go by the tunnels`;
