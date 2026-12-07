@@ -39,7 +39,12 @@ pwApp.particles.listeners.chip = (owner, x, y) => { noteHit(owner); if (chipWas)
 world.onDamage = (owner, ...rest) => { noteHit(owner); if (damageWas) damageWas(owner, ...rest); };
 
 // A: the whole ground floor; B: the left half of its ground floor (whatever its width).
-for (let x = A.body.left + sci(6); x <= A.body.right - sci(6); x += sci(14)) pwApp.explode(x, A.ground - sci(16), sc(14), 1.3);
+// (begun at its left wall, the row's last may fall up to 13 short of its right: where that leaves the
+// wall out of a blast's reach, the row is centred under it, as near the one wall as the other - seed 11
+// at ?scale=1, a tower 180 wide kept 16 cells of its right-hand wall bearing and tipped over them)
+const restA = (A.body.right - A.body.left - 2 * sci(6)) % sci(14);
+const edgeA = sci(6) + (restA + sci(6) >= sc(14) ? Math.floor(restA / 2) : 0);
+for (let x = A.body.left + edgeA; x <= A.body.right - sci(6); x += sci(14)) pwApp.explode(x, A.ground - sci(16), sc(14), 1.3);
 for (let x = B.body.left + sci(8); x <= (B.body.left + B.body.right) / 2; x += sci(12)) pwApp.explode(x, B.ground - sci(16), sc(15), 1.3);
 const times = [];
 let maxPieces = 0;
