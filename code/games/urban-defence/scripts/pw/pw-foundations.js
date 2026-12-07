@@ -594,14 +594,24 @@
     // over bedding, drawn in the canvas past body.left - stamped 5-7 columns outside the old
     // body-based bound on a mountain foot, and measure() must foresee every column the works
     // take. The scan is cached on the canvas.)
+    // (the FOOTPRINT's solid extent - the near-ground band only, so a yard's apron/bedding at the
+    // floor counts but a crown ornament overhanging up top does NOT: scanning the whole height
+    // caught the asian tower's crown mast and widened a normal tower's claim, respacing the towns)
     if (canvas._solidX === undefined) {
       let a = canvas.width, b = -1;
+      const yLo = Math.max(0, canvas.ground - Li(6));
       for (let x = 0; x < canvas.width; x += 1) {
-        for (let y = 0; y <= canvas.ground; y += 1) if (canvas.mat[y * canvas.width + x]) { a = Math.min(a, x); b = Math.max(b, x); break; }
+        for (let y = yLo; y <= canvas.ground; y += 1) if (canvas.mat[y * canvas.width + x]) { a = Math.min(a, x); b = Math.max(b, x); break; }
       }
       canvas._solidX = [a, b];
     }
-    let left = Math.min(p.x0 - Li(2), worldX + canvas._solidX[0] - Li(8)), right = Math.max(p.x1 + Li(2), worldX + canvas._solidX[1] + Li(8));
+    // The claim foresees an APRON that reaches past the body (a military yard's asphalt+bedding
+    // on a mountain foot - pw-slopes). A normal building whose solid extent is its body keeps the
+    // old body-based claim, so the towns space as before: the wider claim respaced them and pushed
+    // an asian tower's foundation plan G below its floor (pw-base-legs' overhang, PS's diag).
+    const apronL = canvas._solidX[0] < canvas.body.left, apronR = canvas._solidX[1] > canvas.body.right;
+    let left = apronL ? Math.min(p.x0 - Li(2), worldX + canvas._solidX[0] - Li(8)) : p.x0 - Li(2);
+    let right = apronR ? Math.max(p.x1 + Li(2), worldX + canvas._solidX[1] + Li(8)) : p.x1 + Li(2);
     const reach = (side, x) => { if (side < 0) left = Math.min(left, x); else right = Math.max(right, x); };
     // (and how tall a retaining wall each side needs: the town's layout keeps a lot off ground
     // that would need one much taller than the deepest cut)
