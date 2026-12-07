@@ -642,8 +642,12 @@ putOut();
     for (let t = 1; t <= 60 * 14; t += 1) {
       pwApp.stepWorld(1);
       flying = Math.max(flying, P.airWater());
-      // (a straggler or two left on its floor: an area's cells, k^2 fewer - but whole cells, one at least)
-      if (emptied < 0 && inBox(tx0, ty0, tx1, ty1) <= Math.max(1, 5 / (K * K))) emptied = t;
+      // (a straggler or two left on its floor: an area's cells, k^2 fewer - but whole cells, one at least.
+      // And past calm water's reach from the breach - pw-sim's DROP_SEARCH, 32 cells over k: how far a
+      // lone cell of it looks sideways for somewhere lower - a film one cell deep on the floor, which
+      // rests there as the rule has it: seed 11 at ?scale=2, 3 cells 33 from the breach, the tank 35 wide)
+      const reach = sci(32);
+      if (emptied < 0 && inBox(Math.max(tx0, tx1 + 1 - reach), ty0, tx1, ty1) <= Math.max(1, 5 / (K * K)) && inBox(tx0, ty0, tx1 - reach, ty1 - 1) === 0) emptied = t;
     }
     // (the basin's surface, from past the pillar to short of its far wall)
     const bx0 = tx1 + sci(6), bx1 = x0 + sci(420) - sci(6);
