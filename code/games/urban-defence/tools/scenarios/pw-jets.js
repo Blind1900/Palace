@@ -163,8 +163,14 @@ function measure(a) {
   fresh();
   // (the tallest FRAME tower - not a tapered or spired one, whose glazed crown a dive meets first and
   // vents into: WGM's call, 2026-12-06, till the jets aim into a building's strikeBand)
-  const b = (world.buildings || []).filter((q) => q.body && (q.health === undefined || q.health >= 1) && !q.ruined && q.ground - q.body.top > sc(120) && !/tapered|spire/.test(q.variant || ''))
-    .sort((p, q) => (q.ground - q.body.top) - (p.ground - p.body.top))[0];
+  // (and its dive's way in clear: no other building standing over its mark's row in the 450 cells it
+  // comes down through - the re-rolled worlds of seeds 3 and 11 at ?scale=2 stood a tower as tall 100
+  // cells short of the tallest, and the drone struck that one's crown)
+  const markRow = (q) => Math.round(q.ground - (q.ground - q.body.top) * 0.6);
+  const clearIn = (q) => !(world.buildings || []).some((o) => o !== q && o.body && !o.ruined && o.body.right >= Math.round((q.body.left + q.body.right) / 2) - sc(450) && o.body.left < q.body.left && o.body.top < markRow(q));
+  const tall = (world.buildings || []).filter((q) => q.body && (q.health === undefined || q.health >= 1) && !q.ruined && q.ground - q.body.top > sc(120) && !/tapered|spire/.test(q.variant || ''))
+    .sort((p, q) => (q.ground - q.body.top) - (p.ground - p.body.top));
+  const b = tall.find(clearIn) || tall[0];
   if (!b) check(false, 'a standing building to send a drone into');
   else {
     const bx = Math.round((b.body.left + b.body.right) / 2), by = Math.round(b.ground - (b.ground - b.body.top) * 0.6);
