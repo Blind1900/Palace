@@ -466,7 +466,12 @@ let duel = null;
         PW.explode = () => null;
         // (those that burst in this tree's box - flown a moment, as far as just past it: trees further
         // on, beyond the course, are not this one)
-        const caught = (n = 100) => {
+        // (ROLLS of them, each side: the rolls are hashed on the round's number, so a world that fires a
+        // few more shots before shifts every one - over 100 the share swung some 7 points either way, and
+        // a jungle tree read 14 over the 44 of a plain one, the 0.3 and 0.6 odds a 24 apart: seed 11 at
+        // ?scale=2 on the relocated world. 400 halve the swing; the limits as they were)
+        const ROLLS = 400;
+        const caught = (n = ROLLS) => {
           const list = [];
           // (each as one come from far off, its fuze armed - see pw-shots' ARMED: fired here, a few
           // hundred cells short of the crown, it would fly through unarmed)
@@ -480,7 +485,7 @@ let duel = null;
         t2.jungle = false;
         PW.explode = explodeWas;
         check(plain >= 0.1 && plain <= 0.5 && jungle >= plain + 0.15,
-          `a standing tree catches some of the rockets fired through its crown (${pct(plain)} of 100 burst in it, not all, not none); a jungle tree catches more (${pct(jungle)})`);
+          `a standing tree catches some of the rockets fired through its crown (${pct(plain)} of ${ROLLS} burst in it, not all, not none); a jungle tree catches more (${pct(jungle)})`);
       } else check(false, 'a crown row for the rockets');
     }
     fill(x0 + sci(660), g - sci(200), x0 + sci(670), g - 1, M.AIR);
