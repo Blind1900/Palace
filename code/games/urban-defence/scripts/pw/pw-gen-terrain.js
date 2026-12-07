@@ -1492,7 +1492,11 @@
             for (let y = level; y < target; y += 1) mat[y * W + x] = M.WATER;
             for (let y = target; y < Math.max(ground, target) + 4; y += 1) mat[y * W + x] = M.SAND | (PW.hash2(x, y) & 3) << 6;
           }
-          lake.sinkholes.push({ x0: px0, x1: px1, floor: pit, shelf: { x0: px0 - ARM, x1: px1 + ARM, bed: level + WAIST } });
+          // (w rides along for the reduce: an inclusive end on an odd column - px1 always is -
+          // rounds UP at round(x1/k), and every 8-wide pit RECORDED as 5 against a real water
+          // gap of 4; PS's probe and the jump router read the record. reduceTerrain re-derives
+          // the ends from the evened start and the scaled width.)
+          lake.sinkholes.push({ x0: px0, x1: px1, w, floor: pit, shelf: { x0: px0 - ARM, x1: px1 + ARM, bed: level + WAIST } });
         }
       }
       // Sandy shore just above the waterline.
@@ -1690,6 +1694,15 @@
     const unknown = new Set();
     const scaled = scaleLayout(layout, k, BW, '', unknown);
     if (unknown.size && typeof console !== 'undefined') console.warn(`reduceTerrain: layout numbers left unscaled: ${[...unknown].join(', ')}`);
+    // (the pits' inclusive ends, re-derived: round(x1/k) on the span's always-odd end rounded
+    // UP, and every 8-wide pit's record read 5 columns against a real water gap of 4 - PS's
+    // probe-pits, 10 of 13 "over the user's 3-4". The evened x0 reduces exactly; the end is
+    // start + width - 1, the shelf's likewise with its arms.)
+    for (const lake of scaled.lakes || []) for (const s of lake.sinkholes || []) {
+      if (!s.w) continue;
+      s.x1 = s.x0 + Math.round(s.w) - 1;
+      if (s.shelf) s.shelf.x1 = s.shelf.x0 + Math.round(s.w) + Math.round(20 / k) - 1;
+    }
     world.layout = scaled;
     world.massifBottom = scaled.massifBottom;
     const line = (a) => { const out = new Int32Array(W); for (let x = 0; x < W; x += 1) out[x] = Math.round(a[Math.min(BW - 1, x * k + (k >> 1))] / k); return out; };
