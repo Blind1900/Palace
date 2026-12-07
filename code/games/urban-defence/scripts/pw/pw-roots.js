@@ -540,7 +540,25 @@
     }
     // (is this farm watered by its roots? - WGM's stepWells asks, for a farm with no other water)
     const watered = (id) => systems.some((s) => s.kind === 'water' && s.farm.id === id && s.watered);
-    const api = { step, draw, stats, systems, watered, GROW, DRILL_TIME, DRINK_TIME };
+    // (step H, the user's 2026-12-06: the deepest row a root runs at column x - a water tip's run
+    // under the ground there, and an ore tip's from its capital's origin, at its neck's foot, on
+    // down to its ore. A supply line laid under this - and under the ore bodies, WGM's own - is never
+    // in a root's way: a root crosses no pipe, and a line between a tip and its mark walls it off for
+    // good - seed 7's neutral farms' tips, boxed in under their lakes' bundles)
+    // (an ore tip's: the capitals whose roots feel as far as x - SENSE - from their origins, at their
+    // necks' foot; the ore they go down to is WGM's to read, layout.nodes)
+    function band(x) {
+      const xc = Math.max(0, Math.min(W - 1, Math.round(x)));
+      let deep = world.groundTop[xc] + WATER_RUN + HALF + 1;
+      const G = world.capitalGrowth;
+      for (const city of (G && G.cities) || []) {
+        if (city.fallen || city.kind !== 'capital') continue;
+        const o = originOf(city);
+        if (o && Math.abs(o[0] - xc) <= SENSE) deep = Math.max(deep, o[1] + NECK + HALF + 1);
+      }
+      return deep;
+    }
+    const api = { step, draw, stats, systems, watered, band, GROW, DRILL_TIME, DRINK_TIME };
     world.roots = api;
     return api;
   }
@@ -554,5 +572,15 @@
     draw: (renderer, world) => { if (world && world.roots) world.roots.draw(renderer); },
     // (a farm watered by its water roots - WGM's stepWells, for a farm with no lake or well)
     watered: (world, id) => !!(world && world.roots && world.roots.watered(id)),
+    // (the deepest row a root runs at column x - step H's deep lines are laid under it: see band.
+    // Asked as the lines are laid, before the world's roots are made: answered by a look-only
+    // instance kept aside, so the world's own are made when they always were)
+    band: (world, x) => {
+      if (world.roots) return world.roots.band(x);
+      let r = lookers.get(world);
+      if (!r) { r = createRoots(world); world.roots = undefined; lookers.set(world, r); }
+      return r.band(x);
+    },
   };
+  const lookers = new WeakMap();
 })();

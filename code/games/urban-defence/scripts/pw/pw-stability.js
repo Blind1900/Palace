@@ -1141,4 +1141,55 @@
   }
 
   PW.createStability = createStability;
+
+  // Step H (the user's, 2026-12-06: the supply line reaches a mountain outpost deep under the massif
+  // and rises inside the rock to its core): may a riser's bore be sunk through the box [x0..x1] x
+  // [y0..y1]? Into solid ground only - no tunnel or hand-drilled bore, no void (a cave, the maze's
+  // passages, any open cell under the ground's surface, a line's hollow), no other building's works
+  // or rooms, no other line's casing, nor bedrock - and with SUPPORT_MIN of rock left between it and
+  // any void, gallery or tunnel beside it, so it never thins the rock that holds a cave's roof or a
+  // gallery's wall up. opts.owners: the owners whose cells it may meet (the outpost it rises into,
+  // the line it rises from). { ok, why, x, y } - why 'tunnel' | 'void' | 'gallery' | 'works' |
+  // 'pipe' | 'bedrock' | 'support', at the first cell that fails (WGM's pw-pipes asks it, placing)
+  const SUPPORT_MIN = sci(8);
+  function corridorOK(world, x0, y0, x1, y1, opts = {}) {
+    const W = world.width, H = world.height, mat = world.mat, top = world.groundTop, FL = PW.FLAG;
+    const mine = new Set(opts.owners || []);
+    const ownerOf = (x, y) => PW.getOwner(world, x, y);
+    // (what a cell is, to the bore: '' sound rock or ground, or the reason it is not)
+    // (owners: a building's 1 to 49999, a tunnel network's 50000 on - pw-tunnels' - a supply line's
+    // 60000 on - pw-pipes')
+    const what = (x, y) => {
+      if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return 'bedrock';
+      const f = PW.getFlags(world, x, y);
+      const o = ownerOf(x, y), id = mat[y * W + x] & ID_MASK;
+      if (o && mine.has(o)) return '';
+      if (f & (FL.TUNNEL | (FL.BORE || 0))) return 'tunnel';
+      if (o >= 60000 || id === M.PIPE || (f & FL.HOLLOW)) return 'pipe';
+      if (o >= 50000) return 'tunnel';
+      if (o) return open[id] ? 'gallery' : 'works';
+      if (id === M.BEDROCK) return 'bedrock';
+      // (open under the ground's surface - a cave, the maze's passages - or water standing there)
+      if ((open[id] || phase[id] === PW.PHASE.LIQUID) && y > top[x]) return 'void';
+      return '';
+    };
+    const fail = (why, x, y) => ({ ok: false, why, x, y });
+    const ax = Math.min(x0, x1), bx = Math.max(x0, x1), ay = Math.min(y0, y1), by = Math.max(y0, y1);
+    for (let y = ay; y <= by; y += 1) for (let x = ax; x <= bx; x += 1) {
+      // (over the ground's surface the bore is in the open over it - the outpost's own works, or
+      // its core's connector, the caller's: only what lies under the surface is asked)
+      if (y <= top[Math.max(0, Math.min(W - 1, x))]) continue;
+      const why = what(x, y);
+      if (why) return fail(why, x, y);
+    }
+    // (the rock left either side and over and under it: no void, gallery or tunnel within SUPPORT_MIN)
+    for (let y = ay - SUPPORT_MIN; y <= by + SUPPORT_MIN; y += 1) for (let x = ax - SUPPORT_MIN; x <= bx + SUPPORT_MIN; x += 1) {
+      if (x >= ax && x <= bx && y >= ay && y <= by) continue;
+      if (y <= top[Math.max(0, Math.min(W - 1, x))]) continue;
+      const why = what(x, y);
+      if (why === 'void' || why === 'gallery' || why === 'tunnel') return fail('support', x, y);
+    }
+    return { ok: true, why: '', x: -1, y: -1 };
+  }
+  PW.stability = Object.assign(PW.stability || {}, { corridorOK, SUPPORT_MIN });
 })();

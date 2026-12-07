@@ -424,7 +424,7 @@
     const cx = Math.floor(x);
     for (let yy = y - h + 1; yy <= y; yy += 1) for (let xx = cx - HALF; xx < cx + HALF; xx += 1) {
       if (xx < 1 || yy < 1 || xx >= world.width - 1 || yy >= world.height - 1) return false;
-      if (blocks(world, xx, yy) && hardness[world.mat[yy * world.width + xx] & ID_MASK] > DIG_HARD) return false;
+      if (blocks(world, xx, yy) && (hardness[world.mat[yy * world.width + xx] & ID_MASK] > DIG_HARD || lineAt(world, xx, yy, world.mat[yy * world.width + xx] & ID_MASK))) return false;
     }
     return true;
   }
@@ -712,9 +712,13 @@
   const DRILL_FAST = sc(50.7), DRILL_K = 3.52;   // cells/s along, by what it cuts: about 21 (at k = 1) through soil (1.5 m/s), 4.3 through stone (0.3 m/s)
   const BORE_TONES = [[46, 37, 29], [38, 31, 24], [54, 43, 33]];
   const DIRS8 = [[1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1], [0, 1], [1, 1]];
+  // (nor a supply line: its casing, or the bore inside it - step H, the user's 2026-12-06: the deep
+  // lines and their risers run through the rock a man drills, and a drill would cut them. What a
+  // tunnel's dig crosses it keeps as its wall's conduit - see pw-tunnels' N37 - a drill stops at it)
+  const lineAt = (world, x, y, id) => id === M.PIPE || (PW.getFlags(world, x, y) & (PW.FLAG.HOLLOW || 0)) !== 0;
   function cuts(world, t, x, y) {
     const id = world.mat[y * world.width + x] & ID_MASK;
-    if (id === M.BEDROCK || id === M.CORE || id === M.ORE || id === M.FOUNDATION) return false;
+    if (id === M.BEDROCK || id === M.CORE || id === M.ORE || id === M.FOUNDATION || lineAt(world, x, y, id)) return false;
     if (id === M.REINFORCED || id === M.LINING) {
       const net = PW.tunnels && PW.tunnels.networkOfOwner(world, PW.getOwner(world, x, y));
       return !!net && net.side === t.side;
