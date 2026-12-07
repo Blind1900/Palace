@@ -447,13 +447,29 @@
     const world = match.world, dir = match.sides[side].dir;
     let front = match.sides[side].home;
     const reach = (x) => { if ((x - front) * dir > 0) front = x; };
+    // (the user's 12-07 option a, taken as the logged default: a garrison PERCHED on a mountain -
+    // an adopted outpost, a mountain seat - watches the land past the front but does not CARRY it.
+    // frontOf is the forward edge of the side's OPEN ground: its towns and its groundside bases.
+    // On the k1 world a perched garrison dragged frontOf ~15000 cells up a free massif, and
+    // everything keyed to the front - the plant band, a player's seed preview, the AI's read of
+    // the enemy line - pointed into the fog past a ridge nobody held: the massif's far slope cut
+    // the garrison's own sight 220 cells out.)
+    const perched = [];
     for (const c of (world.capitalGrowth && world.capitalGrowth.cities) || []) {
       if (c.faction !== side || c.fallen) continue;
+      if (c.setting === 'mountain' || (c.main && c.main.variant === 'outpost')) { perched.push(c); continue; }
       reach(dir > 0 ? c.edge.right : c.edge.left);
     }
     if (towns) return front;
+    // (the gen's mountain outposts and bunkers, handed to a side at the match's start, are the
+    // same watchposts standing alone - k1 seed 7's front was two garrison buildings at 19926 and
+    // 20258 belonging to no city, 13500 cells past the capital's edge)
+    const watch = [];
+    for (const o of [...(world.outposts || []), ...(world.bunkers || [])]) for (const f of o.footprints || []) watch.push(f);
     for (const b of world.buildings || []) {
       if (!b || !b.body || ownerOf(b) !== side) continue;
+      if (perched.some((c) => c.edge && b.body.right >= c.edge.left && b.body.left <= c.edge.right)) continue;
+      if (watch.some((f) => b.body.right >= f[0] && b.body.left <= f[1])) continue;
       reach(dir > 0 ? b.body.right : b.body.left);
     }
     return front;
