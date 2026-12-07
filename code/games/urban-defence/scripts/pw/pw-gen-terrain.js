@@ -182,16 +182,18 @@
     if (keep.size > FREE_CAP) {
       for (const m of [...keep].sort((p, q) => p.height - q.height).slice(0, keep.size - FREE_CAP)) keep.delete(m);
     }
-    // Relocation (the user's 2026-12-07 ruling: seed 3's mountains brought up toward the cap, in
-    // this update). A seed whose rolls leave it BADLY short - fewer than two free ranges kept
-    // (seed 3 keeps one; seeds 7/11 keep two and stay exactly as accepted) - moves its tallest
-    // rejected ranges into the flat band. Such a seed has NO empty slot (measured: its flat band
-    // is sites + valleys/rivers + the one kept range end to end), so the move is the user's own
-    // "a slot holds either": the new range takes a valley/river pocket's ground, and the pocket
-    // is clipped from under it below. Never a lake (the lakes re-roll after the mountains stand
-    // and dodge them), never a site, the centre or a kept range. Out of pocket ground before the
-    // cap: the seed stays short - a LAKE's slot is the user's call (morning plans, question b).
-    if (keep.size < 2) {
+    // Relocation (the user's 2026-12-07 rulings, morning + afternoon). EVERY seed kept under the
+    // free cap - the user's afternoon word: "on any map that falls short" - moves its tallest
+    // rejected ranges into the flat band. A short seed has no empty slot (measured: the flat band
+    // is sites + valleys/rivers + lakes' reaches + the kept ranges end to end), so the move is
+    // the user's own "a slot holds either": the new range takes a valley/river pocket's ground
+    // (the pocket clipped from under it below), and a LAKE's ground too - approved in the
+    // afternoon - which needs no code of its own: the lakes re-roll AFTER the mountains stand and
+    // dodge them, shrinking or yielding a reach the new range occupies. Never a site, the centre
+    // or a kept range. Out of ground before the cap: the seed stays short, honestly - at the game
+    // scale seed 3 holds 3 of 4 because the remaining flat band has no range-sized gap between
+    // the SITES, which no lake trade can open.
+    if (keep.size < FREE_CAP) {
       for (const m of mountains.filter((mm) => !keep.has(mm)).sort((p, q) => q.height - p.height)) {
         if (keep.size >= FREE_CAP) break;
         // The range's TRUE footprint: its peaks' spreads reach past `half` (the main cone to
