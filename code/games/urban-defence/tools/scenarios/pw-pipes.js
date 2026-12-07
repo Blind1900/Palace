@@ -218,11 +218,14 @@ for (let x = cutX - sci(90); x < cutX + sci(90); x += 1) {
   for (let y = water4.ys[k] - sci(60); y < water4.ys[k] + sci(70); y += 1) {
     if (y >= water4.ys[k] - 1 && y <= water4.ys[k] + BORE) continue;
     if (inWell(x, y)) continue;
-    // (a riser's T-piece and valve hardware reach out to 8 columns within their band - N30.
-    // UNSCALED: the engine lays the valve's stem and handwheel at fixed offsets, xc+5..xc+8,
-    // whatever the scale - sci(8) read 4 at the game scale and counted the handwheel's six
-    // cells as strays)
-    if (water4.risers.some((r) => Math.abs(x - r.x) <= 8 && y >= (r.tTop ?? 1e9) && y <= (r.tBot ?? -1))) continue;
+    // (a riser's own hardware, the engine's sweep-spare bands EXACTLY: the shaft and its
+    // flange corners at xc+-4 over the vertical's rows (the flange lip sits one row past
+    // y0), and the T-piece, valve body, stem and handwheel out to a FIXED xc+8 - the engine
+    // lays them unscaled, so sci(8) read 4 at the game scale and counted the handwheel as
+    // strays; and a pump's riser carries no tTop/tBot, so the old ?? 1e9 fallback forgave
+    // nothing of it - seed 3's eight 'strays' were the pump's own flange and handwheel)
+    if (water4.risers.some((r) => (Math.abs(x - r.x) <= 4 && y >= r.y0 - 1 && y <= r.y1 + 1)
+      || (Math.abs(x - r.x) <= 8 && y >= (r.tTop ?? r.y0) && y <= (r.tBot ?? r.y1)))) continue;
     if ((PW.get(world, x, y) & 63) === M.PIPE && PW.getOwner(world, x, y) === water4.owner) stray += 1;
   }
 }
