@@ -161,7 +161,7 @@
         PW.setOwner(world, x, y, 0);
         if (flags(world, x, y) & PW.FLAG.TUNNEL) PW.setFlag(world, x, y, PW.FLAG.TUNNEL, false);   // (in a room: no longer its open way)
       }
-      if (PW.refreshGroundTop) PW.refreshGroundTop(world, x, Math.max(0, top - Li(4)));
+      if (PW.refreshGroundTop) PW.refreshGroundTop(world, x, Math.max(0, Math.min(world.groundTop[x], top - Li(4))));
     }
     const m = { id: ++seq, kind, x: spot.x0 + w / 2, y: top, facing: info.facing || 1, normal: [0, -1],
       side: info.side || 'neutral', style: info.style || 'modern', building: 0, at: info.at || (spot.room ? 'room' : 'land'),
