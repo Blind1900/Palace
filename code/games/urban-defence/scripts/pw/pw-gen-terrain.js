@@ -223,8 +223,8 @@
     // into the cliff holds no basin at all (seed 7's left pond at 502: left = right, zero wet
     // columns, and the base's PUMP vanished with it - pw-pipes' missing riser).
     const RIMB = Math.round(W * 0.062) + 260;
-    lakes.push({ x: Math.max(sites[0].x0 - margin * 0.5 + 40, RIMB), half: 180, depth: 48, pond: true });
-    lakes.push({ x: Math.min(sites[sites.length - 1].x1 + margin * 0.5 - 40, W - RIMB), half: 180, depth: 48, pond: true });
+    lakes.push({ x: Math.max(sites[0].x0 - 170, RIMB), half: 180, depth: 48, pond: true });   // (170 old cells off the site edge - the pre-batch working distance: the offset rode margin*0.5 and the rim margin grew five-fold, so the ponds moved ~1000 cells from their farms and the water roots could not reach them inside the suites' minute - PS's farm probe, three of four farms dry)
+    lakes.push({ x: Math.min(sites[sites.length - 1].x1 + 170, W - RIMB), half: 180, depth: 48, pond: true });
     // N136 (the user's, 2026-11-24): two or three more lakes by the map's size, in the open country
     // between the bases and the neutral towns (and on a large map one more in the middle reach): each
     // 300-700 across, clear of the mountains and the hills' crests (drawn from hashes - the layout's

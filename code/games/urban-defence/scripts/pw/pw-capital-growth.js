@@ -2972,7 +2972,12 @@
     // seed 7's base and town farms all dry)
     // (DRILL_STEP: a well is down in about ten seconds - at 14 rows a step its farm stood dry most of
     // a match's first two minutes, and its town's fields gave nothing)
-    const WELL_REACH = L(2400), LAKE_REACH = L(700), DRILL_STEP = Li(40), DRILL_EVERY = 0.6;
+    // (LAKE_REACH: the spread cap's too, like WELL_REACH - a base's pond sits on its outer side and
+    // its farms grow out along the rings, so the old 700 measured pond-to-farm when the farms stood
+    // at the site's edge; the compact batch put the farms deeper in and the zone lakes in the wild
+    // slots, and seed 7's four farms all missed it by 1260-2611 (the ponds' own farms included) -
+    // watered from the start again, the way they were)
+    const WELL_REACH = L(2400), LAKE_REACH = L(2800), DRILL_STEP = Li(40), DRILL_EVERY = 0.6;
     function stepWells() {
       const wells = world.wells || (world.wells = new Map());
       const P = world.pipes, aquifers = (world.layout && world.layout.aquifers) || [], lakes = (world.layout && world.layout.lakes) || [];

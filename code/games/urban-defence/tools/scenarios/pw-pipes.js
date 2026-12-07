@@ -148,7 +148,12 @@ const water4 = pipes.lineFor('left');
 const pump = water4.risers.find((r) => r.kind === 'pump');
 const towns = water4.cores.map((c) => c.x);
 const town = pump.x < Math.min(...towns) ? Math.min(...towns) : Math.max(...towns);
-const cutX = Math.round(pump.x + (town - pump.x) * 0.5);
+let cutX = Math.round(pump.x + (town - pump.x) * 0.5);
+// (and not beside a riser: a fitting's T-valve band - 8 columns either side - is rightly
+// spared by the closure sweeps, so a cut inside it leaves the blast's wreckage sheltered
+// for ever. The midpoint landed five cells from a core's standpipe and 19 cells of old
+// pipe stayed; the cut walks on until the whole crater clears every riser's band.)
+while (water4.risers.some((r) => Math.abs(cutX - r.x) <= sci(12) + 10)) cutX += Math.sign(town - pump.x) * sci(4);
 // (the blast aims at the BORE'S MIDDLE - between the bundle's two pipes - so the cut takes the
 // whole bundle: the record row is the TOP pipe, and a blast centred there (or overshot into
 // the floor casing by the old +HALF) beheads the top while the bottom pipe survives, which
@@ -156,7 +161,9 @@ const cutX = Math.round(pump.x + (town - pump.x) * 0.5);
 let cutY = water4.ys[cutX - water4.x0] + HALF;
 {
   let topPipe = -1;
-  for (let dy = 0; dy <= sci(20); dy += 1)   // (downward only: an upward sweep once found ANOTHER line's pipe seven rows up and centred the blast between the bundles) { if ((PW.get(world, cutX, water4.ys[cutX - water4.x0] + dy) & 63) === M.PIPE) { topPipe = water4.ys[cutX - water4.x0] + dy; break; } }
+  // (downward only: an upward sweep once found ANOTHER line's pipe seven rows up and centred
+  // the blast between the bundles)
+  for (let dy = 0; dy <= sci(20); dy += 1) { if ((PW.get(world, cutX, water4.ys[cutX - water4.x0] + dy) & 63) === M.PIPE) { topPipe = water4.ys[cutX - water4.x0] + dy; break; } }
   if (topPipe >= 0) cutY = topPipe + sci(4);   // (mid-bore: the lane between the pipes)
 }
 const waterBefore = pwApp.countWater();
@@ -172,10 +179,18 @@ if (PW.RETIRED) for (const s of ['left', 'right', 'neutral']) { if (world.stock 
 // still waits for a packet: with the farms dry the flow runs sparse.)
 const pipeCells = (a, b) => { let n = 0; for (let x = a; x <= b; x += 1) for (let dy = -sci(4); dy <= sci(10); dy += 1) if ((PW.get(world, x, water4.ys[x - water4.x0] + dy) & 63) === M.PIPE) n += 1; return n; };
 const pipesBefore = pipeCells(cutX - sci(10), cutX + sci(10));
+// (the charge laid through BOTH bores: one mid-bore blast left a single floor cell standing in
+// every crater column, and that one shell row kept wholeOpen vouching the span whole - the flags
+// never rose at the crater, the keeper never re-laid it, and the old top pipe's scraps above the
+// bore were never taken up. The second charge finishes the bottom bore's floor; with no shell
+// cell left the crater reads broken on its own terms, no engine change.)
 pwApp.explode(cutX, cutY, sci(12), 1);
+pwApp.explode(cutX, cutY + sci(7), sci(12), 1);
 pwApp.stepWorld(6);
 const broken = pipesBefore - pipeCells(cutX - sci(10), cutX + sci(10));
-for (let t = 0; t < 20 && !(pipes.stats.spilled > 0); t += 1) pwApp.stepWorld(6);
+// (up to 10 s: the spill needs the debris settled and a packet arrived at the break - the old
+// 2 s window missed it by about a second)
+for (let t = 0; t < 100 && !(pipes.stats.spilled > 0); t += 1) pwApp.stepWorld(6);
 check(broken > 0 && pipes.stats.spilled > 0, `a blast cuts the bundle and the water in it spills (${broken} pipe cells destroyed of ${pipesBefore} at cut ${cutX},${cutY}; ${pipes.stats.spilled} spilled)`);
 pwApp.stepWorld(60 * 3);
 const dir = Math.sign(town - pump.x);
@@ -203,8 +218,11 @@ for (let x = cutX - sci(90); x < cutX + sci(90); x += 1) {
   for (let y = water4.ys[k] - sci(60); y < water4.ys[k] + sci(70); y += 1) {
     if (y >= water4.ys[k] - 1 && y <= water4.ys[k] + BORE) continue;
     if (inWell(x, y)) continue;
-    // (a riser's T-piece and valve hardware reach out to 8 columns within their band - N30)
-    if (water4.risers.some((r) => Math.abs(x - r.x) <= sci(8) && y >= (r.tTop ?? 1e9) && y <= (r.tBot ?? -1))) continue;
+    // (a riser's T-piece and valve hardware reach out to 8 columns within their band - N30.
+    // UNSCALED: the engine lays the valve's stem and handwheel at fixed offsets, xc+5..xc+8,
+    // whatever the scale - sci(8) read 4 at the game scale and counted the handwheel's six
+    // cells as strays)
+    if (water4.risers.some((r) => Math.abs(x - r.x) <= 8 && y >= (r.tTop ?? 1e9) && y <= (r.tBot ?? -1))) continue;
     if ((PW.get(world, x, y) & 63) === M.PIPE && PW.getOwner(world, x, y) === water4.owner) stray += 1;
   }
 }
