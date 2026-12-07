@@ -63,6 +63,22 @@ if (fx < 0) { checks.push('FAIL no storey floor'); return { checks, shots: [] };
 let poured = 0;
 for (let y = fy; y > fy - sci(6); y -= 1) for (let x = fx; x < fx + sci(24); x += 1) if (PW.mat.open[id(x, y)]) { PW.set(world, x, y, y > fy - sci(3) ? M.LOOSE_STONE : M.SAND, { quiet: false }); poured += 1; }
 pwApp.structure.notify(T.id);
+{
+  const hs = (T.canvas.hatches || []);
+  checks.push('INFO canvas hatches: ' + JSON.stringify(hs));
+  for (const hh of hs) {
+    for (let cy = hh.y0 - 6; cy <= hh.y1 + 2; cy += 1) {
+      let line = '';
+      for (let cx = hh.x0 - 2; cx <= hh.x1 + 2; cx += 1) {
+        const wx = T.ox + cx, wy = T.oy + cy;
+        const iid = PW.get(world, wx, wy) & 63;
+        const fl = PW.getFlags(world, wx, wy) & (PW.FLAG.HATCH || 0);
+        line += fl ? 'H' : iid === 0 ? '.' : PW.mat.structural[iid] ? '#' : '+';
+      }
+      checks.push('INFO roof y' + (T.oy + cy) + ' ' + line);
+    }
+  }
+}
 checks.push('INFO poured ' + poured + ' at ' + fx + ',' + fy);
 const loose = (k) => k === M.LOOSE_STONE || k === M.SAND;
 const inside = () => { let n = 0; for (let y = T.body.top; y <= T.ground; y += 1) for (let x = T.body.left; x <= T.body.right; x += 1) if (loose(id(x, y)) && PW.getOwner(world, x, y) === T.id) n += 1; return n; };

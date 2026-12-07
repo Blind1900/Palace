@@ -689,7 +689,12 @@ putOut();
     // - or, a tower with none, in the open cells over the top of the stairs, across their band)
     // (its span: all its rows, from the top of the roof's covering down)
     let hx0 = Infinity, hx1 = -Infinity, hy = -1, hyBottom = -1;
-    for (let y = T.body.top - sci(8); y < S.sy0; y += 1) for (let x = T.body.left; x <= T.body.right; x += 1) {
+    // (the scan reaches sci(60) over the body top, not the old sci(8): the compact crown's
+    // parapet band stands some 13 scaled rows over the roof slab, the drain's flags run up
+    // through it, and a scan from body.top - 4 started INSIDE the covering - the pour went
+    // into the crenels, found 14 air cells where it wanted 25, and what it poured rested
+    // on the unflagged courses above its window)
+    for (let y = T.body.top - sci(60); y < S.sy0; y += 1) for (let x = T.body.left; x <= T.body.right; x += 1) {
       if (!(PW.getFlags(world, x, y) & (PW.FLAG.HATCH || 0)) || !PW.mat.structural[id(x, y)]) continue;
       if (hy < 0) hy = y;
       hyBottom = y; hx0 = Math.min(hx0, x); hx1 = Math.max(hx1, x);

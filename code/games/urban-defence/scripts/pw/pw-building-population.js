@@ -259,11 +259,16 @@
           if (c.role[i] === ROLE.ROOF) c.paint[i] = K.pack(tone(K.slabColor(style, row, x, roofRow + row), slit ? 0.55 : 0.95));
         }
       }
-      // The span reaches 6 rows up through the roof covering: a style's coping or ridge courses
-      // laid over the slab (the ornaments pass draws them later) are part of the drain, or water
-      // would stand on them and never reach the grate (PS's seed-7 catch). Open air in the
-      // reach is never flagged - the stamp and the repair only flag solid cells.
-      c.hatches.push({ x0: lo, x1: hi, y0: roofRow - 6, y1: roofRow + S.SLAB - 1 });
+      // The span reaches 28 raw rows up through the roof covering: a style's coping, ridge
+      // courses or crown merlons over the slab (the ornaments pass draws them later) are part
+      // of the drain, or water would stand on them and never reach the grate (PS's seed-7
+      // catch). Open air in the reach is never flagged - the stamp and the repair only flag
+      // solid cells. (28, not the old 6: these are RAW rows, halved by scaleCanvas at the game
+      // scale, and the compact crown's merlons stand 6-7 SCALED rows over the slab at the
+      // stair band - the old reach read 3 scaled, the flags stopped inside the covering, and
+      // water let go on the roof rested on the unflagged merlons: pw-physics 9's pour found
+      // 14 air cells where it wanted 25, and 6 never drained)
+      c.hatches.push({ x0: lo, x1: hi, y0: roofRow - 28, y1: roofRow + S.SLAB - 1 });
     }
 
     // Furniture, guard slots and the control panel (top accessible floor).
