@@ -95,8 +95,22 @@ check(!bad.length, `every main base a watch tower 12-18 m on a winged base, its 
 // 2. In the world: a military seed's base - its perimeter, its gate's emblem, its tunnel from the tower's foot.
 let base = null;
 eng.manual = true;   // (as in a match: its levels bought - it stays at its first while its tunnel begins)
+// (and on ground the base can GROW on: level and dry across the reach its higher levels
+// plan over - on the re-rolled world the first non-mountain drop sat 113 cells off a lake
+// shore at a 50-row fall, the level-2 main's plan found no footing, and the base stood at
+// level 1 for ever - the level-up check reads the engine, the siting is the scenario's)
+const roomAt = (x) => {
+  let lo = Infinity, hi = -Infinity;
+  for (let d = -sci(260); d <= sci(260); d += sci(8)) {
+    const xx = Math.max(2, Math.min(world.width - 3, x + d)), g = world.groundTop[xx];
+    if ((PW.get(world, xx, g) & 63) === M.WATER) return false;
+    lo = Math.min(lo, g); hi = Math.max(hi, g);
+  }
+  return hi - lo <= sci(18);
+};
 for (let k = 0; k < 24 && !base; k += 1) {
   const x = Math.round(layout.sites[0].x1 + sci(1400) + k * sci(160));
+  if (!roomAt(x)) continue;
   const r = eng.drop(x, 'military', 'modern', 'left');
   if (r && r.city && r.city.setting !== 'mountain') base = r.city;
 }

@@ -17,9 +17,16 @@ const solid = (x, y) => {
   return PW.mat.phase[id] >= PW.PHASE.POWDER && !PW.mat.passable[id];
 };
 const wet = (x, y) => (PW.get(world, x, y) & 63) === M.WATER;
+// (the walker's height, climb and drop are the UNITS' OWN, read live - PS's steer with the
+// user's rule (a): the shrunk trooper keeps the world's step-up, sci(9) = 5 at the game
+// scale, so a 4-row step on open ground is walkable and no terrain is smoothed for a
+// smaller man. The tank climbs its slope per stride or its one-bank STEP, whichever is
+// more - N107's 2.5 m bank. The fixed 25/9/16 stood in OLD cells and lied at the reduce.)
+const kk = (PW.SCALE && PW.SCALE.k) || 1, sciL = (n) => Math.max(1, Math.round(n / kk));
+const TR = PW.troops || {}, TA = PW.tanks || {};
 const KINDS = {
-  tank: { height: 36, climb: Math.tan(((PW.tanks && PW.tanks.MAX_SLOPE) || 43) * Math.PI / 180) * 4 + 2, drop: 12 },
-  trooper: { height: 25, climb: 9, drop: 16 },
+  tank: { height: sciL(36), climb: Math.max(TA.STEP || 0, Math.tan(((TA.MAX_SLOPE) || 43) * Math.PI / 180) * 4 + 2), drop: sciL(12) },
+  trooper: { height: TR.HEIGHT || sciL(25), climb: TR.STEP_UP || sciL(9), drop: sciL(16) },
 };
 // The walk: along the floor it stands on, four columns a stride; where it is stopped, the reason, and
 // on from the land's surface past the place.
@@ -58,7 +65,11 @@ function walk(kind, x0, x1) {
       const town = (world.settlements || []).some((s) => nx >= (s.streetLeft ?? s.x0 ?? 0) - 300 && nx <= (s.streetRight ?? s.x1 ?? 0) + 300
         || (s.footprints || []).some(([a, b]) => nx >= a - 60 && nx <= b + 60))
         || (layout.sites || []).some((s) => nx >= s.x0 - 120 && nx <= s.x1 + 120);
-      stops.push({ x: nx, y: fy, why: owner > 0 && owner < 50000 ? `${why} (building ${owner})` : tree ? `${why} (tree)` : town ? `${why} (town)` : why });
+      // (a FORTRESS's cut is its wall: a mountain outpost's bench edge is bare rock with no
+      // owned cell at the face, but the face lies inside the building's works - the user's C2
+      // garrisons hold their rocks by design, so the walk reads it as the building's)
+      const inWorks = (world.buildings || []).some((b2) => b2 && b2.works && nx >= b2.works[0] - 8 && nx <= b2.works[1] + 8);
+      stops.push({ x: nx, y: fy, why: owner > 0 && owner < 50000 ? `${why} (building ${owner})` : inWorks ? `${why} (building works)` : tree ? `${why} (tree)` : town ? `${why} (town)` : why });
       // on past it: the next column with open surface ground
       let k = nx + 4;
       while (k < x1 && (wet(k, world.groundTop[k] - 1) || wet(k, world.groundTop[k]))) k += 4;
@@ -82,9 +93,13 @@ for (const kind of ['trooper', 'tank']) {
   check(land.length === 0, `nothing in the land itself stops a ${kind} from one end to the other - only water or a building's walls (${land.length} stops on open ground${land.length ? `: ${land.slice(0, 4).map((s) => `${s.x} ${s.why}`).join(', ')}` : ''})`);
   for (const s of land.slice(0, 2)) await view(`n133-stop-${kind}-${s.x}`, s.x, s.y - 30, 5);
 }
-// The map's shape: one or two high mountains, a valley's ends higher than its centre.
+// The map's shape: high mountains within the user's cap (2026-12-06 night sign-off: at most
+// FOUR in total, the centre included, on any size - the old one-or-two predates the
+// more-mountains revision), a valley's ends higher than its centre. Old-unit width for the
+// size threshold, as pw-settlements reads it.
+const Wold = W * ((PW.SCALE && PW.SCALE.k > 1) ? (PW.SCALE.world || 1) : 1);
 const high = (layout.mountains || []).length;
-check(high >= 1 && high <= 2, `one or two high mountains (${high})`);
+check(high >= 1 && high <= 1 + (Wold >= 26000 ? 3 : 2), `high mountains within the cap (${high})`);
 // (the land's own level - the mountains' columns and the lakes' left out)
 const band = (a, b) => {
   let s = 0, n = 0;
