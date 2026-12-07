@@ -483,6 +483,28 @@
           }
         }
       }
+      // N162, PS's 2026-12-07 ruling applied to FITTINGS: the run loop above skips a fitting's
+      // columns (its lanes are not at ys + lane.row - the 34070 note), so a lane span that grows
+      // over a standing fitting never opened it, and a town that grew a new taker past an elbow
+      // could not feed it (seed 3's sm at the x1351 step). A fitting lays all its lane channels
+      // as open bore; here each lane cell it recorded is PAINTED to the current span - open in
+      // its channel colour, shut as dark ink (closedLane, still open bore to the cargo and the
+      // flood) - colour only, never material, so nothing is walled.
+      for (const w of [...(line.wells || []), ...(line.joints || [])]) {
+        if (!w.cells) continue;
+        for (const [key, v] of w.cells) {
+          const idx = (v >> 2) - 1;
+          if (idx < 0 || idx >= BORE || !isLane(idx)) continue;
+          const x = key % W, cy = (key - x) / W;
+          const res = LANES[LANE_AT[idx]].resource;
+          const c = rgb(laneOpen(line.lanes, res, x) ? pipeColor(idx, x + cy) : closedLane(x + cy));
+          const id = mat[cy * W + x] & ID_MASK;
+          if (id === M.PIPE && PW.getOwner(world, x, cy) === line.owner) PW.setLayer(world, 'paint', x, cy, c);
+          else if (PW.getFlags(world, x, cy) & FLAG.HOLLOW) {
+            if (PW.getLayer(world, 'pipe', x, cy)) PW.setLayer(world, 'pipe', x, cy, c); else PW.setLayer(world, 'back', x, cy, c);
+          }
+        }
+      }
     }
     // (a branch's single lane: every row inside its casing in its resource's colour, ribbed)
     function branchColor(res, row, along) {
