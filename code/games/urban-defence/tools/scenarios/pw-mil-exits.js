@@ -61,14 +61,24 @@ const descent = (x) => {
 };
 let base = null;
 const tried = [];
+// (the test base goes on the BEST perch - the column that descends most to daylight - not the
+// first rel>0.3 spot, which on a range climbing to the centre is a low saddle with no way down
+// (seed 11's x5250). A gen outpost is peak-found; the test matches that, scanning every mountain
+// and dropping at the deepest-descending column - so the adit always has a foot to reach.)
+const cands = [];
 for (const mt of eng.barriers.filter((q) => q.kind === 'mountain')) {
-  for (let x = mt.x0 + sci(30); x <= mt.x1 - sci(30) && !base && tried.length < 60; x += sci(40)) {
-    if (!(rel[x] > 0.3) || footFrom(x) > sci(1400) || footFrom(x) < sci(200) || descent(x) < sci(60)) continue;
-    const r = eng.drop(x, 'military', 'modern', 'left');
-    tried.push(`${x}: ${r && r.city ? `${r.city.setting}` : r && r.note}`);
-    if (r && r.city && r.city.setting === 'mountain') base = r.city;
+  for (let x = mt.x0 + sci(30); x <= mt.x1 - sci(30); x += sci(40)) {
+    if (!(rel[x] > 0.3) || footFrom(x) > sci(1400) || footFrom(x) < sci(200)) continue;
+    const d = descent(x);
+    if (d >= sci(60)) cands.push({ x, d });
   }
-  if (base) break;
+}
+cands.sort((p, q) => q.d - p.d);
+for (const c of cands) {
+  if (base || tried.length >= 20) break;
+  const r = eng.drop(c.x, 'military', 'modern', 'left');
+  tried.push(`${c.x}(d${c.d}): ${r && r.city ? `${r.city.setting}` : r && r.note}`);
+  if (r && r.city && r.city.setting === 'mountain') base = r.city;
 }
 check(!!base, `a military seed takes up on a mountain (${base ? `at ${base.x}, relief ${rel[base.x].toFixed(2)}` : tried.slice(0, 5).join('; ')})`);
 if (!base) return { checks };
