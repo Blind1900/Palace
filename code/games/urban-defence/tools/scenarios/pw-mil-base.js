@@ -110,6 +110,11 @@ const roomAt = (x) => {
     if (prev !== null && Math.abs(g - prev) > sci(30)) return false;   // a cliff/shore within the works
     prev = g;
   }
+  // (and room for the PERIMETER: the fences hunt out past the grown base's edges, and a base
+  // dropped on the isthmus between two re-rolled lakes - s11 at the game scale, after the lake
+  // trade - grew to both shores and had nowhere to stand a single T-wall: '0 of 0'. The test
+  // spot keeps the LOT clear of every lake's span (sci(300) ~ the lot's half + a step; wider pushed s3's drop into the left base's farm belt). Test position only.)
+  for (const l of layout.lakes || []) if (Math.abs(x - l.x) < (l.half || 0) + sci(300)) return false;
   return true;
 };
 for (let k = 0; k < 48 && !base; k += 1) {
