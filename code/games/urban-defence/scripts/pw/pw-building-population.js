@@ -259,16 +259,15 @@
           if (c.role[i] === ROLE.ROOF) c.paint[i] = K.pack(tone(K.slabColor(style, row, x, roofRow + row), slit ? 0.55 : 0.95));
         }
       }
-      // The span reaches 28 raw rows up through the roof covering: a style's coping, ridge
-      // courses or crown merlons over the slab (the ornaments pass draws them later) are part
-      // of the drain, or water would stand on them and never reach the grate (PS's seed-7
-      // catch). Open air in the reach is never flagged - the stamp and the repair only flag
-      // solid cells. (28, not the old 6: these are RAW rows, halved by scaleCanvas at the game
-      // scale, and the compact crown's merlons stand 6-7 SCALED rows over the slab at the
-      // stair band - the old reach read 3 scaled, the flags stopped inside the covering, and
-      // water let go on the roof rested on the unflagged merlons: pw-physics 9's pour found
-      // 14 air cells where it wanted 25, and 6 never drained)
-      c.hatches.push({ x0: lo, x1: hi, y0: roofRow - 28, y1: roofRow + S.SLAB - 1 });
+      // The span reaches 6 raw rows up through the roof covering: a style's coping or ridge
+      // courses laid over the slab (the ornaments pass draws them later) are part of the
+      // drain, or water would stand on them and never reach the grate (PS's seed-7 catch).
+      // Open air in the reach is never flagged - the stamp and the repair only flag solid
+      // cells. NOT deeper: flags clear through the crown's full coping let the air's flow
+      // out the stairwell too, and the crews' work gas left by the drain instead of the
+      // vents (pw-repair's N98 puffs read 0). The scupper channel below keeps the sky
+      // open over the span instead.
+      c.hatches.push({ x0: lo, x1: hi, y0: roofRow - 6, y1: roofRow + S.SLAB - 1 });
     }
 
     // Furniture, guard slots and the control panel (top accessible floor).
@@ -327,6 +326,24 @@
       const crown = options.crown ?? PW.buildingOrnaments.crownFor(style, `population|${variant}|${seed}`);
       PW.buildingOrnaments.crown(c, style, crown, midX(top.left, top.right), top.y - 1, crownLength, random, facing);
       if (level >= 3) PW.buildingOrnaments.devices(c, style, roofs, ['interceptor', 'turret'], options.deviceFacing ?? (options.facing || 1), random);
+    }
+    // The parapet breaks over the drain: a scupper SLOT open to the sky over the middle of
+    // the hatch span, everything above the flagged curb cut away there. The compact crown's
+    // merlons otherwise roofed the drain over - rain on the roof found only the crenels
+    // (pw-physics 9's pour, 14 cells where it wanted 25) - and flagging the merlons deep
+    // enough to drain them let the air's flow out the stairwell and stole the vents' gas
+    // (pw-repair's N98 puffs). A slot, not the whole span: cut full-width, the crown mass
+    // that corrals the crews' gas by the vents went with it and the puffs scattered - the
+    // middle half gives the pour its 25+ cells and keeps the battlements either side.
+    for (const h of c.hatches) {
+      const mid = (h.x0 + h.x1) >> 1, arm = Math.max(10, Math.round((h.x1 - h.x0) * 0.28));
+      for (let y = h.y0 - 1; y >= Math.max(0, h.y0 - crownLength - 10); y -= 1) {
+        for (let x = mid - arm; x <= mid + arm; x += 1) {
+          const i = y * c.width + x;
+          c.mat[i] = 0; c.role[i] = 0; c.paint[i] = 0;
+          if (c.back) c.back[i] = 0;
+        }
+      }
     }
 
     // The cores, each in its vault under the ground floor, spread along it. N33/N35: a
