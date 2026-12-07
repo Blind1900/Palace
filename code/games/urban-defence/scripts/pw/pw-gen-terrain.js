@@ -182,6 +182,43 @@
     if (keep.size > FREE_CAP) {
       for (const m of [...keep].sort((p, q) => p.height - q.height).slice(0, keep.size - FREE_CAP)) keep.delete(m);
     }
+    // Relocation (the user's 2026-12-07 ruling: seed 3's mountains brought up toward the cap, in
+    // this update). A seed whose rolls leave it BADLY short - fewer than two free ranges kept
+    // (seed 3 keeps one; seeds 7/11 keep two and stay exactly as accepted) - moves its tallest
+    // rejected ranges into the flat band. Such a seed has NO empty slot (measured: its flat band
+    // is sites + valleys/rivers + the one kept range end to end), so the move is the user's own
+    // "a slot holds either": the new range takes a valley/river pocket's ground, and the pocket
+    // is clipped from under it below. Never a lake (the lakes re-roll after the mountains stand
+    // and dodge them), never a site, the centre or a kept range. Out of pocket ground before the
+    // cap: the seed stays short - a LAKE's slot is the user's call (morning plans, question b).
+    if (keep.size < 2) {
+      for (const m of mountains.filter((mm) => !keep.has(mm)).sort((p, q) => q.height - p.height)) {
+        if (keep.size >= FREE_CAP) break;
+        // The range's TRUE footprint: its peaks' spreads reach past `half` (the main cone to
+        // ~1.1x, the foothills to ~1.4x). Site clearance and the pocket clip below must use this
+        // reach, not `half` - clipped at half+100 the valley's shoulder cut INTO the apron and
+        // the cut face read 44-48 degrees, past the tank's 43 (pw-settlements' whole-land rule).
+        const reachL = m.x - Math.min(...m.peaks.map((pk) => pk.x - pk.left));
+        const reachR = Math.max(...m.peaks.map((pk) => pk.x + pk.right)) - m.x;
+        const fits = (x) => {
+          if (x - reachL - 100 < flatL || x + reachR + 100 > flatR) return false;
+          if (x + reachR + 100 > c0 && x - reachL - 100 < c1) return false;
+          for (const k of keep) if (Math.abs(x - k.x) < k.half + m.half + 200) return false;
+          for (const s of sites) if (x + reachR + 100 > s.x0 && x - reachL - 100 < s.x1) return false;
+          return true;
+        };
+        let tx = null;
+        if (fits(m.x)) tx = m.x;
+        else for (let d = 200; d <= flatR - flatL && tx === null; d += 200) for (const dir of [-1, 1]) {
+          const x = Math.round(m.x + dir * d);
+          if (fits(x)) { tx = x; break; }
+        }
+        if (tx === null) continue;
+        const dx = tx - m.x; m.x = tx; for (const pk of m.peaks) pk.x += dx;
+        m.relocated = 1; m.reachL = reachL; m.reachR = reachR;
+        keep.add(m);
+      }
+    }
     for (let i = mountains.length - 1; i >= 0; i -= 1) {
       const m = mountains[i], a = m.x - m.half, b = m.x + m.half;
       if (keep.has(m)) continue;
@@ -194,6 +231,24 @@
         const k = i * 7 + 3, h = 80 + crest(k) * 120, half = Math.max(m.half * 1.25, h * 4.5);
         hills.push({ x: m.x, half, height: h, peaks: [{ x: m.x, height: h, left: half, right: half, shape: 1.15 + crest(k + 1) * 0.3, kind: 'hill' }],
           seed: m.seed, mesa: 0 });
+      }
+    }
+    // The relocation's trade, settled after the cull (so a straddler's valley laid above is caught
+    // too): the ground under a relocated range is a mountain's now - the valley/river pockets there
+    // give it up, clipped to what stands clear (slivers under 300 dropped). The clip stands off by
+    // the range's REACH plus the pocket's shoulder easing, so the valley floor's climb back to
+    // grade never cuts into the apron.
+    for (const m of mountains) {
+      if (!m.relocated) continue;
+      const a = Math.round(m.x - (m.reachL || m.half) - 200), b = Math.round(m.x + (m.reachR || m.half) + 200);
+      for (let i = pockets.length - 1; i >= 0; i -= 1) {
+        const p = pockets[i];
+        if (p.x1 <= a || p.x0 >= b) continue;
+        const leftW = a - p.x0, rightW = p.x1 - b;
+        if (leftW >= 300 && rightW >= 300) { pockets.push({ ...p, x0: b }); p.x1 = a; }
+        else if (leftW >= 300) p.x1 = a;
+        else if (rightW >= 300) p.x0 = b;
+        else pockets.splice(i, 1);
       }
     }
     for (let i = lakes.length - 1; i >= 0; i -= 1) lakes.splice(i, 1);
@@ -781,7 +836,11 @@
         for (let k = -Math.round(up); k <= out; k += 1) {
           const cx = foot + side * k;
           if (cx < 2 || cx > W - 3 || !wild(cx) || wet(cx) || pocket(cx)) continue;
-          const t = k < 0 ? Math.pow(1 + k / up, 1.2) : Math.pow(1 - k / out, 1.6);
+          // (the base clamped at 0: k runs from -Math.round(up), and with a fractional `up` the
+          // rounding overshoots it - pow(negative, 1.2) is NaN, and that NaN landed in surface[],
+          // where it broke gradeCut's clamp chain (every NaN compare is false) and left the banked
+          // step beside it standing past the land's 43 - seed 3's relocated range read 48)
+          const t = k < 0 ? Math.pow(Math.max(0, 1 + k / up), 1.2) : Math.pow(Math.max(0, 1 - k / out), 1.6);
           const h = Math.round(thick * t * (0.85 + 0.3 * (grain(cx) * 0.5 + 0.5)));
           if (h < 1) continue;
           const to = Math.round(surface[cx]), from = Math.max(4, to - h);
