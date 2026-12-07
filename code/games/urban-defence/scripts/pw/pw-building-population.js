@@ -337,11 +337,37 @@
     // middle half gives the pour its 25+ cells and keeps the battlements either side.
     for (const h of c.hatches) {
       const mid = (h.x0 + h.x1) >> 1, arm = Math.max(10, Math.round((h.x1 - h.x0) * 0.28));
-      for (let y = h.y0 - 1; y >= Math.max(0, h.y0 - crownLength - 10); y -= 1) {
+      const yTop = Math.max(0, h.y0 - crownLength - 10);
+      for (let y = h.y0 - 1; y >= yTop; y -= 1) {
         for (let x = mid - arm; x <= mid + arm; x += 1) {
           const i = y * c.width + x;
           c.mat[i] = 0; c.role[i] = 0; c.paint[i] = 0;
           if (c.back) c.back[i] = 0;
+        }
+      }
+      // ...and nothing left ADRIFT over the channel: the cut can take an ornament's legs -
+      // the asian crown's mast stood square on the band and 64 steel cells floated for
+      // pw-slopes' nothing-floats - so whatever the cut disconnected is taken down with it:
+      // a bounded flood from the curb row and the window's edges, the stragglers cleared.
+      {
+        const bx0 = Math.max(0, h.x0 - 30), bx1 = Math.min(c.width - 1, h.x1 + 30), yBot = h.y0;
+        const wN = bx1 - bx0 + 1, hN = yBot - yTop + 1;
+        const ok = new Uint8Array(wN * hN);
+        const stack = [];
+        const seed = (x, y) => { const i = (y - yTop) * wN + (x - bx0); if (!ok[i] && c.mat[y * c.width + x]) { ok[i] = 1; stack.push(x, y); } };
+        for (let x = bx0; x <= bx1; x += 1) seed(x, yBot);
+        for (let y = yTop; y <= yBot; y += 1) { seed(bx0, y); seed(bx1, y); }
+        while (stack.length) {
+          const y = stack.pop(), x = stack.pop();
+          for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
+            const nx = x + dx, ny = y + dy;
+            if (nx < bx0 || nx > bx1 || ny < yTop || ny > yBot) continue;
+            seed(nx, ny);
+          }
+        }
+        for (let y = yTop; y < yBot; y += 1) for (let x = bx0 + 1; x < bx1; x += 1) {
+          const i = y * c.width + x;
+          if (c.mat[i] && !ok[(y - yTop) * wN + (x - bx0)]) { c.mat[i] = 0; c.role[i] = 0; c.paint[i] = 0; if (c.back) c.back[i] = 0; }
         }
       }
     }

@@ -590,20 +590,39 @@
   function measure(world, canvas, worldX, style) {
     const p = plan(world, canvas, worldX, style);
     if (!p) return null;
-    let left = p.x0 - Li(2), right = p.x1 + Li(2);
+    // (the CANVAS's own solid extent, not just the body's: a military yard's apron - asphalt
+    // over bedding, drawn in the canvas past body.left - stamped 5-7 columns outside the old
+    // body-based bound on a mountain foot, and measure() must foresee every column the works
+    // take. The scan is cached on the canvas.)
+    if (canvas._solidX === undefined) {
+      let a = canvas.width, b = -1;
+      for (let x = 0; x < canvas.width; x += 1) {
+        for (let y = 0; y <= canvas.ground; y += 1) if (canvas.mat[y * canvas.width + x]) { a = Math.min(a, x); b = Math.max(b, x); break; }
+      }
+      canvas._solidX = [a, b];
+    }
+    let left = Math.min(p.x0 - Li(2), worldX + canvas._solidX[0] - Li(8)), right = Math.max(p.x1 + Li(2), worldX + canvas._solidX[1] + Li(8));
     const reach = (side, x) => { if (side < 0) left = Math.min(left, x); else right = Math.max(right, x); };
     // (and how tall a retaining wall each side needs: the town's layout keeps a lot off ground
     // that would need one much taller than the deepest cut)
     const wall = { '-1': 0, 1: 0 };
     for (const side of p.uphill) {
       const L = wallLayout(p, side);
-      if (L) { reach(side, L.far + side * Li(2)); wall[side] = L.Hw; }
+      // (Li(8) of margin, not Li(2): on a mountain foot the built court's paving and its
+      // bedding ran 5-7 columns past the old promise at the game scale - the rounding of
+      // the batter, the thick foot and the roadbed course each give a cell - and measure()
+      // must FORESEE every column the works take; a slightly wide claim only keeps
+      // neighbours further off)
+      if (L) { reach(side, L.far + side * Li(8)); wall[side] = L.Hw; }
     }
     for (const side of p.downhill) {
       const st = stagePlan(p, side);
       // A gothic stage ends in a buttress stepping out 3 cells for every 16 it falls.
       const buttress = p.style === 'gothic' ? Li(3) + Math.floor((p.natural(st.end) + EMBED - p.G) / Li(16)) * Li(3) : 0;
-      reach(side, st.end + side * (Math.max(st.run, buttress) + Li(2)));
+      // (Li(8) of margin, as the wall side above: the stage's paving and bedding ran 5-6
+      // columns past the old Li(2) promise at the game scale on a mountain foot, and
+      // measure() must foresee every column - the wide claim only keeps neighbours off)
+      reach(side, st.end + side * (Math.max(st.run, buttress) + Li(8)));
     }
     return { plan: p, left, right, wall };
   }

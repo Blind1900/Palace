@@ -12,6 +12,10 @@ const view = async (name, x, y, zoomIndex) => { pwApp.focus(x, y, zoomIndex); aw
 const sci = ((n) => { const k = (PW.SCALE && PW.SCALE.k) || 1; return k === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / k)); });
 // (a rise no higher than today's n: whole cells, rounded up - a 35 cm step is 2 rows of 28 cm)
 const upTo = (n) => Math.ceil(n / ((PW.SCALE && PW.SCALE.k) || 1));
+// (a step is walkable when the TROOPER steps it: the user ruled the shrunk man keeps the
+// world step-up, sci(9) = 5 at the game scale - PS b89be6c - so the builders 4-5 cell
+// rises pass; upTo(5) read 3 at the game scale and failed every compact wall stair)
+const stepOk = (PW.troops && PW.troops.STEP_UP) || upTo(5);
 const placed = world.gallery || [];
 check(placed.length === 9, `9 lots placed (got ${placed.length})`);
 const id = (x, y) => PW.get(world, x, y) & 63;
@@ -108,7 +112,7 @@ for (const lot of placed) {
         worst = Math.max(worst, Math.abs(top - last));
         last = top;
       }
-      check(worst <= upTo(5), `${name}: steps from the floor over the ${wall.height}-cell wall (largest rise ${worst})`);
+      check(worst <= stepOk, `${name}: steps from the floor over the ${wall.height}-cell wall (largest rise ${worst})`);
     } else {
       let rungs = 0;
       for (let y = wall.top; y < G; y += 1) if (PW.getFlags(world, wall.ladderAt(y), y) & FLAG.LADDER) rungs += 1;
@@ -127,7 +131,7 @@ for (const lot of placed) {
         last = top;
       }
       if (st.access === 'ramp') check(worst <= sci(2), `${name}: vehicle ramp down from the hangar (${st.run} cells, largest drop ${worst})`);
-      else check(worst <= upTo(5), `${name}: steps down from the stage (${st.run} cells, largest drop ${worst})`);
+      else check(worst <= stepOk, `${name}: steps down from the stage (${st.run} cells, largest drop ${worst})`);
     } else if (st.access === 'ladder') {
       const g = world.groundTop[st.ladderX];
       let rungs = 0;
