@@ -616,7 +616,13 @@
       // over at ?scale=2 seed 7 dropped its near boughs, 39 cells back over the hull, on a man of the
       // group walking in under them 41 behind its trunk)
       const back = Math.max(0, dir > 0 ? rx - (r.x ?? rx) : (r.x ?? rx) + (r.width || 0) - rx) + sc(12);
-      return world.troops.some((m) => !m.dead && m.side === t.side && (m.x - rx) * dir > -back && (m.x - rx) * dir < tall + sc(30) && Math.abs(m.y - row) < sc(60));
+      // (and it is said to be coming down - PW.troops' warnZone, a zone to keep out of: those just out
+      // of it do not walk in, till its boughs are down, a fall from its top; those in it walk on out,
+      // its tank waiting for them. A man walked in under one from 48 behind its trunk as it went over,
+      // the tank already braking: seed 3 at ?scale=2)
+      const z = { x0: dir > 0 ? rx - back : rx - tall - sc(30), x1: dir > 0 ? rx + tall + sc(30) : rx + back, y0: row - tall - sc(20), y1: row + sc(60), keepOut: true };
+      if (PW.troops && PW.troops.warnZone) PW.troops.warnZone(world, `tree ${rx},${row}`, z, Math.ceil(60 * (Math.sqrt(2 * tall / G) + 0.5)));
+      return world.troops.some((m) => !m.dead && m.side === t.side && m.x >= z.x0 && m.x <= z.x1 && Math.abs(m.y - row) < sc(60));
     }
     return false;
   }

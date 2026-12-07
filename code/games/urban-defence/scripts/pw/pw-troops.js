@@ -209,9 +209,14 @@
   }
   function warn(world, b, ticks = FALL_SAY) {
     if (!b || !b.body) return;
+    warnZone(world, b.id, fallZone(b), ticks);
+  }
+  // (any zone said to be coming down - a tree a tank is about to knock over, see pw-tank's treeHold:
+  // `by` names it, `z` is where it comes down)
+  function warnZone(world, by, z, ticks = FALL_SAY) {
     const zones = world.fallZones || (world.fallZones = []), until = (world.tick || 0) + ticks;
-    const z = zones.find((q) => q.by === b.id);
-    if (z) { Object.assign(z, fallZone(b)); z.until = Math.max(z.until, until); } else zones.push({ by: b.id, until, ...fallZone(b) });
+    const q = zones.find((o) => o.by === by);
+    if (q) { Object.assign(q, z); q.until = Math.max(q.until, until); } else zones.push({ by, until, ...z });
   }
   function dodgeFall(world, t) {
     const zones = world.fallZones;
@@ -219,8 +224,11 @@
     const now = world.tick || 0;
     for (const z of zones) {
       if (z.until < now || t.y < z.y0 || t.y > z.y1) continue;
-      // (in it: out past its nearer end - lying, up on its feet first; getting down, up again)
+      // (in it: out past its nearer end - lying, up on its feet first; getting down, up again. A zone
+      // only to keep out of - a tree's: its tank waits for the men in it to walk on out - is not fled
+      // through: fleeing to its nearer end, men ran on under the falling tree, seed 3 at ?scale=2)
       if (t.x >= z.x0 && t.x <= z.x1) {
+        if (z.keepOut) continue;
         if (t.prone && !(t.proneT > 0)) getUp(world, t, 'stand');
         else if (t.proneT > 0 && t.proneTo === 'prone') t.proneTo = 'stand';
         else if (!t.prone) t.crouch = false;
@@ -1452,7 +1460,7 @@
   // (driving it by code, as the keys do: walk -1 / 0 / +1)
   function walk(t, dir) { t.route = null; stopDrill(t); t.walk = Math.sign(dir); if (dir) { t.climbing = false; t.wantUp = 0; } }
 
-  PW.troops = { create, step, draw, frameOf, walk, goTo, plan, underground, inBore, fire, throwGrenade, reload, drill, stopDrill, items, select, use, work, hurt, blast, touches, struck, target, tool, key, click, release, hold, held: () => held, stats, warn, fallZone,
+  PW.troops = { create, step, draw, frameOf, walk, goTo, plan, underground, inBore, fire, throwGrenade, reload, drill, stopDrill, items, select, use, work, hurt, blast, touches, struck, target, tool, key, click, release, hold, held: () => held, stats, warn, warnZone, fallZone,
     clear, blocks, HEIGHT, CROUCH, HALF, WALK, STEP_UP, STEP_DOWN, FALL_SAFE, SAFE_DROP, HP, MAG, GRENADES, DIG_HARD, DRILL_H, SHAFT_W, UNITS,
     lieDown, getUp, canLie, inArc, muzzle, heightOf, halfOf, PRONE, PRONE_HALF, CRAWL, PRONE_DOWN, PRONE_UP, PRONE_TURN, PRONE_SPREAD, PRONE_AIM_UP, PRONE_AIM_DOWN,
     SWIM, WADE_SLOW, WADE_TO, KNEE_DEEP };
