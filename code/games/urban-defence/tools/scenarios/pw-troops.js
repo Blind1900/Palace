@@ -75,7 +75,7 @@ const fresh = () => { world.troops = []; world.grenades = []; };
     for (let d = 0; d < sci(60); d += 1) fill(x0 + sci(380) + d, g - sci(35) + Math.round(d * Math.tan(30 * Math.PI / 180)), x0 + sci(380) + d, g - 1, M.STONE);
     fill(x0 + sci(340), g - sci(35), x0 + sci(380), g - 1, M.STONE);                // (the top the slope runs down from)
     fill(x0 + sci(330), g - sci(35), x0 + sci(339), g - sci(9), M.STONE);               // (a wall 27 over the ledge's foot, beyond the 12 below)
-    fill(x0 + sci(600), g - sci(12), x0 + sci(610), g - 1, M.STONE);               // a wall 12 high
+    fill(x0 + sci(600), g - sci(14), x0 + sci(610), g - 1, M.STONE);               // a wall 14 high (over its step, 11)
     fresh();
     const t = U.create(world, { x: x0 + sci(170) + 0.5, y: g - 1, side: 'left', style: 'modern' });
     U.walk(t, 1);
@@ -89,7 +89,7 @@ const fresh = () => { world.troops = []; world.grenades = []; };
     let slopeAir = 0;
     run(5, () => { if (!s.onGround) slopeAir += 1; });
     const downSlope = s.y === g - 1 && s.x > x0 + sci(440);
-    // (and at the wall 12 high)
+    // (and at the wall 14 high)
     fresh();
     const w = U.create(world, { x: x0 + sci(560) + 0.5, y: g - 1, side: 'left' });
     U.walk(w, 1);
@@ -97,7 +97,7 @@ const fresh = () => { world.troops = []; world.grenades = []; };
     await view('troop-walk', x0 + sc(260), g - sc(30), 7);
     // (stopped short of a wall: its middle at most its half less a cell from it - 2 at k = 1, 0 at k = 4)
     check(Math.abs(top - U.WALK) < sc(0.5) && upStep && offLedge && airTicks <= 2 && stoppedAt < x0 + sci(330) - (U.HALF - 1) && downSlope && slopeAir <= 2 && w.vx === 0 && w.x < x0 + sci(600) - (U.HALF - 1) && w.y === g - 1,
-      `a trooper walks at its pace (${top.toFixed(1)} cells/s, about 3 m/s), up a step 8 high (${upStep}) and down off a 5-cell ledge (${offLedge}) without leaving the ground (${airTicks} ticks in the air), stopped by a wall over its step (${(x0 + sci(330) - stoppedAt).toFixed(0)} cells off it); down a 30-degree slope keeping to the ground (${downSlope}, ${slopeAir} ticks in the air); a wall 12 high stops it (${(x0 + sci(600) - w.x).toFixed(0)} cells off it)`);
+      `a trooper walks at its pace (${top.toFixed(1)} cells/s, about 3.7 m/s), up a step 8 high (${upStep}) and down off a 5-cell ledge (${offLedge}) without leaving the ground (${airTicks} ticks in the air), stopped by a wall over its step (${(x0 + sci(330) - stoppedAt).toFixed(0)} cells off it); down a 30-degree slope keeping to the ground (${downSlope}, ${slopeAir} ticks in the air); a wall 14 high stops it (${(x0 + sci(600) - w.x).toFixed(0)} cells off it)`);
   }
 }
 
@@ -238,18 +238,20 @@ const fresh = () => { world.troops = []; world.grenades = []; };
 
 // 4c. Over a gap (the user's sinkholes, 2026-12-06: troopers have to jump them, the planned rule - the
 // jump weakens with the water's depth): told across a pit, it finds the way over it with a jump and
-// makes it - on dry ground one three-quarters of its reach, and wading to its waist one three-quarters of
+// makes it - on dry ground one two-thirds of its reach, and wading to its waist one two-thirds of
 // its reach there; one wider than its reach, no way round, is no way: it stops on the near side; with a
 // plank over it, it walks the plank. Forty times over a pit its whole reach wide, it misjudges a few
 // (one in four at its whole reach) and falls short - into the pit's water, and swims out alive and goes
-// on; forty times over one three-quarters of it, never. (Stopped short of a pit it cannot cross, it stands
+// on; forty times over one two-thirds of it, never. (Stopped short of a pit it cannot cross, it stands
 // at its edge, its back foot on the lip, as at a ledge)
 {
   const S = site(sci(700));
   if (!S) check(false, 'a stretch of the wilds for the pits');
   else {
     const { x0, g } = S, H = U.HEIGHT, E = x0 + sci(330);
-    const reachAt = (n) => { const f = 1 - U.WADE_SLOW * n / H; return Math.floor(U.WALK * f * 2 * (sc(64) / Math.sqrt((PW.SCALE && PW.SCALE.unit) || 1)) * f / (PW.GRAVITY || sc(260)) + 0.4); };
+    // (sure: under MISJUDGE_FROM of its reach - 0.7 since the user's 2026-12-06 nimbler men, the sinkholes as hard)
+    const SURE = 0.65;
+    const reachAt = (n) => { const f = 1 - U.WADE_SLOW * n / H; return Math.floor(U.WALK * f * 2 * (U.JUMP ?? sc(64) / Math.sqrt((PW.SCALE && PW.SCALE.unit) || 1)) * f / (PW.GRAVITY || sc(260)) + 0.4); };
     const waist = Math.floor(H / 2), dryReach = reachAt(0), wetReach = reachAt(waist);
     // (the course: stone, a basin `depth` deep its sides shelving a row a column, a pit w wide at E, full
     // of water in the basin, a plank over it if asked)
@@ -273,15 +275,15 @@ const fresh = () => { world.troops = []; world.grenades = []; };
       for (let k = 0; k < 60 * 30 && t.route; k += 1) { U.step(world, DT); world.tick += 1; lowest = Math.max(lowest, t.y); }
       return { planned: !!(r && r.reached), jump: !!(r && r.legs.some((l) => l.mode === 'jump')), there: Math.abs(t.x - E - from - 0.5) < 2, fell: lowest > g + depth, alive: !t.dead && t.hp === 100, x: t.x };
     };
-    lay(0, Math.floor(dryReach * 0.75));
+    lay(0, Math.floor(dryReach * SURE));
     const dry = cross(0, sci(120));
-    lay(waist, Math.floor(wetReach * 0.75));
+    lay(waist, Math.floor(wetReach * SURE));
     const wet = cross(waist, sci(60));
     lay(0, dryReach + 2);
     const wide = cross(0, sci(120));
-    lay(0, Math.floor(dryReach * 0.75), true);
+    lay(0, Math.floor(dryReach * SURE), true);
     const plank = cross(0, sci(120));
-    // (forty a pit its whole reach wide, wading; forty one three-quarters of it)
+    // (forty a pit its whole reach wide, wading; forty one two-thirds of it)
     const many = (w) => {
       lay(waist, w);
       const m0 = U.stats.misjudged || 0, out = { misjudged: 0, fell: 0, there: 0, alive: 0 };
@@ -289,11 +291,11 @@ const fresh = () => { world.troops = []; world.grenades = []; };
       out.misjudged = (U.stats.misjudged || 0) - m0;
       return out;
     };
-    const full = many(wetReach), easy = many(Math.floor(wetReach * 0.75));
+    const full = many(wetReach), easy = many(Math.floor(wetReach * SURE));
     const say = (c) => `${c.jump ? 'a jump planned' : c.planned ? 'a way without a jump' : 'no way'}, ${c.there ? 'there' : `stopped ${(c.x - E).toFixed(0)} from the lip`}${c.fell ? ', FELL IN' : ''}`;
     check(dry.jump && dry.there && !dry.fell && wet.jump && wet.there && !wet.fell && !wide.planned && !wide.fell && wide.x - U.HALF < E + 1 && plank.planned && !plank.jump && plank.there
       && full.misjudged >= 4 && full.misjudged <= 16 && full.fell >= full.misjudged && full.alive === 40 && full.there === 40 && easy.misjudged === 0 && easy.fell === 0 && easy.there === 40,
-      `over a gap: its reach ${dryReach} cells on dry ground, ${wetReach} wading to its waist (${waist} deep); a dry pit ${Math.floor(dryReach * 0.75)} wide: ${say(dry)}; wading, one ${Math.floor(wetReach * 0.75)} wide: ${say(wet)}; one ${dryReach + 2} wide: ${say(wide)}; with a plank over it: ${say(plank)}; forty over one ${wetReach} wide (its whole reach) wading: ${full.misjudged} misjudged, ${full.fell} fell in, ${full.there} got there, ${full.alive} alive; forty over one ${Math.floor(wetReach * 0.75)} wide: ${easy.misjudged} misjudged, ${easy.fell} fell in, ${easy.there} got there`);
+      `over a gap: its reach ${dryReach} cells on dry ground, ${wetReach} wading to its waist (${waist} deep); a dry pit ${Math.floor(dryReach * SURE)} wide: ${say(dry)}; wading, one ${Math.floor(wetReach * SURE)} wide: ${say(wet)}; one ${dryReach + 2} wide: ${say(wide)}; with a plank over it: ${say(plank)}; forty over one ${wetReach} wide (its whole reach) wading: ${full.misjudged} misjudged, ${full.fell} fell in, ${full.there} got there, ${full.alive} alive; forty over one ${Math.floor(wetReach * SURE)} wide: ${easy.misjudged} misjudged, ${easy.fell} fell in, ${easy.there} got there`);
   }
 }
 

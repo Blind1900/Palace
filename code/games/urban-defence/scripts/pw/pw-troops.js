@@ -45,12 +45,14 @@
   const PRONE_HALF = uci(12);
   const PRONE_BUMP = uci(3);
   // (N110, the user's: twice the pace it had - walking, crouched and climbing alike - and as quick
-  // to it and to a stop)
-  const WALK = sc(44);          // cells/s (about 3 m/s: a jog)
-  const CROUCH_WALK = sc(20);
+  // to it and to a stop. And the user's, 2026-12-06: a bit more agile and nimble - a fifth again,
+  // walking, crouched, climbing and swimming, quicker off the mark and to a stop; crawling as slow;
+  // still under a tank's top speed, so the tanks lead their men)
+  const WALK = sc(52);          // cells/s (about 3.7 m/s: a quick run in kit)
+  const CROUCH_WALK = sc(24);
   const CRAWL = sc(8);          // cells/s crawling, lying (about 0.6 m/s)
-  const CLIMB = sc(28);         // cells/s up or down a ladder
-  const SWIM = sc(9);
+  const CLIMB = sc(34);         // cells/s up or down a ladder
+  const SWIM = sc(11);
   // (wading - the user's rule, 2026-12-06: slowed walking through water, the deeper the slower: of its
   // pace it loses WADE_SLOW x the water's depth over its height standing (t.deep); it wades to its chest,
   // WADE_TO of its height, and swims deeper; crouched or lying in water over its knees, KNEE_DEEP, it
@@ -61,12 +63,14 @@
   // rule, the planned one). A jump over more than MISJUDGE_FROM of its reach falls short now and then,
   // MISJUDGE_MOST of them at its whole reach - SHORT of its way and height; and a way round no longer
   // than JUMP_RISK more it takes instead - see plan)
-  const MISJUDGE_FROM = 0.8, MISJUDGE_MOST = 0.25, SHORT = 0.8;
-  const ACCEL = sc(320), BRAKE = sc(440), AIR_ACCEL = sc(40);   // cells/s^2
-  const JUMP = sc(64) / Math.sqrt(UNIT);   // cells/s up: half a metre's jump (a body's: its height over the unit scale too)
-  // (the world's, not the body's: 5 at ?scale=2 as before the units shrank - the user's (a), 2026-12-06,
-  // so every rise the land and the buildings were made for stays walkable to the smaller man)
-  const STEP_UP = sci(9);       // cells it steps straight up, room for its head over it
+  // (misjudged from 0.7 of its reach - the user's, 2026-12-06, with the longer jump: the sinkholes kept
+  // as hard as they were)
+  const MISJUDGE_FROM = 0.7, MISJUDGE_MOST = 0.25, SHORT = 0.8;
+  const ACCEL = sc(400), BRAKE = sc(540), AIR_ACCEL = sc(60);   // cells/s^2
+  const JUMP = sc(73) / Math.sqrt(UNIT);   // cells/s up: a 0.75 m jump (a body's: its height over the unit scale too)
+  // (the world's, not the body's - the user's (a), 2026-12-06, so every rise the land and the
+  // buildings were made for stays walkable to the smaller man - and a knee-high step more, nimble)
+  const STEP_UP = sci(11);      // cells it steps straight up, room for its head over it
   const STEP_DOWN = uci(6);     // cells it steps down without leaving the ground
   const CRAWL_UP = uci(3), CRAWL_DOWN = uci(4);   // ... crawling
   const MAX_FALL = sc(320);     // cells/s
@@ -794,6 +798,9 @@
       else if (t.crouch && clear(world, t.x, t.y, HEIGHT)) t.crouch = false;
       const dx = w.x + 0.5 - t.x;
       if (Math.abs(dx) < 0.8 || Math.sign(dx) !== w.dir) { r.at += 1; if (!r.legs[r.at]) t.walk = 0; return; }
+      // (its last leg: braking in time to stop at its end, not past it - at the nimbler pace it ran on
+      // its stop's length past where it was told, off a lip it was to stand at the edge of)
+      if (!r.legs[r.at + 1] && t.vx * w.dir > 0 && Math.abs(dx) <= (t.vx * t.vx) / (2 * BRAKE) + 0.3) { t.walk = 0; return; }
       t.walk = w.dir;
       return;
     }
@@ -1466,7 +1473,7 @@
   function walk(t, dir) { t.route = null; stopDrill(t); t.walk = Math.sign(dir); if (dir) { t.climbing = false; t.wantUp = 0; } }
 
   PW.troops = { create, step, draw, frameOf, walk, goTo, plan, underground, inBore, fire, throwGrenade, reload, drill, stopDrill, items, select, use, work, hurt, blast, touches, struck, target, tool, key, click, release, hold, held: () => held, stats, warn, warnZone, fallZone,
-    clear, blocks, HEIGHT, CROUCH, HALF, WALK, STEP_UP, STEP_DOWN, FALL_SAFE, SAFE_DROP, HP, MAG, GRENADES, DIG_HARD, DRILL_H, SHAFT_W, UNITS,
+    clear, blocks, HEIGHT, CROUCH, HALF, WALK, JUMP, STEP_UP, STEP_DOWN, FALL_SAFE, SAFE_DROP, HP, MAG, GRENADES, DIG_HARD, DRILL_H, SHAFT_W, UNITS,
     lieDown, getUp, canLie, inArc, muzzle, heightOf, halfOf, PRONE, PRONE_HALF, CRAWL, PRONE_DOWN, PRONE_UP, PRONE_TURN, PRONE_SPREAD, PRONE_AIM_UP, PRONE_AIM_DOWN,
     SWIM, WADE_SLOW, WADE_TO, KNEE_DEEP };
 })();

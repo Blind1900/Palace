@@ -702,10 +702,22 @@
       if (!b || !b.body) continue;
       PW.troops.warn(world, b);
       const z = PW.troops.fallZone(b);
-      if ((world.troops || []).some((mm) => !mm.dead && mm.side === t.side && mm.x >= z.x0 && mm.x <= z.x1 && mm.y >= z.y0 && mm.y <= z.y1)) hold = true;
+      if (menIn(world, t, z)) hold = true;
+      // (and the buildings standing where it comes down: it brings them down with it - said to be
+      // coming down too, and their men out from under them first. A tank shoved a town's tower over
+      // with none of its men by it, and its wreck shoved the barn beside it over on ten of them inside
+      // - the nimbler men of 2026-12-06 ahead of their tanks, seed 7 at ?scale=2)
+      for (const nb of world.buildings) {
+        if (!nb || !nb.body || nb.ruined || seen.has(nb.id) || nb.body.right < z.x0 || nb.body.left > z.x1 || nb.body.top > z.y1 || (nb.ground ?? nb.body.bottom) < z.y0) continue;
+        seen.add(nb.id);
+        PW.troops.warn(world, nb);
+        if (menIn(world, t, PW.troops.fallZone(nb))) hold = true;
+      }
     }
     return hold;
   }
+  // (its own side's men in zone z)
+  const menIn = (world, t, z) => (world.troops || []).some((mm) => !mm.dead && mm.side === t.side && mm.x >= z.x0 && mm.x <= z.x1 && mm.y >= z.y0 && mm.y <= z.y1);
   function ram(world, t) {
     const fr = world.fragments, dir = Math.sign(t.v);
     if (!fr || !fr.crush || !dir) return;
