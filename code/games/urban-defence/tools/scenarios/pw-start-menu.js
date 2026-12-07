@@ -80,7 +80,7 @@ if (!m) return { checks, shots };
 // (33472: the geometry batch's UI sizes - small 33472, medium 50176, large 66944 old cells;
 // the old 24064 predates the +39% width)
 const WF = (PW.SCALE && PW.SCALE.world) || 1;
-check(pwApp.world.width === (WF > 1 ? Math.max(PW.CHUNK, Math.round(33472 / WF / PW.CHUNK) * PW.CHUNK) : 33472), `the small map (${pwApp.world.width} wide, ${pwApp.world.height} tall)`);
+check(pwApp.world.width === Math.max(PW.CHUNK, Math.round(33472 / WF / PW.CHUNK) * PW.CHUNK), `the small map (${pwApp.world.width} wide, ${pwApp.world.height} tall)`);
 check(m.human === 'right' && m.sides.right.style === 'asian', `you hold the right side, in R (${m.human}, ${m.sides.right.style})`);
 const hud = document.querySelector('#gm-top [data-info] .side');
 check(!!hud && /RIGHT · R \(YOU\)/.test(hud.textContent), `the HUD names the side by its letter (${hud ? hud.textContent : '-'})`);

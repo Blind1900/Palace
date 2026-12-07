@@ -62,7 +62,7 @@
         // floor at row 892 there, the ground under it 260 deep, the rim walls topping at 226 with
         // 150 rows of sky headroom. At scale 1 the height is 2304: the same shape, rows doubled)
         world = SC.world > 1 ? PW.createWorld(chunks((opts.width || 50176) / SC.world), chunks(4032 / SC.world))
-          : PW.createWorld(opts.width || 50176, 2304);
+          : PW.createWorld(chunks(opts.width || 50176), 2304);
         world.random = PW.createRandom(seed + 99);
         world.effects = [];
       } },
