@@ -1843,6 +1843,42 @@
         mergeTouching(line);
         return core;
       }
+      // STEP-H idiom for a RUNTIME core (PS's 2026-12-07 ruling): a core a town GROWS mid-match
+      // can sit well above the deep line, or its eased approach can cross its own building's
+      // works - and the splice below would haul the line up into the building's bed, where
+      // layColumn rightly refuses to carve the lanes through the foundation (N155), leaving the
+      // lane rows as the building's cells or earth (seed 3's x1343 building over the x1351
+      // approach: the sm lane dead there, unfixable by paint or re-carve). Such a core joins
+      // RISER-FED instead, exactly as a mountain outpost does: the line stays where it is, its
+      // carve intact, and a short junction riser climbs from it to the core's connector.
+      const lineY = line.ys[Math.max(0, Math.min(line.ys.length - 1, x - line.x0))];
+      let crossesWorks = false;
+      for (let cx = x - (SPAN + RAMP); cx <= x + (SPAN + RAMP) && !crossesWorks; cx += 1) {
+        if (Math.abs(cx - x) <= SPAN || cx < 1 || cx >= W - 1) continue;   // the core's own socket is its to take
+        for (let cy = Math.min(y, lineY) - 1; cy <= Math.max(y, lineY) + BORE; cy += 1) {
+          if (buildingOwned(cx, cy)) { crossesWorks = true; break; }   // any building's works in the ramp's path (its own socket excepted above)
+        }
+      }
+      if (Math.abs(y - lineY) > RAMP + SPAN || crossesWorks) {
+        // Riser-fed: this core is NOT an in-line bed (undo the push above), and a junction
+        // riser joins it to the line below - placed clear of works/tunnels/voids by PS's
+        // corridor rule, carrying layRiser's hardware (tTop/tBot) from birth.
+        line.cores = line.cores.filter((c) => c !== core);
+        stats.cores -= 1;
+        const top = y + Li(6);
+        const okAt = (rx) => (PW.stability && PW.stability.corridorOK
+          ? PW.stability.corridorOK(world, rx, top, rx, line.ys[Math.max(0, Math.min(line.ys.length - 1, rx - line.x0))], { owners: [line.owner, building || 0] }).ok
+          : true);
+        let rx = x;
+        for (let step = 0; step <= SPAN && !okAt(rx); step += Li(4)) {
+          if (okAt(x + step)) { rx = x + step; break; }
+          if (okAt(x - step)) { rx = x - step; break; }
+        }
+        addSpan({ x0: rx - HALF, x1: rx + HALF, y0: top - Li(8), y1: top + Li(12), building: building || 0 });
+        line.risers.push(layRiser(line, { x: rx, y: top, kind: 'core', flow: 'in', building: building || 0, resource: null }));
+        refreshLanes(line);
+        return core;
+      }
       // Mid-run: the stretch around it is taken up and re-laid through its connectors. The
       // window reaches the NEIGHBOURING cores when they stand close, so the N37 shelf
       // between beds is actually rewritten - a window narrower than the shelf left the old

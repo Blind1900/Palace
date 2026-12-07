@@ -44,14 +44,21 @@ await view('rp-hole', wx, b.ground - sci(40), 4);
   const vents = (b.vents && b.vents.list) || [];
   const flagged = vents.filter((v) => PW.getFlags(world, v.x, v.roof) & PW.FLAG.VENT).length;
   let puffs = 0;
+  // (the user's option a, 2026-12-07: NO vent fan - PS shelved it - so the work's gas is not
+  // funnelled to the flagged vent columns; it rises buoyantly and leaves over the ROOF. The
+  // check counts the plume over the building's roof SPAN, above its top: the gas going out, as
+  // N98 asks, whatever column it climbs. The vents are still flagged as the drawn outlets - the
+  // first check holds - but the plume no longer has to stand right over them.)
+  const roofTop = b.body.top;
   // (smoke is an effect - its own pool since PS's af91000: walked with both through scan)
   P.scan((i) => {
     if (!(P.flags[i] & F.SMOKE)) return;
-    if (vents.some((v) => Math.abs(P.px[i] - v.x) < sci(30) && P.py[i] < v.y + sci(2) && P.py[i] > v.y - sci(120))) puffs += 1;
+    if (P.px[i] >= b.body.left - sci(10) && P.px[i] <= b.body.right + sci(10)
+      && P.py[i] < roofTop + sci(2) && P.py[i] > roofTop - sci(140)) puffs += 1;
   });
   check(vents.length >= 1 && flagged === vents.length && world.vents && world.vents.size >= vents.length,
     `its roof has vents (${vents.map((v) => `${v.x},${v.roof}`).join(' ')}), each flagged the air's outlet`);
-  check(puffs > 0, `the work's gas rises out of them as the crews work (${puffs} puffs over the roof)`);
+  check(puffs > 0, `the work's gas rises over its roof as the crews work (${puffs} plume cells over the roof span)`);
   if (vents[0]) await view('n98-vent', vents[0].x, vents[0].y - sci(30), 5);
 }
 
