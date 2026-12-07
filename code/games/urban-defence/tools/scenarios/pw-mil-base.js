@@ -99,18 +99,22 @@ eng.manual = true;   // (as in a match: its levels bought - it stays at its firs
 // plan over - on the re-rolled world the first non-mountain drop sat 113 cells off a lake
 // shore at a 50-row fall, the level-2 main's plan found no footing, and the base stood at
 // level 1 for ever - the level-up check reads the engine, the siting is the scenario's)
+// (dry, and no CLIFF or lake-shore fall across the main's own reach - a steep local drop is
+// what starved the level-2 plan, not gentle roll; the old 'flat within sci(18) over sci(260)'
+// was too strict and found nothing at scale 1 where the open country rolls more)
 const roomAt = (x) => {
-  let lo = Infinity, hi = -Infinity;
-  for (let d = -sci(260); d <= sci(260); d += sci(8)) {
+  let prev = null;
+  for (let d = -sci(140); d <= sci(140); d += sci(8)) {
     const xx = Math.max(2, Math.min(world.width - 3, x + d)), g = world.groundTop[xx];
     if ((PW.get(world, xx, g) & 63) === M.WATER) return false;
-    lo = Math.min(lo, g); hi = Math.max(hi, g);
+    if (prev !== null && Math.abs(g - prev) > sci(30)) return false;   // a cliff/shore within the works
+    prev = g;
   }
-  return hi - lo <= sci(18);
+  return true;
 };
-for (let k = 0; k < 24 && !base; k += 1) {
-  const x = Math.round(layout.sites[0].x1 + sci(1400) + k * sci(160));
-  if (!roomAt(x)) continue;
+for (let k = 0; k < 48 && !base; k += 1) {
+  const x = Math.round(layout.sites[0].x1 + sci(900) + k * sci(120));
+  if (x > world.width - sci(1200) || !roomAt(x)) continue;
   const r = eng.drop(x, 'military', 'modern', 'left');
   if (r && r.city && r.city.setting !== 'mountain') base = r.city;
 }
