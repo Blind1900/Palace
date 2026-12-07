@@ -201,7 +201,7 @@
         region.scan = { x0, x1, y0, y1, bw, bh, top, y: y1, reach: new Uint16Array(bw * bh).fill(FAR), out: [], rr: new Uint8Array(bw),
           hr: new Uint8Array(bw), hb: new Uint8Array(bw),
           faceY: undefined, faces: undefined, linked: undefined, queue: undefined, head: undefined, seedK: undefined, finK: undefined,
-          sagging: undefined, done: undefined, slender: undefined, slenderDone: undefined };
+          held: undefined, fresh: false, sagging: undefined, done: undefined, slender: undefined, slenderDone: undefined };
       }
       stats.stage = `scan ${region.scan.bw}x${region.scan.bh}`;
       const { x0, x1, y0, y1, bw, bh, reach, out, rr } = region.scan;
@@ -292,15 +292,20 @@
       // reach - are worked through CELLS_PER_TICK cells a tick between them, like the scan)
       stats.stage = `link ${bw}x${bh}`;
       const sc = region.scan, n = bw * bh;
-      if (!sc.linked) { sc.linked = new Uint8Array(n); sc.queue = []; sc.head = 0; sc.seedK = 0; sc.finK = 0; }
-      const { linked, queue } = sc;
+      // (held: what was solid ground as the box was first followed out - ground laid in it after, as
+      // the works pack a building's new bed while the look goes on over a few ticks, was never followed
+      // out, and is not what this look judges: the box is looked at afresh for it - see fresh)
+      if (!sc.linked) { sc.linked = new Uint8Array(n); sc.held = new Uint8Array(n); sc.queue = []; sc.head = 0; sc.seedK = 0; sc.finK = 0; }
+      const { linked, queue, held } = sc;
       let left = CELLS_PER_TICK;
       if (sc.seedK < n) {
         const end = Math.min(n, sc.seedK + left);
         left -= end - sc.seedK;
         for (let k = sc.seedK; k < end; k += 1) {
           const x = x0 + (k % bw), y = y0 + ((k / bw) | 0), i = y * W + x;
-          if (reach[k] === FAR || !holds(i, x, y)) continue;
+          const h = holds(i, x, y);
+          if (h) held[k] = 1;
+          if (reach[k] === FAR || !h) continue;
           if (y === y1 || x === x0 || x === x1 || !judged(i, x, y)) { linked[k] = 1; queue.push(k); }
         }
         sc.seedK = end;
@@ -327,7 +332,12 @@
         for (let k = sc.finK; k < end; k += 1) {
           if (linked[k] || reach[k] === FAR) continue;
           const x = x0 + (k % bw), y = y0 + ((k / bw) | 0), i = y * W + x;
-          if (holds(i, x, y) && judged(i, x, y)) { out.push(i); reach[k] = FAR; }
+          if (holds(i, x, y) && judged(i, x, y)) {
+            // (laid since: a re-founded tower's bed packed down to the rock under a crater, k = 1 seed
+            // 7, half laid as the look followed the box out - 5000 cells of it broke loose as cut off)
+            if (!held[k]) { sc.fresh = true; continue; }
+            out.push(i); reach[k] = FAR;
+          }
         }
         sc.finK = end;
         if (sc.finK < n) return -1;
@@ -356,7 +366,13 @@
       const until = Math.min(out.length, region.scan.done + BREAKS_PER_TICK);
       // (still ground that can break: something else - a rising core, a landing piece - may have
       // taken the cell since it was looked at)
-      for (; region.scan.done < until; region.scan.done += 1) { const i = out[region.scan.done], x = i % W, y = (i / W) | 0; if (judged(i, x, y)) breakLoose(x, y, mat[i]); }
+      // (and not ground laid there since the box was followed out: see held)
+      const heldThen = region.scan.held;
+      for (; region.scan.done < until; region.scan.done += 1) {
+        const i = out[region.scan.done], x = i % W, y = (i / W) | 0;
+        if (heldThen && !heldThen[(y - y0) * bw + x - x0]) { region.scan.fresh = true; continue; }
+        if (judged(i, x, y)) breakLoose(x, y, mat[i]);
+      }
       if (region.scan.done < out.length) return -1;
       // Slender columns (see SLENDER), where ground just broke away - round it and up over it: row
       // by row from the top, each run of natural ground with open air at both its ends stands as
@@ -439,6 +455,8 @@
       }
       // (and the ruins in and over it, and their panels: see panels)
       loose(x0, region.scan.top - PANEL_UP, x1, y1);
+      // (ground laid in it while it was looked at: looked at again, as it now is - see held)
+      if (region.scan.fresh) disturb(x0, y0, x1, y1);
       region.scan = null;
       return out.length;
     }
