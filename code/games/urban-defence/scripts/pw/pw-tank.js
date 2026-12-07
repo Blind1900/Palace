@@ -621,8 +621,10 @@
       // its tank waiting for them. A man walked in under one from 48 behind its trunk as it went over,
       // the tank already braking: seed 3 at ?scale=2)
       const z = { x0: dir > 0 ? rx - back : rx - tall - sc(30), x1: dir > 0 ? rx + tall + sc(30) : rx + back, y0: row - tall - sc(20), y1: row + sc(60), keepOut: true };
-      if (PW.troops && PW.troops.warnZone) PW.troops.warnZone(world, `tree ${rx},${row}`, z, Math.ceil(60 * (Math.sqrt(2 * tall / G) + 0.5)));
-      return world.troops.some((m) => !m.dead && m.side === t.side && m.x >= z.x0 && m.x <= z.x1 && Math.abs(m.y - row) < sc(60));
+      const NEAR = sc(24);
+      const held = world.troops.some((m) => !m.dead && m.side === t.side && m.x >= z.x0 - NEAR && m.x <= z.x1 + NEAR && Math.abs(m.y - row) < sc(60));
+      if (!held && PW.troops && PW.troops.warnZone) PW.troops.warnZone(world, `tree ${rx},${row}`, z, Math.ceil(60 * (Math.sqrt(2 * tall / G) + 0.5)));
+      return held;
     }
     return false;
   }
