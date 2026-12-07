@@ -93,7 +93,14 @@ hurt.game = { side: 'right', kind: 'tank', order: { type: 'auto' }, goal: null, 
 hurt.hp = (PW.tanks.ARMOUR || 100) * 0.26;   // (under the commander's 0.3 - and a hit or two from gone)
 // (a tank to face it: a man in reach went down to its gun before the fight was looked at)
 // (a man to face it, who stands the 4 s - and whose rifle does not finish the hurt tank first)
-const foeT = PW.troops.create(world, { x: hx - dirR * sci(200) + 0.5, y: ground(hx - dirR * sci(200)) - 1, side: 'left', style: 'modern', facing: dirR });
+// (the foe stands LEVEL with the hurt tank so the commander reads it at its own height - on PS's
+// unit-fix world a left town's farm banked soil ~100 rows up under the old fixed -200 spot (11525),
+// setting the foe 117 rows above the tank, and the fallback never fired. Walk in from -200 toward
+// the tank to the first unowned spot level with it (sci(12), as levelHere), capped at sci(140) off
+// so its rifle does not finish the 0.26-armour tank first - PS's known-good distance.)
+let foX = hx - dirR * sci(200);
+for (let k = 0; k < 3 && (PW.getOwner(world, Math.round(foX), ground(Math.round(foX))) || Math.abs(ground(Math.round(foX)) - ground(hx)) > sci(12)); k += 1) foX += dirR * sci(20);
+const foeT = PW.troops.create(world, { x: Math.round(foX) + 0.5, y: ground(Math.round(foX)) - 1, side: 'left', style: 'modern', facing: dirR });
 foeT.hp = 1e6;
 // (looked at as the commander looks - every look or two - until it has fallen back, 4 s at most:
 // hurt that badly, a hit or two more ends it)
