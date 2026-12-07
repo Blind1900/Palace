@@ -37,9 +37,15 @@
     // stand on the mid slope, not cut into the edge walls: a site terrace inside the band cut
     // the wall off and the grade pass combed the rim down from its plateau)
     const baseWidth = 2600, neutralWidth = 1500, margin = Math.max(420, Math.round(W * 0.062) + 150);
-    const wild = (W - 2 * margin - 2 * baseWidth - 3 * neutralWidth) / 4;
+    // (a pond strip reserved between the rim margin and each end base: the pond's bowl floods
+    // ASYMMETRICALLY - its rim side is the valley wall, so the water runs inboard, ~500 cells
+    // past the carve - and with the base starting at the margin the pond stood ON the site's
+    // rear corner. plan() reads water at ground and refuses the lot, so each base silently
+    // lost its rear farm - basePlan's barn, the five-farm floor of pw-fields)
+    const POND_STRIP = 900;
+    const wild = (W - 2 * (margin + POND_STRIP) - 2 * baseWidth - 3 * neutralWidth) / 4;
     const sites = [];
-    let cursor = margin;
+    let cursor = margin + POND_STRIP;
     const push = (kind, width, side) => {
       const jitter = kind === 'base' ? 0 : Math.round(random.range(-0.12, 0.12) * wild);
       sites.push({ kind, side, x0: cursor + jitter, x1: cursor + jitter + width,
@@ -223,8 +229,19 @@
     // into the cliff holds no basin at all (seed 7's left pond at 502: left = right, zero wet
     // columns, and the base's PUMP vanished with it - pw-pipes' missing riser).
     const RIMB = Math.round(W * 0.062) + 260;
-    lakes.push({ x: Math.max(sites[0].x0 - 170, RIMB), half: 180, depth: 48, pond: true });   // (170 old cells off the site edge - the pre-batch working distance: the offset rode margin*0.5 and the rim margin grew five-fold, so the ponds moved ~1000 cells from their farms and the water roots could not reach them inside the suites' minute - PS's farm probe, three of four farms dry)
-    lakes.push({ x: Math.min(sites[sites.length - 1].x1 + 170, W - RIMB), half: 180, depth: 48, pond: true });
+    // (600 old cells off the site edge: near enough that the farms' wells read the pond as
+    // theirs from the start - LAKE_REACH, the fix for PS's three-dry-farms probe; the offset
+    // rode margin*0.5 before and the rim margin's five-fold growth had carried the ponds
+    // ~1000 cells out of reach. NOT nearer than 600: the pond kept its old 180-cell half
+    // while the sites shrank 3.5-fold, and at 170 it sat fat across the base's outer flank,
+    // where the fields march and the second farm's outbuilding goes - each base lost a farm
+    // and pw-fields' five-farm floor broke)
+    // (depth 90, the zone lakes' deep-bowl cure: the strip lies on the valley's rising slope,
+    // and a 48-deep bowl there left a zero-width basin - the water ran off the downhill lip,
+    // the ponds read dry, no pump could site and the bases' water never flowed. The silt
+    // clamp still caps the real depth at wading)
+    lakes.push({ x: Math.max(sites[0].x0 - 500, RIMB), half: 180, depth: 90, pond: true });
+    lakes.push({ x: Math.min(sites[sites.length - 1].x1 + 500, W - RIMB), half: 180, depth: 90, pond: true });
     // N136 (the user's, 2026-11-24): two or three more lakes by the map's size, in the open country
     // between the bases and the neutral towns (and on a large map one more in the middle reach): each
     // 300-700 across, clear of the mountains and the hills' crests (drawn from hashes - the layout's
