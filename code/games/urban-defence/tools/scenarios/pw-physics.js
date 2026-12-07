@@ -268,15 +268,23 @@ check(movingAfter && restFar, `what waits on a wreck to come to rest can ask (st
     const rubble = flanksOf(M.DEBRIS, rx, (x) => rBase.get(x));
     check(rubble.h > sc(15) && rubble.flanks.every((a) => a >= 28 && a <= 42), `rubble poured in a stream from high up heaps at its angle of repose (${rubble.text}; broken rubble about 37)`);
   }
-  const lake = layout.lakes.slice().sort((a, b) => b.half - a.half)[0];
+  // (the widest lake holding water over its middle - a record with none there is passed by: seed 3's
+  // re-rolled world, WGM's 2026-12-06 pond strip, has one 150 wide with no shores and no water)
+  const midOf = (l) => Math.round(Number.isFinite(l.left) && Number.isFinite(l.right) && l.right > l.left ? (l.left + l.right) / 2 : l.x);
+  const lake = layout.lakes.filter((l) => id(midOf(l), world.groundTop[midOf(l)]) === M.WATER).sort((a, b) => b.half - a.half)[0];
   if (lake) {
     // (over the middle of its water - its shores, left and right, where its record has them: an added
     // lake's x, WGM's 2026-12-06 slots, stands at its left end, and the drops landed on the dry bank)
-    const lx = Math.round(Number.isFinite(lake.left) && Number.isFinite(lake.right) && lake.right > lake.left ? (lake.left + lake.right) / 2 : lake.x), level = world.groundTop[lx];
+    const lx = midOf(lake), level = world.groundTop[lx];
     touched.push([lx, lake.half + sci(600)]);
     const water0 = pwApp.countWater() + drunk();
     // (each a block 20 across and 10 deep, 60 over the water - its cells, n)
     const y0 = level - sci(60), y1 = y0 + sci(10), n = sci(20) * sci(10);
+    // (the water's depth under the debris' drop, measured - its columns' mean: the lakes are wadeable
+    // now, about 6 deep at the most - the user's cap - so the bed lies 6 down, not the 20 asked before)
+    let wetRows = 0;
+    for (let x = lx - sci(30); x < lx - sci(30) + sci(20); x += 1) for (let y = world.groundTop[x]; y < world.height && id(x, y) === M.WATER; y += 1) wetRows += 1;
+    const depth = wetRows / sci(20);
     for (let y = y0; y < y1; y += 1) for (let x = lx - sci(30); x < lx - sci(30) + sci(20); x += 1) PW.set(world, x, y, M.DEBRIS);
     for (let y = y0; y < y1; y += 1) for (let x = lx + sci(10); x < lx + sci(10) + sci(20); x += 1) PW.set(world, x, y, M.ASH);
     // (and tree debris: wood splinters, lighter than water, and leaves come down onto it)
@@ -284,19 +292,21 @@ check(movingAfter && restFar, `what waits on a wreck to come to rest can ask (st
     for (let y = y0; y < y1; y += 1) for (let x = lx + sci(40); x < lx + sci(40) + sci(20); x += 1) PW.set(world, x, y, WOOD);
     for (let k = 0; k < 120; k += 1) P.spawn(lx - sc(60) + sc(k % 40) + 0.5, level - sc(40) - sc(Math.floor(k / 40) * 3) + 0.5, 0, sc(8), 0, PW.abgr(70, 140, 50), F.LEAF, 2);
     pwApp.stepWorld(60 * 8);
-    let deep = 0, nd = 0, high = 0, na = 0, nw = 0, wHigh = 0;
+    let deep = 0, nd = 0, under = 0, high = 0, na = 0, nw = 0, wHigh = 0;
     for (let y = level - sci(80); y < level + sci(800); y += 1) for (let x = Math.round(lx - lake.half - sci(100)); x <= lx + lake.half + sci(100); x += 1) {
       const m = PW.get(world, x, y), k = m & 63;
       // (debris that has rested a while on the bed packs down into rubble)
-      if (m === WOOD) { nw += 1; wHigh += y - level; } else if (k === M.DEBRIS || k === M.RUBBLE) { nd += 1; deep += y - level; } else if (k === M.ASH) { na += 1; high += y - level; }
+      if (m === WOOD) { nw += 1; wHigh += y - level; } else if (k === M.DEBRIS || k === M.RUBBLE) { nd += 1; deep += y - level; if (y > level) under += 1; } else if (k === M.ASH) { na += 1; high += y - level; }
     }
     deep = nd ? deep / nd : 0; high = na ? high / na : 0; wHigh = nw ? wHigh / nw : 0;
     let afloat = 0;
     // (a leaf is an effect, in its own pool: scan looks at both)
     P.scan((i) => { if (P.flags[i] & F.FLOAT) afloat += 1; });
     // (a few flakes of ash may drift off on the wind as it falls)
-    check(nd >= n && na >= Math.floor(n * 0.95) && deep > sc(20) && high < 1 && pwApp.countWater() + drunk() === water0,
-      `in a lake debris sinks to the bed and ash floats, and no water is lost (${nd} debris and rubble cells on average ${deep.toFixed(0)} cells down, ${na} ash ${(-high).toFixed(0)} cells above the surface, water ${water0} -> ${pwApp.countWater()})`);
+    // (sunk to the bed: on average half the water's depth down at least - the user's, 2026-12-06, for
+    // the 20 cells (over k) a deep lake let it sink - and all but a tenth of it under the surface)
+    check(nd >= n && na >= Math.floor(n * 0.95) && depth >= 1 && deep >= depth / 2 && under >= nd * 0.9 && high < 1 && pwApp.countWater() + drunk() === water0,
+      `in a lake debris sinks to the bed and ash floats, and no water is lost (${nd} debris and rubble cells on average ${deep.toFixed(0)} cells down in water ${depth.toFixed(1)} deep, ${under} of them under the surface, ${na} ash ${(-high).toFixed(0)} cells above the surface, water ${water0} -> ${pwApp.countWater()})`);
     check(nw >= Math.floor(n * 0.95) && wHigh < 1 && afloat >= 100,
       `tree debris floats: wood splinters lie on the surface and leaves ride it (${nw} wood cells ${(-wHigh).toFixed(0)} cells above the surface on average; ${afloat} leaves afloat, 120 dropped)`);
   }
