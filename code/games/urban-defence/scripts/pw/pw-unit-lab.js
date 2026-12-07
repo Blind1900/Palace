@@ -211,7 +211,16 @@
     timings.dug = world.tick || 0;
     // (drills left lying in the tunnels, for a trooper to pick up - as the world's are)
     if (PW.pickups) PW.pickups.placeDrills(world, PW.createRandom(seed + 727));
-    if (params.get('go') !== '0') { sentAt = world.tick || 0; send(marks.exit.x, marks.exit.y); }
+    if (params.get('go') !== '0') { sentAt = world.tick || 0; send(marks.exit.x, marks.exit.y); toExit = true; }
+  }
+  // (sent to the far plain as soon as the course is dug, a man who found no way all through - the
+  // last of it still being lined behind the miners, at ?scale=2 seed 3 its way out over the up-shaft
+  // shut for a while - and stopped as near as he got, is sent again each second till he gets there:
+  // the lab's orders, as a player's would be. Sent anywhere else, by hand, he is left be)
+  let toExit = false, labTick = 0;
+  function sendOn() {
+    if (!toExit || (labTick += 1) % 60 !== 0) return;
+    for (const t of squad) if (!t.dead && !t.route && t.arrived && Math.abs(t.x - marks.exit.x) > sci(30)) send(marks.exit.x, marks.exit.y, [t]);
   }
   // A skirmish: a squad of ours and one of theirs meet down the long hallway, each fighting on its
   // own (PW.units' sentry): spotting, firing, getting down behind the bumps, a grenade round a corner.
@@ -239,7 +248,7 @@
     if (a === 'step') stepWorld(1);
     if (a === 'routes') { showRoutes = !showRoutes; b.classList.toggle('on', showRoutes); }
     if (a === 'reset') window.location.reload();
-    if (a === 'send') send(marks.exit.x, marks.exit.y);
+    if (a === 'send') { send(marks.exit.x, marks.exit.y); toExit = true; }
     if (a === 'skirmish') { skirmish(); renderer.focus(marks.cover.x, marks.cover.y - 10, 4); }
   });
   // (N102, the user's controls, as the game's: P pauses; the trooper in hand walks while A / D or the
@@ -273,6 +282,7 @@
     const p = toWorld(event);
     drag.at = p;
     if (tool === 'go') {
+      toExit = false;
       const n = send(p.x, p.y);
       if (PW.notify) PW.notify.flash(n ? `${n} troopers on their way` : 'No way there', n ? 'good' : 'bad', 2);
     } else if (tool === 'troop') PW.troops.tool(world, p.x, p.y, event.shiftKey);
@@ -315,6 +325,7 @@
       heat.step(1);
       if (fragments) fragments.step(DT);
       PW.tanks.step(world, DT);   // (the units and their rounds step inside it - see pw-tank)
+      sendOn();
       if (stability) stability.step();
       if (air) air.step();
       if (PW.stepSmokeBursts) PW.stepSmokeBursts(world, DT);
