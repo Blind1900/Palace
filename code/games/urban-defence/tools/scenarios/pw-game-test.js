@@ -165,8 +165,11 @@ const milFor = (side, from) => {
     const edge = d > 0 ? Math.max(cap.edge.right, cap.capEdge.right) : Math.min(cap.edge.left, cap.capEdge.left);
     const x = Math.round((d === away[0] ? from : edge) + d * sci(260 + k * 110));
     const r = G.seed(m, side, 'military', x);
-    if (r.ok) return r.city;
-    if (notes[side].length < 8) notes[side].push(`${x}: ${r.note}`);
+    // (a FRESH base on the land, not a gen outpost adopted: a seed in an outpost's reach
+    // hands its mountain city back, and a perched garrison - rightly - has no way out
+    // until the tunnels come; the deploy below reads a base with a gate on the ground)
+    if (r.ok && !(r.city && r.city.main && r.city.main.variant === 'outpost')) return r.city;
+    if (notes[side].length < 8) notes[side].push(`${x}: ${r.ok ? 'an outpost adopted' : r.note}`);
   }
   return null;
 };
@@ -175,7 +178,15 @@ const lm = milFor('left', later ? later.edge.right : start.edge.right), rm = mil
 // (its main grows at the match's pace - N122's two minutes for a military seed, four times as fast
 // here: given up to a minute to stand)
 secs(20);
-for (let s = 0; s < 40 && lm && !G.bases(m, 'left').length; s += 1) secs(1);
+// (the deploy below reads the SEEDED city's own main, not a gen outpost or its mountain
+// garrison: a perched building - past the retirement - waits on the tunnels for its way out
+// ('no path down from the mountain', rightly), and bases()[0] handed the outpost back first
+// on the re-rolled world, then the variant filter picked its bunker)
+const deployable = () => {
+  const rec = lm && lm.main && lm.main.owner ? world.buildings[lm.main.owner - 1] : null;
+  return rec && !rec.underConstruction && (rec.health === undefined || rec.health >= 1) ? rec : null;
+};
+for (let s = 0; s < 40 && lm && !deployable(); s += 1) secs(1);
 const facings = (side) => world.buildings.filter((q) => q && q.type === 'military' && (q.faction ?? q.side) === side && q.canvas)
   .map((q) => q.canvas.meta.facing);
 const lf = facings('left'), rf = facings('right');
@@ -183,7 +194,7 @@ info(`military seeds: left ${lm ? lm.id : `- (${notes.left.slice(0, 4).join('; '
 check(lf.length > 0 && lf.every((f) => f === 1), `the left side's military buildings face right (${lf.join(' ') || 'none'})`);
 check(rf.length > 0 && rf.every((f) => f === -1), `the right side's military buildings face left (${rf.join(' ') || 'none'})`);
 if (lm) {
-  const b0 = G.bases(m, 'left')[0];
+  const b0 = deployable() || G.bases(m, 'left')[0];
   if (!b0) info(`no standing left base: ${world.buildings.filter((q) => q && q.type === 'military' && (q.faction ?? q.side) === 'left').map((q) => `#${q.id} health ${(q.health ?? 1).toFixed(2)}${q.underConstruction ? ' site' : ''}${q.coresOpen ? ' cores open' : ''}${q.dismantled ? ' gone' : ''}${q.canvas && q.canvas.meta && q.canvas.meta.post ? ' post' : ''}`).join(', ') || 'none'}; city ${lm.id} level ${lm.level}, notes ${(lm.notes || []).slice(-3).map((q) => q.text || q).join(' | ')}`);
   const d = b0 ? G.deploy(m, 'left', 'trooper', b0) : { ok: false, note: 'no base' };
   check(d.ok && d.unit.facing === 1, `a unit of the left side faces right (${d.ok ? d.unit.facing : d.note})`);
