@@ -1268,16 +1268,25 @@
         lines.push(line);
       }
       // The base bundles reach farther, out to the military holding the mountains.
+      // (STEP H, the user's pick, 2026-12-07, built with PS's physics half: the line no longer
+      // follows the surface up an outpost's bench face - the 90-140-row climbs put every step
+      // fitting's shaft into the fortress's own galleries, and the pipes trio's lanes died
+      // there. The bundle holds ONE DEEP LEVEL through the massif - the dive-under-towns idiom
+      // extended - and the outpost's core is fed by a vertical JUNCTION RISER from the deep
+      // line up through the rock: the same pit-intake pattern a town's main core uses, so the
+      // riser carries layRiser's hardware, tTop/tBot and delivery from birth. The outpost core
+      // is a RISER-FED taker now, never an in-line bed: it stays out of line.cores, so
+      // snapToCores cannot haul the bundle up the bench and throughAt never reads it as a
+      // carried-through bed.)
       for (const side of ['left', 'right']) {
         const line = lines.find((l) => l.side === side);
         if (!line) continue;
         const posts = [...(world.outposts || []), ...(world.bunkers || [])].filter((p) => p.side === side).map((p) => p.building);
-        const grown = [];
-        for (const b of posts) for (const core of coresOf(b)) { registerSpan(core, b.id); grown.push(coreEntry(core, b)); }
-        if (!grown.length) continue;
-        const xs = grown.map((c) => c.x);
+        const feeds = [];
+        for (const b of posts) for (const core of coresOf(b)) { registerSpan(core, b.id); feeds.push({ core, b }); }
+        if (!feeds.length) continue;
+        const xs = feeds.map((f) => f.core.x);
         const x0 = Math.min(line.x0, Math.min(...xs) - SPAN - Li(4)), x1 = Math.max(line.x1, Math.max(...xs) + SPAN + Li(4));
-        line.cores = [...line.cores, ...grown].sort((p, q) => p.x - q.x);
         // On its way out to the mountains the bundle dives under any other town it crosses: the
         // shallow band there belongs to that town's own bundle.
         const foreign = (world.settlements || []).filter((s) => s !== line.settlement);
@@ -1287,13 +1296,121 @@
         // passing line keeps the deep-country level.
         const depthThere = (x) => foreign.some((s) => x > s.streetLeft - Li(260) && x < s.streetRight + Li(260)) ? DEEP + Li(40) : depthAt(x);
         const fresh = contour(x0, x1, depthThere);
+        // (contour's own shallow level under the OWN base town, kept: the reach to a centre-side
+        // outpost crosses the base's own street, and the user's rule holds the bundle a metre
+        // down through a town, deep only in open country. The hold and seam below deepen for the
+        // open-country run; restored across the own street+outskirts afterward so the dive never
+        // runs under the base's own fill - seed 11's right@11622, the bundle bedded in natural
+        // ground below the street's made ground.)
+        const townLevel = Int32Array.from(fresh);
+        const own = line.settlement, ownL = own.streetLeft - Li(200), ownR = own.streetRight + Li(200);
+        // H1: the deep hold. Over each outpost's stretch the line keeps the DEEPER of its two
+        // approach levels - never the bench's - and sits below the water roots' band (PS's
+        // PW.roots.band, stubbed permissive until it lands) and any ore node in the stretch,
+        // with a margin, so the capital's roots pass over it to the centre's ore untouched.
+        // Deepening-only, so contour's own converged invariants hold.
+        for (const b of new Set(feeds.map((f) => f.b))) {
+          const a = Math.max(x0 + 1, (b.works ? b.works[0] : b.body.left) - Li(60));
+          const z = Math.min(x1 - 1, (b.works ? b.works[1] : b.body.right) + Li(60));
+          if (z <= a) continue;
+          let holdY = Math.max(fresh[Math.max(0, a - 1 - x0)], fresh[Math.min(fresh.length - 1, z + 1 - x0)]);
+          if (PW.roots && PW.roots.band) for (let x = a; x <= z; x += Li(8)) holdY = Math.max(holdY, PW.roots.band(world, x) + Li(10));
+          for (const n of (world.layout && world.layout.nodes) || []) {
+            if (n.x >= a - Li(40) && n.x <= z + Li(40)) holdY = Math.max(holdY, (n.y1 ?? n.y ?? 0) + Li(10));
+          }
+          for (let x = a; x <= z; x += 1) {
+            const k = x - x0;
+            if (k >= 0 && k < fresh.length) fresh[k] = Math.max(fresh[k], holdY);
+          }
+          // (and the held stretch re-dodges what blocks, as contour's own clear() does - the
+          // hold ran after contour converged, and the deepened run clipped a small ore vein
+          // the node list never names: 73 ORE cells across the lanes at the left massif.
+          // Deepening-only, then the one-cell-a-column law re-walked over the stretch.)
+          for (let round = 0; round < 4; round += 1) {
+            let moved = false;
+            for (let x = Math.max(x0, a - Li(20)); x <= Math.min(x1, z + Li(20)); x += 1) {
+              const k = x - x0;
+              if (k < 0 || k >= fresh.length) continue;
+              let y = fresh[k];
+              for (let scan = y - BED; scan < y + BORE + 1 + BED && scan < H - Li(40); scan += 1) if (blocked(x, scan)) y = Math.max(y, scan + 2 + BED);
+              if (y !== fresh[k]) { fresh[k] = y; moved = true; }
+            }
+            for (let k = 1; k < fresh.length; k += 1) fresh[k] = Math.max(fresh[k], fresh[k - 1] - 1);
+            for (let k = fresh.length - 2; k >= 0; k -= 1) fresh[k] = Math.max(fresh[k], fresh[k + 1] - 1);
+            if (!moved) break;
+          }
+        }
+        // (the join to the standing span is SEAMLESS: extendTo keeps every original column, so
+        // the fresh contour must ARRIVE at the old edges' levels - left deep-ramping at the
+        // boundary it put a storey-tall step and its shaft right under the base street's made
+        // ground, seed 11's right@11622. The cone clamps fresh to within one row a column of
+        // each old edge, widening outward: the hold is simply reached farther out in the open
+        // country, and a last dodge round keeps the clamped columns off ore and works.)
+        for (const s2 of [-1, 1]) {
+          const edgeK = (s2 < 0 ? line.x0 : line.x1) - x0;
+          if (edgeK < 0 || edgeK >= fresh.length) continue;
+          const edgeY = line.ys[s2 < 0 ? 0 : line.ys.length - 1];
+          for (let d = 0; ; d += 1) {
+            const k = edgeK + s2 * d;
+            if (k < 0 || k >= fresh.length) break;
+            fresh[k] = Math.max(Math.min(fresh[k], edgeY + d), edgeY - d);
+          }
+        }
+        for (let round = 0; round < 3; round += 1) {
+          let moved = false;
+          for (let k = 0; k < fresh.length; k += 1) {
+            const xr = x0 + k;
+            let y = fresh[k];
+            for (let scan = y - BED; scan < y + BORE + 1 + BED && scan < H - Li(40); scan += 1) if (blocked(xr, scan)) y = Math.max(y, scan + 2 + BED);
+            if (y !== fresh[k]) { fresh[k] = y; moved = true; }
+          }
+          for (let k = 1; k < fresh.length; k += 1) fresh[k] = Math.max(fresh[k], fresh[k - 1] - 1);
+          for (let k = fresh.length - 2; k >= 0; k -= 1) fresh[k] = Math.max(fresh[k], fresh[k + 1] - 1);
+          if (!moved) break;
+        }
+        // The own base town's band is held at contour's shallow level, undoing any deepening
+        // the hold or seam put under its own street (the user's metre-down-through-a-town).
+        for (let x = Math.max(x0, ownL); x <= Math.min(x1, ownR); x += 1) fresh[x - x0] = townLevel[x - x0];
+        // ...re-smoothed into the deep run on either side so the shoulder is no sheer step.
+        for (const edge of [ownL, ownR]) {
+          for (let d = 1; d <= RAMP + SPAN; d += 1) {
+            const k = (edge === ownL ? ownL - d : ownR + d) - x0;
+            if (k < 0 || k >= fresh.length) continue;
+            const ref = fresh[(edge === ownL ? ownL : ownR) - x0];
+            fresh[k] = Math.max(Math.min(fresh[k], ref + d), ref - d);
+          }
+        }
         snapToCores(fresh, x0, line.cores);
         extendTo(line, x0, x1, (c) => fresh[c - x0]);
         layWells(line);
+        // H2: the junction risers - one per outpost core, the pit-intake pattern, rising from
+        // the deep line through the massif's rock into the core's vault. The column is checked
+        // against PS's corridor rule (galleries, tunnels, the maze's voids, caves, thin
+        // support) and walks sideways within the core's span when refused; permissive while
+        // the export is still to land.
+        for (const { core, b } of feeds) {
+          const top = core.y + Li(6);
+          // (PS's P1 as built: owners passed are always fine - the line it rises from, the
+          // outpost it rises into; only cells under groundTop are asked)
+          const corridorOK = (cx) => (PW.stability && PW.stability.corridorOK
+            ? PW.stability.corridorOK(world, cx, top, cx, fresh[Math.max(0, Math.min(fresh.length - 1, cx - x0))], { owners: [line.owner, b.id] }).ok
+            : true);
+          let rx = core.x - Li(26);
+          for (let step = 0; step <= SPAN && !corridorOK(rx); step += Li(4)) {
+            if (corridorOK(core.x - Li(26) + step)) { rx = core.x - Li(26) + step; break; }
+            if (corridorOK(core.x - Li(26) - step)) { rx = core.x - Li(26) - step; break; }
+          }
+          addSpan({ x0: rx - HALF, x1: rx + HALF, y0: top - Li(8), y1: top + Li(12), building: b.id });
+          line.risers.push(layRiser(line, { x: rx, y: top, kind: 'core', flow: 'in', building: b.id }));
+        }
         if (x0 < line.x0 + 1) capEnd(line, -1);
         if (x1 > line.x1 - 1) capEnd(line, 1);
         enforceGrade(line, 0, line.ys.length - 1);   // N81: the long reach obeys the law
-        stats.cores += grown.length;
+        // (the lanes re-read their spans: refreshLanes ran at the line's birth, BEFORE the
+        // junction risers joined as takers - every lane's painted stretch stopped at the old
+        // span and the outposts' cargo travelled 'outside its open lane' the whole reach)
+        refreshLanes(line);
+        stats.cores += feeds.length;
       }
       stats.lines = lines.length;
       world.pipes = api;

@@ -34,8 +34,13 @@ for (const line of P.lines) {
     const k = x - line.x0, y = line.ys[k];
     // (a fitting at a level change and a core's pass-through keep their own lane hardware - a
     // shaft's own columns read level either side of its step, so its span is skipped by name)
-    if (line.ys[k - 1] !== y || line.ys[k + 1] !== y || line.cores.some((c) => Math.abs(c.x - x) <= HOP + 1)) continue;
+    if (line.ys[k - 1] !== y || line.ys[k + 1] !== y || line.cores.some((c) => Math.abs(c.x - x) <= HOP + sci(8))) continue;
     if ([...(line.wells || []), ...(line.joints || [])].some((w) => x >= w.xa && x <= w.xb)) continue;
+    // (the engine's own painting exceptions, skipped as the fittings are: the pump's intake
+    // conduit is the pump's own - every lane blacked but the glowing water run, refreshLanes
+    // itself keeps off it - and a core's connector sockets breach wider than the bed window)
+    if (line.intake && ((line.intake.left && x >= line.intake.left[0] - sci(4) && x <= line.intake.left[1] + sci(4))
+      || (line.intake.right && x >= line.intake.right[0] - sci(4) && x <= line.intake.right[1] + sci(4)))) continue;
     let open = 0;
     for (const lane of LANES) {
       const sp = spans[lane.resource], on = !!sp && x >= sp[0] && x <= sp[1];

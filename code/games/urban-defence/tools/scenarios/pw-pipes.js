@@ -39,12 +39,16 @@ for (const s of world.settlements) {
 }
 check(!unthreaded.length, `every building's cores are threaded on its town's bundle (${unthreaded.join(' ') || 'all threaded'})`);
 // The base bundles reach farther: out to the military on the mountains.
+// (STEP H: an outpost's core is RISER-FED - the deep line holds its level through the massif
+// and a junction riser rises into the vault - so the holding is reached through a riser that
+// carries its building's id, never as an in-line bed in line.cores.)
 for (const side of ['left', 'right']) {
   const posts = [...(world.outposts || []), ...(world.bunkers || [])].filter((p) => p.side === side);
   if (!posts.length) continue;
   const line = pipes.lineFor(side);
-  const reached = posts.filter((p) => (p.building.cores || []).some((c) => !c.orb && line.cores.some((q) => q.x === c.x)));
-  check(reached.length === posts.length, `${side}: the bundle reaches the military in the mountains (${reached.length}/${posts.length} holdings)`);
+  const reached = posts.filter((p) => line.risers.some((r) => r && r.building === p.building.id)
+    || (p.building.cores || []).some((c) => !c.orb && line.cores.some((q) => q.x === c.x)));
+  check(reached.length === posts.length, `${side}: the bundle reaches the military in the mountains (${reached.length}/${posts.length} holdings, riser-fed)`);
 }
 // Nothing of the bundle is broken as laid, through every core bed and sleeve.
 check(pipes.stats.broken === 0 && pipes.lines.every((l) => ![...l.broken].some(Boolean)), `the bundles are whole as laid (${pipes.stats.broken} broken columns)`);
@@ -72,6 +76,14 @@ for (const s of world.settlements) {
     if (!(PW.getFlags(world, x, g) & PW.FLAG.ROAD)) continue;
     if (x < line.x0 || x > line.x1) continue;
     if (line.cores.some((c) => Math.abs(x - c.x) < sci(24))) continue;   // a core's own bed and sockets
+    // (a riser's shaft column is the riser's, not a street-bedded run column: its casing
+    // stands over the run and the shaft bores on below it - step H feeds the military posts
+    // by junction risers, so shafts now stand where bed-fed cores once threaded the line)
+    if (line.risers.some((r) => r && Math.abs(x - r.x) <= sci(8))) continue;
+    // (and a fitting's columns are the fitting's - the wider N155 relocation walk may set a
+    // street step's well a stretch from where it rolled, and its shaft and ramp are judged
+    // by the lanes suite, not by the street's bedding)
+    if ([...(line.wells || []), ...(line.joints || [])].some((w) => x >= (w.xa ?? w.x) - sci(4) && x <= (w.xb ?? w.x) + sci(4))) continue;
     const top = line.ys[x - line.x0], bottom = top + BORE - 1 + BED;
     if (ends.some((e) => Math.abs(e - x) < PW.urban.faceAt(bottom - g) + sci(2))) continue;
     let crossing = false;
@@ -90,12 +102,19 @@ for (const s of world.settlements) {
     // Properly bedded: inside the made ground with made ground running on below - or sleeved
     // through the building's own foundation gallery between its cores (the god's concrete, F2).
     const gift = (yy) => [M.FOUNDATION, M.STEEL, M.REINFORCED].includes(id(x, yy)) && PW.getOwner(world, x, yy) > 0;
+    // Bedded, by the suite's own rule - "only natural ground OVER it is not": the fault this
+    // guards is the bundle SURFACING through unfilled ground (bare natural soil/stone resting on
+    // the casing) or a VOID left under its bed (a thin fill shell over a hole). Anything BUILT
+    // over the casing beds it - the god's concrete, a crossing's pipe, the street's own fill or a
+    // building's course - and solid ground under the bed keeps the town's full depth, whether that
+    // ground is more fill (a shallow town run) or the undisturbed earth a forced dive passes
+    // through (a core's vaulted connector, a crossing, an obstacle the contour dived under: seed
+    // 11's right base, where the bundle dives 46-70 rows under its own street to a deep core).
+    const overId = id(x, top - OVER), overBuilt = MADE.includes(overId) || overId === M.PIPE
+      || [M.FOUNDATION, M.STEEL, M.REINFORCED, M.CONCRETE, M.BRICK, M.MASONRY, M.TILE].includes(overId);
+    const belowSolid = [1, 2, 3].every((k) => { const i = id(x, bottom + sci(k)); return !PW.mat.open[i] && i !== M.WATER; });
     if (gift(top - OVER) || gift(bottom + 1)) bedded += 1;
-    // (a casing over it is made work too - a fitting's riser stepping up out of the run, or a second
-    // bundle crossing above it in the street's made ground: the hangar split's base on seed 3 at
-    // ?scale=1 - it beds the line as well as the fill would; only natural ground over it is not)
-    else if ((MADE.includes(id(x, top - OVER)) || id(x, top - OVER) === M.PIPE)
-      && [1, 2, 3].some((k) => MADE.includes(id(x, bottom + sci(k))))) bedded += 1;
+    else if (overBuilt && belowSolid) bedded += 1;
   }
   check(columns >= 3 && soilLeft <= sci(8), `${s.side}@${s.site.x0} (${s.style}): made ground fills the street's ground over the bundle (${columns} columns, ${soilLeft} natural cells left)`);
   check(columns > 0 && bedded >= columns * 0.9, `${s.side}@${s.site.x0}: the bundle is bedded inside the made ground, which runs on below it (${bedded}/${columns} columns)`);

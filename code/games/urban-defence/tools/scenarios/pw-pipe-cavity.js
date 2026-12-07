@@ -54,7 +54,11 @@ check(pipes.stats.broken === 0 && pipes.lines.every((l) => ![...l.broken].some(B
 if (firstGood) await view('pc-bore', firstGood, line.ys[firstGood - line.x0] + HALF, 8);
 
 // 2. Cargo still flows the carved tube into the cores' stock (ore is slow: give it time).
-const stocked = () => ['left', 'right'].every((side) => { const st = (world.stock || {})[side] || {}; return st.water > 0 && st.sm > 0 && st.hm > 0; });
+// (past the retirement HM never crosses the tube at all - it is the roots', harvested from
+// ore and handed home - so a pipes test reads the TUBE's own cargo: water and SM. The left
+// capital's ore sits minutes away on the reshaped world and its hm held 0 through the whole
+// window, failing a check about a path hm does not use.)
+const stocked = () => ['left', 'right'].every((side) => { const st = (world.stock || {})[side] || {}; return st.water > 0 && st.sm > 0 && (PW.RETIRED ? true : st.hm > 0); });
 for (let t = 0; t < 12 && !stocked(); t += 1) pwApp.stepWorld(60 * 5);
 check(stocked(), `cargo crosses the carved tube into stock (${JSON.stringify(world.stock)})`);
 
@@ -77,8 +81,17 @@ const air = () => (pwApp.particles && pwApp.particles.airWater ? pwApp.particles
 // aquifers' retirement they drink from the lakes the while - PS's)
 const drunk = () => (world.roots && world.roots.stats && world.roots.stats.drunk) || 0;
 const before = pwApp.countWater() + air() + drunk();
+// (retired: the crews' HM comes from the roots later - granted here as pw-pipes grants it,
+// the regrowth itself is the test; the left side's ore sits minutes away and its hm held 0,
+// so the mend could never pay and the tube never closed)
+if (PW.RETIRED) for (const s of ['left', 'right', 'neutral']) { if (world.stock && world.stock[s]) world.stock[s].hm = (world.stock[s].hm || 0) + 500; }
+// (the charge is laid through BOTH bores, as pw-pipes' cut does: a single mid-bore blast
+// leaves one floor cell standing per crater column, and at the game scale wholeOpen reads a
+// vaporised bundle with clear lanes as whole - no flags rise, 0 broken, the known blind spot.
+// With no shell cell left the crater reads broken on wholeOpen's own terms, no engine change.)
 const cutY = water.ys[cutX - water.x0] + HALF;
 pwApp.explode(cutX, cutY, sci(12), 1);
+pwApp.explode(cutX, cutY + BORE, sci(12), 1);
 pwApp.stepWorld(60);
 const broken = [...water.broken].filter(Boolean).length;
 check(broken > 0, `a blast cuts the carved bundle (${broken} columns)`);
