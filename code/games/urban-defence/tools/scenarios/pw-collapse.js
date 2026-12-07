@@ -26,6 +26,10 @@ const worldKeys = new Set(Object.keys(world));
 const others = world.buildings.filter((b) => b !== A && b !== B);
 const decoBefore = (b) => { let n = 0; for (let y = b.ground - sci(120); y < b.ground; y += 1) for (let x = b.body.left - sci(300); x <= b.body.right + sci(300); x += 1) if (PW.getLayer(world, 'deco', x, y)) n += 1; return n; };
 const decoA = decoBefore(A);
+// (and of that, the trees' and the fittings' standing round it - not its own: what its debris may knock
+// down)
+const roundA = () => { let n = 0; for (let y = A.ground - sci(120); y < A.ground; y += 1) for (let x = A.body.left - sci(300); x <= A.body.right + sci(300); x += 1) if ((x < A.body.left || x > A.body.right) && PW.getLayer(world, 'deco', x, y) && (PW.getFlags(world, x, y) & (PW.FLAG.FLORA | PW.FLAG.FIXTURE))) n += 1; return n; };
+const roundA0 = roundA();
 // (every cell of another building that flying or falling debris breaks, as it happens: the
 // builders patch a struck neighbour within seconds, so its health afterwards says little)
 const struck = new Map();
@@ -145,7 +149,11 @@ const struckCells = [...struck.values()].reduce((n, v) => n + v, 0);
 check(hurt > 0 || struck.size > 0, `falling debris damages neighbouring buildings (${struck.size} neighbours struck, ${struckCells} hits on them, ${hurt} still damaged; ${fragments.stats.chipped} cells chipped by falling pieces, ${pwApp.particles.stats.chipped} by debris)`);
 // (struck by flying debris, a lamp or gate that loses its footing or much of itself topples)
 const toppled = PW.streetProps ? PW.streetProps.stats.toppled : 0;
-check((fragments.stats.swept || 0) + toppled > 0 && decoBefore(A) < decoA, `falling debris knocks down trees, lamps and fittings (${fragments.stats.swept || 0} swept, ${toppled} street props toppled, deco ${decoA} -> ${decoBefore(A)})`);
+// (swept by a falling piece, toppled - or broken off by its debris: the trees' and fittings' cells round
+// it it took - seed 11's re-rolled world at ?scale=2 stood no lamp in its pieces' way, and its debris
+// broke the fittings round it off cell by cell)
+const knocked = Math.max(0, roundA0 - roundA());
+check((fragments.stats.swept || 0) + toppled + knocked > 0 && decoBefore(A) < decoA, `falling debris knocks down trees, lamps and fittings (${fragments.stats.swept || 0} swept, ${toppled} street props toppled, ${knocked} cells of the trees and fittings round it broken off; deco ${decoA} -> ${decoBefore(A)})`);
 // The cores survive the collapse; a ruined building's cores rise out of the rubble into the open,
 // where troops can reach them.
 check(coresUnder(A) === coresA && coresUnder(B) === coresB, `the cores survive the collapse (${coresUnder(A)}/${coresA}, ${coresUnder(B)}/${coresB} core cells)`);
