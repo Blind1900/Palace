@@ -952,6 +952,8 @@
     const CLEAR_WAKE = 90;        // ticks from one look over a building being cleared to the next
     const CLEAR_WAKES = 1500 / (K * K);  // cells of what was found woken a tick, at most
     const CLEAR_GIVE = 8;         // looks over it with none of it gone out before it is left be (till CLEAR_AGAIN)
+    const CLEAR_FOLLOW = 180;     // ticks after a look found it all out that it is looked at again, while ...
+    const CLEAR_SETTLE = 600;     // ... the last of it went out no more than this many ticks before (see looked)
     const CLEAR_GRATE = sci(16) + (K > 1 ? 2 : 0);  // cells of grate - a flight's steps - it is carried across, at most (pw-sim's GRATE_DEPTH, a cell more at either end past k = 1 as that is)
     const CLEAR_CLIMB = sci(5);   // cells: the face it is lifted up at most - a stair's tread is 4 (at k = 1)
     const CLEAR_STEP = sci(8);    // cells: the step outside a way out it is set out over, at most (pw-sim's CARRY_STEP)
@@ -1056,6 +1058,8 @@
           const u = lookOver(b, b.clear, soon); soon -= u; look -= u;
           continue;
         }
+        // (a look booked after it was all carried out: see looked)
+        if (b && b.clearAfter !== undefined && tick >= b.clearAfter) { b.clearAfter = undefined; b.clearSoon = true; }
         if (!b || !b.clearSoon) continue;
         if (!finished(b)) { b.clearSoon = false; continue; }
         if (!b.clear || b.clear.phase === 'carry' || b.clear.canvas !== b.canvas) b.clear = startClear(b);
@@ -1205,7 +1209,14 @@
     function looked(b, c) {
       const clearing = world.clearing || (world.clearing = new Map());
       const n = c.found.length;
-      if (!n) { clearing.delete(b.id); b.clearStuck = b.clearLeast = undefined; b.clearStill = 0; return; }
+      if (!n) {
+        clearing.delete(b.id); b.clearStuck = b.clearLeast = undefined; b.clearStill = 0;
+        // (all out - but something set out of it lately may slump back in at its door, the sill a hollow
+        // the heap outside slides into: looked at again CLEAR_FOLLOW on, while CLEAR_SETTLE has not run
+        // since the last of it went out - not left to the round, 12 s on at ?scale=1 seed 7)
+        if (b.carriedAt !== undefined && tick - b.carriedAt < CLEAR_SETTLE) b.clearAfter = tick + CLEAR_FOLLOW;
+        return;
+      }
       if (b.clearStuck !== undefined && n >= b.clearStuck) { clearing.delete(b.id); return; }
       b.clearStuck = undefined;
       if (n < (b.clearLeast ?? Infinity)) { b.clearLeast = n; b.clearStill = 0; } else b.clearStill = (b.clearStill || 0) + 1;

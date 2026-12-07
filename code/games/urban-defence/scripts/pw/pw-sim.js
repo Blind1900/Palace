@@ -674,6 +674,9 @@
       if (!(d >= 0)) return false;
       if ((PW.hash3(x, y, world.tick + 5) & 1023) / 1023 >= CARRY_RATE) { PW.wakeCell(world, x, y); return false; }
       const to = (j) => { move(i, x, y, j, j % W, (j / W) | 0, 'carried'); return true; };
+      // (set out of it: the building told when - what was set out may slump back in at its door, and its
+      // clearing looks again a while after: see pw-structure's looked)
+      const setOut = () => { stats.carriedOut = (stats.carriedOut || 0) + 1; const b = world.buildings && world.buildings[o - 1]; if (b) b.carriedAt = world.tick || 0; };
       if (d === 0) {
         // (at the way out: dropped into the open under it, or carried out beside it - over steps and
         // what was set out before, up to CARRY_STEP cells at a time - and thrown down off the first
@@ -681,7 +684,7 @@
         // higher than a cell in CARRY_SLOPE past CARRY_AWAY - flatter than a heap stands, so what is
         // set out never slides back in. Never into a building - its own, or the one over the way, to
         // carry it back. Where it is set down, stirred, to slide. No room out there, the way out is shut.)
-        if (roomAt(i + W) && PW.getOwner(world, x, y + 1) !== o) { stats.carriedOut = (stats.carriedOut || 0) + 1; return to(i + W); }
+        if (roomAt(i + W) && PW.getOwner(world, x, y + 1) !== o) { setOut(); return to(i + W); }
         // (the sill: the way out's floor under it - what lies in the way out on others is set out by it)
         let sill = y;
         while (sill < H - 2 && PW.getOwner(world, x, sill + 1) === o && (roomAt(i + (sill + 1 - y) * W) || phase[mat[i + (sill + 1 - y) * W] & ID_MASK] === PHASE.POWDER)) sill += 1;
@@ -705,7 +708,7 @@
           }
           for (let t = end; t >= CARRY_AWAY && at < 0; t -= 1) at = SPOTS[t];
           if (at < 0) continue;
-          stats.carriedOut = (stats.carriedOut || 0) + 1;
+          setOut();
           const ax = at % W, ay = (at / W) | 0;
           PW.stir(world, ax - 2, ay - 2, ax + 2, ay + 2);
           return to(at);
