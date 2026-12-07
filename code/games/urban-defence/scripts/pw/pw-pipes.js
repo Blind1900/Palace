@@ -1876,6 +1876,18 @@
         }
         addSpan({ x0: rx - HALF, x1: rx + HALF, y0: top - Li(8), y1: top + Li(12), building: building || 0 });
         line.risers.push(layRiser(line, { x: rx, y: top, kind: 'core', flow: 'in', building: building || 0, resource: null }));
+        // The line stays where it was - but the new building grew ON it, and its steel now
+        // covers the deep bore's lane rows (a cut, k1 seed 7's x14467: the splice used to haul
+        // the line up out of the way, the riser-fed path leaves it under). registerSpan (above)
+        // licensed the overlap, so RE-LAYING the line's columns across the building's body
+        // sleeves the bore through its works - layCell paints the structural cells as the
+        // line's conduit (FIXTURE), load-bearing steel untouched, the lanes open again (N37).
+        const brec = world.buildings[(building || 0) - 1] && world.buildings[(building || 0) - 1].id === building
+          ? world.buildings[building - 1] : (world.buildings || []).find((bb) => bb && bb.id === building);
+        if (brec && brec.body) {
+          const lo = Math.max(line.x0, brec.body.left - Li(2)), hi = Math.min(line.x1, brec.body.right + Li(2));
+          for (let cx = lo; cx <= hi; cx += 1) layColumn(line, cx);
+        }
         refreshLanes(line);
         return core;
       }
