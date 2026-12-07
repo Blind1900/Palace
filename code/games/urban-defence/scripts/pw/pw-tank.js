@@ -579,20 +579,28 @@
   // the same every time; grass and flowers it rolls over and they stand)
   const TREE_LANE = 5;          // (one tree in so many: a count, not cells)
   const treeInWay = (r) => !!r && (PW.hash2(r.anchorX ?? r.x, (r.row ?? r.y) ^ 0x7a1) % TREE_LANE) === 0;
-  // (the standing plant whose stem rises in column x - by its stem, not its box: crowns overlap)
+  // (the standing plant whose stem rises in column x - by its stem, not its box: crowns overlap. Not a
+  // piece of one lying where it fell - pw-gen-vegetation's fallen record: it has nowhere to fall, and
+  // the hull rolls over it. Knocked over again, its wood was flung on ahead of the hull at the men
+  // walking there - seed 3 at ?scale=2, the assault's own tank killed four of its men with the
+  // boughs of a tree it had knocked down three seconds before)
   function trunkAt(world, x, y) {
     if (!PW.flora || !world.flora) return null;
     PW.flora.recordAt(world, x, y);   // (a plant's cell: the plants' index made, if it is not yet)
-    for (const r of (world.floraIndex && world.floraIndex.get(x >> 7)) || []) if (!r.felled && Math.abs((r.anchorX ?? r.x) - x) <= sci(3)) return r;
+    for (const r of (world.floraIndex && world.floraIndex.get(x >> 7)) || []) if (!r.felled && !r.fallen && Math.abs((r.anchorX ?? r.x) - x) <= sci(3)) return r;
     return null;
   }
   // (N142: a tree it would knock over the way it drives - just ahead of its nose - with its own side's
   // men standing where the tree would come down, out as far as it is tall: it holds short of it till
   // they are clear, as a crew would. Knocked over on them, the tree's boughs came down on them at a man's
   // run five times over, and a group lost half its men to its own tank going through a wood)
+  // (how far past its nose it looks: room to brake from its top speed twice over - a stop at BRAKE is
+  // 16.5 cells at scale 1 - the world's, as its speed is, not its body's: drawn at its real size and
+  // the units' at ?scale=2 it looked 10 past its nose, braked too late, and went into the tree at 24)
+  const HOLD_AHEAD = sci(34);
   function treeHold(world, t, dir) {
     if (!dir || !world.troops || !world.troops.length || !t.side) return false;
-    for (let k = bxi(56); k <= bxi(90); k += bxi(2)) {
+    for (let k = bxi(56); k <= bxi(56) + HOLD_AHEAD; k += bxi(2)) {
       const x = Math.round(t.x + dir * k), r = trunkAt(world, x, Math.round(t.y));
       if (!r || !treeInWay(r) || r.rammed || r.felled) continue;
       const rx = r.anchorX ?? r.x, tall = r.height || sci(200), row = r.row ?? (r.y + r.height);
@@ -603,7 +611,12 @@
         trunk = (PW.getFlags(world, x, yy) & PW.FLAG.WOOD) !== 0 && !!PW.getLayer(world, 'deco', x, yy) && PW.mat.open[PW.get(world, x, yy) & ID_MASK] === 1;
       }
       if (!trunk) continue;
-      return world.troops.some((m) => !m.dead && m.side === t.side && (m.x - rx) * dir > -sc(12) && (m.x - rx) * dir < tall + sc(30) && Math.abs(m.y - row) < sc(60));
+      // (where it comes down: on over its fall, and back under its crown on this side - its boughs
+      // there drop where they hang as it goes over; and a man's walk into it: a tall tree knocked
+      // over at ?scale=2 seed 7 dropped its near boughs, 39 cells back over the hull, on a man of the
+      // group walking in under them 41 behind its trunk)
+      const back = Math.max(0, dir > 0 ? rx - (r.x ?? rx) : (r.x ?? rx) + (r.width || 0) - rx) + sc(12);
+      return world.troops.some((m) => !m.dead && m.side === t.side && (m.x - rx) * dir > -back && (m.x - rx) * dir < tall + sc(30) && Math.abs(m.y - row) < sc(60));
     }
     return false;
   }
@@ -618,7 +631,7 @@
     const { mat, width: W, height: H } = world, seen = new Set();
     let hold = false;
     // (as far ahead as a tree it holds for: room to brake before its nose is in it)
-    for (let u = dir * bxi(56); Math.abs(u) <= bxi(90); u += dir) for (let v = -t.art.height; v <= bci(6); v += bci(2)) {
+    for (let u = dir * bxi(56); Math.abs(u) <= bxi(56) + HOLD_AHEAD; u += dir) for (let v = -t.art.height; v <= bci(6); v += bci(2)) {
       const [wx, wy] = toWorld(t, u, v), x = Math.floor(wx), y = Math.floor(wy);
       if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) continue;
       const m = mat[y * W + x];
