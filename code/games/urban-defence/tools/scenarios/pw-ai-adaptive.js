@@ -26,7 +26,10 @@ check(b.posture === 'build', `a quiet field: it builds (posture ${b.posture})`);
 const fx = Math.round(front() - dirR * sci(160));   // (in its own ground, past its front)
 const raiders = [];
 for (let k = 0; k < 3; k += 1) raiders.push(PW.tanks.create(world, { style: 'modern', side: 'left', x: fx + k * sci(40) * dirR, facing: dirR }));
-for (let k = 0; k < 6; k += 1) raiders.push(PW.troops.create(world, { x: fx + 0.5 + k * sci(14) * dirR, y: ground(fx + k * sci(14) * dirR), side: 'left', style: 'modern', facing: dirR }));
+// (feet at ground(x) - 1, all four creates: ground(x) is the top SOLID cell, so a man spawned
+// there stands one row inside the ground - tolerated at 13 rows, but PS's shrunk 8-row man
+// with a 2-cell head read BURIED on a slope and dug instead of throwing his grenade)
+for (let k = 0; k < 6; k += 1) raiders.push(PW.troops.create(world, { x: fx + 0.5 + k * sci(14) * dirR, y: ground(fx + k * sci(14) * dirR) - 1, side: 'left', style: 'modern', facing: dirR }));
 const def0 = (b.defends || 0), tur0 = (b.turrets || 0) + (b.artillery || 0);
 for (let s = 0; s < 20 && b.posture !== 'fortify'; s += 1) secs(1);
 check(b.posture === 'fortify', `the enemy at its door (${b.sized ? `power ${b.sized.near} near, its own ${b.sized.mine}` : '-'}): it fortifies (posture ${b.posture})`);
@@ -42,7 +45,11 @@ clear('left'); clear('right'); secs(1);
 // - k=1 seed 3 with the split bases - left its man 100 rows down, out of sight of the knot)
 const levelHere = (x) => {
   let lo = Infinity, hi = -Infinity;
-  for (let d = -sci(150); d <= sci(20); d += sci(4)) {
+  // (the window runs BOTH ways: the knot stands at x - dirR*(110..134) and the mech part's
+  // tank at x + dirR*260, and the old one-sided range scanned only the tank's way - on the
+  // re-rolled world hx sat at a cliff's foot with the knot 120 rows up on its top: no
+  // sight, no throw, 'none' focused)
+  for (let d = -sci(150); d <= sci(150); d += sci(4)) {
     const xx = Math.round(x + d * -dirR), g = ground(xx);
     if (PW.getOwner(world, xx, g)) return false;
     lo = Math.min(lo, g); hi = Math.max(hi, g);
@@ -51,9 +58,9 @@ const levelHere = (x) => {
 };
 let hx = Math.round(front() + dirR * sci(260));
 for (let k = 0; k < 40 && !levelHere(hx); k += 1) hx += dirR * sci(20);
-const mine = PW.troops.create(world, { x: hx + 0.5, y: ground(hx), side: 'right', style: 'modern', facing: -dirR });
+const mine = PW.troops.create(world, { x: hx + 0.5, y: ground(hx) - 1, side: 'right', style: 'modern', facing: -dirR });
 mine.game = { side: 'right', kind: 'trooper', order: { type: 'auto' }, goal: null, born: m.clock };
-const knot = [0, 1, 2].map((k) => PW.troops.create(world, { x: hx - dirR * sci(110 + k * 12) + 0.5, y: ground(hx - dirR * sci(110 + k * 12)), side: 'left', style: 'modern', facing: dirR }));
+const knot = [0, 1, 2].map((k) => PW.troops.create(world, { x: hx - dirR * sci(110 + k * 12) + 0.5, y: ground(hx - dirR * sci(110 + k * 12)) - 1, side: 'left', style: 'modern', facing: dirR }));
 knot[1].hp = (PW.troops.HP || 100) * 0.2;   // (the weakest)
 // (the other two stand the few seconds: on some worlds its town's turrets reach them first)
 knot[0].hp = knot[2].hp = 1e6;
@@ -86,7 +93,7 @@ hurt.game = { side: 'right', kind: 'tank', order: { type: 'auto' }, goal: null, 
 hurt.hp = (PW.tanks.ARMOUR || 100) * 0.26;   // (under the commander's 0.3 - and a hit or two from gone)
 // (a tank to face it: a man in reach went down to its gun before the fight was looked at)
 // (a man to face it, who stands the 4 s - and whose rifle does not finish the hurt tank first)
-const foeT = PW.troops.create(world, { x: hx - dirR * sci(200) + 0.5, y: ground(hx - dirR * sci(200)), side: 'left', style: 'modern', facing: dirR });
+const foeT = PW.troops.create(world, { x: hx - dirR * sci(200) + 0.5, y: ground(hx - dirR * sci(200)) - 1, side: 'left', style: 'modern', facing: dirR });
 foeT.hp = 1e6;
 // (looked at as the commander looks - every look or two - until it has fallen back, 4 s at most:
 // hurt that badly, a hit or two more ends it)
