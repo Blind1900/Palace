@@ -475,6 +475,34 @@
       }
       surface[x] = y;
     }
+    // ...and PROVED to hold water while the surface is still clay: the fill's shore walk is
+    // run here, on the carved profile, exactly as fillLakes will run it. A slot can roll onto
+    // a steady downhill slope (seed 7's standard map, mid-map) where a fixed-depth bowl pours
+    // straight over its downhill lip - zero-width basin, a dry record, no pump site, and a
+    // farm reading 'by lake' off water that is not there. If the walk comes back narrower
+    // than half the bowl, the bed is cut deeper by a step and walked again; a slot that still
+    // holds nothing after three cuts gives its lake up - the wild keeps its valley, and no
+    // dry record misleads a consumer.
+    for (let i = layout.lakes.length - 1; i >= 0; i -= 1) {
+      const lake = layout.lakes[i];
+      const a = Math.max(1, Math.floor(lake.x - lake.half * 1.25)), b = Math.min(W - 2, Math.ceil(lake.x + lake.half * 1.25));
+      let ok = false;
+      for (let round = 0; round < 3 && !ok; round += 1) {
+        let rimL = Infinity, rimR = Infinity;
+        for (let x = a; x < lake.x; x += 1) rimL = Math.min(rimL, surface[x]);
+        for (let x = Math.ceil(lake.x); x <= b; x += 1) rimR = Math.min(rimR, surface[x]);
+        const level = Math.round(Math.max(rimL, rimR)) + 4;
+        let sL = Math.round(lake.x), sR = sL;
+        while (sL > a && Math.round(surface[sL - 1]) > level) sL -= 1;
+        while (sR < b && Math.round(surface[sR + 1]) > level) sR += 1;
+        if (sR - sL >= lake.half * 0.5) { ok = true; break; }
+        for (let x = a; x <= b; x += 1) {
+          const t = Math.abs(x - lake.x) / lake.half;
+          if (t < 1) surface[x] += 30 * (1 - t * t);
+        }
+      }
+      if (!ok) layout.lakes.splice(i, 1);
+    }
     // The massif foot line: below it the ground is country strata again. (Lakes may carve into a
     // massif's flank; their bowls stay inside the rock mass, so the foot line ignores them.)
     const massifBottom = layout.massifBottom = new Int32Array(W);

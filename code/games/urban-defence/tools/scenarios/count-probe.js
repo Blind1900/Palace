@@ -1,0 +1,12 @@
+const { world } = pwApp;
+const checks = [];
+pwApp.setPaused(true);
+const L = world.layout || {};
+const ms = (L.mountains || []).map((m) => Math.round(m.x)).join(',');
+const lakes = (L.lakes || []).filter((l) => !l.pond && !l.river);
+const ponds = (L.lakes || []).filter((l) => l.pond);
+const dry = lakes.filter((l) => l.left === undefined || l.right - l.left < 4).length;
+checks.push('INFO W=' + world.width + ' mountains ' + (L.mountains || []).length + ' [' + ms + '] lakes ' + lakes.length + ' (dry ' + dry + ') ponds ' + ponds.length + ' pondsWet ' + ponds.filter((p) => p.right - p.left > 4).length);
+checks.push('INFO each: ' + (L.lakes || []).map((l) => (l.pond ? 'pond' : l.river ? 'river' : l.centre ? 'centre' : l.added ? 'added' : 'lake') + '@' + Math.round(l.x) + ' ' + l.left + '..' + l.right + ' sink ' + l.sink).join('; '));
+checks.push('PASS');
+return { checks, shots: [] };
