@@ -38,7 +38,9 @@ check(settlements.length === 4, `4 settlements (got ${settlements.length})`);
   const lakes = L.lakes.filter((l) => !l.river);
   // (N136, the user's: the end ponds, two lakes round the great mountain at the centre, a large map's
   // one more - five at most, six on a large map; the centre always the mountain)
-  check(L.mountains.length >= 1 && L.mountains.length <= 1 + (W >= 26000 ? 4 : 2) && lakes.length <= (W >= 26000 ? 6 : 5) && L.centre.kind === 'mountain' && !L.lakes.some((l) => l.river),
+  // (the user's sign-off, 2026-12-06 night: four high mountains in TOTAL at most, the centre
+  // included - the free massifs cap at three on standard and large maps)
+  check(L.mountains.length >= 1 && L.mountains.length <= 1 + (W >= 26000 ? 3 : 2) && lakes.length <= (W >= 26000 ? 6 : 5) && L.centre.kind === 'mountain' && !L.lakes.some((l) => l.river),
     `${L.mountains.length} mountain(s) - the kept ranges and the centre, by the map's size - ${lakes.length} lakes, no rivers (${L.hills.length} ranges worn to hills)`);
   const S = L.surface, wetAt = (x) => L.lakes.some((l) => Math.abs(x - l.x) < l.half * 1.3);
   let steep = 0, worst = 0, at = 0;

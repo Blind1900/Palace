@@ -161,14 +161,15 @@
     // (the high ones kept, when the centre is a lake: the tallest range on each side of it)
     const keep = new Set();
     // (the user's revision, 2026-12-06 evening: MORE true mountains - N133's "ranges worn to
-    // hills" relaxes by map size. Each side of the centre keeps its best ranges standing:
-    // one on a small map, two on the standard, three on a large - plus the centre itself;
+    // hills" relaxes by map size. Each side of the centre keeps its best ranges standing;
     // the rest still wear down to the rolling hills N133 wanted.)
-    // (the checklist's count, 2026-12-06 late: a LARGE map carries four free massifs plus the
-    // centre - two kept a side, and if the zones' rolls leave a side short, the next-best range
-    // of either side stands instead, so the four are reached whenever four qualify)
+    // (the user's sign-off, 2026-12-06 night: FOUR high mountains in total at most, the
+    // centre included - so the free massifs cap at THREE on the standard and large maps
+    // (two kept a side, trimmed to the three tallest), two on a small. A large map fills
+    // up to the cap from either side when the zones' rolls leave one short.)
     const PER_SIDE = W >= 26000 ? 2 : 1;
-    const TARGET = W >= 34000 ? 4 : 0;
+    const FREE_CAP = W >= 26000 ? 3 : 2;
+    const TARGET = W >= 34000 ? FREE_CAP : 0;
     const qualifies = (m) => m.x - m.half >= flatL && m.x + m.half <= flatR && (m.x + m.half < c0 || m.x - m.half > c1);
     for (const half of [-1, 1]) {
       const best = mountains.filter((m) => (m.x - cx) * half > 0 && qualifies(m)).sort((p, q) => q.height - p.height);
@@ -177,6 +178,9 @@
     if (TARGET) for (const m of mountains.filter((m) => !keep.has(m) && qualifies(m)).sort((p, q) => q.height - p.height)) {
       if (keep.size >= TARGET) break;
       keep.add(m);
+    }
+    if (keep.size > FREE_CAP) {
+      for (const m of [...keep].sort((p, q) => p.height - q.height).slice(0, keep.size - FREE_CAP)) keep.delete(m);
     }
     for (let i = mountains.length - 1; i >= 0; i -= 1) {
       const m = mountains[i], a = m.x - m.half, b = m.x + m.half;
