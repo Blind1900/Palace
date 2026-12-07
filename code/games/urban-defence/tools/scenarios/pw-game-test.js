@@ -165,11 +165,14 @@ const milFor = (side, from) => {
     const edge = d > 0 ? Math.max(cap.edge.right, cap.capEdge.right) : Math.min(cap.edge.left, cap.capEdge.left);
     const x = Math.round((d === away[0] ? from : edge) + d * sci(260 + k * 110));
     const r = G.seed(m, side, 'military', x);
-    // (a FRESH base on the land, not a gen outpost adopted: a seed in an outpost's reach
-    // hands its mountain city back, and a perched garrison - rightly - has no way out
-    // until the tunnels come; the deploy below reads a base with a gate on the ground)
-    if (r.ok && !(r.city && r.city.main && r.city.main.variant === 'outpost')) return r.city;
-    if (notes[side].length < 8) notes[side].push(`${x}: ${r.ok ? 'an outpost adopted' : r.note}`);
+    // (a FRESH MILITARY base on the land - not a gen outpost adopted, and NOT an existing
+    // CAPITAL: a seed over open water or too-steep ground has G.seed hand back the nearest
+    // standing city, which can be the start capital (PS's bisect: with the physics-butterfly
+    // extent the walk reached water at 3599 / steep at 3654 and adopted capital city 1 at
+    // 4330) - and a capital is no military base, so the deploy rightly says 'needs a level 1
+    // base'. Require kind military, non-outpost; the deploy below reads a base with a gate.)
+    if (r.ok && r.city && r.city.kind === 'military' && !(r.city.main && r.city.main.variant === 'outpost')) return r.city;
+    if (notes[side].length < 8) notes[side].push(`${x}: ${r.ok ? `adopted ${r.city && r.city.kind}` : r.note}`);
   }
   return null;
 };
