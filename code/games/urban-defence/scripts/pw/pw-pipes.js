@@ -1843,26 +1843,37 @@
         mergeTouching(line);
         return core;
       }
-      // STEP-H idiom for a RUNTIME core (PS's 2026-12-07 ruling): a core a town GROWS mid-match
-      // can sit well above the deep line, or its eased approach can cross its own building's
-      // works - and the splice below would haul the line up into the building's bed, where
-      // layColumn rightly refuses to carve the lanes through the foundation (N155), leaving the
-      // lane rows as the building's cells or earth (seed 3's x1343 building over the x1351
-      // approach: the sm lane dead there, unfixable by paint or re-carve). Such a core joins
-      // RISER-FED instead, exactly as a mountain outpost does: the line stays where it is, its
-      // carve intact, and a short junction riser climbs from it to the core's connector.
-      const lineY = line.ys[Math.max(0, Math.min(line.ys.length - 1, x - line.x0))];
-      let crossesWorks = false;
-      for (let cx = x - (SPAN + RAMP); cx <= x + (SPAN + RAMP) && !crossesWorks; cx += 1) {
-        if (Math.abs(cx - x) <= SPAN || cx < 1 || cx >= W - 1) continue;   // the core's own socket is its to take
-        for (let cy = Math.min(y, lineY) - 1; cy <= Math.max(y, lineY) + BORE; cy += 1) {
-          if (buildingOwned(cx, cy)) { crossesWorks = true; break; }   // any building's works in the ramp's path (its own socket excepted above)
+      // A mid-run core threads IN-LINE: the splice below eases the line to its connector and
+      // threads the new bed (N87) - a re-founded building sits high on its heap but SINKS back
+      // as the heap is eaten, so the line follows it down; it must not be riser-fed. (An earlier
+      // riser-fed branch here caught every high mid-run core, including a re-founded one, and the
+      // bundle never threaded its new bed - pw-refound / pw-heap-rebuild. Mountain OUTPOSTS, which
+      // are permanently perched, are riser-fed in the base-reach loop, not here.)
+      // sleeveOverlap: the bore sleeved through whatever building sits over this new bed
+      // (registerSpan above licensed the span; re-laying the columns across the building's body
+      // makes layCell paint its structural cells as the line's own conduit - FIXTURE, N37 - the
+      // load-bearing steel untouched and the lanes open). The splice path calls it at its end, so
+      // a building that grew over a line it was already joined to keeps its lanes (k1 s7 x14467),
+      // and where the splice hauls the line up into a grown building's bed the lanes sleeve
+      // through instead of dying (seed 3 x1351).
+      const sleeveOverlap = () => {
+        const brec = world.buildings[(building || 0) - 1] && world.buildings[(building || 0) - 1].id === building
+          ? world.buildings[building - 1] : (world.buildings || []).find((bb) => bb && bb.id === building);
+        if (brec && brec.body) {
+          const lo = Math.max(line.x0, brec.body.left - Li(2)), hi = Math.min(line.x1, brec.body.right + Li(2));
+          for (let cx = lo; cx <= hi; cx += 1) layColumn(line, cx);
         }
-      }
-      if (Math.abs(y - lineY) > RAMP + SPAN || crossesWorks) {
-        // Riser-fed: this core is NOT an in-line bed (undo the push above), and a junction
-        // riser joins it to the line below - placed clear of works/tunnels/voids by PS's
-        // corridor rule, carrying layRiser's hardware (tTop/tBot) from birth.
+      };
+      // RISER-FED when a GROWTH-appended core's bed sits a real ramp above the line (a town lot
+      // grown onto a flank, or over another line's approach: the splice would haul the line up
+      // into its bed where layColumn won't carve the lanes - seed 3's x1343 over x1351). But NOT
+      // a re-founded/repairing building: it sits high on its heap only transiently and SINKS back
+      // as the heap is eaten, so it must thread IN-LINE and the line follows it down (riser-feeding
+      // it left the bundle never threading the new bed - pw-refound / pw-heap-rebuild). The repair
+      // job is the tell: a refound/mend has one, a fresh growth-append does not.
+      const lineY = line.ys[Math.max(0, Math.min(line.ys.length - 1, x - line.x0))];
+      const repairing = !!(world.repair && world.repair.jobs && world.repair.jobs.has(building));
+      if (Math.abs(y - lineY) > RAMP + SPAN && !repairing) {
         line.cores = line.cores.filter((c) => c !== core);
         stats.cores -= 1;
         const top = y + Li(6);
@@ -1876,18 +1887,7 @@
         }
         addSpan({ x0: rx - HALF, x1: rx + HALF, y0: top - Li(8), y1: top + Li(12), building: building || 0 });
         line.risers.push(layRiser(line, { x: rx, y: top, kind: 'core', flow: 'in', building: building || 0, resource: null }));
-        // The line stays where it was - but the new building grew ON it, and its steel now
-        // covers the deep bore's lane rows (a cut, k1 seed 7's x14467: the splice used to haul
-        // the line up out of the way, the riser-fed path leaves it under). registerSpan (above)
-        // licensed the overlap, so RE-LAYING the line's columns across the building's body
-        // sleeves the bore through its works - layCell paints the structural cells as the
-        // line's conduit (FIXTURE), load-bearing steel untouched, the lanes open again (N37).
-        const brec = world.buildings[(building || 0) - 1] && world.buildings[(building || 0) - 1].id === building
-          ? world.buildings[building - 1] : (world.buildings || []).find((bb) => bb && bb.id === building);
-        if (brec && brec.body) {
-          const lo = Math.max(line.x0, brec.body.left - Li(2)), hi = Math.min(line.x1, brec.body.right + Li(2));
-          for (let cx = lo; cx <= hi; cx += 1) layColumn(line, cx);
-        }
+        sleeveOverlap();
         refreshLanes(line);
         return core;
       }
@@ -1937,6 +1937,11 @@
       // N3: the re-lay closes its own window now - stale marks clear here, not when the
       // starved crews get round to them.
       for (let k = a; k <= bk; k += 1) if (line.broken[k] && intactAt(line, line.x0 + k)) clearBroken(line, k);
+      // ...and the bore sleeved through the building over this new bed (N37), the same as the
+      // riser-fed path: a building that grew on an in-line core would otherwise have its steel
+      // across the lane rows the splice just laid.
+      sleeveOverlap();
+      refreshLanes(line);
       return core;
     }
     // N104: a road bored through a mountain carries the bundle with it - every line crossing [x0, x1]
