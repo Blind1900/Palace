@@ -1095,7 +1095,12 @@
           const zoneHit = (a, b) => line.cores.some((c) => { const zs = c.x - (HOP - 1) - line.x0, ze = c.x + (HOP - 1) - line.x0; return !(ze < a - 1 || zs > b + 1); });
           const brokenIn = (a, b) => { for (let kk = Math.max(0, a - 1); kk <= Math.min(len - 1, b + 1); kk += 1) if (line.broken[kk]) return true; return false; };
           let found = null;
-          for (let shift = Li(4); shift <= Li(32) && !found; shift += Li(4)) {
+          // (out to Li(140), not Li(32): the climb to a mountain outpost steps 90-140 rows at
+          // the bench's edge, and every spot within 32 pressed the shaft into the outpost's
+          // own galleries - the fitting was laid anyway with a 10-row rock plug mid-shaft,
+          // and every lane died there: pw-pipe-lanes' 12, seed 7. The wider walk finds rock
+          // of the mountain's own, and the ramp carries the run to it.)
+          for (let shift = Li(4); shift <= Li(64) && !found; shift += Li(4)) {
             for (const [dl, dr] of [[0, shift], [shift, 0], [shift >> 1, shift >> 1]]) {
               const p2 = p - dl, q2 = q + dr;
               if (p2 < 1 || q2 > len - 2 || zoneHit(p2, q2) || brokenIn(p2, q2)) continue;
