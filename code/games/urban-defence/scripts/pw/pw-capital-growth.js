@@ -1289,6 +1289,13 @@
       if (x < Li(120) || x > world.width - Li(120)) return { ok: false, note: 'off the map' };
       const b = barrierIn(x - Li(40), x + Li(40));
       if (b && (b.kind === 'water' || kind !== 'military')) return { ok: false, note: b.kind === 'water' ? 'open water' : 'mountain: only military digs in here' };
+      // The CENTRE mountains are the neutral middle faction's alone (the user, 2026-12-07):
+      // no side's seed takes root on the middle massif - not even a military one. (A summit is
+      // LAND between its flank barriers, so this is the massif's own footprint by the layout's
+      // centre mark, not a barrier look.)
+      if (faction !== 'neutral') for (const mm of (world.layout && world.layout.mountains) || []) {
+        if (mm.centre && Math.abs(x - mm.x) <= (mm.half || 0)) return { ok: false, note: 'the centre mountains are neutral ground' };
+      }
       const other = claimed(x - Li(60), x + Li(60), null);
       if (other && !(kind === 'military' && other.kind === 'capital')) return { ok: false, note: `claimed by ${other.kind} ${other.id}` };
       const start = kind === 'capital' && !!opts.start;
@@ -1314,6 +1321,13 @@
       if (x < Li(120) || x > world.width - Li(120)) return { ok: false, note: 'off the map' };
       const b = barrierIn(x - Li(40), x + Li(40));
       if (b && (b.kind === 'water' || kind !== 'military')) return { ok: false, note: b.kind === 'water' ? 'open water' : 'mountain: only military digs in here' };
+      // The CENTRE mountains are the neutral middle faction's alone (the user, 2026-12-07):
+      // no side's seed takes root on the middle massif - not even a military one. (A summit is
+      // LAND between its flank barriers, so this is the massif's own footprint by the layout's
+      // centre mark, not a barrier look.)
+      if (faction !== 'neutral') for (const mm of (world.layout && world.layout.mountains) || []) {
+        if (mm.centre && Math.abs(x - mm.x) <= (mm.half || 0)) return { ok: false, note: 'the centre mountains are neutral ground' };
+      }
       const other = claimed(x - Li(60), x + Li(60), null);
       if (other) {
         // N55: the military is the most versatile - dropped inside a capital's claim it
