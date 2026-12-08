@@ -906,6 +906,11 @@
           if (cid === M.WATER || cid === M.PIPE || PW.getOwner(world, x, y) >= 60000 || (PW.getFlags(world, x, y) & FLAG.HOLLOW)) bad = true;
         }
         if (bad) continue;
+        // (a gap between pieces of WRECK is no road crack: a fallen tower's heap is the rebuild
+        // crews' to eat, and packing its gaps with made ground left a mound under the re-found
+        // lot - heap-rebuild check 4, seed 3, once the sides grew wider against slower neutrals)
+        const wreck = (cx) => { const id = PW.get(world, cx, world.groundTop[cx]) & 63; return id === M.DEBRIS || id === M.RUBBLE || id === M.RUIN || id === M.LOOSE_SOIL || id === M.LOOSE_STONE; };
+        if (wreck(x - 1) || wreck(x + 1) || wreck(x)) continue;
         for (let y = target; y < g; y += 1) {
           if (PW.getOwner(world, x, y)) continue;
           PW.set(world, x, y, M.FILL | ((PW.hash2((x * SCALE_K) >> 3, (y * SCALE_K) >> 3) & 3) << 6), Q);
