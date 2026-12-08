@@ -507,6 +507,62 @@
           }
         }
       }
+      // RE-SEAT LEFTOVERS (PS's pw-vehicle trace, freeze 4): an owned course of FOUNDATION or
+      // CONCRETE outside the body, standing over a void, does not BEAR - to a hull, to
+      // stability, to a man (s3's re-seat left concrete over a 3-row hollow at x900: a 13-row
+      // pit to the enemy hull, 'no room'). Outside the BODY but inside the WORKS (a ramp, a
+      // margin) the course keeps its owner and any plain-air pocket directly beneath it is
+      // BEDDED shut; outside the WORKS it is nobody's structure - released to plain buried
+      // ground and bedded the same. The one disturb below covers these boxes too.
+      {
+        const bed = (x, fromY) => {
+          let wrote = 0;
+          for (let y = fromY; y <= Math.min(world.height - 3, fromY + Li(12) - 1); y += 1) {
+            if ((PW.get(world, x, y) & 63) !== M.AIR || PW.getLayer(world, 'back', x, y)) break;
+            if (PW.getFlags(world, x, y) & (FLAG.TUNNEL | FLAG.CARVED | FLAG.HOLLOW)) break;
+            if (PW.getOwner(world, x, y)) break;
+            PW.set(world, x, y, M.SOIL | ((PW.hash2((x * SCALE_K) >> 3, (y * SCALE_K) >> 3) & 3) << 6), Q);
+            wrote += 1;
+          }
+          return wrote;
+        };
+        const wL = Math.min(p.worksL, p.x0), wR = Math.max(p.worksR, p.x1);
+        const sweep = (a, b) => {
+          for (let x = Math.max(Li(4), Math.round(a)); x <= Math.min(world.width - Li(5), Math.round(b)); x += 1) {
+            const g = world.groundTop[x];
+            const inWorks = x >= wL && x <= wR;
+            let touched = 0, lowest = -1;
+            // (outside the works, the PROUD part of a leftover course - standing above the
+            // ground line - is TAKEN UP to air, never released in place: released standing
+            // concrete made a kerb the hull could not nose off (PS's freeze-5 trace, s7
+            // 'drop'). Only the at-or-below-ground part becomes plain buried ground.)
+            for (let y = Math.max(2, g - Li(16)); y <= Math.min(world.height - 3, g + Li(60)); y += 1) {
+              if (PW.getOwner(world, x, y) !== lot.owner) continue;
+              const id = PW.get(world, x, y) & 63;
+              if (id !== M.FOUNDATION && id !== M.CONCRETE && id !== M.SLAB) continue;
+              if (!inWorks) {
+                if (y < g - Li(2)) {
+                  PW.set(world, x, y, M.AIR, Q);
+                  PW.setLayer(world, 'paint', x, y, 0);
+                  PW.setLayer(world, 'deco', x, y, 0);
+                  PW.setOwner(world, x, y, 0);
+                } else PW.setOwner(world, x, y, 0);
+              }
+              touched += 1; lowest = y;
+            }
+            if (!touched) continue;
+            const wrote = bed(x, lowest + 1);
+            if (wrote || !inWorks) {
+              PW.refreshGroundTop(world, x);
+              bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x);
+              by0 = Math.min(by0, g - Li(2)); by1 = Math.max(by1, lowest + wrote + Li(2));
+              filled = true;
+            }
+          }
+        };
+        sweep(ownL - APRON, ownL - 1);
+        sweep(ownR + 1, ownR + APRON);
+      }
       lot.fill = kept.size ? [...kept.values()] : null;
       if (filled && world.stability && world.stability.disturb) world.stability.disturb(Math.max(2, bx0 - Li(2)), Math.max(2, by0 - Li(4)), Math.min(world.width - 3, bx1 + Li(2)), Math.min(world.height - 3, by1 + Li(4)));
       if (filled) for (const c of cities) for (const l of [c.main, ...c.rings.left, ...c.rings.right]) {
@@ -533,10 +589,24 @@
         ...(world.roadTunnels || []).flatMap((t) => [
           { nearX: t.a - 26, farX: t.a + 26 },
           { nearX: t.b - 26, farX: t.b + 26 },
-        ])];
+        ]),
+        // (and the ADIT MOUTHS - the miners' way out is a drive like any other: on freeze 4's
+        // s7 a growing capital's ring lot seated its concrete straight across the mountain
+        // base's adit mouth and spoil ramp, and the trooper's way down ended at a wall. The
+        // mouth and its walk-out are the drive's ground; the bore inside the hill is nobody's
+        // surface, as with the road tunnels.)
+        ...cities.flatMap((c) => (c.shaft && c.shaft.exit && c.shaft.exit.mouth !== undefined
+          ? [{ nearX: c.shaft.exit.mouth - (c.shaft.exit.dir > 0 ? Li(10) : Li(40)), farX: c.shaft.exit.mouth + (c.shaft.exit.dir > 0 ? Li(40) : Li(10)) }]
+          : []))];
+      // (a lot's reach includes its RUNWAY: the deck runs far past the body, and on s11 a
+      // hangar's deck seated with its body clear of an adit's mouth zone laid its runway
+      // right across the mouth - one row of crawl space left under it, 'no headroom')
+      const rwc = canvas.runway;
+      const extL = rwc && Math.sign(rwc.direction || 0) < 0 ? Math.abs(rwc.length || 0) : 0;
+      const extR = rwc && Math.sign(rwc.direction || 0) > 0 ? Math.abs(rwc.length || 0) : 0;
       for (const t of drives) {
         const tA = Math.min(t.nearX ?? t.x0, t.farX ?? t.x1) - 34, tB = Math.max(t.nearX ?? t.x0, t.farX ?? t.x1) + 34;
-        if (centerX + w / 2 > tA && centerX - w / 2 < tB) return false;
+        if (centerX + w / 2 + extR > tA && centerX - w / 2 - extL < tB) return false;
       }
       // N73: cores first - with a repair system standing, only the gift and the hearts are
       // stamped; the body above is blueprint, raised by the translators cell by cell.
@@ -3609,7 +3679,30 @@
       };
       const f = foot(front(city)), b = foot(-front(city));
       // (prefer the front where it drops a real adit's worth; else whichever side drops more)
-      const pick = (f.row - s.top >= Li(60)) ? f : (b.row - s.top > f.row - s.top ? b : f);
+      let pick = (f.row - s.top >= Li(60)) ? f : (b.row - s.top > f.row - s.top ? b : f);
+      // (the base's OWN runway holds its front ground: an adit breaking out among the runway's
+      // footing courses walls its own way out - freeze 4's s7, the mouth at 5861 under the deck
+      // from 5797. A foot whose walk-out lies in the runway's span steps aside, and the other
+      // side carries the way out when it drops enough - N130's own rule, one more reason.)
+      const mainRec = world.buildings[(s.owner || city.main.owner) - 1];
+      const rw = mainRec && mainRec.runway;
+      const rspan = rw ? [Math.min(rw.from, rw.from + (rw.direction || 1) * (rw.length || 0)), Math.max(rw.from, rw.from + (rw.direction || 1) * (rw.length || 0))] : null;
+      const overlaps = (ft) => {
+        if (!rspan) return false;
+        const z0 = Math.min(ft.x - Li(20), ft.x + ft.dir * Li(80)), z1 = Math.max(ft.x - Li(20), ft.x + ft.dir * Li(80));
+        return z1 >= rspan[0] - Li(10) && z0 <= rspan[1] + Li(10);
+      };
+      // (and the NEUTRALS' ground: a mouth opening onto an armed neutral town's field of fire
+      // is no way out either - s11's foot at 5146 lay 150 cells from neutral@4391's street,
+      // and its cannon shelled the first man straight down the open bore. Whether neutral
+      // guns should fire on a passer-by at all is the USER's policy question, logged for the
+      // morning; the miners meanwhile pick the other flank when it drops enough.)
+      const nearNeutralGuns = (ft) => (world.settlements || []).some((st) => st.side === 'neutral'
+        && st.buildings && st.buildings.some((bb) => bb.type === 'military')
+        && ft.x >= st.streetLeft - Li(500) && ft.x <= st.streetRight + Li(500));
+      const bad = (ft) => overlaps(ft) || nearNeutralGuns(ft);
+      const other = pick === f ? b : f;
+      if (bad(pick) && !bad(other) && other.row - s.top >= Li(40)) pick = other;
       if (pick.row - s.top < Li(40) || pick.row > world.height - Li(160)) return null;   // (truly at the foot: its gate is its way)
       return { dir: pick.dir, row: pick.row, x: s.x + pick.dir * Li(11), footX: pick.x, done: false, why: null, room: null, core: null };
     }
@@ -3631,7 +3724,56 @@
         // only through when the very next column is down to the floor too, no lined sliver left
         // standing in it taller than a step; at k=1 this is the same test as ever)
         const near = SCALE_K === 1 ? ahead : Math.max(0, Math.min(world.width - 1, e.x + e.dir));
-        if (world.groundTop[ahead] >= e.row - Li(2) && world.groundTop[near] >= e.row - Li(2)) { e.done = true; e.mouth = e.x; portal(e, net); }
+        if (world.groundTop[ahead] >= e.row - Li(2) && world.groundTop[near] >= e.row - Li(2)) {
+          e.done = true; e.mouth = e.x; portal(e, net);
+          // (and the LIP: the through test above only proves no WALL stands ahead - on a steep
+          // flank the ground outside can lie rows BELOW the floor, and a man steps out of the
+          // mouth into a drop ('no floor', mil-exits s7/s11 on the free mountains once the
+          // centre went neutral). The crews tip their muck at the mouth: a gravel spoil ramp
+          // from the floor line down to the flank, one row a column, so the way out WALKS.
+          // Gravel is not in the muck-out list, so the ramp survives the keeper.)
+          // (first the SILL: the flank can stand a row or two ABOVE the floor past the mouth -
+          // the through test allows Li(2) - and a man's step meets a lip of earth (s11's east
+          // mouth, 'no floor' two cells out). The miners cut the last lip to the floor: soil
+          // only, down to the bore's bottom row, until the flank falls to or below the floor.)
+          for (let k = 1; k <= Li(24); k += 1) {
+            const x = Math.max(2, Math.min(world.width - 3, e.mouth + e.dir * k));
+            PW.refreshGroundTop(world, x);
+            const g0 = world.groundTop[x];
+            if (g0 > e.row + 1) break;        // below the floor already: the ramp's job
+            let cut = false;
+            for (let y = g0; y <= Math.min(e.row, world.height - 3); y += 1) {
+              const id0 = PW.get(world, x, y) & 63;
+              if (PW.getOwner(world, x, y) || (id0 !== M.GRASS && id0 !== M.TOPSOIL && id0 !== M.SOIL && id0 !== M.GRAVEL && id0 !== M.SAND && id0 !== M.CLAY)) { cut = 'stop'; break; }
+              PW.set(world, x, y, M.AIR, Q);
+              PW.setLayer(world, 'deco', x, y, 0);
+              cut = true;
+            }
+            if (cut === 'stop') break;        // rock or someone's cells: the mouth stands here
+            if (cut) PW.refreshGroundTop(world, x);
+          }
+          let rampY = e.row + 1;
+          let rx0 = e.mouth, rx1 = e.mouth;
+          for (let k = 1; k <= Li(32); k += 1) {
+            const x = Math.max(2, Math.min(world.width - 3, e.mouth + e.dir * k));
+            PW.refreshGroundTop(world, x);
+            const g = world.groundTop[x];
+            if (g <= rampY) break;              // the flank has met the ramp: the way is down
+            rampY = Math.min(g, rampY + 1);     // descend at most one row a column
+            let wrote = false;
+            for (let y = rampY; y < Math.min(g, rampY + Li(24)); y += 1) {
+              const id0 = PW.get(world, x, y) & 63;
+              if (id0 !== M.AIR || PW.getOwner(world, x, y) || PW.getLayer(world, 'back', x, y)) break;
+              if (PW.getFlags(world, x, y) & (FLAG.TUNNEL | FLAG.CARVED)) break;
+              PW.set(world, x, y, M.GRAVEL | ((PW.hash2(x, y) & 3) << 6), Q);
+              wrote = true;
+            }
+            if (wrote) { PW.refreshGroundTop(world, x); rx0 = Math.min(rx0, x); rx1 = Math.max(rx1, x); }
+          }
+          if ((rx0 !== e.mouth || rx1 !== e.mouth) && world.stability && world.stability.disturb) {
+            world.stability.disturb(Math.max(2, Math.min(rx0, rx1) - Li(2)), Math.max(2, e.row - Li(6)), Math.min(world.width - 3, Math.max(rx0, rx1) + Li(2)), Math.min(world.height - 3, e.row + Li(30)));
+          }
+        }
         return;
       }
       // (the way out kept clear: what falls into the adit - a tree felled over its mouth, rock off the

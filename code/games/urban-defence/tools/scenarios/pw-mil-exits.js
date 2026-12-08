@@ -69,8 +69,15 @@ const tried = [];
 // (seed 11's x5250). A gen outpost is peak-found; the test matches that, scanning every mountain
 // and dropping at the deepest-descending column - so the adit always has a foot to reach.)
 const cands = [];
+// (the user's 2026-12-07 rule: the CENTRE mountains are the neutral middle faction's alone -
+// the engine refuses a side's seed anywhere on the centre-marked massif's footprint, so the
+// perch hunt skips it and takes its base on a FREE mountain, as the game now must. Test
+// position only; the deepest-descent pick is unchanged.)
+const centreMassifs = ((layout && layout.mountains) || []).filter((q) => q.centre);
+const onCentre = (x) => centreMassifs.some((q) => Math.abs(x - q.x) <= (q.half || 0));
 for (const mt of eng.barriers.filter((q) => q.kind === 'mountain')) {
   for (let x = mt.x0 + sci(30); x <= mt.x1 - sci(30); x += sci(40)) {
+    if (onCentre(x)) continue;
     if (!(rel[x] > 0.3) || footFrom(x) > sci(1400) || footFrom(x) < sci(200)) continue;
     const d = descent(x);
     if (d >= sci(60)) cands.push({ x, d });
