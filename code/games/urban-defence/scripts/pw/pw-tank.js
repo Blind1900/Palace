@@ -342,6 +342,11 @@
     // that is what came down on it - and a wall standing open to the sky is rammed as ever)
     if (buried(world, x, y, o)) return PLAIN;
     const b = world.buildings && world.buildings[o - 1];
+    // (a foundation plate - Q14, the user's: the flat ground layer under a seed, a record of its own
+    // with no side - is ground to every tank, its deck, head walls and piers: never rammed nor passed
+    // through. Its deck stands over the record's ground, the deepest natural foot under it: taken
+    // for a building's own cells, it was a wall to ram to every side)
+    if (b && b.plate) return PLAIN;
     // (a base's fence or T-wall - N89, the user's: its own side's it drives through, another's it runs
     // down, wherever round the base it stands)
     if (FENCE && b && (PW.getFlags(world, x, y) & FENCE)) return t && t.side && (b.faction || b.side) === t.side ? GHOST : RAMS;
@@ -567,8 +572,9 @@
         if (k <= lipK) h = prev;
       }
       HS[k] = h; kNow = k;
-      // (the top it climbs on to there a building's own - see STEP_BUILT)
-      { const ob = h >= 0 ? PW.getOwner(world, x, h) : 0; BUILT[k] = ob > 0 && ob < 50000 ? 1 : 0; }
+      // (the top it climbs on to there a building's own - see STEP_BUILT; a foundation plate's is
+      // the ground's, see meets)
+      { const ob = h >= 0 ? PW.getOwner(world, x, h) : 0, bb = ob > 0 && ob < 50000 ? world.buildings && world.buildings[ob - 1] : null; BUILT[k] = bb !== null && !(bb && bb.plate) ? 1 : 0; }
       if (h < 0 || h - prev > DROP) return stop(k - 1, 'drop');
       // (back from here: `least` the shallowest of the lines to here from the columns between - a
       // plank from column j lies on the ground there if no steeper than that)

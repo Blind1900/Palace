@@ -970,8 +970,10 @@
     // (room in a building's rooms: open air, or standing water - what is carried is waded through it)
     const ROOM = new Uint8Array(64);
     for (let k = 0; k < 64; k += 1) ROOM[k] = OPEN[k] || phase[k] === PW.PHASE.LIQUID ? 1 : 0;
+    // (a foundation plate - Q14 - is no building with rooms: its gallery sealed, its deck the ground,
+    // nothing is ever carried out of it, and it takes none of the round's looking)
     const finished = (b) => !!(b && b.body && b.canvas && (b.health === undefined || b.health >= 1) && !b.ruined && !b.site && !b.siteWanted
-      && !(PW.isGrowing && PW.isGrowing(world, b)));
+      && !b.plate && !(PW.isGrowing && PW.isGrowing(world, b)));
     let clearAt = 0, soonAt = 0;
     // (the owner of cell (x, y), read straight from its chunk: the clearing looks at many)
     const OWNERS = world.owner, CX = world.chunksX;
