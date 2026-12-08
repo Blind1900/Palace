@@ -107,14 +107,29 @@
     cuts.sort((a, b) => a - b);
     const lo = free[0].x0, hi = free[free.length - 1].x1;
     const edges = [lo, ...cuts, hi + 1];
-    const out = [];
+    const topOf = (a, b) => { let t = Infinity; for (let x = a; x <= b; x += 1) t = Math.min(t, world.groundTop[x]); return t; };
+    let out = [];
     for (let i = 0; i + 1 < edges.length; i += 1) {
       const a = edges[i], b = edges[i + 1] - 1;
       if (b < a) continue;
-      let top = Infinity;   // the highest natural ground (smallest row) in the piece
-      for (let x = a; x <= b; x += 1) top = Math.min(top, world.groundTop[x]);
-      out.push({ x0: a, x1: b, level: top - 1 });
+      out.push({ x0: a, x1: b, level: topOf(a, b) - 1 });
     }
+    // (the joint's wedge is carved into the LOWER plate from the boundary - so the boundary sits
+    // at the far side of the gap between lots from the lower plate, and the wedge runs down
+    // THROUGH the gap instead of into a lot's first columns)
+    for (let i = 0; i + 1 < out.length; i += 1) {
+      const A = out[i], B = out[i + 1];
+      if (B.level > A.level) {
+        // B lower: its wedge runs right from its x0 - start B at the gap's start
+        const prevRight = Math.max(A.x0 + Li(8), ...keep.filter(([, r]) => r < B.x0 && r >= A.x0).map(([, r]) => r + 1));
+        if (prevRight < B.x0) { A.x1 = prevRight - 1; B.x0 = prevRight; }
+      } else if (A.level > B.level) {
+        // A lower: its wedge runs left from its x1 - end A at the gap's end
+        const nextLeft = Math.min(B.x1 - Li(8), ...keep.filter(([l]) => l > A.x1 && l <= B.x1).map(([l]) => l - 1));
+        if (nextLeft > A.x1) { A.x1 = nextLeft; B.x0 = nextLeft + 1; }
+      }
+    }
+    out = out.map((p) => ({ ...p, level: topOf(p.x0, p.x1) - 1 }));
     // (water splits from the free plan stay splits: a piece crossing a gap of the free plan is
     // trimmed back to the free plan's covered columns)
     const covered = (x) => free.some((p) => x >= p.x0 && x <= p.x1);
