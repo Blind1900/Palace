@@ -851,6 +851,50 @@
         layCell(line, xc + 7, vy + 1, [205, 209, 213]);
         layCell(line, xc + 7, vy, STEEL);
       }
+      // The user's slope rule (2026-12-07): a riser crossing a DIP in the ground is BERMED -
+      // soil shoulders rise against the casing to the slope's own line between its two sides,
+      // so the run reads as buried with a collar at the surface, never a bare periscope.
+      // Where a riser crosses real open air (an undercroft, a stage among its piers) a side
+      // has no soil line to meet, or the gap is too deep to close, and nothing is written.
+      {
+        const BERM_MAX = Math.max(4, Math.round(30 / SCALE_K));
+        const soilAt = (x) => {
+          for (let y = Math.max(2, yA - BERM_MAX); y < Math.min(world.height - 2, yB + BERM_MAX); y += 1) {
+            const id = mat[y * W + x] & ID_MASK;
+            if (id === M.AIR) continue;
+            if (id === M.WATER || id === M.PIPE || PW.getOwner(world, x, y)) return null;
+            return y;
+          }
+          return null;
+        };
+        const soilEdge = (x0, dir) => {
+          for (let k = 0; k <= Math.round(12 / SCALE_K); k += 1) { const t = soilAt(x0 + dir * k); if (t !== null) return { x: x0 + dir * k, y: t }; }
+          return null;
+        };
+        const eL = soilEdge(anchor.x - HALF - 2, -1), eR = soilEdge(anchor.x + HALF + 2, 1);
+        if (eL && eR) {
+          let wroteAny = false, by0 = Infinity, by1 = -Infinity;
+          for (let x = eL.x + 1; x < eR.x; x += 1) {
+            const T = Math.round(eL.y + (eR.y - eL.y) * ((x - eL.x) / (eR.x - eL.x)));
+            // scan first: the column must CLOSE on casing or ground within the berm's budget
+            let depth = 0, closes = false;
+            for (let y = T; y <= Math.min(world.height - 3, T + BERM_MAX); y += 1) {
+              const id = mat[y * W + x] & ID_MASK;
+              if (id === M.AIR) { depth += 1; continue; }
+              if (id === M.WATER) break;
+              closes = true; break;
+            }
+            if (!closes || !depth) continue;
+            for (let y = T; y < T + depth; y += 1) {
+              const d = y - T;
+              PW.set(world, x, y, (d < Math.max(1, Math.round(2 / SCALE_K)) ? M.GRASS : M.SOIL) | ((PW.hash2(x, y) & 3) << 6), { quiet: true });
+            }
+            PW.refreshGroundTop(world, x);
+            wroteAny = true; by0 = Math.min(by0, T - 2); by1 = Math.max(by1, T + depth + 2);
+          }
+          if (wroteAny && world.stability && world.stability.disturb) world.stability.disturb(Math.max(2, eL.x), Math.max(2, by0), Math.min(W - 3, eR.x), Math.min(world.height - 3, by1));
+        }
+      }
       return { x: anchor.x, y0: yA, y1: yB, anchorY: anchor.y, flow: anchor.flow, kind: anchor.kind, resource: anchor.resource, main: anchor.main,
         tTop: lineY - 9, tBot: lineY + BORE + 9,   // (the T-piece and valve hardware live in this band)
         building: anchor.building, op: anchor.op, fedFrom: anchor.fedFrom, occ: new Uint8Array(yB - yA + 1), timer: 0, pending: 0 };

@@ -358,8 +358,27 @@
             const hi = Math.max(2, Math.min(g, Math.round(ground)) - Li(4)), lo = Math.min(world.height - 3, Math.max(g, Math.round(ground)) + Li(4));
             for (let y = hi; y <= lo && !anchor; y += 1) {
               const id = PW.get(world, x, y) & 63;
-              if (id === M.WATER || id === M.ASPHALT || id === M.ROADBED || id === M.PIPE || PW.getOwner(world, x, y)) anchor = true;
+              // (the user's s7 rule: a LINE's cells do NOT anchor a column - anchoring every
+              // riser column pinned the comb to the old ground there, a spike in the profile.
+              // Pipes are cased underground everywhere else: the profile grades THROUGH a
+              // riser's column and the write fills AROUND the casing.)
+              if (id === M.WATER || id === M.ASPHALT || id === M.ROADBED) anchor = true;
             }
+          }
+          if (!anchor) {
+            // A structure anchors only where it STANDS PROUD of its neighbours' ground - a
+            // buried footing, a pier in its seat trench, a vault course is covered earth: the
+            // comb grades over it and the write fills AROUND the owned cells (PS's q1/q2,
+            // 2026-12-08: burying is fine, buried structure stays undiggable, no lane opens).
+            // A wall, a fence post, a gate still anchors. (The s7 sawtooth: 1-column pier
+            // trenches 15 rows deep, each pier anchoring the open notch it stood in.)
+            let ownedTop = Infinity;
+            for (let y = Math.max(2, g - Li(16)); y <= Math.min(world.height - 3, g + Li(4)); y += 1) {
+              const o = PW.getOwner(world, x, y);
+              if (o > 0 && o < 60000) { ownedTop = y; break; }
+            }
+            const gL = world.groundTop[Math.max(2, x - 1)], gR = world.groundTop[Math.min(world.width - 3, x + 1)];
+            if (ownedTop < Math.min(gL, gR) - Li(2)) anchor = true;
           }
           xs.push(x); free.push(!anchor); cur.push(g);
         }
@@ -381,6 +400,10 @@
           const x = xs[k], t = Math.round(prof[k]), g = cur[k];
           if (t < g) {
             for (let y = t; y < g; y += 1) {
+              // (around the casing, never over it: a riser's pipe cells and the line's bed
+              // boxes keep their own cells; the ground stands against them as it does over
+              // every buried main)
+              if ((PW.get(world, x, y) & 63) === M.PIPE || PW.getOwner(world, x, y)) continue;
               const d = y - t;
               PW.set(world, x, y, (d < Li(2) ? M.GRASS : d < Li(10) ? M.TOPSOIL : M.SOIL) | ((PW.hash2((x * SCALE_K) >> 3, (y * SCALE_K) >> 3) & 3) << 6), Q);
             }
@@ -408,6 +431,78 @@
               if (cutTo >= (old[3] ?? cutTo)) kept.delete(x); else kept.set(x, [x, cutTo, old[2], old[3]]);
               bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); by0 = Math.min(by0, g - Li(2)); by1 = Math.max(by1, cutTo + Li(2));
               filled = true;
+            }
+          }
+        }
+      }
+      // The compound's OWN yards (the user's s7 find, part two): the ground between a record's
+      // wings lies INSIDE rec.body, in no apron band at all - the seat's terrace benches and the
+      // risers' pedestals stood there untouched by any grading. The same profile runs across the
+      // body span: walls and every owned course anchor, the line's cells do not; benches are
+      // shaved (the lot's own seat ground, soil only, bounded), hollows filled. PS's q3 numbers:
+      // the comb's grade is far under the 72-degree face rule, and the one disturb below covers
+      // this box too.
+      {
+        const xs = [], free = [], cur = [];
+        for (let x = Math.max(Li(4), ownL + 1); x < Math.min(world.width - Li(5), ownR); x += 1) {
+          PW.refreshGroundTop(world, x);
+          const g = world.groundTop[x];
+          let anchor = false;
+          const surface = PW.get(world, x, g) & 63;
+          if (surface === M.ASPHALT || surface === M.ROADBED) anchor = true;
+          if (!anchor) for (let y = Math.max(2, g - Li(24)); y <= Math.min(world.height - 3, g + Li(24)) && !anchor; y += 1) {
+            if ((PW.get(world, x, y) & 63) === M.WATER) anchor = true;
+          }
+          if (!anchor) {
+            // (same proud-structure rule as the outer band: buried footings are covered earth)
+            let ownedTop = Infinity;
+            for (let y = Math.max(2, g - Li(16)); y <= Math.min(world.height - 3, g + Li(4)); y += 1) {
+              const o = PW.getOwner(world, x, y);
+              if (o > 0 && o < 60000) { ownedTop = y; break; }
+            }
+            const gL = world.groundTop[Math.max(2, x - 1)], gR = world.groundTop[Math.min(world.width - 3, x + 1)];
+            if (ownedTop < Math.min(gL, gR) - Li(2)) anchor = true;
+          }
+          xs.push(x); free.push(!anchor); cur.push(g);
+        }
+        if (xs.length > 2) {
+          const prof = new Float64Array(xs.length);
+          for (let k = 0; k < xs.length; k += 1) prof[k] = cur[k];
+          for (let pass = 0; pass < 2; pass += 1) {
+            for (let k = 1; k < xs.length; k += 1) if (free[k]) prof[k] = Math.max(prof[k - 1] - APRON_GRADE, Math.min(prof[k - 1] + APRON_GRADE, prof[k]));
+            for (let k = xs.length - 2; k >= 0; k -= 1) if (free[k]) prof[k] = Math.max(prof[k + 1] - APRON_GRADE, Math.min(prof[k + 1] + APRON_GRADE, prof[k]));
+          }
+          for (let k = 0; k < xs.length; k += 1) {
+            if (!free[k]) continue;
+            const x = xs[k], t = Math.round(prof[k]), g = cur[k];
+            if (t < g) {
+              for (let y = t; y < g; y += 1) {
+                if ((PW.get(world, x, y) & 63) === M.PIPE || PW.getOwner(world, x, y)) continue;
+                const d = y - t;
+                PW.set(world, x, y, (d < Li(2) ? M.GRASS : d < Li(10) ? M.TOPSOIL : M.SOIL) | ((PW.hash2((x * SCALE_K) >> 3, (y * SCALE_K) >> 3) & 3) << 6), Q);
+              }
+              const old = prior.get(x);
+              kept.set(x, [x, t, Math.max(g, old ? old[2] : g), old ? old[3] : (world.surface0 ? world.surface0[x] : g)]);
+              PW.refreshGroundTop(world, x);
+              if (world.surface0) world.surface0[x] = world.groundTop[x];
+              bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); by0 = Math.min(by0, t - Li(2)); by1 = Math.max(by1, g + Li(2));
+              filled = true;
+            } else if (t > g) {
+              const lim2 = Math.min(t, g + Li(40));
+              let cutTo = g;
+              for (let y = g; y < lim2; y += 1) {
+                const id = PW.get(world, x, y) & 63;
+                if ((id !== M.GRASS && id !== M.TOPSOIL && id !== M.SOIL) || PW.getOwner(world, x, y) || (PW.getFlags(world, x, y) & FLAG.ROAD)) break;
+                PW.set(world, x, y, M.AIR, Q);
+                PW.setLayer(world, 'deco', x, y, 0);
+                cutTo = y + 1;
+              }
+              if (cutTo > g) {
+                PW.refreshGroundTop(world, x);
+                if (world.surface0) world.surface0[x] = world.groundTop[x];
+                bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); by0 = Math.min(by0, g - Li(2)); by1 = Math.max(by1, cutTo + Li(2));
+                filled = true;
+              }
             }
           }
         }
