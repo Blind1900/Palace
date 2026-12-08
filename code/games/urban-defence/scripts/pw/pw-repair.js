@@ -814,6 +814,9 @@
         const alive = coresAlive(b);
         if (!alive) continue;
         b.growing = true;
+        // (the user's 2026-12-08 rule: a NEUTRAL building's crews clear, mend, rebuild and raise
+        // at the neutral pace - PW.NEUTRAL_PACE, set with the growth clock's)
+        const rdt = (b.faction ?? b.side) === 'neutral' ? dt * (PW.NEUTRAL_PACE ?? 0.5) : dt;
         // The recyclers clear the site as fast as the translators build: wreckage lying against
         // the building's own cells melts away (during a resurrection that includes what the
         // remnant stands on - demolition comes before reconstruction).
@@ -822,7 +825,7 @@
         // ordinary wounded building still only sips from the debris touching it.
         const rate = risen || b.coresHome ? alive * CELLS_PER_HM / RATE : (job.pool < 2 ? 5 / (SCALE_K * SCALE_K) : 0);
         if (rate > 0) {
-          job.recycleBudget = (job.recycleBudget || 0) + dt * rate;
+          job.recycleBudget = (job.recycleBudget || 0) + rdt * rate;
           if (job.recycleBudget >= 1) { recycle(b, job, Math.floor(job.recycleBudget)); job.recycleBudget %= 1; }
         }
         // N122: a match's seed building on its first build grows at the pace that makes it whole in
@@ -834,8 +837,8 @@
         const floor = b.underConstruction && !PW.NO_FAST_BUILD ? cellsOf(b) / BUILD_MAX * 1.1 : 0;
         if (pace || floor > alive * CELLS_PER_HM / RATE) {
           const r = Math.max(pace, floor);
-          job.budget = Math.min(r * dt * 2 + 2, (job.budget || 0) + dt * r);
-        } else job.budget = Math.min(alive * CELLS_PER_HM * 2, (job.budget || 0) + dt * alive * CELLS_PER_HM / RATE);
+          job.budget = Math.min(r * rdt * 2 + 2, (job.budget || 0) + rdt * r);
+        } else job.budget = Math.min(alive * CELLS_PER_HM * 2, (job.budget || 0) + rdt * alive * CELLS_PER_HM / RATE);
         const before = stats.restored + stats.backRestored + stats.recycled + (stats.dug || 0);
         // N100: the stuff from the heap running low - the next rows from under the bed, and the
         // building comes down onto what is left (a few times a second at most); home, what is left

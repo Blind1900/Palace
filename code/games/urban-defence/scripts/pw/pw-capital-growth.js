@@ -31,6 +31,11 @@
   const SPREAD_RING = L(12);            // N94: each ring out stands this much further from the last
   const GAP0 = L(12), GAP_RING = L(9);     // (fallback only: lots carry their own gap now - N51)
   const APPEND_EVERY = 110;      // growth-seconds before a side's edge creeps out another ring
+  // The user's rule (2026-12-08): NEUTRALS build and repair more slowly than the two sides -
+  // their growth clock (rings, level-ups, infill, joints, ageing, bridge-laying) and their
+  // repair crews (pw-repair) run at this fraction of a side's pace. Crops ripen as ever.
+  PW.NEUTRAL_PACE = PW.NEUTRAL_PACE ?? 0.5;
+  const paceOf = (city) => (city && city.faction === 'neutral' ? PW.NEUTRAL_PACE : 1);
   const INFILL_EVERY = 160;      // growth-seconds between looks for a gap worth filling in (N51)
   const AGE_PER_LEVEL = 140;     // N48: a building levels up as it stands - one level per this much age
   // N54: growth shapes the ground. A spreading town or farm regrades the span ahead into one
@@ -1166,8 +1171,15 @@
     // Build and mend: each step the mini cores lay a few more columns from each end of what is missing.
     function stepBridgeWorks() {
       for (const br of bridgeWorks()) {
-        const near = cities.some((c) => !c.fallen && Math.min(Math.abs(c.edge.left - br.x1), Math.abs(c.edge.right - br.x0),
+        const nearCity = cities.find((c) => !c.fallen && Math.min(Math.abs(c.edge.left - br.x1), Math.abs(c.edge.right - br.x0),
           Math.abs(c.x - br.x0), Math.abs(c.x - br.x1)) < BRIDGE_NEAR + (c.edge.right - c.edge.left) / 2);
+        const near = !!nearCity;
+        // (a neutral town's crews lay and mend at the neutral pace: a step only every 1/pace)
+        if (nearCity && paceOf(nearCity) < 1) {
+          br.paceAcc = (br.paceAcc || 0) + paceOf(nearCity);
+          if (br.paceAcc < 1 && !br.built) continue;
+          if (br.paceAcc >= 1) br.paceAcc -= 1;
+        }
         if (br.built) {
           // (a standing bridge: broken somewhere along it?)
           let gap = false;
@@ -3979,25 +3991,26 @@
             if (stage !== field.stage) { field.stage = stage; ST.drawCrop(world, field); }
           }
         }
+        const gdt = dt * paceOf(city);   // (the neutrals' slower clock: everything built below)
         if (city.kind === 'capital') {
-          city.appendClock.left += dt; city.appendClock.right += dt;
-          city.infillClock += dt;
+          city.appendClock.left += gdt; city.appendClock.right += gdt;
+          city.infillClock += gdt;
           // N4: the WORKERS set the pace the towers come of age - the whole workforce when
           // fed and watered, the skeleton crew when the stores run dry.
           const purse = purseOf(city);
           const feed = purse && purse.pop ? Math.max(0.25, Math.min(1, (purse.workers || 0) / purse.pop))
             : supplied(city) ? 1 : 0.25;
-          for (const side of ['left', 'right']) for (const l of city.rings[side]) l.age += dt * feed;
+          for (const side of ['left', 'right']) for (const l of city.rings[side]) l.age += gdt * feed;
         }
         if (!PW.NO_CORE_SHAFT && (stepTick + city.id) % 20 === 0) coreShaft(city);   // N129
         if ((stepTick + city.id) % 60 === 0) clearLogs(city);   // N120
         laneKeep(city);   // N141: the lane keeps itself (self-gated on PW.NO_LANE_BANK)
-        city.jointClock += dt;
+        city.jointClock += gdt;
         if (city.jointClock >= JOINT_EVERY) {   // N58: close neighbours join through a merge point
           city.jointClock = 0;
           if (heavy < heavyMax && tryJoint(city)) heavy += 1;
         }
-        city.clock += dt;
+        city.clock += gdt;
         while (city.clock >= GROW_EVERY && heavy < heavyMax) {
           city.clock -= GROW_EVERY;
           if (act(city)) heavy += 1;
