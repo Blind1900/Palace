@@ -287,6 +287,16 @@
   const CRUSHED = new Uint8Array(64);
   for (const id of [M.DEBRIS, M.LOOSE_SOIL, M.LOOSE_STONE, M.ASH]) CRUSHED[id] = 1;
   const PLAIN = 0, GHOST = 1, RAMS = 2, FLAT = 3;
+  // (over water within HEAP_SLAB cells, through nothing but loose stuff: afloat - see meets)
+  function afloat(world, x, y) {
+    const { mat, width: W, height: H } = world, phase = PW.mat.phase;
+    for (let b = y + 1, s = 0; s <= HEAP_SLAB && b < H; s += 1, b += 1) {
+      const u = mat[b * W + x] & ID_MASK;
+      if (phase[u] === PW.PHASE.LIQUID) return true;
+      if (!(CRUSHED[u] || phase[u] === PW.PHASE.POWDER)) return false;
+    }
+    return false;
+  }
   // (what cell (x, y), of stuff m, is to tank t: PLAIN - an ordinary cell; GHOST - its own side's
   // building; RAMS - to be crushed; FLAT - loose debris to press down)
   function meets(world, t, x, y, m) {
@@ -296,6 +306,13 @@
     const o = PW.getOwner(world, x, y);
     // (a barricade across a road tunnel - N104: its own side's it drives through, another's it runs over)
     if (o >= 50000) { const bar = PW.barricadeAt(world, x, y, m); return !bar ? PLAIN : t && t.side && bar.side === t.side ? GHOST : RAMS; }
+    // (a loose grain or a crumb of soft ground afloat - water under it, or loose stuff on water: a raft
+    // of wreck floating on a pond with sand come down on it - is pushed aside as the hull fords through,
+    // never a roof over the pond's bed it drives on: one cell of sand on floating debris stood the
+    // whole group's tanks at a pond's edge, 'no room', ?scale=2 seed 3. And one lying on a heap of loose
+    // stuff - a cell of topsoil caught in a wreck's spill - is pressed down with it, as the paving on a
+    // heap is: one such stood them 33 s at a base's edge, the same world)
+    if (o <= 0 && (PW.mat.phase[id] === PW.PHASE.POWDER || SOFT[id]) && (afloat(world, x, y) || onHeap(world, x, y, id))) return FLAT;
     if (o <= 0) return LIES[id] && onHeap(world, x, y, id) ? FLAT : PLAIN;
     const b = world.buildings && world.buildings[o - 1];
     // (a base's fence or T-wall - N89, the user's: its own side's it drives through, another's it runs
