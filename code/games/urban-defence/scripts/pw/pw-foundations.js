@@ -222,11 +222,17 @@
     const { style, G, natural } = p;
     const P = STYLES[style];
     const { edge, at, T, thick, court, wallX, H, faceAt, wallTop, Hw, startX, access } = L;
+    // A lake is not spoil: nothing here digs a WATER cell to air and nothing is built over one -
+    // the wall and its forecourt stop at the water's edge (a town's retaining wall built into the
+    // boiling lake deleted 51 cells of water; PS's steam-conservation trace, 2026-12-07).
+    const wet = (x, y) => (PW.get(world, x, y) & 63) === M.WATER;
+    const digDry = (w, x, y) => { if (!wet(x, y)) dig(w, x, y); };
+    const putDry = (w, x, y, id, color, o) => { if (!wet(x, y)) put(w, x, y, id, color, o); };
     // Cut the forecourt down to the floor: every column in front of the wall's face is opened to
     // the sky (the face leans back into the hill as it rises when battered).
     for (let h = 1; h <= Hw + Li(2); h += 1) {
       const y = G - h, n = Math.abs(faceAt(h) - edge);
-      for (let k = 1; k < n; k += 1) if (y >= natural(at(k))) dig(world, at(k), y);
+      for (let k = 1; k < n; k += 1) if (y >= natural(at(k))) digDry(world, at(k), y);
     }
     for (let k = 1; k <= court + Li(2) + Math.round(H * 0.32); k += 1) {
       for (let y = G - Hw - Li(240); y < G; y += 1) PW.setLayer(world, 'deco', at(k), y, 0);
@@ -235,8 +241,8 @@
     const pave = PW.settlementTools ? PW.settlementTools.PAVING[style] : null;
     for (let k = 1; k <= court; k += 1) {
       const x = at(k);
-      put(world, x, G, M.ASPHALT, pave ? tone(pave.paving, ((x * SCALE_K) % 9 === 0) ? 0.85 : 1) : [110, 108, 100], owner);
-      if (Li(2) > 1) put(world, x, G + 1, M.ROADBED, pave ? pave.base : [80, 76, 70], owner);
+      putDry(world, x, G, M.ASPHALT, pave ? tone(pave.paving, ((x * SCALE_K) % 9 === 0) ? 0.85 : 1) : [110, 108, 100], owner);
+      if (Li(2) > 1) putDry(world, x, G + 1, M.ROADBED, pave ? pave.base : [80, 76, 70], owner);
     }
     // The wall, from the floor's footing up to its level top (an ishigaki wall is thicker at its
     // foot).
@@ -244,26 +250,26 @@
       const y = G - h, face = faceAt(h);
       for (let t = 0; t < thick(h); t += 1) {
         const x = face + side * t;
-        put(world, x, y, M.MASONRY, wallCell(style, x, y, t, h, H, P), owner);
+        putDry(world, x, y, M.MASONRY, wallCell(style, x, y, t, h, H, P), owner);
       }
     }
     // Modern: tie-back anchors and weep holes on the face; a railing on top. Gothic: buttresses.
     if (style === 'modern') {
       for (let h = Li(8); h < Hw - Li(4); h += Li(14)) {
         const x = faceAt(h) + side;
-        for (let dy = SCALE_K === 1 ? -1 : 0; dy <= (SCALE_K === 1 ? 1 : 0); dy += 1) put(world, x, G - h + dy, M.MASONRY, dy === 0 ? C.modern.bolt : C.modern.anchor, owner);
+        for (let dy = SCALE_K === 1 ? -1 : 0; dy <= (SCALE_K === 1 ? 1 : 0); dy += 1) putDry(world, x, G - h + dy, M.MASONRY, dy === 0 ? C.modern.bolt : C.modern.anchor, owner);
       }
-      for (let h = Li(2); h < Math.min(Hw, Li(8)); h += Li(6)) put(world, faceAt(h), G - h, M.MASONRY, C.modern.weep, owner);
+      for (let h = Li(2); h < Math.min(Hw, Li(8)); h += Li(6)) putDry(world, faceAt(h), G - h, M.MASONRY, C.modern.weep, owner);
       for (let k = 0; k < T; k += 1) for (let dy = 1; dy <= Li(9); dy += 1) if (dy === Li(9) || k % Li(4) === 0) deco(world, faceAt(Hw) + side * k, wallTop - dy, C.modern.steel, owner);
     } else if (style === 'gothic') {
       for (let h = 0; h < Hw - Li(6); h += 1) {
         // A buttress on the forecourt side, stepping back as it rises.
         const out = h < Hw * 0.35 ? Li(6) : h < Hw * 0.7 ? Li(4) : Li(2);
-        for (let d = 1; d <= out; d += 1) put(world, faceAt(h) - side * d, G - h, M.MASONRY, (h % Li(6) === 0) ? C.gothic.joint : d === out ? C.gothic.stoneLit : C.gothic.stone, owner);
+        for (let d = 1; d <= out; d += 1) putDry(world, faceAt(h) - side * d, G - h, M.MASONRY, (h % Li(6) === 0) ? C.gothic.joint : d === out ? C.gothic.stoneLit : C.gothic.stone, owner);
       }
     } else {
       // Asian: a tiled cap on the wall.
-      for (let k = -1; k <= T; k += 1) { put(world, faceAt(Hw) + side * k, wallTop - 1, M.TILE, P.roof, owner); if (SCALE_K === 1) put(world, faceAt(Hw) + side * k, wallTop - 2, M.TILE, P.roofLight, owner); }
+      for (let k = -1; k <= T; k += 1) { putDry(world, faceAt(Hw) + side * k, wallTop - 1, M.TILE, P.roof, owner); if (SCALE_K === 1) putDry(world, faceAt(Hw) + side * k, wallTop - 2, M.TILE, P.roofLight, owner); }
     }
     // Steps from the top of the wall down the forecourt towards the door (45°, 4-cell steps), or a
     // ladder up the face where the court is too narrow for the flight.
@@ -273,7 +279,7 @@
         const surface = wallTop + i * ST;
         for (let j = 0; j < ST; j += 1) {
           const x = startX - side * (i * ST + j);
-          for (let y = surface; y < G; y += 1) put(world, x, y, M.MASONRY, stepCell(style, y === surface, x, y, P), owner);
+          for (let y = surface; y < G; y += 1) putDry(world, x, y, M.MASONRY, stepCell(style, y === surface, x, y, P), owner);
         }
       }
     } else {

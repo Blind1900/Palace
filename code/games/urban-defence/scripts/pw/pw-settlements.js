@@ -1456,9 +1456,63 @@
       }
       world.settlements.push(settlement);
     }
+    for (const settlement of world.settlements) gradeYards(world, settlement);
     mountainOutposts(world, layout, seed, styles);
     if (PW.generateDistricts) PW.generateDistricts(world, seed);
     return world.settlements;
+  }
+
+  // Between two of a town's lots seated at different floors, the yard grades as a BANK, never a
+  // cut (the runtime aprons' rule, generation-side - the user's dirt-layer ruling, 2026-12-07:
+  // seed 11's gothic street ended 17 rows above its own farm's bench in a 2-column wall, and the
+  // made ground later died against it as a sheer grey face). Every maximal run of open columns
+  // (no owner, no road, no field, no water at the surface) inside the town's reach is re-profiled
+  // as a smoothstep from the ground at its one anchor to the ground at its other, so the strata
+  // laid later outcrop along the bank and pinch out row by row.
+  function gradeYards(world, settlement) {
+    const bs = settlement.buildings;
+    if (!bs || !bs.length) return;
+    const left = Math.min(...bs.map((b) => (b.works ? b.works[0] : b.body.left)));
+    const right = Math.max(...bs.map((b) => (b.works ? b.works[1] : b.body.right)));
+    const a0 = Math.max(Li(40), Math.min(left, settlement.streetLeft || left) - Li(60));
+    const b0 = Math.min(world.width - Li(40), Math.max(right, settlement.streetRight || right) + Li(60));
+    // The street and runway keep their own ground even where unpaved (a street stops short at an
+    // end farm), and the ground under a standing prop (a fence on the bank) is never cut from
+    // under it: those columns are the banks' anchors, not their material.
+    const spans = [[settlement.streetLeft, settlement.streetRight]];
+    if (settlement.runway) spans.push([Math.min(settlement.runway.from, settlement.runway.to), Math.max(settlement.runway.from, settlement.runway.to)]);
+    for (const p of world.props || []) if (!p.broken && p.x1 >= a0 && p.x0 <= b0) spans.push([p.x0 - 1, p.x1 + 1]);
+    const openCol = (x) => {
+      if (spans.some(([a, b]) => a != null && x >= a && x <= b)) return false;
+      const g = world.groundTop[x];
+      if ((world.mat[g * world.width + x] & 63) === M.WATER) return false;
+      if (PW.getOwner(world, x, g) || PW.getOwner(world, x, g - 1)) return false;
+      if (PW.getFlags(world, x, g) & (FLAG.ROAD | FLAG.FIELD)) return false;
+      return true;
+    };
+    const smooth = (t) => t * t * (3 - 2 * t);
+    let x = a0;
+    while (x <= b0) {
+      if (!openCol(x)) { x += 1; continue; }
+      let r = x;
+      while (r + 1 <= b0 && openCol(r + 1)) r += 1;
+      const runW = r - x + 1;
+      // Only a run BETWEEN two anchors is a yard (a run touching the sweep's bound is the open
+      // land past the town's end: the terrain pass owns that); and only a real floor difference
+      // is a bank worth cutting.
+      if (x > a0 && r < b0 && runW >= Li(6) && runW <= Li(240)) {
+        const gA = world.groundTop[x - 1], gB = world.groundTop[r + 1];
+        if (Math.abs(gB - gA) >= Li(10)) {
+          for (let k = x; k <= r; k += 1) {
+            const goal = Math.round(gA + (gB - gA) * smooth((k - x + 0.5) / (runW + 1)));
+            shapeColumn(world, k, goal, false);
+          }
+          const yTop = Math.min(gA, gB) - Li(60), yBot = Math.max(gA, gB) + Li(10);
+          if (PW.flora) PW.flora.afterBlast(world, null, { x0: x, y0: yTop, x1: r, y1: yBot });
+        }
+      }
+      x = r + 1;
+    }
   }
 
   // ---- Military on the mountains ---------------------------------------------------------------------

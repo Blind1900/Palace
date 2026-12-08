@@ -29,6 +29,8 @@
   const Li = (n) => (SCALE_K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / SCALE_K)));
 
   const FULL = Li(96);        // depth of made ground where no supply line runs (the water main's bed)
+  const EDGE_FULL = Li(56);   // and its floor keeps at least this depth under the LOCAL land, where
+                              // the land falls below the town's datum (a downhill street end)
   const PAVED = Li(4);        // street paving rows (asphalt and road bed) stay as they are
   const KEEP_SOIL = Li(6);    // an unpaved column (under a stage) keeps this much of its topsoil
   const SCATTER = Li(150);    // the furthest a cut-off layer frays out into the natural ground
@@ -159,12 +161,15 @@
   function bandsOf(style) {
     if (bandCache[style]) return bandCache[style];
     const N = 1600, index = new Int16Array(N), top = new Int16Array(N), bottom = new Int16Array(N);
-    // (sampled at a column clear of the piles and joints)
-    const key = (d) => (style === 'asian' ? ASIAN.unit[d] : layer(style, 10, d).id);
+    // (sampled at a column clear of the piles and joints - at the depth the WRITER paints, which
+    // is d * SCALE_K: unscaled sampling at k2 made every band twice the painted strata's
+    // thickness, and a whole bench-depth belt fell into ONE band with one all-or-nothing reach)
+    const key = (d) => (style === 'asian' ? ASIAN.unit[Math.min(d * SCALE_K, ASIAN.unit.length - 1)] : layer(style, 10, d * SCALE_K).id);
+    const CAP = Math.max(2, Math.round(12 / SCALE_K));
     let start = 0, band = 0, prev = key(0);
     for (let d = 1; d <= N; d += 1) {
       const id = d < N ? key(d) : -1;
-      if (id === prev && d - start < 12) continue;
+      if (id === prev && d - start < CAP) continue;
       for (let r = start; r < d; r += 1) { index[r] = band; top[r] = start; bottom[r] = d - 1; }
       band += 1; start = d; prev = id;
     }
@@ -271,7 +276,12 @@
         // through its upper metre, and the made ground never ends above the bundle's bed.
         let lineBed = -1;
         for (const line of lines) if (x >= line.x0 && x <= line.x1) lineBed = Math.max(lineBed, line.ys[x - line.x0] + bore - 1 + bed);
-        const soft = s + FULL + Math.round(wander(x + 4001) * Li(8));
+        // The bottom is the DEEPER of the town datum's floor and the local land's own: the datum
+        // is the town's highest ground, and at a street that falls away from it the datum floor
+        // would graze the local surface - the layers then die in a sheer wall at the first higher
+        // ground (seed 11's farm bench: bottom AT the bench, no room for a single lens under it).
+        // Following the local land, the layers dive under a bench and thin out there instead.
+        const soft = Math.max(s + FULL, own + EDGE_FULL) + Math.round(wander(x + 4001) * Li(8));
         const start = covered ? own : e > 0 ? own + (paved ? PAVED : KEEP_SOIL) : Math.max(s + PAVED, own + KEEP_SOIL);
         const last = Math.max(lineBed, soft + SINK);
         // Past the face the layers bend with the land, more the further out they reach.
