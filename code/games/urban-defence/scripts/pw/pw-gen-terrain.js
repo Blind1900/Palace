@@ -1179,6 +1179,10 @@
     x0 = Math.max(1, Math.floor(x0) - pad); y0 = Math.max(1, Math.floor(y0) - pad);
     x1 = Math.min(W - 2, Math.ceil(x1) + pad); y1 = Math.min(H - 2, Math.ceil(y1) + pad);
     let w = x1 - x0 + 1, h = y1 - y0 + 1;
+    // (a vein asked for below the world's floor or off its edge has an empty box: there is no
+    // vein - the caller sinks a sump instead. k1 seed 11's headframe sat deep enough after the
+    // clearway's re-seats that its stringer landed past the bottom: 'Invalid typed array length')
+    if (w <= 0 || h <= 0) return null;
     let depth = new Float32Array(w * h).fill(-9);
     const width = new Float32Array(w * h);   // half-width of the part each cell belongs to
     let near = new Int32Array(w * h).fill(-1);   // the seam point a cell belongs to
@@ -1349,8 +1353,7 @@
       const nodeX = coreX + (site.side === 'left' ? 220 : -220);
       const node = oreVein(world, nodeX, top[Math.round(coreX)] + random.range(480, 560),
         { tier: 'starter', length: [110, 150], thick: [12, 16], generations: 2, stockwork: 4, geodes: 0 }, random);
-      node.starter = site.side;
-      nodes.push(node);
+      if (node) { node.starter = site.side; nodes.push(node); }
     }
     // Depth bands, deepest (largest) first so they get their room.
     // (the rescale: the bottom trim leaves the land's line far less ground under it than the bands'
