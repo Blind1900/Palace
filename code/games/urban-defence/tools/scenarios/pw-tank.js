@@ -924,10 +924,13 @@ else {
 {
   const RUN = sci(140);
   // (which way it can be come at: the stretch beside it with no other's body in it)
+  // (a foundation plate - Q14 - is the ground under the towers, no building in the run's way: its
+  // body spans its whole compound, and taken for one every approach was barred, '0 towers' with
+  // PW.PLATES on, s7)
   const approach = (b) => {
     for (const dir of [1, -1]) {
       const a = dir > 0 ? b.body.left - RUN : b.body.right + 1, z = a + RUN - 1;
-      if (!world.buildings.some((o) => o && o !== b && o.body && o.body.right >= a && o.body.left <= z)) return { dir, a, z };
+      if (!world.buildings.some((o) => o && o !== b && !o.plate && o.body && o.body.right >= a && o.body.left <= z)) return { dir, a, z };
     }
     return null;
   };
