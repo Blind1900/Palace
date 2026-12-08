@@ -88,6 +88,43 @@
     }
     return plates;
   }
+  // A plan that never breaks INSIDE a kept span (a building's body must lie on one level):
+  // the free planner's breaks that fall inside a span move to the span's start, and a plate
+  // holding a span takes the span's HIGHEST natural ground as its floor (decks fill and pier
+  // over dips, they never cut into a hill). keep = [[l, r], ...] in world columns.
+  function planAround(world, x0, x1, keep) {
+    const free = plan(world, x0, x1);
+    if (!free.length || !keep || !keep.length) return free;
+    const inside = (x) => keep.find(([l, r]) => x > l && x <= r);
+    // the cut points of the free plan, moved out of every span
+    const cuts = [];
+    for (let i = 1; i < free.length; i += 1) {
+      let c = free[i].x0;
+      const k = inside(c);
+      if (k) c = k[0];
+      if (!cuts.includes(c) && c > free[0].x0 && c <= free[free.length - 1].x1) cuts.push(c);
+    }
+    cuts.sort((a, b) => a - b);
+    const lo = free[0].x0, hi = free[free.length - 1].x1;
+    const edges = [lo, ...cuts, hi + 1];
+    const out = [];
+    for (let i = 0; i + 1 < edges.length; i += 1) {
+      const a = edges[i], b = edges[i + 1] - 1;
+      if (b < a) continue;
+      let top = Infinity;   // the highest natural ground (smallest row) in the piece
+      for (let x = a; x <= b; x += 1) top = Math.min(top, world.groundTop[x]);
+      out.push({ x0: a, x1: b, level: top - 1 });
+    }
+    // (water splits from the free plan stay splits: a piece crossing a gap of the free plan is
+    // trimmed back to the free plan's covered columns)
+    const covered = (x) => free.some((p) => x >= p.x0 && x <= p.x1);
+    return out.map((p) => {
+      let a = p.x0, b = p.x1;
+      while (a <= b && !covered(a)) a += 1;
+      while (b >= a && !covered(b)) b -= 1;
+      return { ...p, x0: a, x1: b };
+    }).filter((p) => p.x1 - p.x0 >= Li(8));
+  }
   // Contiguous runs of plates: a WATER split (or any true hole) parts a span into separate
   // compounds - each gets its own record, head walls and edge ramps.
   function groupsOf(plates) {
@@ -347,5 +384,5 @@
     return { ok: true, why: null };
   }
 
-  PW.plates = { P, plan, groupsOf, compoundCanvas, build, seat, takeUp, deckRow, levelUnder };
+  PW.plates = { P, plan, planAround, groupsOf, compoundCanvas, build, seat, takeUp, deckRow, levelUnder };
 })();

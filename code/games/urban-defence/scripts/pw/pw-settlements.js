@@ -1264,7 +1264,39 @@
       // Each building placed with its own base (without the foundations, on one pad).
       const settlement = { side, style, padY, buildings: [], site };
       if (!relief) terracePad(world, placed[0].left - Li(50), placed[placed.length - 1].right + Li(50), padY);
+      // THE FOUNDATIONAL GROUND LAYER (Q14, behind PW.PLATES): on relief, each run of
+      // consecutive non-farm lots stands on ONE compound plate - flat decks per level, built
+      // joints between, the root gallery under - and every building seats on its deck. Farms
+      // keep their natural soil (the user's rule); a lot that cannot seat (its body spans no
+      // single level) falls back to its own foundations, logged in settlement.plateNotes.
+      const plated = new Map();   // lot -> compound record
+      if (relief && PW.PLATES && PW.plates) {
+        settlement.plateNotes = [];
+        const runs = [];
+        for (const lot of placed) {
+          if (lot.type === 'farm') { runs.push(null); continue; }
+          const r = runs[runs.length - 1];
+          if (r) r.push(lot); else runs.push([lot]);
+        }
+        for (const run of runs) {
+          if (!run) continue;
+          const a = run[0].left - Li(20), b = run[run.length - 1].right + Li(20);
+          const ps = PW.plates.planAround(world, a, b, run.map((l) => [l.left, l.right]));
+          const recs = ps.length ? PW.plates.build(world, ps) || [] : [];
+          for (const lot of run) {
+            const host = recs.find((r2) => PW.plates.levelUnder(r2, lot.left, lot.right));
+            if (host) plated.set(lot, host);
+            else settlement.plateNotes.push(`lot ${lot.left}..${lot.right}: no single plate level - own foundations`);
+          }
+        }
+      }
       for (const lot of placed) {
+        if (plated.has(lot)) {
+          const res = PW.plates.seat(world, plated.get(lot), lot.canvas, lot.canvasX, { side, style, type: lot.type, variant: lot.variant,
+            level: lot.level || 1, facing: lot.facing, neutral, underConstruction: neutral, works: [lot.left, lot.right], base: null, plant: lot.plant || null });
+          if (res.record) { lot.works = [lot.left, lot.right]; settlement.buildings.push(res.record); continue; }
+          settlement.plateNotes.push(`lot ${lot.left}..${lot.right}: ${res.why} - own foundations`);
+        }
         const id = world.buildings.length + 1;
         let stamp, base = null;
         if (relief) {
