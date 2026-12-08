@@ -164,12 +164,22 @@
       const id = PW.get(world, x, y) & ID_MASK;
       return id === M.RUBBLE || id === M.DEBRIS || id === M.WRECK || id === M.LOOSE_SOIL || id === M.LOOSE_STONE;
     };
-    const giveAt = (b, x, y) => !tunnelAt(x, y) && (openAt(x, y) || looseAt(x, y) || bundleAt(x, y) || lineAir(x, y) || lineWreck(x, y)
+    // (a PLATE's sealed gallery is the room a seated building's core vaults hang into: its open air
+    // gives to a building coming back down onto the deck - Q14, the vaults otherwise held a tower
+    // on a plate 5 rows over its home for good)
+    const plateAir = (x, y) => {
+      const o = PW.getOwner(world, x, y);
+      return !!o && PW.mat.phase[PW.get(world, x, y) & ID_MASK] <= PW.PHASE.GAS && !!(world.buildings[o - 1] && world.buildings[o - 1].plate);
+    };
+    const giveAt = (b, x, y) => !tunnelAt(x, y) && (openAt(x, y) || plateAir(x, y) || looseAt(x, y) || bundleAt(x, y) || lineAir(x, y) || lineWreck(x, y)
       || ((PW.get(world, x, y) & ID_MASK) === M.FILL && !PW.getOwner(world, x, y))
       // (the heap's loose stone settled to gravel - PS's physics settles it in time - is still the
       // heap: in the mound's columns over the ground it first stood on. At k=2 on seed 3 a few
       // such cells held the whole come-down 39 rows up)
       || (!!b.mound && x >= b.mound.x0 && x <= b.mound.x1 && y < homeOf(b) && (PW.get(world, x, y) & ID_MASK) === M.GRAVEL && !PW.getOwner(world, x, y))
+      // (on a PLATE the deck is the ground: whatever unowned matter lies above the home row in the
+      // building's own columns - gravel, soil, packed wreck - is its heap, Q14)
+      || (!!b.onPlate && y < homeOf(b) && x >= b.body.left - Li(2) && x <= b.body.right + Li(2) && !PW.getOwner(world, x, y))
       // (N154: the street's own bed on the last rows home - a followed first seat keeps the road
       // bed beside its floor, and one such cell at home+2 held a whole come-down 33 rows up for
       // ever on seed 7. The town re-paves its street under a landed building as it always has.)
@@ -336,7 +346,10 @@
       if (P && P.lines) for (const l of P.lines) if (l.cores.some((q) => q.building === b.id)) sides.add(l.side);
       for (const side of sides) P.releaseBuilding(side, b.id);
       // (a cell of another building, a tunnel or the bundle is neither carried nor written over)
-      const fixed = (x, y) => bundleAt(x, y) || tunnelAt(x, y) || (PW.getOwner(world, x, y) && PW.getOwner(world, x, y) !== b.id && !lineWreck(x, y));
+      // (a PLATE's gallery air is open room, not structure: a building coming down carries its cells
+      // - its cores - into it. Held 'fixed', the cores' cells were dropped on the way down and the
+      // tower's cores died in the gallery - no living core, no crews, no rise, Q14)
+      const fixed = (x, y) => bundleAt(x, y) || tunnelAt(x, y) || (PW.getOwner(world, x, y) && PW.getOwner(world, x, y) !== b.id && !lineWreck(x, y) && !plateAir(x, y));
       const LAYERS = ['paint', 'back', 'deco'];
       const put = (x, ty, value, owner, layers, flags) => {
         PW.set(world, x, ty, value, { quiet: true, keepPaint: true });
