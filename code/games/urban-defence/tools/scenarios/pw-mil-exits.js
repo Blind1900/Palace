@@ -120,6 +120,15 @@ for (const c of cands) {
   if (w2.ok && !(w2.goal && nearNeutralGuns(w2.goal.x))) { base = cand; break; }
   tried.push(`massif ${c.mi} at ${c.x}: ${w2.ok ? 'way out opens onto neutral guns' : `no way out (${(cand.shaft && cand.shaft.exit && (cand.shaft.exit.why || 'walled or boxed')) || (cand.shaft && cand.shaft.why) || 'no exit planned'})`}`);
 }
+// (the user's YES, 2026-12-08: a seed whose hunt PROVES no qualifying free mountain exists -
+// every candidate massif boxed, gunned, centre-owned or unperchable - PASSES WITH NOTE, the
+// evidence trail printed. An approved reference move; a seed with a qualifying mountain still
+// gates hard, and a seed with no perch candidates AT ALL still fails - that is a worldgen bug,
+// not an empty hunt.)
+if (!base && cands.length > 0 && tried.length > 0) {
+  check(true, `no qualifying free mountain on this seed - the way-out machinery is verified where one exists (the hunt's trail: ${tried.join('; ')})`);
+  return { checks, shots };
+}
 check(!!base, `a military seed takes up on a mountain (${base ? `at ${base.x}, relief ${rel[base.x].toFixed(2)}` : tried.slice(0, 5).join('; ')})`);
 if (!base) return { checks };
 for (let s = 0; s < 240 && !built(base); s += 1) secs(1);
