@@ -351,7 +351,11 @@
       // tower's cores died in the gallery - no living core, no crews, no rise, Q14)
       // (bundleAt is any HOLLOW cell, and a plate's gallery is HOLLOW: its air must not count as the
       // bundle - PS's trace)
-      const fixed = (x, y) => (bundleAt(x, y) && !plateAir(x, y)) || tunnelAt(x, y) || (PW.getOwner(world, x, y) && PW.getOwner(world, x, y) !== b.id && !lineWreck(x, y) && !plateAir(x, y));
+      // (on a plate, the building's OWN cells carried into the gallery keep its HOLLOW flag - they
+      // are the building's, carried again, never the bundle: PS's step trace, the core clipped a
+      // row a step against them until its death-watch blasted it)
+      const ownHollow = (x, y) => !!b.onPlate && PW.getOwner(world, x, y) === b.id;
+      const fixed = (x, y) => (bundleAt(x, y) && !plateAir(x, y) && !ownHollow(x, y)) || tunnelAt(x, y) || (PW.getOwner(world, x, y) && PW.getOwner(world, x, y) !== b.id && !lineWreck(x, y) && !plateAir(x, y));
       // A building's OWN CORE cells are never dropped on the way down: carried into any open cell
       // that is not another building's - lane air, a plate's gallery, the clearance round a bore
       // (the bundle threads the cores again after the sink, as it always does). Dropped there,
