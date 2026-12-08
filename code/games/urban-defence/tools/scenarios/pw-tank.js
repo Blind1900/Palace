@@ -240,7 +240,7 @@ else {
     if (k === 89) v15 = t.v;
   });
   check(Math.abs(v075 - T.VMAX / 2) < T.VMAX * 0.05 && Math.abs(v15 - T.VMAX) < sc(0.01),
-    `it gathers speed to its top speed in 1.5 s (${v075.toFixed(1)} cells/s at 0.75 s, ${v15.toFixed(1)} at 1.5 s, of ${T.VMAX}: about 14 km/h)`);
+    `it gathers speed to its top speed in 1.5 s (${v075.toFixed(1)} cells/s at 0.75 s, ${v15.toFixed(1)} at 1.5 s, of ${T.VMAX}: about ${Math.round(T.VMAX / ((PW.troops && PW.troops.HEIGHT) || sci(25)) * 1.8 * 3.6)} km/h against the 1.8 m soldier)`);
   const travel0 = t.travel;
   // (the gun's elevation over the hull's line, the way the turret faces: never outside its reach)
   let along = 0, px = t.x, py = t.y, ticks = 0, relLo = Infinity, relHi = -Infinity;
