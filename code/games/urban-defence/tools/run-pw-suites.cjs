@@ -56,6 +56,10 @@ const SUITES = [
   { name: 'pw-traverse', params: 'det=1' },        // N133: a tank's and a man's walk along the whole land
   { name: 'pw-tunnel-audit', limit: 420, params: 'det=1' },   // N144: no road through a hill; every road tunnel a whole bore
   { name: 'pw-mil-exits', limit: 700, params: 'mode=game&start=test&side=left&det=1' },   // N130: ways out, spawn cores, the link (560 s measured on the combined stack, 0 fails - the delta from the old 322 s baseline is a queued perf hunt, not a hang)
+  // Q15 (the user's, 2026-12-08): troops pass every military building standing upright -
+  // a continuous route of >= 8-row gaps (k2) or the building's own gate spans; born green
+  // with the clearway pass, no reference moved
+  { name: 'pw-mil-passage', params: 'det=1' },
   // N114: missile launchers and interceptors on planted bases, out under the sky
   { name: 'pw-artillery-mounts', params: 'mode=game&start=versus&side=left&det=1&towns=1' },
   // N118: the start screen and the game-mode menu, by real clicks and keys

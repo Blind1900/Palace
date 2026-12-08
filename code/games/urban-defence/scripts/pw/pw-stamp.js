@@ -380,10 +380,21 @@
   if (PW.buildingTypes && (PW.SCALE && PW.SCALE.k > 1)) {
     for (const [name, fn] of Object.entries(PW.buildingTypes)) {
       if (typeof fn !== 'function' || fn.raw) continue;
-      const wrapped = (opts) => scaleCanvas(fn(opts));
+      // (the military clearway judges the SCALED canvas - the world's real grain; a gen-scale
+      // pass read the wrong cells, and scaleCanvas rebuilds the gates list besides, so the
+      // clearway's gate entries must append after the rebuild - Q15, the user's crouch ruling)
+      const wrapped = name === 'military' && PW.militaryClearway
+        ? (opts) => PW.militaryClearway(scaleCanvas(fn(opts)))
+        : (opts) => scaleCanvas(fn(opts));
       wrapped.raw = fn;
       PW.buildingTypes[name] = wrapped;
     }
+  } else if (PW.buildingTypes && PW.militaryClearway && typeof PW.buildingTypes.military === 'function' && !PW.buildingTypes.military.raw) {
+    // (k1: no scale wrapper - the clearway runs on the canvas as drawn)
+    const fn = PW.buildingTypes.military;
+    const wrapped = (opts) => PW.militaryClearway(fn(opts));
+    wrapped.raw = fn;
+    PW.buildingTypes.military = wrapped;
   }
 
   PW.stampBuilding = stampBuilding;

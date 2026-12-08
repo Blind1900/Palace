@@ -1846,6 +1846,52 @@
     return c;
   }
 
+  // ---- THE GROUND-FLOOR CLEARWAY (the user's crouch ruling, Q15, 2026-12-08) -------------------
+  // Every military building's ground floor is passable STANDING by its own side: across the
+  // canvas the band from ground-1 up S.DOOR_H rows (the kit's own standing standard - trooper
+  // + clearance at either scale) is the WALK BAND, and per column:
+  // (1) ORNAMENT cells in the band are cleared - no mound, bale or fallen rock on the walk line
+  //     (the user's 'clear flat floor'); ornaments left floating by a lift are swept with it.
+  // (2) A LOW CEILING over an open walk gap is RAISED: capping cells of role ORNAMENT, ROOF,
+  //     FRAME or GLASS clear up to the clearway line (the arch crowns, bay lintels and soffits
+  //     of the flagged galleries). A structural floor (SLAB - a storey above) stands.
+  // (3) A column still blocked in the band registers as a GATE span - one {x, y0, y1} entry
+  //     per column, APPENDED, never prepended (PS's gatesOf rules): own troops pass it at
+  //     full height, the enemy breaches it as the combat the base intends. The armoured core
+  //     housing keeps its armour exactly this way.
+  // Runs POST-SCALE (the world's real cells): pw-stamp's wrapper hands every military canvas
+  // here after scaleCanvas - a gen-scale pass judged the wrong grain, and scaleCanvas rebuilds
+  // the gates list besides (the clearway's entries append after that rebuild, PS's rule kept).
+  function clearwayPass(c, Hin) {
+    if (!c || !c.role) return c;
+    const g = c.ground, W = c.width;
+    const H = Hin || Math.max(2, Math.round(S.DOOR_H / ((PW.SCALE && PW.SCALE.k) || 1)));
+    c.gates = c.gates || [];
+    const tally = { lifted: 0, swept: 0, gated: 0, H };   // (meta for the passage suite)
+    c.meta = c.meta || {};
+    c.meta.clearway = tally;
+    const solidAt = (x, y) => (x >= 0 && y >= 0 && x < W && y < c.height ? c.mat[y * W + x] !== 0 : false);
+    const roleAt = (x, y) => (x >= 0 && y >= 0 && x < W && y < c.height ? c.role[y * W + x] : ROLE.NONE);
+    const LIFT = new Set([ROLE.ORNAMENT, ROLE.ROOF, ROLE.FRAME, ROLE.GLASS]);
+    for (let x = 0; x < W; x += 1) {
+      for (let y = g - H; y < g; y += 1) if (roleAt(x, y) === ROLE.ORNAMENT) K.clear(c, x, y);
+      let h = 0;
+      while (h < H && !solidAt(x, g - 1 - h)) h += 1;
+      if (h >= H) continue;
+      const gate = () => { if (!c.gates.some((q) => q.x === x && q.clearway)) { c.gates.push({ x, y0: g - H, y1: g - 1, clearway: true }); tally.gated += 1; } };
+      if (h === 0) { gate(); continue; }
+      let y = g - 1 - h, blocked = false;
+      while (h < H && y >= 0) {
+        if (!solidAt(x, y)) { h += 1; y -= 1; continue; }
+        if (LIFT.has(roleAt(x, y))) { K.clear(c, x, y); tally.lifted += 1; h += 1; y -= 1; continue; }
+        blocked = true; break;
+      }
+      // (a lift never leaves dressing floating on the vanished roof)
+      for (let yy = y; yy >= 0 && roleAt(x, yy) === ROLE.ORNAMENT; yy -= 1) { K.clear(c, x, yy); tally.swept += 1; }
+      if (blocked) gate();
+    }
+    return c;
+  }
   function military(options) {
     // (a split base: its hangar, or its tower - 'mast' - on a lot of its own)
     if (options.variant === 'mast') return militaryWatch({ ...options, part: 'tower' });
@@ -1856,6 +1902,7 @@
 
   PW.buildingTypes = PW.buildingTypes || {};
   PW.buildingTypes.military = military;
+  PW.militaryClearway = clearwayPass;   // (pw-stamp calls it on the SCALED canvas; at k1 directly)
   PW.buildingTypes.core = coreBunker;
   PW.MILITARY_VARIANTS = MILITARY_VARIANTS;
   PW.HANGAR = HANGAR;
