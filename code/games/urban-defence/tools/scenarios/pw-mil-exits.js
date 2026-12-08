@@ -71,24 +71,54 @@ const tried = [];
 const cands = [];
 // (the user's 2026-12-07 rule: the CENTRE mountains are the neutral middle faction's alone -
 // the engine refuses a side's seed anywhere on the centre-marked massif's footprint, so the
-// perch hunt skips it and takes its base on a FREE mountain, as the game now must. Test
-// position only; the deepest-descent pick is unchanged.)
+// perch hunt skips it and takes its base on a FREE mountain, as the game now must.)
+// (and the user's 2026-12-08 ruling: runtime mountain-exit engineering STOPPED - a perch the
+// world has boxed in (a deck over the one mouth, neutral guns at the other, seed 11) is the
+// game as built. The TEST moves instead: massif by massif, best perch first, it takes the
+// first mountain whose base gets a REAL way out. Test position only; every check unchanged.)
 const centreMassifs = ((layout && layout.mountains) || []).filter((q) => q.centre);
 const onCentre = (x) => centreMassifs.some((q) => Math.abs(x - q.x) <= (q.half || 0));
-for (const mt of eng.barriers.filter((q) => q.kind === 'mountain')) {
-  for (let x = mt.x0 + sci(30); x <= mt.x1 - sci(30); x += sci(40)) {
-    if (onCentre(x)) continue;
-    if (!(rel[x] > 0.3) || footFrom(x) > sci(1400) || footFrom(x) < sci(200)) continue;
-    const d = descent(x);
-    if (d >= sci(60)) cands.push({ x, d });
-  }
+const massifs = eng.barriers.filter((q) => q.kind === 'mountain');
+// (two passes: the strict perch rules first; then - a seed where every strict massif proves
+// boxed or gunned, like 11's left half - a relaxed pass reaches the remaining FREE mountains
+// (farther feet, gentler descents), so the test still takes up on a real mountain somewhere)
+for (const pass of [0, 1]) {
+  massifs.forEach((mt, mi) => {
+    for (let x = mt.x0 + sci(30); x <= mt.x1 - sci(30); x += sci(40)) {
+      if (onCentre(x)) continue;
+      const ff = footFrom(x);
+      if (!(rel[x] > 0.3) || ff > (pass ? sci(2600) : sci(1400)) || ff < sci(200)) continue;
+      const d = descent(x);
+      if (d >= (pass ? sci(40) : sci(60)) && !cands.some((q) => q.x === x)) cands.push({ x, d, mi, pass });
+    }
+  });
 }
-cands.sort((p, q) => q.d - p.d);
+cands.sort((p, q) => (p.pass - q.pass) || (q.d - p.d));
+const triedMassifs = new Set();
 for (const c of cands) {
-  if (base || tried.length >= 20) break;
+  if (base || triedMassifs.size >= 5 || tried.length >= 20) break;
+  if (triedMassifs.has(c.mi)) continue;
   const r = eng.drop(c.x, 'military', 'modern', 'left');
   tried.push(`${c.x}(d${c.d}): ${r && r.city ? `${r.city.setting}` : r && r.note}`);
-  if (r && r.city && r.city.setting === 'mountain') base = r.city;
+  if (!(r && r.city && r.city.setting === 'mountain')) continue;   // (another perch of the same massif may still take)
+  triedMassifs.add(c.mi);
+  const cand = r.city;
+  for (let s = 0; s < 240 && !built(cand); s += 1) secs(1);
+  for (let s = 0; s < 900; s += 1) {
+    const sh2 = cand.shaft, e2 = sh2 && sh2.exit;
+    if ((sh2 && sh2.why) || (e2 && e2.why) || (e2 && e2.core && e2.core.ready)) break;
+    secs(1);
+  }
+  const rec2 = world.buildings[cand.main.owner - 1];
+  const w2 = rec2 ? G.wayOut(m, rec2, 'trooper') : { ok: false };
+  // (a way out that OPENS onto an armed neutral town is a shooting gallery, not a way out -
+  // the user kept neutral guns live on passers-by, so the walk check there can never hold;
+  // the test takes its base on a mountain whose goal ground is free of them)
+  const nearNeutralGuns = (gx) => (world.settlements || []).some((st) => st.side === 'neutral'
+    && st.buildings && st.buildings.some((bb) => bb.type === 'military')
+    && gx >= st.streetLeft - sci(500) && gx <= st.streetRight + sci(500));
+  if (w2.ok && !(w2.goal && nearNeutralGuns(w2.goal.x))) { base = cand; break; }
+  tried.push(`massif ${c.mi} at ${c.x}: ${w2.ok ? 'way out opens onto neutral guns' : `no way out (${(cand.shaft && cand.shaft.exit && (cand.shaft.exit.why || 'walled or boxed')) || (cand.shaft && cand.shaft.why) || 'no exit planned'})`}`);
 }
 check(!!base, `a military seed takes up on a mountain (${base ? `at ${base.x}, relief ${rel[base.x].toFixed(2)}` : tried.slice(0, 5).join('; ')})`);
 if (!base) return { checks };
