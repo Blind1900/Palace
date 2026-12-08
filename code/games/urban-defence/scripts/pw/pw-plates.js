@@ -209,12 +209,15 @@
     const c = compoundCanvas(world, plates);
     const first = plates[0], last = plates[plates.length - 1];
     const worldX = first.x0 - P.EDGE_T;
+    // (the natural line under the works, kept for TAKE-UP: the ground is restored to it)
+    const natural = [];
+    for (let x = worldX; x < worldX + c.width; x += 1) natural.push(world.groundTop[Math.max(0, Math.min(world.width - 1, x))]);
     const topLevel = Math.min(...plates.map((p) => p.level));
     const groundY = (topLevel - P.DECK_T + 1) + c.ground;      // canvas.ground's world row
     const stamp = PW.stampBuilding(world, c, worldX, groundY, { owner: id });
     const record = PW.buildingRecord(world, stamp, {
       id, type: 'plate', plate: true, level: 1,
-      plates: c.meta.plates, joints: c.joints,
+      plates: c.meta.plates, joints: c.joints, natural, naturalX: worldX,
       works: [first.x0 - P.EDGE_T, last.x1 + P.EDGE_T],
       // (no side, no faction: gatesOf skips it, vision takes no eye, hulls never ghost or ram)
     });
@@ -296,5 +299,53 @@
     return { record: rec, why: null };
   }
 
-  PW.plates = { P, plan, groupsOf, compoundCanvas, build, seat, deckRow, levelUnder };
+  // ---- take-up: a compound's plate lifted as a unit, the ground restored beneath ---------------
+  // (a re-seat or a fallen compound: PS's note - restore the ground, or the plate leaves a pit
+  // and the faces bring back the loose skin.) Refused while any building still stands on it.
+  function takeUp(world, record) {
+    if (!record || !record.plate) return { ok: false, why: 'not a plate' };
+    const standing = (world.buildings || []).some((b) => b && b.onPlate === record.id && !b.dismantled && !b.takenUp);
+    if (standing) return { ok: false, why: 'a building still stands on it' };
+    const Q = { quiet: true }, id = record.id;
+    const x0 = record.naturalX, nat = record.natural || [];
+    const yTop = Math.min(...(record.plates || []).map((p) => p.level)) - P.DECK_T - 2;
+    const deepestNat = nat.length ? Math.max(...nat) : record.ground;
+    const yBot = Math.min(world.height - 3, Math.max(deepestNat, record.ground) + Li(10));
+    for (let i = 0; i < nat.length; i += 1) {
+      const x = x0 + i;
+      if (x < 2 || x > world.width - 3) continue;
+      // 1. the plate's own cells go: matter to air, its paint, back and seal with them
+      for (let y = Math.max(2, yTop); y <= yBot; y += 1) {
+        if (PW.getOwner(world, x, y) !== id) continue;
+        const cur = PW.get(world, x, y) & 63;
+        if (cur !== M.WATER && cur !== M.STEAM) PW.set(world, x, y, M.AIR, Q);
+        PW.setLayer(world, 'paint', x, y, 0);
+        PW.setLayer(world, 'back', x, y, 0);
+        PW.setFlag(world, x, y, PW.FLAG.HOLLOW, false);
+        PW.setOwner(world, x, y, 0);
+      }
+      // 2. the ground back to the natural line: the carved gallery and any open air beneath it
+      // refilled (soil, a grass skin), never over water, a tunnel, or anyone's cells
+      const g = nat[i];
+      for (let y = g; y <= yBot; y += 1) {
+        const cur = PW.get(world, x, y) & 63;
+        if (cur !== M.AIR) continue;
+        if (PW.getOwner(world, x, y) || (PW.getFlags(world, x, y) & (PW.FLAG.TUNNEL | PW.FLAG.CARVED))) continue;
+        PW.set(world, x, y, (y - g < Li(2) ? M.GRASS : M.SOIL) | ((PW.hash2(x, y) & 3) << 6), Q);
+      }
+      PW.refreshGroundTop(world, x);
+      if (world.surface0) world.surface0[x] = world.groundTop[x];
+    }
+    // 3. the gallery bands' seal on cells NO ONE owns now: a building seated on the deck took
+    // the band under its footprint, and its erase gives the cells back unowned but sealed (the
+    // line's own lanes keep theirs - owned >= 60000)
+    const unseal = (x, y) => { if (!PW.getOwner(world, x, y)) PW.setFlag(world, x, y, PW.FLAG.HOLLOW, false); };
+    for (const p of record.plates || []) for (let x = p.x0; x <= p.x1; x += 1) for (let y = p.level + 1; y <= p.level + P.GALLERY_H; y += 1) unseal(x, y);
+    for (const j of record.joints || []) if (j.duct) for (let x = j.duct.x0; x <= j.duct.x1; x += 1) for (let y = j.duct.y0; y <= j.duct.y1; y += 1) unseal(x, y);
+    record.takenUp = true; record.dismantled = true;
+    if (world.stability && world.stability.disturb) world.stability.disturb(Math.max(2, x0 - Li(8)), Math.max(2, yTop - Li(8)), Math.min(world.width - 3, x0 + nat.length + Li(8)), yBot);
+    return { ok: true, why: null };
+  }
+
+  PW.plates = { P, plan, groupsOf, compoundCanvas, build, seat, takeUp, deckRow, levelUnder };
 })();
