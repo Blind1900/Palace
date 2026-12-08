@@ -311,43 +311,109 @@
       const others = [];
       for (const b of world.buildings || []) {
         if (!b || !b.body || b.id === lot.owner || b.dismantled) continue;
-        const w = b.works || [b.body.left, b.body.right];
-        others.push([Math.min(w[0], b.body.left), Math.max(w[1], b.body.right)]);
+        // (a RAISED neighbour anchors only its BODY - its works yard's ground is unowned earth
+        // and is exactly what must grade; a site still building keeps its whole works clear,
+        // where its crews are to work. The old works-span block made every column between two
+        // abutting lots untouchable, and an 80-row floor difference stood as benches nobody was
+        // allowed to shape.)
+        if (b.underConstruction) { const w = b.works || [b.body.left, b.body.right]; others.push([Math.min(w[0], b.body.left), Math.max(w[1], b.body.right)]); }
+        else others.push([b.body.left, b.body.right]);
       }
       const own = world.buildings[lot.owner - 1];
-      const ownL = Math.min(p.worksL, p.x0, own && own.body ? own.body.left : p.x0), ownR = Math.max(p.worksR, p.x1, own && own.body ? own.body.right : p.x1);
+      // (the band starts at the lot's own BODY, so its works yard - the terrace strip between
+      // wall and works edge, where the 40-row benches stood - grades with the apron; owned
+      // cells inside it anchor themselves)
+      const ownL = own && own.body ? own.body.left : Math.min(p.x0, p.worksL), ownR = own && own.body ? own.body.right : Math.max(p.x1, p.worksR);
       // (up to a neighbour's works, banked between the two; the neighbours' apron watch is told the
       // new lie of the ground below, so it reads no earthmoving and nothing re-seats)
       const blocked = (x) => others.some((q) => x >= q[0] - Li(2) && x <= q[1] + Li(2));
+      // The dirt-layer fix (the user's 2026-12-07 hold): the old walk abandoned its ramp FULL
+      // HEIGHT at every break - a road, water, anyone's cells, the APRON cap - and every re-seat
+      // banked a fresh ramp against the stale one. PS's write-trace: the 40-row steps round a
+      // military base were 100% growth-written here. Now the whole apron is a computed PROFILE -
+      // natural ground combed to the apron grade from the lot's edge and from every ANCHOR, both
+      // directions, so a blocked column tapers the bank back instead of cliffing it - written in
+      // ONE pass: fill below the line, take back the lot's OWN stale bank above it (the fill
+      // ledger decides whose earth it is; never below its recorded pre-bank surface, never under
+      // anything standing - anchored columns are not touched at all). One stability look judges
+      // the finished shape; an unchanged re-seat writes nothing at all (no sets, no disturb).
+      const prior = new Map();
+      for (const r of lot.fill || []) prior.set(r[0], r);
+      const kept = new Map(prior);
+      let bx0 = Infinity, bx1 = -Infinity, by0 = Infinity, by1 = -Infinity;
       for (const dir of [-1, 1]) {
         const edge = dir < 0 ? ownL - 1 : ownR + 1;
+        const xs = [], free = [], cur = [];
         for (let k = 0; k < APRON; k += 1) {
           const x = edge + dir * k;
-          if (x < Li(4) || x > world.width - Li(5) || blocked(x)) break;
-          const g = world.groundTop[x];
-          const target = Math.round(ground + k * APRON_GRADE);
-          if (g <= target) break;   // (the ground has come up to meet it)
-          // (never over a road - a street, a road tunnel's approach or its open cut)
-          const surface = PW.get(world, x, g) & 63;
-          if (surface === M.ASPHALT || surface === M.ROADBED || (world.roadTunnels || []).some((t) => x >= t.a - 30 && x <= t.b + 30)) break;
-          let stop = false;
-          for (let y = target; y < g; y += 1) {
-            const id = PW.get(world, x, y) & 63, o = PW.getOwner(world, x, y);
-            if (id === M.WATER || id === M.ASPHALT || id === M.ROADBED || o) { stop = true; break; }
-          }
-          if (stop) break;
-          for (let y = target; y < g; y += 1) {
-            const d = y - target;
-            PW.set(world, x, y, (d < Li(2) ? M.GRASS : d < Li(10) ? M.TOPSOIL : M.SOIL) | ((PW.hash2((x * SCALE_K) >> 3, (y * SCALE_K) >> 3) & 3) << 6), Q);
-          }
+          if (x < Li(4) || x > world.width - Li(5)) break;
           PW.refreshGroundTop(world, x);
-          // (kept with the lot, to be taken up when it goes - option A: left behind, every re-seat
-          // banked against the last one's bank, an age-up's chain re-seating every lot)
-          (lot.fill || (lot.fill = [])).push([x, target, g, world.surface0 ? world.surface0[x] : g]);
-          if (world.surface0) world.surface0[x] = world.groundTop[x];
-          filled = true;
+          const g = world.groundTop[x];
+          let anchor = blocked(x);
+          if (!anchor) {
+            const surface = PW.get(world, x, g) & 63;
+            if (surface === M.ASPHALT || surface === M.ROADBED || (world.roadTunnels || []).some((t) => x >= t.a - 30 && x <= t.b + 30)) anchor = true;
+          }
+          if (!anchor) {
+            const hi = Math.max(2, Math.min(g, Math.round(ground)) - Li(4)), lo = Math.min(world.height - 3, Math.max(g, Math.round(ground)) + Li(4));
+            for (let y = hi; y <= lo && !anchor; y += 1) {
+              const id = PW.get(world, x, y) & 63;
+              if (id === M.WATER || id === M.ASPHALT || id === M.ROADBED || id === M.PIPE || PW.getOwner(world, x, y)) anchor = true;
+            }
+          }
+          xs.push(x); free.push(!anchor); cur.push(g);
+        }
+        if (!xs.length) continue;
+        const prof = new Float64Array(xs.length);
+        for (let k = 0; k < xs.length; k += 1) prof[k] = cur[k];
+        for (let pass = 0; pass < 2; pass += 1) {
+          let prev = ground;
+          for (let k = 0; k < xs.length; k += 1) {
+            if (free[k]) prof[k] = Math.max(prev - APRON_GRADE, Math.min(prev + APRON_GRADE, prof[k]));
+            prev = prof[k];
+          }
+          for (let k = xs.length - 2; k >= 0; k -= 1) {
+            if (free[k]) prof[k] = Math.max(prof[k + 1] - APRON_GRADE, Math.min(prof[k + 1] + APRON_GRADE, prof[k]));
+          }
+        }
+        for (let k = 0; k < xs.length; k += 1) {
+          if (!free[k]) continue;
+          const x = xs[k], t = Math.round(prof[k]), g = cur[k];
+          if (t < g) {
+            for (let y = t; y < g; y += 1) {
+              const d = y - t;
+              PW.set(world, x, y, (d < Li(2) ? M.GRASS : d < Li(10) ? M.TOPSOIL : M.SOIL) | ((PW.hash2((x * SCALE_K) >> 3, (y * SCALE_K) >> 3) & 3) << 6), Q);
+            }
+            const old = prior.get(x);
+            kept.set(x, [x, t, Math.max(g, old ? old[2] : g), old ? old[3] : (world.surface0 ? world.surface0[x] : g)]);
+            PW.refreshGroundTop(world, x);
+            if (world.surface0) world.surface0[x] = world.groundTop[x];
+            bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); by0 = Math.min(by0, t - Li(2)); by1 = Math.max(by1, g + Li(2));
+            filled = true;
+          } else if (t > g) {
+            const old = prior.get(x);
+            if (!old) continue;   // (not our earth: a natural rise stays as it lies)
+            const floor = Math.min(t, old[3] ?? t);
+            let cutTo = g;
+            for (let y = g; y < floor; y += 1) {
+              const id = PW.get(world, x, y) & 63;
+              if ((id !== M.GRASS && id !== M.TOPSOIL && id !== M.SOIL) || PW.getOwner(world, x, y) || (PW.getFlags(world, x, y) & FLAG.ROAD)) break;
+              PW.set(world, x, y, M.AIR, Q);
+              PW.setLayer(world, 'deco', x, y, 0);
+              cutTo = y + 1;
+            }
+            if (cutTo > g) {
+              PW.refreshGroundTop(world, x);
+              if (world.surface0) world.surface0[x] = world.groundTop[x];
+              if (cutTo >= (old[3] ?? cutTo)) kept.delete(x); else kept.set(x, [x, cutTo, old[2], old[3]]);
+              bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); by0 = Math.min(by0, g - Li(2)); by1 = Math.max(by1, cutTo + Li(2));
+              filled = true;
+            }
+          }
         }
       }
+      lot.fill = kept.size ? [...kept.values()] : null;
+      if (filled && world.stability && world.stability.disturb) world.stability.disturb(Math.max(2, bx0 - Li(2)), Math.max(2, by0 - Li(4)), Math.min(world.width - 3, bx1 + Li(2)), Math.min(world.height - 3, by1 + Li(4)));
       if (filled) for (const c of cities) for (const l of [c.main, ...c.rings.left, ...c.rings.right]) {
         if (l && l !== lot && l.placed && l.groundSig !== undefined) l.groundSig = apronSig(l.placed);
       }
