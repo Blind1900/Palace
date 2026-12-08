@@ -277,7 +277,10 @@ check(movingAfter && restFar, `what waits on a wreck to come to rest can ask (st
     // lake's x, WGM's 2026-12-06 slots, stands at its left end, and the drops landed on the dry bank)
     const lx = midOf(lake), level = world.groundTop[lx];
     touched.push([lx, lake.half + sci(600)]);
-    const water0 = pwApp.countWater() + drunk();
+    // (the world's water, its drops in flight too - as section 9's count: 28 drops of a fall on a
+    // mountainside far off were in the air at the start, 21 of them landed in the 8 s, and the lake's
+    // water was 'found' to grow by them, ?scale=1 seed 11 on the levelled world)
+    const water0 = pwApp.countWater() + pwApp.particles.airWater() + drunk();
     // (each a block 20 across and 10 deep, 60 over the water - its cells, n)
     const y0 = level - sci(60), y1 = y0 + sci(10), n = sci(20) * sci(10);
     // (the water's depth under the debris' drop, measured - its columns' mean: the lakes are wadeable
@@ -305,8 +308,9 @@ check(movingAfter && restFar, `what waits on a wreck to come to rest can ask (st
     // (a few flakes of ash may drift off on the wind as it falls)
     // (sunk to the bed: on average half the water's depth down at least - the user's, 2026-12-06, for
     // the 20 cells (over k) a deep lake let it sink - and all but a tenth of it under the surface)
-    check(nd >= n && na >= Math.floor(n * 0.95) && depth >= 1 && deep >= depth / 2 && under >= nd * 0.9 && high < 1 && pwApp.countWater() + drunk() === water0,
-      `in a lake debris sinks to the bed and ash floats, and no water is lost (${nd} debris and rubble cells on average ${deep.toFixed(0)} cells down in water ${depth.toFixed(1)} deep, ${under} of them under the surface, ${na} ash ${(-high).toFixed(0)} cells above the surface, water ${water0} -> ${pwApp.countWater()})`);
+    const water1 = pwApp.countWater() + P.airWater() + drunk();
+    check(nd >= n && na >= Math.floor(n * 0.95) && depth >= 1 && deep >= depth / 2 && under >= nd * 0.9 && high < 1 && water1 === water0,
+      `in a lake debris sinks to the bed and ash floats, and no water is lost (${nd} debris and rubble cells on average ${deep.toFixed(0)} cells down in water ${depth.toFixed(1)} deep, ${under} of them under the surface, ${na} ash ${(-high).toFixed(0)} cells above the surface, water ${water0} -> ${water1}, its drops in flight counted)`);
     check(nw >= Math.floor(n * 0.95) && wHigh < 1 && afloat >= 100,
       `tree debris floats: wood splinters lie on the surface and leaves ride it (${nw} wood cells ${(-wHigh).toFixed(0)} cells above the surface on average; ${afloat} leaves afloat, 120 dropped)`);
   }
