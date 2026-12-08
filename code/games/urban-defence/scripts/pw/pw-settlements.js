@@ -1325,6 +1325,32 @@
         return world.groundTop[x];
       };
       settlement.streetAt = streetAt;
+      // (the user's 2026-12-08 ruling: STREETS ARE LEVELLED - a neutral town's street ran
+      // over every rubble hump between its buildings, the supply line weaving over the
+      // mounds. Before paving, each open stretch between lots is graded to a smooth line -
+      // a running mean anchored at every building's own floor across its body, so the
+      // grade meets each door flush - humps cut, dips filled, the skin re-laid.)
+      if (relief && streetRight - streetLeft > 2) {
+        const n = streetRight - streetLeft + 1;
+        const line = new Float64Array(n);
+        for (let x = streetLeft; x <= streetRight; x += 1) {
+          const b = settlement.buildings.find((q) => x >= q.body.left && x <= q.body.right);
+          line[x - streetLeft] = b ? b.ground : world.groundTop[x];
+        }
+        const MEAN = Li(26), sm = new Float64Array(n);
+        for (let i = 0; i < n; i += 1) {
+          let sum = 0, c = 0;
+          for (let k = -MEAN; k <= MEAN; k += 1) { const j = i + k; if (j >= 0 && j < n) { sum += line[j]; c += 1; } }
+          sm[i] = sum / c;
+        }
+        for (let x = streetLeft; x <= streetRight; x += 1) {
+          if (onFarm(x)) continue;
+          if (settlement.buildings.some((q) => (x >= q.body.left && x <= q.body.right) || (x >= q.works[0] && x <= q.works[1]))) continue;
+          shapeColumn(world, x, Math.round(sm[x - streetLeft]), true);
+          PW.refreshGroundTop(world, x);
+          if (world.surface0) world.surface0[x] = world.groundTop[x];   // (gen combs re-baseline like the runtime apron: a later rebuild must not read this grade as a mound)
+        }
+      }
       paveStreet(world, streetLeft, streetRight, streetAt, () => style);
       // Each farm's own lot is field (under and around its buildings, its yard among the crops).
       // (N154: sown along each column's own floor line - under a risen floor the line IS the owned
@@ -1506,12 +1532,45 @@
           for (let k = x; k <= r; k += 1) {
             const goal = Math.round(gA + (gB - gA) * smooth((k - x + 0.5) / (runW + 1)));
             shapeColumn(world, k, goal, false);
+            PW.refreshGroundTop(world, k);
+            if (world.surface0) world.surface0[k] = world.groundTop[k];
           }
           const yTop = Math.min(gA, gB) - Li(60), yBot = Math.max(gA, gB) + Li(10);
           if (PW.flora) PW.flora.afterBlast(world, null, { x0: x, y0: yTop, x1: r, y1: yBot });
         }
       }
       x = r + 1;
+    }
+    // (the user's 2026-12-08 street ruling, part two: a compound's own yard - the open
+    // ground INSIDE its body between its courts and pads - rolls with the raw land and
+    // reads as street humps where the street runs through the ground floor. The same
+    // bank rule combs it: owned courts, roads, fields and water anchor; a line's casing
+    // does not (its column is refused cell-wise by shapeColumn and keeps its collar);
+    // free soil grades to the comb's line, mounds cut, dips filled, skin re-laid.)
+    for (const b of bs) {
+      if (!b.body || b.body.right - b.body.left < Li(12)) continue;
+      const xs = [], free = [], cur = [];
+      for (let x2 = Math.max(Li(4), b.body.left + 1); x2 < Math.min(world.width - Li(5), b.body.right); x2 += 1) {
+        const g = world.groundTop[x2];
+        const sid = world.mat[g * world.width + x2] & 63;
+        let anchor = sid === M.WATER || sid === M.ASPHALT || sid === M.ROADBED;
+        if (!anchor) { const o = PW.getOwner(world, x2, g); if (o > 0 && o < 60000) anchor = true; }
+        if (!anchor && (PW.getFlags(world, x2, g) & (FLAG.ROAD | FLAG.FIELD))) anchor = true;
+        xs.push(x2); free.push(!anchor); cur.push(g);
+      }
+      if (xs.length < 3) continue;
+      const prof = new Float64Array(xs.length);
+      for (let i = 0; i < xs.length; i += 1) prof[i] = cur[i];
+      const GRADE = 0.45;
+      for (let pass = 0; pass < 2; pass += 1) {
+        for (let i = 1; i < xs.length; i += 1) if (free[i]) prof[i] = Math.max(prof[i - 1] - GRADE, Math.min(prof[i - 1] + GRADE, prof[i]));
+        for (let i = xs.length - 2; i >= 0; i -= 1) if (free[i]) prof[i] = Math.max(prof[i + 1] - GRADE, Math.min(prof[i + 1] + GRADE, prof[i]));
+      }
+      for (let i = 0; i < xs.length; i += 1) if (free[i] && Math.round(prof[i]) !== cur[i]) {
+        shapeColumn(world, xs[i], Math.round(prof[i]), true);
+        PW.refreshGroundTop(world, xs[i]);
+        if (world.surface0) world.surface0[xs[i]] = world.groundTop[xs[i]];
+      }
     }
   }
 
