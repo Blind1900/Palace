@@ -297,6 +297,20 @@
     }
     return false;
   }
+  // (earth over a building's cell buries it - see meets: up through the cells of owner o over (x, y),
+  // BURY_LOOK at most, the first cell not its own unowned earth)
+  const EARTH = new Uint8Array(64);
+  for (const id of [M.GRASS, M.TOPSOIL, M.SOIL, M.CLAY, M.SAND, M.GRAVEL, M.STONE, M.FILL]) if (id !== undefined) EARTH[id] = 1;
+  const BURY_LOOK = bci(16);
+  function buried(world, x, y, o) {
+    const { mat, width: W } = world;
+    for (let yy = y - 1, k = 0; yy >= 0 && k < BURY_LOOK; yy -= 1, k += 1) {
+      const oo = PW.getOwner(world, x, yy);
+      if (oo === o) continue;
+      return oo <= 0 && EARTH[mat[yy * W + x] & ID_MASK] === 1;
+    }
+    return false;
+  }
   // (what cell (x, y), of stuff m, is to tank t: PLAIN - an ordinary cell; GHOST - its own side's
   // building; RAMS - to be crushed; FLAT - loose debris to press down)
   function meets(world, t, x, y, m) {
@@ -314,6 +328,13 @@
     // heap is: one such stood them 33 s at a base's edge, the same world)
     if (o <= 0 && (PW.mat.phase[id] === PW.PHASE.POWDER || SOFT[id]) && (afloat(world, x, y) || onHeap(world, x, y, id))) return FLAT;
     if (o <= 0) return LIES[id] && onHeap(world, x, y, id) ? FLAT : PLAIN;
+    // (a building's cell buried - up through its own cells over it, earth: a footing or a foundation
+    // course the works graded over, WGM's apron fill - is the ground's, to every tank: neither rammed nor
+    // passed through, so the earth over it is never a roof over a pocket. A capital re-seated left its
+    // old seat's concrete under a cover of topsoil, and taken for one to ram, it stood the enemy's hull
+    // 'no room', ramming nothing: ?scale=2 seed 3, pw-vehicle. Under rubble or wreck it is not buried -
+    // that is what came down on it - and a wall standing open to the sky is rammed as ever)
+    if (buried(world, x, y, o)) return PLAIN;
     const b = world.buildings && world.buildings[o - 1];
     // (a base's fence or T-wall - N89, the user's: its own side's it drives through, another's it runs
     // down, wherever round the base it stands)
