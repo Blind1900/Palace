@@ -548,7 +548,7 @@
       const lake = layout.lakes[i];
       const a = Math.max(1, Math.floor(lake.x - lake.half * 1.25)), b = Math.min(W - 2, Math.ceil(lake.x + lake.half * 1.25));
       let ok = false;
-      for (let round = 0; round < 3 && !ok; round += 1) {
+      for (let round = 0; round < 4 && !ok; round += 1) {
         let rimL = Infinity, rimR = Infinity;
         for (let x = a; x < lake.x; x += 1) rimL = Math.min(rimL, surface[x]);
         for (let x = Math.ceil(lake.x); x <= b; x += 1) rimR = Math.min(rimR, surface[x]);
@@ -556,8 +556,27 @@
         let sL = Math.round(lake.x), sR = sL;
         while (sL > a && Math.round(surface[sL - 1]) > level) sL -= 1;
         while (sR < b && Math.round(surface[sR + 1]) > level) sR += 1;
-        if (sR - sL >= lake.half * 0.5) { ok = true; break; }
-        for (let x = a; x <= b; x += 1) {
+        // (the user's 2026-12-07 evening find: a pond carved at a shelf's lip held its water
+        // PERCHED - the waterline ~60 rows over the country past its rim, the rim a sheer dirt
+        // face no grade could ever touch, since the waterline itself kept it wet-exempt, and
+        // the supply lane crossed it in open air. A lake may not hold water more than a bank's
+        // rise above the land beyond either rim: the perched side's lip is shaved, the water
+        // re-levels down with the land, and a slot that cannot hold an unperched lake gives
+        // its lake up like any other failure - the wild keeps its valley.)
+        const outerHighAt = (o0, o1) => { let m = Infinity; for (let x = Math.max(1, o0); x <= Math.min(W - 2, o1); x += 4) m = Math.min(m, surface[x]); return m; };
+        const oL = outerHighAt(a - 200, a), oR = outerHighAt(b, b + 200);
+        let perched = 0;
+        if (oL !== Infinity && oL - level > 24) perched |= 1;
+        if (oR !== Infinity && oR - level > 24) perched |= 2;
+        if (sR - sL >= lake.half * 0.5 && !perched) { ok = true; break; }
+        if (perched) for (const side of [1, 2]) {
+          if (!(perched & side)) continue;
+          const outer = side === 1 ? oL : oR;
+          const x0 = side === 1 ? a : Math.round(lake.x + lake.half * 0.6);
+          const x1 = side === 1 ? Math.round(lake.x - lake.half * 0.6) : b;
+          for (let x = Math.max(1, x0); x <= Math.min(W - 2, x1); x += 1) surface[x] = Math.max(surface[x], outer - 8);
+        }
+        if (sR - sL < lake.half * 0.5) for (let x = a; x <= b; x += 1) {
           const t = Math.abs(x - lake.x) / lake.half;
           if (t < 1) surface[x] += 30 * (1 - t * t);
         }
@@ -796,7 +815,21 @@
     const { mat, width: W } = world, G = Math.tan((LAND_SLOPE - GRADE_MARGIN) * Math.PI / 180);
     // (an added lake's banks are land, graded like the rest - left alone, seed 11's had a seven-row
     // step a tank could not climb out of the shallows by)
-    const wet = (x) => layout.lakes.some((l) => Math.abs(x - l.x) < l.half * (l.added ? 0.95 : 1.3));
+    // (the user's 2026-12-07 evening find: the old span-radius exemption - half x 1.3 - also
+    // spared a lake's DRY OUTER BANK, and nothing ever graded it. Wet is now what actually holds
+    // water: a column with WATER at its surface, dilated a few columns so the waterline's own
+    // edge is never undercut; the carved bowl keeps its depth, dry banks grade like all land.)
+    const wetCol = new Uint8Array(W);
+    for (let x = 0; x < W; x += 1) {
+      const g = Math.max(1, Math.round(surface[x]));
+      for (let y = Math.max(0, g - 2); y < Math.min(world.height - 1, g + 6); y += 1) {
+        if ((mat[y * W + x] & 63) === M.WATER) { wetCol[x] = 1; break; }
+      }
+    }
+    const MARGIN = Math.max(1, Math.round(8 / ((PW.SCALE && PW.SCALE.k) || 1)));
+    const wetNear = new Uint8Array(W);
+    for (let x = 0; x < W; x += 1) if (wetCol[x]) for (let k = Math.max(0, x - MARGIN); k <= Math.min(W - 1, x + MARGIN); k += 1) wetNear[k] = 1;
+    const wet = (x) => !!wetNear[x];
     const lim = Float32Array.from(surface);
     for (let x = 1; x < W; x += 1) if (!wet(x) && lim[x] < lim[x - 1] - G) lim[x] = lim[x - 1] - G;
     for (let x = W - 2; x >= 0; x -= 1) if (!wet(x) && lim[x] < lim[x + 1] - G) lim[x] = lim[x + 1] - G;
