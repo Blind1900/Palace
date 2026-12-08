@@ -265,5 +265,36 @@
     return [record];
   }
 
-  PW.plates = { P, plan, groupsOf, compoundCanvas, build };
+  // ---- seat: a building stamped ONTO a plate's deck --------------------------------------------
+  // The deck's top row is the building's ground row (the floors stamp straight onto the flat);
+  // the building's body must lie on ONE level (never across a joint's wedge). The core vaults
+  // hang down into the gallery and body as they hang into ground anywhere - their cells are the
+  // building's, the rest of the gallery stays the plate's, sealed. Returns the record, or null
+  // with a reason when the lot does not fit a level.
+  function deckRow(plate) { return plate.level - P.DECK_T + 1; }
+  function levelUnder(record, x0, x1) {
+    const ps = record && record.plates;
+    if (!ps) return null;
+    return ps.find((p) => x0 >= p.x0 && x1 <= p.x1) || null;
+  }
+  function seat(world, record, canvas, worldX, info = {}) {
+    const body = canvas.body || { left: 0, right: canvas.width - 1 };
+    const bx0 = worldX + body.left, bx1 = worldX + body.right;
+    const plate = levelUnder(record, bx0, bx1);
+    if (!plate) return { record: null, why: `the body ${bx0}..${bx1} lies on no single plate level` };
+    // (never onto a joint's wedge: its columns slope)
+    for (const j of record.joints || []) {
+      const w0 = Math.min(j.at, j.at + j.dir * Math.abs(j.to - j.from)), w1 = Math.max(j.at, j.at + j.dir * Math.abs(j.to - j.from));
+      if (bx1 >= w0 && bx0 <= w1) return { record: null, why: `the body crosses the joint at ${j.at}` };
+    }
+    const id = world.buildings.length + 1;
+    const groundY = deckRow(plate);
+    const stamp = PW.stampBuilding(world, canvas, worldX, groundY, { owner: id });
+    const rec = PW.buildingRecord(world, stamp, { id, ...info, onPlate: record.id });
+    world.buildings[id - 1] = rec;
+    for (let x = worldX; x < worldX + canvas.width; x += 1) PW.refreshGroundTop(world, x);
+    return { record: rec, why: null };
+  }
+
+  PW.plates = { P, plan, groupsOf, compoundCanvas, build, seat, deckRow, levelUnder };
 })();
