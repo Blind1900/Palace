@@ -78,10 +78,26 @@
     for (let i = plates.length - 1; i >= 0; i -= 1) {
       if (plates[i].x1 - plates[i].x0 >= P.MIN_W) continue;
       const into = plates[i - 1] && (!plates[i + 1] || (plates[i - 1].x1 - plates[i - 1].x0) >= (plates[i + 1].x1 - plates[i + 1].x0)) ? i - 1 : i + 1;
-      if (plates[into] && Math.abs(plates[into].level - plates[i].level) <= P.STEP) { plates[into][into < i ? 'x1' : 'x0'] = plates[i][into < i ? 'x1' : 'x0']; }
-      plates.splice(i, 1);
+      // (a sliver is ABSORBED by a near-level neighbour; one no neighbour can absorb is KEPT -
+      // a short plate beats a hole in the compound. Deleting it left 29-row raw steps inside
+      // what claimed to be one walkable ground.)
+      if (plates[into] && Math.abs(plates[into].level - plates[i].level) <= P.STEP * 2) {
+        plates[into][into < i ? 'x1' : 'x0'] = plates[i][into < i ? 'x1' : 'x0'];
+        plates.splice(i, 1);
+      }
     }
     return plates;
+  }
+  // Contiguous runs of plates: a WATER split (or any true hole) parts a span into separate
+  // compounds - each gets its own record, head walls and edge ramps.
+  function groupsOf(plates) {
+    const groups = [];
+    for (const p of plates) {
+      const g = groups[groups.length - 1];
+      if (g && p.x0 - g[g.length - 1].x1 <= 1 + Li(2)) g.push(p);
+      else groups.push([p]);
+    }
+    return groups;
   }
 
   // ---- the canvas: the plate drawn as a real structure ----------------------------------------
@@ -89,90 +105,146 @@
   const PIER_C = [124, 122, 116], WALL_C = [134, 132, 126], GALLERY_BACK = [40, 43, 46];
   const tone = (c, k) => [Math.min(255, c[0] * k) | 0, Math.min(255, c[1] * k) | 0, Math.min(255, c[2] * k) | 0];
 
-  function plateCanvas(world, plate) {
+  // ONE canvas per COMPOUND (PS's record spec): all its plates, with built RAMP JOINTS where
+  // the inner head walls would have stood - a tread wedge at one row a column (inside every
+  // vehicle grade), the galleries linked by a sealed duct through each joint. Head walls and
+  // edge aprons only at the two OUTER ends.
+  function compoundCanvas(world, plates) {
     const K = PW.buildingKit, ROLE = K.ROLE;
-    const span = plate.x1 - plate.x0 + 1;
-    const width = span + 2 * P.EDGE_T;
-    // the deepest natural foot inside the span decides the canvas ground (PS: the whole plate
-    // judged as frame standing on ground)
-    let deepest = plate.level;
-    for (let x = plate.x0; x <= plate.x1; x += 1) deepest = Math.max(deepest, world.groundTop[x]);
-    deepest = Math.min(deepest, plate.level + P.DEEP_MAX);
-    const top = plate.level - P.DECK_T + 1;
+    const first = plates[0], last = plates[plates.length - 1];
+    const span0 = first.x0 - P.EDGE_T, span1 = last.x1 + P.EDGE_T;
+    const width = span1 - span0 + 1;
+    let topLevel = Infinity, deepest = -Infinity;
+    for (const p of plates) {
+      topLevel = Math.min(topLevel, p.level);
+      for (let x = p.x0; x <= p.x1; x += 1) deepest = Math.max(deepest, Math.min(world.groundTop[x], p.level + P.DEEP_MAX));
+    }
+    const top = topLevel - P.DECK_T + 1;
     const height = (deepest - top + 1) + Li(8);
-    const c = K.createCanvas(width, height, deepest - top);   // local ground row = the deepest foot
-    c.meta = { type: 'plate', plate: true };
-    const ly = (y) => y - top;                                 // world row -> canvas row
-    const lx = (x) => x - (plate.x0 - P.EDGE_T);               // world col -> canvas col
-    for (let x = plate.x0; x <= plate.x1; x += 1) {
-      const gNat = Math.min(world.groundTop[x], plate.level + P.DEEP_MAX);
-      // deck
-      for (let y = top; y <= plate.level; y += 1) {
-        const first = y === top;
-        const col = first ? (((x - plate.x0) & 7) === 0 ? SEAM : (((x >> 2) + y) % 2 ? TREAD : TREAD_DARK)) : tone(TREAD_DARK, 0.8 - 0.06 * (y - top));
-        K.solid(c, lx(x), ly(y), M.SLAB, col, ROLE.SLAB);
+    const c = K.createCanvas(width, height, deepest - top);
+    c.meta = { type: 'plate', plate: true, plates: plates.map((p) => ({ ...p })) };
+    c.joints = [];
+    const ly = (y) => y - top;
+    const lx = (x) => x - span0;
+    const deckCol = (x, y, levelTop) => {
+      const firstRow = y === levelTop;
+      return firstRow ? (((x - span0) & 7) === 0 ? SEAM : (((x >> 2) + y) % 2 ? TREAD : TREAD_DARK)) : tone(TREAD_DARK, 0.8 - 0.06 * (y - levelTop));
+    };
+    // the deck SURFACE line across the whole compound: per plate its level; across a joint a
+    // one-row-a-column wedge between the two levels
+    const surf = new Int32Array(width).fill(0);
+    for (const p of plates) for (let x = p.x0; x <= p.x1; x += 1) surf[lx(x)] = p.level;
+    for (let i = 0; i + 1 < plates.length; i += 1) {
+      const a = plates[i], b = plates[i + 1];
+      const hi = Math.min(a.level, b.level), lo = Math.max(a.level, b.level);
+      const d = lo - hi;
+      if (d <= 0) continue;
+      // the wedge descends from the higher deck onto the lower, one row a column, carved out
+      // of the LOWER plate's start (the higher deck keeps its full span)
+      const downhill = a.level === lo ? a : b;        // the lower plate
+      const dir = downhill === b ? 1 : -1;            // which way the wedge runs into it
+      const start = downhill === b ? b.x0 : a.x1;     // the boundary column on the lower side
+      for (let k = 0; k < d; k += 1) {
+        const x = start + dir * k;
+        if (x < downhill.x0 || x > downhill.x1) break;
+        surf[lx(x)] = hi + k + 1;
       }
-      // gallery: back-painted, no matter - the stamp carves it to air (THROUGH shallow ground
-      // too: the duct is guaranteed full height, the roots' and lanes' run needs it; the
-      // planner keeps whole plates off water, so nothing wet is ever carved); HOLLOW follows
-      for (let y = plate.level + 1; y <= plate.level + P.GALLERY_H; y += 1) {
-        K.back(c, lx(x), ly(y), tone(GALLERY_BACK, (((x + y) & 3) === 0 ? 1.25 : 1)));
-      }
-      // body below the gallery to this column's natural ground
-      const bodyTop = plate.level + P.GALLERY_H + 1;
-      if (gNat <= bodyTop) continue;
-      const gap = gNat - bodyTop;
-      if (gap <= P.SHALLOW) {
-        for (let y = bodyTop; y < gNat; y += 1) K.solid(c, lx(x), ly(y), M.FILL, tone(PIER_C, 0.9 - 0.04 * ((y - bodyTop) % 6)), ROLE.WALL);
-      } else {
-        const ph = (x - plate.x0) % (P.PIER_W + P.BAY_W);
-        if (ph < P.PIER_W) for (let y = bodyTop; y < gNat; y += 1) K.solid(c, lx(x), ly(y), M.CONCRETE, tone(PIER_C, ph === 0 || ph === P.PIER_W - 1 ? 0.82 : 1), ROLE.FRAME);
+      c.joints.push({ at: start, from: hi, to: lo, dir });
+    }
+    for (const p of plates) {
+      for (let x = p.x0; x <= p.x1; x += 1) {
+        const sTop = surf[lx(x)] - P.DECK_T + 1;      // this column's deck top row
+        const gNat = Math.min(world.groundTop[x], p.level + P.DEEP_MAX);
+        for (let y = sTop; y <= surf[lx(x)]; y += 1) K.solid(c, lx(x), ly(y), M.SLAB, deckCol(x, y, sTop), ROLE.SLAB);
+        // under a joint wedge, fill down to the plate's own deck top (the wedge bears on it)
+        for (let y = surf[lx(x)] + 1; y <= p.level; y += 1) K.solid(c, lx(x), ly(y), M.FILL, tone(PIER_C, 0.86), ROLE.WALL);
+        // the gallery: full height below the PLATE level (not the wedge), carved by the stamp
+        for (let y = p.level + 1; y <= p.level + P.GALLERY_H; y += 1) {
+          K.back(c, lx(x), ly(y), tone(GALLERY_BACK, (((x + y) & 3) === 0 ? 1.25 : 1)));
+        }
+        const bodyTop = p.level + P.GALLERY_H + 1;
+        if (gNat <= bodyTop) continue;
+        const gap = gNat - bodyTop;
+        if (gap <= P.SHALLOW) {
+          for (let y = bodyTop; y < gNat; y += 1) K.solid(c, lx(x), ly(y), M.FILL, tone(PIER_C, 0.9 - 0.04 * ((y - bodyTop) % 6)), ROLE.WALL);
+        } else {
+          const ph = (x - p.x0) % (P.PIER_W + P.BAY_W);
+          if (ph < P.PIER_W) for (let y = bodyTop; y < gNat; y += 1) K.solid(c, lx(x), ly(y), M.CONCRETE, tone(PIER_C, ph === 0 || ph === P.PIER_W - 1 ? 0.82 : 1), ROLE.FRAME);
+        }
       }
     }
-    // head walls at both ends, deck top down to the local ground
-    for (const [edge, dir] of [[plate.x0, -1], [plate.x1, 1]]) {
+    // the gallery LINK at each joint: a sealed duct joining the two galleries, two columns wide
+    for (const j of c.joints) {
+      const yTop = Math.min(j.from, j.to) + 1, yBot = Math.max(j.from, j.to) + P.GALLERY_H;
+      for (const x of [j.at, j.at + j.dir]) {
+        for (let y = yTop; y <= yBot; y += 1) {
+          if (c.mat[ly(y) * width + lx(x)]) K.clear(c, lx(x), ly(y));
+          K.back(c, lx(x), ly(y), tone(GALLERY_BACK, 1.15));
+        }
+      }
+      j.duct = { x0: Math.min(j.at, j.at + j.dir), x1: Math.max(j.at, j.at + j.dir), y0: yTop, y1: yBot };
+    }
+    // head walls at the two OUTER ends only
+    for (const [edge, dir, level] of [[first.x0, -1, first.level], [last.x1, 1, last.level]]) {
       for (let t = 1; t <= P.EDGE_T; t += 1) {
         const x = edge + dir * t;
         const gNat = Math.min(world.groundTop[Math.max(2, Math.min(world.width - 3, x))], deepest);
-        for (let y = top; y < gNat; y += 1) K.solid(c, lx(x), ly(y), M.CONCRETE, tone(WALL_C, t === 1 ? 1.08 : 1 - t * 0.04), ROLE.WALL);
+        for (let y = level - P.DECK_T + 1; y < gNat; y += 1) K.solid(c, lx(x), ly(y), M.CONCRETE, tone(WALL_C, t === 1 ? 1.08 : 1 - t * 0.04), ROLE.WALL);
       }
     }
     c.body = { left: 0, right: width - 1, top: 0, bottom: c.ground };
     return c;
   }
 
-  // ---- build: canvas -> stamp -> record; edge ramps as terrain; the gallery sealed ------------
-  function build(world, plate) {
+  // ---- build: ONE compound - canvas -> stamp -> record; outer edge ramps; galleries sealed ----
+  function build(world, platesIn) {
+    let plates = Array.isArray(platesIn) ? platesIn : [platesIn];
+    if (!plates.length) return null;
+    // a non-contiguous span builds one compound PER contiguous group
+    const groups = groupsOf(plates);
+    if (groups.length > 1) return groups.map((g2) => build(world, g2)).flat();
+    plates = groups[0];
     const Q = { quiet: true };
     const id = world.buildings.length + 1;
-    const c = plateCanvas(world, plate);
-    const worldX = plate.x0 - P.EDGE_T;
-    const groundY = (plate.level - P.DECK_T + 1) + c.ground;   // canvas.ground's world row
+    const c = compoundCanvas(world, plates);
+    const first = plates[0], last = plates[plates.length - 1];
+    const worldX = first.x0 - P.EDGE_T;
+    const topLevel = Math.min(...plates.map((p) => p.level));
+    const groundY = (topLevel - P.DECK_T + 1) + c.ground;      // canvas.ground's world row
     const stamp = PW.stampBuilding(world, c, worldX, groundY, { owner: id });
     const record = PW.buildingRecord(world, stamp, {
       id, type: 'plate', plate: true, level: 1,
-      works: [plate.x0 - P.EDGE_T, plate.x1 + P.EDGE_T],
+      plates: c.meta.plates, joints: c.joints,
+      works: [first.x0 - P.EDGE_T, last.x1 + P.EDGE_T],
       // (no side, no faction: gatesOf skips it, vision takes no eye, hulls never ghost or ram)
     });
     world.buildings[id - 1] = record;
-    // the gallery's seal: HOLLOW on its air band (lineAt-undiggable; the lanes' and roots' run)
-    for (let x = plate.x0; x <= plate.x1; x += 1) {
-      for (let y = plate.level + 1; y <= plate.level + P.GALLERY_H; y += 1) {
-        if ((PW.get(world, x, y) & 63) !== M.AIR) continue;
-        if (PW.getOwner(world, x, y) !== id) continue;
-        PW.setFlag(world, x, y, PW.FLAG.HOLLOW, true);
+    // the galleries' seal, plate by plate, plus every joint's duct: HOLLOW on the plate-owned
+    // air (lineAt-undiggable; the lanes' and roots' run)
+    const seal = (x, y) => {
+      if ((PW.get(world, x, y) & 63) !== M.AIR) return;
+      if (PW.getOwner(world, x, y) !== id) return;
+      PW.setFlag(world, x, y, PW.FLAG.HOLLOW, true);
+    };
+    for (const p of plates) {
+      for (let x = p.x0; x <= p.x1; x += 1) {
+        for (let y = p.level + 1; y <= p.level + P.GALLERY_H; y += 1) seal(x, y);
+        PW.refreshGroundTop(world, x);
       }
-      PW.refreshGroundTop(world, x);
     }
-    // the edge ramps: natural ground combed to the deck at RAMP_GRADE past each head wall
-    for (const [edge, dir] of [[plate.x0 - P.EDGE_T, -1], [plate.x1 + P.EDGE_T, 1]]) {
-      let want = plate.level - 1;
+    for (const j of c.joints) {
+      if (!j.duct) continue;
+      for (let x = j.duct.x0; x <= j.duct.x1; x += 1) for (let y = j.duct.y0; y <= j.duct.y1; y += 1) seal(x, y);
+    }
+    // the OUTER edge ramps: natural ground combed to each end's deck at RAMP_GRADE
+    for (const [edge, dir, level] of [[first.x0 - P.EDGE_T, -1, first.level], [last.x1 + P.EDGE_T, 1, last.level]]) {
+      let want = level - 1;
       for (let k = 1; k < Li(200); k += 1) {
         const x = edge + dir * k;
         if (x < 3 || x > world.width - 4) break;
         PW.refreshGroundTop(world, x);
         const g = world.groundTop[x];
-        want = Math.round(plate.level - 1 + k * P.RAMP_GRADE);
+        want = Math.round(level - 1 + k * P.RAMP_GRADE);
         if (g <= want + 1) break;                                // the land meets the ramp (or stands above)
         let filled = false;
         for (let y = want; y < g; y += 1) {
@@ -187,11 +259,11 @@
       }
     }
     if (world.stability && world.stability.disturb) {
-      world.stability.disturb(Math.max(2, plate.x0 - P.EDGE_T - Li(8)), Math.max(2, plate.level - P.DECK_T - Li(8)),
-        Math.min(world.width - 3, plate.x1 + P.EDGE_T + Li(8)), Math.min(world.height - 3, groundY + Li(10)));
+      world.stability.disturb(Math.max(2, first.x0 - P.EDGE_T - Li(8)), Math.max(2, topLevel - P.DECK_T - Li(8)),
+        Math.min(world.width - 3, last.x1 + P.EDGE_T + Li(8)), Math.min(world.height - 3, groundY + Li(10)));
     }
-    return record;
+    return [record];
   }
 
-  PW.plates = { P, plan, plateCanvas, build };
+  PW.plates = { P, plan, groupsOf, compoundCanvas, build };
 })();
