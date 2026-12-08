@@ -349,7 +349,24 @@
       // (a PLATE's gallery air is open room, not structure: a building coming down carries its cells
       // - its cores - into it. Held 'fixed', the cores' cells were dropped on the way down and the
       // tower's cores died in the gallery - no living core, no crews, no rise, Q14)
-      const fixed = (x, y) => bundleAt(x, y) || tunnelAt(x, y) || (PW.getOwner(world, x, y) && PW.getOwner(world, x, y) !== b.id && !lineWreck(x, y) && !plateAir(x, y));
+      // (bundleAt is any HOLLOW cell, and a plate's gallery is HOLLOW: its air must not count as the
+      // bundle - PS's trace)
+      const fixed = (x, y) => (bundleAt(x, y) && !plateAir(x, y)) || tunnelAt(x, y) || (PW.getOwner(world, x, y) && PW.getOwner(world, x, y) !== b.id && !lineWreck(x, y) && !plateAir(x, y));
+      // A building's OWN CORE cells are never dropped on the way down: carried into any open cell
+      // that is not another building's - lane air, a plate's gallery, the clearance round a bore
+      // (the bundle threads the cores again after the sink, as it always does). Dropped there,
+      // the cores bled out a cell a step and died 40 rows above home - PS's trace, Q14.
+      const coreOf = (x, y) => !!b.onPlate && (PW.get(world, x, y) & ID_MASK) === M.CORE && PW.getOwner(world, x, y) === b.id;   // (plates only: today's come-down elsewhere is unchanged)
+      // (and into a PLATE's deck in its own column: a vault replaced the deck there when the building
+      // was seated, and it takes its place again coming home)
+      const plateCell = (x, y) => { const o = PW.getOwner(world, x, y); return !!o && !!(world.buildings[o - 1] && world.buildings[o - 1].plate); };
+      const carriesCore = (x, ty) => {
+        if (tunnelAt(x, ty)) return false;
+        if (plateCell(x, ty)) return true;
+        if (PW.mat.phase[PW.get(world, x, ty) & ID_MASK] > PW.PHASE.GAS) return false;
+        const o = PW.getOwner(world, x, ty);
+        return !o || o === b.id || lineAir(x, ty) || o >= 60000;
+      };
       const LAYERS = ['paint', 'back', 'deco'];
       const put = (x, ty, value, owner, layers, flags) => {
         PW.set(world, x, ty, value, { quiet: true, keepPaint: true });
@@ -368,8 +385,9 @@
         // (from the foot up: each cell read before anything is written over it)
         for (let y = foot[lx]; y >= top; y -= 1) {
           const ty = y + dy;
-          if (fixed(x, ty)) continue;
-          if (fixed(x, y)) { put(x, ty, M.AIR, 0, NONE, 0); continue; }
+          if (fixed(x, ty) && !(coreOf(x, y) && carriesCore(x, ty))) continue;
+          // (a core cell the tap threads into wears the bore's HOLLOW flag - it is still the core's)
+          if (fixed(x, y) && !coreOf(x, y)) { put(x, ty, M.AIR, 0, NONE, 0); continue; }
           put(x, ty, PW.get(world, x, y), PW.getOwner(world, x, y), LAYERS.map((l) => PW.getLayer(world, l, x, y)), PW.getFlags(world, x, y));
         }
         for (let y = top; y < top + dy; y += 1) if (!fixed(x, y)) put(x, y, M.AIR, 0, NONE, 0);
