@@ -1,10 +1,11 @@
 // Q15 (the user's, 2026-12-08): troops pass every MILITARY building STANDING UPRIGHT.
 // PS's rule set at k2 (read from pw-troops on d52bf84): a man stands where 8 rows are clear
 // over his feet; every solid blocks him today EXCEPT his own side's registered PIER/GATE spans
-// (gatesOf), which he passes at full height. So, per military building: a continuous route
-// must cross the body where every column either carries an air gap of >= 8 rows chaining with
-// its neighbour's, or lies in one of the building's own gate spans. Clearance of exactly 8 is
-// legal but flagged as a LOOK note (< 9, PS's spec). No crouch-height room may be the route.
+// (gatesOf), which he passes at full height. The user's bar: the route tests NINE clear rows
+// (standing plus the look margin, one hard rule). So, per military building: a continuous
+// route must cross the body where every column either carries an air gap of >= 9 rows
+// containing its floor's walking row, or lies in one of the building's own gate spans.
+// No crouch-height room may be the route. (The 12-05 troop pass-through is queue 12, PS's.)
 const { world } = pwApp;
 const { M } = PW;
 const checks = [];
@@ -15,8 +16,11 @@ const view = async (name, x, y, z) => { pwApp.focus(x, y, z); for (let t = 0; t 
 pwApp.setPaused(true);
 const K = (PW.SCALE && PW.SCALE.k) || 1;
 const sci = (n) => (K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / K)));
-const H_STAND = sci(16);   // 8 at k2 (PS: trooper height; nimble changes no height)
-const H_LOOK = H_STAND + 1;
+// The user's bar (2026-12-08): the route tests NINE clear rows at k2 - standing (8, PS's
+// trooper height; nimble changes speeds only) plus the look margin, as one hard rule.
+// At the old scale the trooper is 25 rows, so the same bar reads 26 there.
+const H_STAND = K === 1 ? 26 : 9;
+const H_LOOK = H_STAND;   // (the look margin is IN the bar now - no separate note tier)
 
 const gas = (id) => (PW.mat.phase ? PW.mat.phase[id] <= PW.PHASE.GAS : id === 0);
 const gapsAt = (x, y0, y1) => {
