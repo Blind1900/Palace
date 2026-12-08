@@ -5,28 +5,28 @@
 //
 // Anatomy, top to bottom (the plan the user and PS agreed):
 //   DECK    - the flat top courses the floors stamp onto and the troops walk; industrial tread
-//             plate, riveted seams, faction-tinted.
+//             plate, riveted seams.
+//   GALLERY - a SEALED service band directly under the deck where the DMG roots and the pipe
+//             lanes run (PS's answer: sealed, HOLLOW-flagged, lineAt-undiggable).
 //   BODY    - engineered fill down to the natural ground where the gap is shallow; PIERS with
 //             open undercroft BAYS where it is deep (bay mouths count as openings to the
-//             clearing - PS's note 1).
-//   GALLERY - a SEALED service band directly under the deck where the DMG roots and the pipe
-//             lanes run (PS's q-answer: sealed, HOLLOW-flagged, lineAt-undiggable).
+//             clearing - PS's note).
 //   EDGES   - a retaining head wall at each end, then a short apron ramp down to grade at
 //             0.45 - the one surviving piece of old-style grading.
-//   JOINTS  - two neighbouring plates at different levels meet at a built joint: a RAMP at
-//             vehicle grade on every vehicle route, a STAIR flight for troops elsewhere.
 //
-// Ownership (PS's option (a)): each compound's plates share ONE structure record of their own -
-// a works owner, not the buildings' - so hulls and troops meet a non-building owner and read
-// the deck PLAIN, buildings anchor on it like ground, and the structure module judges the
-// plate once (piers carry the deck; N151 as-is).
+// OWNERSHIP (PS's record spec, 2026-12-08): the plate is ONE structure record of its own -
+// PW.buildingRecord over a REAL canvas (deck SLAB, body WALL, piers FRAME), type 'plate',
+// canvas.ground at the DEEPEST natural foot so the whole plate is judged as frame standing on
+// ground, NO faction and NO side (gatesOf skips it, vision takes no eye, tanks never ghost or
+// ram it - PS adds hull-PLAIN and clearOut-skip on their side). Buildings stamp onto the deck
+// and anchor on it as structure not their own.
 //
-// Rules carried in from the fleet: plates and head walls STOP AT WATER (never delete a cell of
-// it - deck spans over water are fine); plate TAKE-UP restores the ground beneath via surface0,
-// like eraseLot; nothing is ever written into a TUNNEL or CARVED cell.
+// Fleet rules carried in: plates STOP AT WATER (the planner splits at wet columns; nothing is
+// ever written over water, tunnels or carved cells); edge ramps re-baseline surface0 like
+// every gen comb; one stability look per plate.
 //
 // OFF BY DEFAULT: nothing calls this module unless PW.PLATES is set - the engine is identical
-// until the plate batch flips it on. Dev: pixel-world.html?plates=lab builds a demo plate.
+// until the plate batch flips it on.
 (() => {
   const PW = window.PW || (window.PW = {});
   const M = PW.M;
@@ -46,137 +46,152 @@
   });
 
   // ---- the planner: split a span into one-level plates from the natural ground ----------------
-  // Returns [{ x0, x1, level }] with level = the deck's top row (y), stepping only at joints.
+  // Returns [{ x0, x1, level }] - level is the DECK TOP row. Splits at steps over STEP, at
+  // cliffs over DEEP_MAX, and at WATER (a lake ends a plate; nothing builds over it).
   function plan(world, x0, x1) {
     const a = Math.max(Li(8), Math.min(x0, x1)), b = Math.min(world.width - Li(9), Math.max(x0, x1));
     if (b - a < P.MIN_W) return [];
-    // the natural line, eased of single-cell noise
+    const wet = new Uint8Array(b - a + 1);
     const g = new Int32Array(b - a + 1);
     for (let x = a; x <= b; x += 1) {
       let s = 0, c = 0;
       for (let k = -Li(4); k <= Li(4); k += 1) { const j = Math.max(2, Math.min(world.width - 3, x + k)); s += world.groundTop[j]; c += 1; }
       g[x - a] = Math.round(s / c);
+      const gt = world.groundTop[x];
+      for (let y = Math.max(2, gt - 2); y <= Math.min(world.height - 2, gt + Li(6)); y += 1) {
+        if ((PW.get(world, x, y) & 63) === M.WATER) { wet[x - a] = 1; break; }
+      }
     }
-    // greedy segmentation: extend a plate while the natural ground stays within STEP of the
-    // segment's running median-ish anchor; close it at the step and start the next
     const plates = [];
     let s0 = 0, lo = g[0], hi = g[0];
     const close = (endI) => {
       if (endI <= s0) return;
-      const level = Math.round((lo + hi) / 2) - 1;   // the deck top sits at/over the high ground
-      plates.push({ x0: a + s0, x1: a + endI, level: Math.min(level, lo - 1) });
+      plates.push({ x0: a + s0, x1: a + endI, level: Math.min(Math.round((lo + hi) / 2) - 1, lo - 1) });
     };
     for (let i = 1; i < g.length; i += 1) {
+      if (wet[i]) { close(i - 1); while (i < g.length && wet[i]) i += 1; if (i >= g.length) { s0 = g.length; break; } s0 = i; lo = g[i]; hi = g[i]; continue; }
       const nlo = Math.min(lo, g[i]), nhi = Math.max(hi, g[i]);
-      if (nhi - nlo > P.STEP || Math.abs(g[i] - g[i - 1]) > P.DEEP_MAX) {
-        close(i - 1);
-        s0 = i; lo = g[i]; hi = g[i];
-      } else { lo = nlo; hi = nhi; }
+      if (nhi - nlo > P.STEP || Math.abs(g[i] - g[i - 1]) > P.DEEP_MAX) { close(i - 1); s0 = i; lo = g[i]; hi = g[i]; }
+      else { lo = nlo; hi = nhi; }
     }
-    close(g.length - 1);
-    // merge narrow slivers into their larger neighbour (level follows the absorber)
+    if (s0 < g.length) close(g.length - 1);
     for (let i = plates.length - 1; i >= 0; i -= 1) {
       if (plates[i].x1 - plates[i].x0 >= P.MIN_W) continue;
       const into = plates[i - 1] && (!plates[i + 1] || (plates[i - 1].x1 - plates[i - 1].x0) >= (plates[i + 1].x1 - plates[i + 1].x0)) ? i - 1 : i + 1;
-      if (plates[into]) { plates[into][into < i ? 'x1' : 'x0'] = plates[i][into < i ? 'x1' : 'x0']; plates.splice(i, 1); }
+      if (plates[into] && Math.abs(plates[into].level - plates[i].level) <= P.STEP) { plates[into][into < i ? 'x1' : 'x0'] = plates[i][into < i ? 'x1' : 'x0']; }
+      plates.splice(i, 1);
     }
     return plates;
   }
 
-  // ---- the builder: one plate, written cell by cell -------------------------------------------
+  // ---- the canvas: the plate drawn as a real structure ----------------------------------------
   const TREAD = [152, 156, 150], TREAD_DARK = [118, 122, 118], SEAM = [86, 90, 88];
   const PIER_C = [124, 122, 116], WALL_C = [134, 132, 126], GALLERY_BACK = [40, 43, 46];
   const tone = (c, k) => [Math.min(255, c[0] * k) | 0, Math.min(255, c[1] * k) | 0, Math.min(255, c[2] * k) | 0];
-  const rgb = (c) => PW.abgr(c[0], c[1], c[2]);
-  const wet = (world, x, y) => (PW.get(world, x, y) & 63) === M.WATER;
-  const guarded = (world, x, y) => (PW.getFlags(world, x, y) & (PW.FLAG.TUNNEL | PW.FLAG.CARVED)) !== 0;
 
-  function build(world, plate, opts = {}) {
-    const Q = { quiet: true };
-    const owner = opts.owner || 0;
-    const top = plate.level - P.DECK_T + 1;                 // deck top row (y of the walking surface is plate.level? keep: surface = top row of deck)
-    const galY0 = plate.level + 1, galY1 = plate.level + P.GALLERY_H;   // the sealed band under the deck
-    const put = (x, y, id, color) => {
-      if (y < 3 || y > world.height - 3) return false;
-      if (wet(world, x, y) || guarded(world, x, y)) return false;
-      if (PW.getOwner(world, x, y) && PW.getOwner(world, x, y) !== owner) return false;
-      PW.set(world, x, y, id | ((PW.hash2(x, y) & 3) << 6), Q);
-      if (color) PW.setLayer(world, 'paint', x, y, rgb(color));
-      if (owner) PW.setOwner(world, x, y, owner);
-      return true;
-    };
-    let wrote = false;
+  function plateCanvas(world, plate) {
+    const K = PW.buildingKit, ROLE = K.ROLE;
+    const span = plate.x1 - plate.x0 + 1;
+    const width = span + 2 * P.EDGE_T;
+    // the deepest natural foot inside the span decides the canvas ground (PS: the whole plate
+    // judged as frame standing on ground)
+    let deepest = plate.level;
+    for (let x = plate.x0; x <= plate.x1; x += 1) deepest = Math.max(deepest, world.groundTop[x]);
+    deepest = Math.min(deepest, plate.level + P.DEEP_MAX);
+    const top = plate.level - P.DECK_T + 1;
+    const height = (deepest - top + 1) + Li(8);
+    const c = K.createCanvas(width, height, deepest - top);   // local ground row = the deepest foot
+    c.meta = { type: 'plate', plate: true };
+    const ly = (y) => y - top;                                 // world row -> canvas row
+    const lx = (x) => x - (plate.x0 - P.EDGE_T);               // world col -> canvas col
     for (let x = plate.x0; x <= plate.x1; x += 1) {
-      PW.refreshGroundTop(world, x);
-      const g = world.groundTop[x];
-      // the DECK: tread plate top course, structural slab under it
+      const gNat = Math.min(world.groundTop[x], plate.level + P.DEEP_MAX);
+      // deck
       for (let y = top; y <= plate.level; y += 1) {
         const first = y === top;
-        const col = first ? ((x & 7) === 0 ? SEAM : ((x >> 2) + y) % 2 ? TREAD : TREAD_DARK) : tone(TREAD_DARK, 0.8 - 0.06 * (y - top));
-        wrote = put(x, y, M.SLAB, col) || wrote;
+        const col = first ? (((x - plate.x0) & 7) === 0 ? SEAM : (((x >> 2) + y) % 2 ? TREAD : TREAD_DARK)) : tone(TREAD_DARK, 0.8 - 0.06 * (y - top));
+        K.solid(c, lx(x), ly(y), M.SLAB, col, ROLE.SLAB);
       }
-      // the GALLERY: a sealed hollow band under the deck (roots and lanes run here)
-      for (let y = galY0; y <= galY1; y += 1) {
-        if (wet(world, x, y) || guarded(world, x, y)) continue;
-        if (PW.getOwner(world, x, y) && PW.getOwner(world, x, y) !== owner) continue;
-        PW.set(world, x, y, M.AIR, Q);
-        PW.setLayer(world, 'back', x, y, rgb(tone(GALLERY_BACK, ((x + y) & 3) === 0 ? 1.25 : 1)));
-        PW.setFlag(world, x, y, PW.FLAG.HOLLOW, true);
-        if (owner) PW.setOwner(world, x, y, owner);
-        wrote = true;
+      // gallery: back-painted, no matter - the stamp carves it to air (THROUGH shallow ground
+      // too: the duct is guaranteed full height, the roots' and lanes' run needs it; the
+      // planner keeps whole plates off water, so nothing wet is ever carved); HOLLOW follows
+      for (let y = plate.level + 1; y <= plate.level + P.GALLERY_H; y += 1) {
+        K.back(c, lx(x), ly(y), tone(GALLERY_BACK, (((x + y) & 3) === 0 ? 1.25 : 1)));
       }
-      // the BODY below the gallery, down to the natural ground
-      const bodyTop = galY1 + 1;
-      const gap = g - bodyTop;
-      if (gap <= 0) continue;                                    // the ground is already there
+      // body below the gallery to this column's natural ground
+      const bodyTop = plate.level + P.GALLERY_H + 1;
+      if (gNat <= bodyTop) continue;
+      const gap = gNat - bodyTop;
       if (gap <= P.SHALLOW) {
-        for (let y = bodyTop; y < g; y += 1) wrote = put(x, y, M.FILL, tone(PIER_C, 0.9 - 0.04 * ((y - bodyTop) % 6))) || wrote;
+        for (let y = bodyTop; y < gNat; y += 1) K.solid(c, lx(x), ly(y), M.FILL, tone(PIER_C, 0.9 - 0.04 * ((y - bodyTop) % 6)), ROLE.WALL);
       } else {
-        // piers and open bays: a pier column every BAY_W, PIER_W wide; the bays stay air
         const ph = (x - plate.x0) % (P.PIER_W + P.BAY_W);
-        if (ph < P.PIER_W) {
-          for (let y = bodyTop; y < Math.min(g, bodyTop + P.DEEP_MAX); y += 1) wrote = put(x, y, M.CONCRETE, tone(PIER_C, ph === 0 || ph === P.PIER_W - 1 ? 0.82 : 1)) || wrote;
-        }
+        if (ph < P.PIER_W) for (let y = bodyTop; y < gNat; y += 1) K.solid(c, lx(x), ly(y), M.CONCRETE, tone(PIER_C, ph === 0 || ph === P.PIER_W - 1 ? 0.82 : 1), ROLE.FRAME);
       }
     }
-    // the EDGES: a head wall at each end, an apron ramp down to grade beyond it
+    // head walls at both ends, deck top down to the local ground
     for (const [edge, dir] of [[plate.x0, -1], [plate.x1, 1]]) {
-      for (let t = 0; t < P.EDGE_T; t += 1) {
+      for (let t = 1; t <= P.EDGE_T; t += 1) {
         const x = edge + dir * t;
-        if (x < 3 || x > world.width - 4) break;
-        PW.refreshGroundTop(world, x);
-        for (let y = top; y < Math.min(world.height - 3, Math.max(world.groundTop[x], galY1 + 1)); y += 1) {
-          if (!put(x, y, M.CONCRETE, tone(WALL_C, t === 0 ? 1.08 : 1 - t * 0.05))) break;
-        }
+        const gNat = Math.min(world.groundTop[Math.max(2, Math.min(world.width - 3, x))], deepest);
+        for (let y = top; y < gNat; y += 1) K.solid(c, lx(x), ly(y), M.CONCRETE, tone(WALL_C, t === 1 ? 1.08 : 1 - t * 0.04), ROLE.WALL);
       }
-      // the ramp: natural ground combed to the deck at RAMP_GRADE past the wall
+    }
+    c.body = { left: 0, right: width - 1, top: 0, bottom: c.ground };
+    return c;
+  }
+
+  // ---- build: canvas -> stamp -> record; edge ramps as terrain; the gallery sealed ------------
+  function build(world, plate) {
+    const Q = { quiet: true };
+    const id = world.buildings.length + 1;
+    const c = plateCanvas(world, plate);
+    const worldX = plate.x0 - P.EDGE_T;
+    const groundY = (plate.level - P.DECK_T + 1) + c.ground;   // canvas.ground's world row
+    const stamp = PW.stampBuilding(world, c, worldX, groundY, { owner: id });
+    const record = PW.buildingRecord(world, stamp, {
+      id, type: 'plate', plate: true, level: 1,
+      works: [plate.x0 - P.EDGE_T, plate.x1 + P.EDGE_T],
+      // (no side, no faction: gatesOf skips it, vision takes no eye, hulls never ghost or ram)
+    });
+    world.buildings[id - 1] = record;
+    // the gallery's seal: HOLLOW on its air band (lineAt-undiggable; the lanes' and roots' run)
+    for (let x = plate.x0; x <= plate.x1; x += 1) {
+      for (let y = plate.level + 1; y <= plate.level + P.GALLERY_H; y += 1) {
+        if ((PW.get(world, x, y) & 63) !== M.AIR) continue;
+        if (PW.getOwner(world, x, y) !== id) continue;
+        PW.setFlag(world, x, y, PW.FLAG.HOLLOW, true);
+      }
+      PW.refreshGroundTop(world, x);
+    }
+    // the edge ramps: natural ground combed to the deck at RAMP_GRADE past each head wall
+    for (const [edge, dir] of [[plate.x0 - P.EDGE_T, -1], [plate.x1 + P.EDGE_T, 1]]) {
       let want = plate.level - 1;
-      for (let k = P.EDGE_T; k < P.EDGE_T + Li(200); k += 1) {
+      for (let k = 1; k < Li(200); k += 1) {
         const x = edge + dir * k;
         if (x < 3 || x > world.width - 4) break;
         PW.refreshGroundTop(world, x);
         const g = world.groundTop[x];
-        want = Math.round(plate.level - 1 + (k - P.EDGE_T) * P.RAMP_GRADE);
-        if (g <= want + 1 && g >= want - 1) break;              // met the land
-        if (g > want) {                                          // fill up to the ramp line
-          let filled = false;
-          for (let y = want; y < g; y += 1) {
-            if (wet(world, x, y) || guarded(world, x, y) || PW.getOwner(world, x, y)) break;
-            PW.set(world, x, y, (y - want < Li(2) ? M.GRASS : M.SOIL) | ((PW.hash2(x, y) & 3) << 6), Q);
-            filled = true;
-          }
-          if (!filled) break;
-        } else break;                                            // the land stands above: the wall holds it
+        want = Math.round(plate.level - 1 + k * P.RAMP_GRADE);
+        if (g <= want + 1) break;                                // the land meets the ramp (or stands above)
+        let filled = false;
+        for (let y = want; y < g; y += 1) {
+          if ((PW.get(world, x, y) & 63) === M.WATER) { filled = false; break; }
+          if (PW.getOwner(world, x, y) || (PW.getFlags(world, x, y) & (PW.FLAG.TUNNEL | PW.FLAG.CARVED))) break;
+          PW.set(world, x, y, (y - want < Li(2) ? M.GRASS : M.SOIL) | ((PW.hash2(x, y) & 3) << 6), Q);
+          filled = true;
+        }
+        if (!filled) break;
         PW.refreshGroundTop(world, x);
         if (world.surface0) world.surface0[x] = world.groundTop[x];
       }
     }
-    for (let x = Math.max(3, plate.x0 - P.EDGE_T - Li(4)); x <= Math.min(world.width - 4, plate.x1 + P.EDGE_T + Li(4)); x += 1) PW.refreshGroundTop(world, x);
-    if (wrote && world.stability && world.stability.disturb) {
-      world.stability.disturb(Math.max(2, plate.x0 - Li(8)), Math.max(2, top - Li(8)), Math.min(world.width - 3, plate.x1 + Li(8)), Math.min(world.height - 3, plate.level + P.DEEP_MAX));
+    if (world.stability && world.stability.disturb) {
+      world.stability.disturb(Math.max(2, plate.x0 - P.EDGE_T - Li(8)), Math.max(2, plate.level - P.DECK_T - Li(8)),
+        Math.min(world.width - 3, plate.x1 + P.EDGE_T + Li(8)), Math.min(world.height - 3, groundY + Li(10)));
     }
-    return wrote;
+    return record;
   }
 
-  PW.plates = { P, plan, build };
+  PW.plates = { P, plan, plateCanvas, build };
 })();
