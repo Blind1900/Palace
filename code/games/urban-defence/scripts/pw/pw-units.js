@@ -347,8 +347,16 @@
     if (o.type === 'move' || (o.type === 'attack' && !t.foeInSight)) {
       const gx = o.type === 'attack' && o.target && !o.target.dead ? o.target.x : o.x;
       const dir = Number.isFinite(gx) ? (Math.abs(gx - t.x) < THERE ? 0 : Math.sign(gx - t.x)) : 0;
-      // (its group's men well behind it: it waits for them - N142)
-      if (Number.isFinite(gx)) T.drive(t, waitsForGroup(world, t, dir) ? 0 : dir);
+      // (its group's men well behind it: it waits for them - N142; half as far ahead, it keeps to their
+      // walk and a tenth over, leading them, not off to the lag and stood there - the user's, 2026-12-07,
+      // with the tanks half again as quick as the men. And one of its men just ahead of it, in its way:
+      // it keeps to that pace going by him, never runs him down at its own - quicker since 2026-12-07,
+      // a group's tanks caught a man up 28 cells/s over his walk, and debris they were shoving along
+      // killed him, ?scale=1 seed 3, pw-group-advance)
+      if (Number.isFinite(gx)) {
+        const waits = waitsForGroup(world, t, dir);
+        T.drive(t, waits ? 0 : dir, !waits && ((t.groupLag || 0) > GROUP_LAG / 2 || t.groupNear) ? GROUP_PACE * PW.troops.WALK / T.VMAX : 1);
+      }
       if (o.type === 'move' && Math.abs(gx - t.x) < THERE) t.order = { type: 'hold', at: world.tick || 0 };
     }
     if (!f || f.dead || !t.foeInSight) { if (!f || f.dead) t.foe = null; return; }
@@ -501,6 +509,8 @@
   // GROUP_LAG behind it the way it goes, till they are within GROUP_CLOSE - but not for a man who has
   // not got on for GROUP_STUCK ticks: one who cannot come holds the whole group, and those behind it)
   const GROUP_LAG = sc(300), GROUP_CLOSE = sc(150), GROUP_STUCK = 600, GOT_ON = sc(8);   // (lengths over k; ticks)
+  const GROUP_PACE = 1.1;       // (of its men's walk, a group's tank half its lag ahead of them keeps to - see tank)
+  const GROUP_NEAR = sc(120);   // (a man of its group this far ahead of it, about its level, is in its way - see tank)
   let groupsAt = -1, groups = new Map();
   function groupOf(world, u) {
     if (!u.group) return null;
@@ -513,16 +523,20 @@
   function waitsForGroup(world, u, dir) {
     const g = groupOf(world, u);
     if (!g || !dir) return false;
-    let lag = 0;
+    let lag = 0, near = false;
     const now = world.tick || 0;
     for (const v of g) {
       if (v === u || v.kind !== 'trooper') continue;
+      // (one of its men just ahead of it, in its way: see tank)
+      const on = (v.x - u.x) * dir;
+      if (on >= 0 && on <= GROUP_NEAR && Math.abs(v.y - u.y) < GROUP_NEAR / 2) near = true;
       // (where each man last got on from, and when)
       if (!v.groupMoved || Math.abs(v.x - v.groupMoved.x) > GOT_ON) v.groupMoved = { x: v.x, at: now };
       if (now - v.groupMoved.at > GROUP_STUCK) continue;
       lag = Math.max(lag, (u.x - v.x) * dir);
     }
     if (lag > GROUP_LAG) u.waiting = true; else if (lag < GROUP_CLOSE) u.waiting = false;
+    u.groupLag = lag; u.groupNear = near;
     return !!u.waiting;
   }
 

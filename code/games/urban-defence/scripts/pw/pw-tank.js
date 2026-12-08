@@ -65,22 +65,28 @@
   const desOf = (k) => (n) => { const p = (n + 0.5) * k; return p >= 0 ? Math.ceil(p) - 1 : Math.floor(p); };
   const desX = desOf(KX), des = desOf(KY);
 
-  const VMAX = sc(54.9);        // cells/s top speed (about 14 km/h: slow, but faster than a trooper; N107,
-                                // the user's: 1.7% over the 54 it had)
+  // (the user's, 2026-12-07 - tanks faster, and across steeper ground: 80 cells/s over k, 33 km/h against
+  // the 1.8 m soldier, half again as quick as the nimble troops' walk so they lead their men; it was
+  // 54.9, N107)
+  const VMAX = sc(80);          // cells/s top speed
   const ACCEL = VMAX / 1.5;     // cells/s^2: from rest to top speed in 1.5 s
   const BRAKE = VMAX / 0.6;     // cells/s^2 to a stop
-  const CLIMB = 0.75;           // of its top speed it loses climbing, by the sine of the slope
+  // (it loses its pace climbing by the sine of the slope - never under SLOPE_FLOOR of it on ground it
+  // climbs at all: on steep ground it slows, it never stops dead - the user's, 2026-12-07)
+  const CLIMB = 0.7, SLOPE_FLOOR = 0.3;
   // (the user's, 2026-11-30 - tanks more versatile, short of a cliff: what is steeper or higher than
   // these stays a wall to it, as a mine's shaft and deep water do; the land's own grade is the
-  // terrain's, not these - see pw-gen-terrain)
-  const MAX_SLOPE = 60;         // degrees it climbs, at most (was 43, N72O)
-  // (at the scale whole cells rounded down, never up: a storey's clear height, 36 today, is a cell
-  // over it at any k - see the building kit's CLEAR - so a fallen gate hall's pier is never a step)
-  const STEP = Math.max(1, Math.floor(35 / K));   // cells it climbs straight up at most - 2.5 m (was 22, N107: a bank 1.6 m high)
-  // (rounded down as STEP is: a drop of a storey's clear height, 36 today, is more than a DROP at any
-  // k - a slot between two lots that deep is a trench it bridges, not a ledge it noses off)
-  const DROP = Math.max(1, Math.floor(35 / K));   // cells it drives off a ledge, nose down onto the ground below, at most (was 16)
-  const MAX_DESCENT = 70;       // degrees it goes down at most, a face falling more than a DROP (it stops at its brink)
+  // terrain's, not these - see pw-gen-terrain; the valley walls stand steeper, the rim a cliff)
+  const MAX_SLOPE = 70;         // degrees it climbs, at most (was 60, 2026-11-30; 43, N72O)
+  // (at the scale whole cells rounded down, never up)
+  const STEP = Math.max(1, Math.floor(35 / K));   // cells it climbs straight up at most, of ground and rubble - 2.5 m (was 22, N107: a bank 1.6 m high)
+  // (and of a building's own cells - a fallen storey's stub, a plinth, a foundation standing proud: a
+  // storey's clear height less a cell at most, so it never mounts a storey - the user's (a), 2026-12-07)
+  const STEP_BUILT = Math.max(1, Math.floor(22 / K));
+  // (a drop deeper than it climbs back out of - STEP - is looked at as a trench first: a slot between
+  // two lots, its far lip near its near one, is bridged, never a ledge it noses down into and stays in)
+  const DROP = Math.max(1, Math.floor(42 / K));   // cells it drives off a ledge, nose down onto the ground below, at most (was 35, then 16)
+  const MAX_DESCENT = 75;       // degrees it goes down at most, a face falling more than a DROP (it stops at its brink)
   const TRENCH = sci(30);       // cells across a trench or a crack it rolls over at most, its hull bridging it
                                 // on the lips - 2.1 m (an Abrams is rated for 2.7)
   const LOOK = sci(96);         // cells ahead of its leading wheel it looks at the ground (room to brake, and
@@ -355,8 +361,9 @@
   const LIP_GAP = bci(2), LIP_THICK = bci(3);   // cells of pocket under a lip, and of lip, at most
   // (the top of what can bear a tank in column x, from `from`: the top of the ground `from` is in -
   // looked for up as far as it climbs and a little more, a wall higher than that given as that
-  // height - or, `from` in the open, the ground under it, down as far as it might go; -1 if nothing)
-  function surface(world, x, from, t) {
+  // height - or, `from` in the open, the ground under it, down as far as it might go; -1 if nothing.
+  // under: the column is under its hull - a road wheel's, its track's - not one it looks at ahead)
+  function surface(world, x, from, t, under = false) {
     const { mat, width: W, height: H } = world;
     if (x < 1 || x >= W - 1) return -1;
     const f = Math.max(1, Math.min(H - 1, Math.round(from))), y0 = Math.max(1, f - STEP - bci(4)), y1 = Math.min(H - 1, f + sci(120));
@@ -384,12 +391,27 @@
         y = l;
       }
     };
-    if (bears(f)) return top(f);
+    // (under its hull, the ground found with a pocket over it lower than the hull, roofed - a vault
+    // under a floor, the hull pitched down off a bank onto the floor, its wheel looked for on the
+    // hull's line through the floor - is the floor's: the hull could never stand in the floor. Its
+    // nose's wheel read on the vault's bottom, the floor over it a roof, and the enemy's hull stood
+    // 'no room' on a capital's floor, ?scale=2 seed 11, pw-vehicle. Ahead of it, the ground under an
+    // overhang it does not fit under is that ground, as ever: 'no room' - see ahead)
+    const roofed = (y) => {
+      if (!under || !t) return y;
+      for (let gap = 1; gap < t.art.height; gap += 1) {
+        const ry = y - gap - 1;
+        if (ry <= y0) return y;
+        if (bears(ry)) { const r = top(ry); return r > y0 ? r : y; }
+      }
+      return y;
+    };
+    if (bears(f)) return roofed(top(f));
     // (`from` just under what bears it - a wheel hanging on its spring under the lip of a floor it
     // rolls onto, the hull pitched down off a step onto it: that floor, a spring's travel over it at
     // most - never the ground under the floor, the tank through it)
     for (let y = f - 1; y >= Math.max(y0, f - SPRING_UP - 1); y -= 1) if (bears(y)) return top(y);
-    for (let y = f + 1; y <= y1; y += 1) if (bears(y)) return y;
+    for (let y = f + 1; y <= y1; y += 1) if (bears(y)) return roofed(y);
     return -1;
   }
   // (where a road wheel's rim meets the ground: the highest of the ground across its lower arc, so
@@ -399,7 +421,7 @@
   function wheelGround(world, x, from, t) {
     let best = -1;
     for (const [d, lift] of ARC) {
-      const y = surface(world, Math.round(x) + d, from, t);
+      const y = surface(world, Math.round(x) + d, from, t, true);
       if (y >= 0 && (best < 0 || y + lift < best)) best = y + lift;
     }
     return best;
@@ -499,7 +521,7 @@
   // hull would lie steeper than it climbs, its tail below the kerb). (Ground drawn in cells is a
   // cell off its line at most: its rise is allowed that.)
   const SLACK = 1;              // (a whole cell at any scale: it is the cells' own roughness)
-  const HS = new Float64Array(LOOK + 1);
+  const HS = new Float64Array(LOOK + 1), BUILT = new Uint8Array(LOOK + 1);
   // (the far lip of a trench or crack starting at column x, `prev` the near lip's height: m columns
   // on, TRENCH at most, its ground no drop from the near lip; 0 if none)
   function lip(world, x, dir, prev, t) {
@@ -514,7 +536,7 @@
     const { mat, width: W } = world;
     const { wheels } = t.art, lead = dir > 0 ? wheels.length - 1 : 0;
     const [lx, ly] = toWorld(t, wheels[lead], t.springs[lead]);
-    let x = Math.round(lx), prev = surface(world, x, ly, t);
+    let x = Math.round(lx), prev = surface(world, x, ly, t, true);
     t.stopCell = null; t.stopAt = null; t.looked = 0;
     if (prev < 0) return '';
     // (its lead wheel hanging over a trench, the hull bridging it: the ground ahead is looked at from
@@ -538,11 +560,15 @@
       // the road wheels over it finding nothing under them a moment (see settle) - not a drop: a seam
       // between two lots, a slot over a buried line, a fire trench; its columns up to the far lip
       // lie at the near lip's height, the far lip found once)
-      if (h < 0 || h - prev > DROP) {
+      // (looked for wherever the ground falls deeper than it climbs back out of: a slot shallower than a
+      // DROP but deeper than a STEP is bridged too, never driven down into to stay in)
+      if (h < 0 || h - prev > Math.min(STEP, DROP)) {
         if (k > lipK) { const m = lip(world, x, dir, prev, t); lipK = m ? k + m - 1 : -1; }
         if (k <= lipK) h = prev;
       }
       HS[k] = h; kNow = k;
+      // (the top it climbs on to there a building's own - see STEP_BUILT)
+      { const ob = h >= 0 ? PW.getOwner(world, x, h) : 0; BUILT[k] = ob > 0 && ob < 50000 ? 1 : 0; }
       if (h < 0 || h - prev > DROP) return stop(k - 1, 'drop');
       // (back from here: `least` the shallowest of the lines to here from the columns between - a
       // plank from column j lies on the ground there if no steeper than that)
@@ -552,7 +578,7 @@
         // a cliff of little steps, each short of a DROP, is a cliff: it stops at its brink, never
         // noses down it to hang on its gun)
         if (-rise > DROP && -rise > s * tanDown + SLACK) return stop(j, 'drop');
-        if (rise <= least * s + 1e-9 && rise > STEP && rise > s * tanMax + SLACK) {
+        if (rise <= least * s + 1e-9 && rise > (BUILT[k] ? STEP_BUILT : STEP) && rise > s * tanMax + SLACK) {
           // (it stops at the foot of that rise - a slope drawn in cells rises with a level cell
           // here and there. The plank found may rest far back of the face - a wall's first column
           // short of a STEP, the next past it - so first on over the level ground or down to the
@@ -587,7 +613,7 @@
     };
     const lines = [`hull at (${t.x.toFixed(1)}, ${t.y.toFixed(1)}) angle ${(t.angle / deg).toFixed(1)}${t.falling ? ' FALLING' : ''}${t.tipping ? ' TIPPING' : ''}, side ${t.side || '-'}, blocked '${t.blocked || ''}'`];
     t.art.wheels.forEach((u, i) => {
-      const [wx, wy] = toWorld(t, u, 0), x = Math.round(wx), y = surface(world, x, wy, t);
+      const [wx, wy] = toWorld(t, u, 0), x = Math.round(wx), y = surface(world, x, wy, t, true);
       lines.push(`wheel ${i} at (${x}, ${wy.toFixed(1)}): ${y < 0 ? 'no ground under it' : 'over ' + name(x, y)}`);
     });
     const why = ahead(world, t, Math.sign(dir) || 1), seen = [];
@@ -605,7 +631,9 @@
   // is over them goes over that way (see pw-structure).
   // (at the game's scale: a cell crushed is k^2 as much wall and a cell/s k times the speed - sc(0.9)
   // x k^2, the same metres a second lost to the same wall)
-  const RAM_COST = 0.9 * K;     // cells/s of its speed a cell crushed costs it, by the cell's hardness
+  // (as much of its pace as before for its top speed: 0.9 a cell at 54.9, the speed raised to 80 -
+  // ramming a facade slows it as much against its top speed as it did)
+  const RAM_COST = 0.9 * K * 80 / 54.9;   // cells/s of its speed a cell crushed costs it, by the cell's hardness
   // (pw-structure weighs a push in cells' weights - a head of water by the cells across it, frame
   // cells by a head - a cell weighing k^2 as much at the game's scale: over k^2, the same tonnes)
   const RAM_PUSH = 9000 / (K * K);   // the push on a building it drives into (as pw-structure weighs a flood's): a
@@ -633,9 +661,10 @@
   // they are clear, as a crew would. Knocked over on them, the tree's boughs came down on them at a man's
   // run five times over, and a group lost half its men to its own tank going through a wood)
   // (how far past its nose it looks: room to brake from its top speed twice over - a stop at BRAKE is
-  // 16.5 cells at scale 1 - the world's, as its speed is, not its body's: drawn at its real size and
-  // the units' at ?scale=2 it looked 10 past its nose, braked too late, and went into the tree at 24)
-  const HOLD_AHEAD = sci(34);
+  // VMAX^2 / 2 BRAKE, 0.3 VMAX: 24 cells at scale 1 since its speed went to 80 - the world's, as its
+  // speed is, not its body's: drawn at its real size and the units' at ?scale=2 it looked 10 past its
+  // nose, braked too late, and went into the tree at 24)
+  const HOLD_AHEAD = Math.max(sci(34), Math.round(2 * VMAX * VMAX / (2 * BRAKE)) + sci(2));
   function treeHold(world, t, dir) {
     if (!dir || !world.troops || !world.troops.length || !t.side) return false;
     for (let k = bxi(56); k <= bxi(56) + HOLD_AHEAD; k += bxi(2)) {
@@ -763,9 +792,12 @@
       t.rammed = (t.rammed || 0) + 1;
       // (a base's fence run down is that - its push not borne by the base's buildings, as a wall of
       // theirs it drove into would be; nor is a ruin's wreck out beyond its body - see meets: the
-      // ruin is not rammed for it)
+      // ruin is not rammed for it; nor the stuff of a ruin wherever it lies - the rubble of what stood
+      // there before, still answering to a building its crews are raising over it, is no wall of the
+      // building: crushed, it pushed the city's own rising tower, the friendly hull over its site,
+      // ?scale=2 seed 7, pw-vehicle)
       const ob = o > 0 && o < 50000 && world.buildings ? world.buildings[o - 1] : null;
-      const wreck = !!(ob && ob.ruined && ob.body && (x < ob.body.left || x > ob.body.right));
+      const wreck = (m & ID_MASK) === M.RUIN || !!(ob && ob.ruined && ob.body && (x < ob.body.left || x > ob.body.right));
       if (o > 0 && o < 50000 && !fence && !wreck) { const r = hit.get(o); if (r) { r.y0 = Math.min(r.y0, y); r.y1 = Math.max(r.y1, y); } else hit.set(o, { y0: y, y1: y }); }
     }
     if (Math.sign(t.v) !== dir) t.v = 0;
@@ -791,7 +823,7 @@
       const x = Math.round(t.x + u * c), yl = Math.round(t.y + u * s);
       if (x < 1 || x >= W - 1) continue;
       // (the ground under its track there: the top of what bears it, under any loose heap)
-      const floor = surface(world, x, yl, t);
+      const floor = surface(world, x, yl, t, true);
       if (floor < 0 || floor - yl > PRESS_DEEP) continue;
       let n = 0, paint = 0;
       for (let y = Math.max(1, yl - t.art.height); y < floor; y += 1) {
@@ -899,7 +931,7 @@
       // smoking, burning - and as it wades), braking to a stop before it goes the other way; and
       // braking in time for what stops it ahead, its nose short of it.
       const lame = t.hp < BURNS ? 0.45 : t.hp < SMOKES ? 0.8 : 1;
-      const want = t.drive * VMAX * lame * (1 - CLIMB * Math.max(0, -t.drive * Math.sin(t.angle))) * (1 - WADE_SLOW * t.wet);
+      const want = t.drive * (t.pace ?? 1) * VMAX * lame * Math.max(SLOPE_FLOOR, 1 - CLIMB * Math.max(0, -t.drive * Math.sin(t.angle))) * (1 - WADE_SLOW * t.wet);
       t.blocked = want ? ahead(world, t, Math.sign(want)) : '';
       // (held up by paving or rubble no one owns standing over its way - left in the air when the
       // heap went from under it - its nose nudges it: the ground there is looked at again, and what
@@ -1028,7 +1060,8 @@
     return { x: px + t.facing * c * t.art.barrel, y: py - s * t.art.barrel, dx: t.facing * c, dy: -s };
   }
   // (orders: drive -1 / 0 / +1; aim at a point, or null for level ahead)
-  function drive(t, dir) { t.drive = Math.sign(dir); }
+  // (pace: the share of its top speed it keeps to - a group's tank holding to its men, see PW.units)
+  function drive(t, dir, pace = 1) { t.drive = Math.sign(dir); t.pace = Math.max(0, Math.min(1, pace)); }
   function aimAt(t, x, y) { t.target = x == null ? null : { x, y }; }
 
   // ---- Drawing -------------------------------------------------------------------------------------------
@@ -1806,7 +1839,7 @@
   PW.tanks = { create, step, draw, drive, aimAt, muzzle, settle, ahead, explain, tool, key, click, release, hold, held: () => held, reach, gatesOf, STYLES: Object.keys(STYLES),
     fire, hurt, blast, target, stats, poseOf, pixel, part: () => PART, PARTS: { GUN, TURRET, HULL, RUNNING }, touches, struck,
     turretFrame: (style, f) => turnFrame(artOf(style), f), TURN_FRAMES,
-    VMAX, ACCEL, GUN_UP, GUN_DOWN, MAX_SLOPE, STEP, DROP, MAX_DESCENT, TRENCH, SPRING_UP, SPRING_DOWN, TURN, RELOAD, ARMOUR, KX, KY,
+    VMAX, ACCEL, GUN_UP, GUN_DOWN, MAX_SLOPE, STEP, STEP_BUILT, SLOPE_FLOOR, DROP, MAX_DESCENT, TRENCH, SPRING_UP, SPRING_DOWN, TURN, RELOAD, ARMOUR, KX, KY,
     roadTunnels: true,   // (N104: it drives into a road tunnel - no other - and its barricades are its side's to pass or another's to run over)
     treeInWay };         // (N105: whether a plant's record stands in a tank's way - knocked over - or by it)
 })();
