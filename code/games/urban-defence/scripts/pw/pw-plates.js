@@ -297,7 +297,16 @@
     const worldX = first.x0 - P.EDGE_T;
     // (the natural line under the works, kept for TAKE-UP: the ground is restored to it)
     const natural = [];
-    for (let x = worldX; x < worldX + c.width; x += 1) natural.push(world.groundTop[Math.max(0, Math.min(world.width - 1, x))]);
+    // (the ground itself: the first unowned terrain cell down from the top - over a neighbour's works
+    // groundTop reads their roof, deck or bank, and a take-up refilled soil up to it: a pillar of
+    // earth as tall as a tower's floor stood where a lot was re-seated, the hulls' way shut - the
+    // grown capital, Large seed 7)
+    for (let x = worldX; x < worldX + c.width; x += 1) {
+      const cx = Math.max(0, Math.min(world.width - 1, x));
+      let y = world.groundTop[cx];
+      while (y < world.height - 3 && !(PW.mat.terrain[PW.get(world, cx, y) & 63] && !PW.getOwner(world, cx, y))) y += 1;
+      natural.push(y);
+    }
     const topLevel = Math.min(...plates.map((p) => p.level));
     const groundY = (topLevel - P.DECK_T + 1) + c.ground;      // canvas.ground's world row
     const stamp = PW.stampBuilding(world, c, worldX, groundY, { owner: id });

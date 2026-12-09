@@ -92,7 +92,19 @@ else {
     lay(true);
     await view('n89-twall', bx, g - sc(20), 7);
     const U = PW.troops;
+    // (and set down afresh while the view was taken - the base grows on as the page draws; with the
+    // work gate its level-ups land later, seed 3 in the view's moment: the barrier carried over again,
+    // and the walk waits for the new main to stand - a site's spans are no way through yet; 60 s at most)
+    const keep = () => {
+      const was = rec;
+      for (let s2 = 0; s2 < 60 && live() && rec.underConstruction; s2 += 1) secs(1);
+      if (live() === was) return;
+      rec.gates = [...(rec.gates || []), ...(was.gates || []).filter((q) => q.fence === 'n89-test')];
+      for (const [x, y] of laid) PW.setOwner(world, x, y, rec.id);
+      secs(1);
+    };
     const walk = (side) => {
+      keep();
       world.troops = [];
       const t = U.create(world, { x: bx + sci(80) + 0.5, y: g - 1, side });
       if (!U.goTo(world, t, bx - sci(80), g - 1)) t.walk = -1;

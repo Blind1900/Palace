@@ -3485,8 +3485,9 @@
       for (const side of k % 2 ? [away === 'left' ? 'right' : 'left', away] : [away, away === 'left' ? 'right' : 'left']) {
         const dir = side === 'left' ? -1 : 1;
         for (let d = Li(140); d <= Li(520); d += Li(95)) {
-          const r = drop(city.edge[side] + dir * d, 'farm', city.style, city.faction);
-          if (r.ok) { city.farmsSown = k + 1; r.city.fromStart = city.id; note(city, 'a farm takes root beside it'); return true; }
+          // (a farm sown where debris still moves waits for the calm - Q18 - and is its town's when it roots)
+          const r = drop(city.edge[side] + dir * d, 'farm', city.style, city.faction, { onRoot: (farm) => { farm.fromStart = city.id; } });
+          if (r.ok) { city.farmsSown = k + 1; if (r.city) r.city.fromStart = city.id; note(city, r.city ? 'a farm takes root beside it' : 'a farm waits for the dust to settle'); return true; }
         }
       }
       city.farmTries = (city.farmTries || 0) + 1;

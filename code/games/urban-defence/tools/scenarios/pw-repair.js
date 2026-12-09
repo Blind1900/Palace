@@ -40,7 +40,19 @@ await view('rp-hole', wx, b.ground - sci(40), 4);
 // roof - flagged as the outlet for the air's flow.
 {
   const P = world.particles, F = PW.PARTICLE;
-  pwApp.stepWorld(60 * 3);
+  // (the work gate, Q18 - the user's rule, 2026-12-09: the crews start only once the blast's debris
+  // round the building has lain still 5 s - looked for, 30 s at most, before the 3 s of work watched)
+  let gateWait = 0;
+  for (; gateWait < 60 * 30 && (repair.jobs.get(b.id) || {}).waiting; gateWait += 10) pwApp.stepWorld(10);
+  if (gateWait) checks.push(`INFO the crews waited ${(gateWait / 60).toFixed(1)} s for the debris to lie still`);
+  // (the work watched until its first vent breathes - 3 s at least, 30 at most: with the gate the
+  // crews start from an empty budget once the debris is still, where they had banked it before -
+  // and the crater's grains still sliding close the gate again now and then - seeds 3 and 11 needed
+  // 10-14 s; was a flat 3 s)
+  let worked = 0;
+  for (; worked < 60 * 30 && (worked < 60 * 3 || !(b.vents && b.vents.list && b.vents.list.length)); worked += 10) pwApp.stepWorld(10);
+  pwApp.stepWorld(60);
+  checks.push(`INFO the crews worked ${(worked / 60).toFixed(1)} s to their first vent`);
   const vents = (b.vents && b.vents.list) || [];
   const flagged = vents.filter((v) => PW.getFlags(world, v.x, v.roof) & PW.FLAG.VENT).length;
   let puffs = 0;
@@ -77,7 +89,9 @@ check(st1.hmFromDebris - st0.hmDebris > 2 / (K * K) || st1.hmFromStock - st0.hmS
 await view('rp-healing', wx, b.ground - sci(40), 4);
 
 // 3. The cores drive it: a building whose cores are all gone does not repair.
-const other = world.buildings.find((q) => q.type === 'population' && q.side === 'right');
+// (by its allegiance: a tower the growth re-seated carries the layout's side 'left' and its real faction -
+// with the work gate's waits the test runs long enough for a re-seat, seed 7)
+const other = world.buildings.find((q) => q && q.type === 'population' && (q.faction ?? q.side) === 'right' && !q.ruined && !q.underConstruction && q.cores && q.cores.length);
 for (const core of other.cores || []) {
   for (let dy = -sci(8); dy <= sci(8); dy += 1) for (let dx = -sci(8); dx <= sci(8); dx += 1) {
     if ((PW.get(world, core.x + dx, core.y + dy) & 63) === M.CORE) PW.set(world, core.x + dx, core.y + dy, M.AIR);

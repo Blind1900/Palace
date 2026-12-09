@@ -796,7 +796,8 @@
       for (const [id, job] of jobs) {
         const b = (world.buildings || [])[id - 1];
         // (a re-seated lot leaves an empty record behind: no canvas, nothing to build)
-        if (!b || !b.canvas) { jobs.delete(id); continue; }
+        // (nor a plate lifted again - taken up, its record stays for its id, its job let go)
+        if (!b || !b.canvas || b.takenUp) { jobs.delete(id); continue; }
         // While this job works the building is a construction site (b.growing): the structure
         // system judges it by what stands, not against its blueprint, and it shrugs off light
         // blows. Cleared the moment the work is done or stops.
