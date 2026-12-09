@@ -574,7 +574,11 @@ const tankAt = (() => {
         if (d >= 2) under += 1;
         deepest = Math.max(deepest, d);
       }
-      if (wood >= 10 / (K * K) && under / wood > worst) { worst = under / wood; worstNote = `${under} of ${wood}`; }
+      // (less the one cell a piece's contact lets into the ground - the one 'deepest' allows: at
+      // ?scale=2 a twig of three or four cells is weighed too, and that one cell alone was a quarter
+      // of it - the user's yes, 2026-12-08)
+      const over = Math.max(0, under - 1);
+      if (wood >= 10 / (K * K) && over / wood > worst) { worst = over / wood; worstNote = `${under} of ${wood}, the one a contact allows left out`; }
       worstParts = Math.max(worstParts, partsOf(p));
     }
   }
