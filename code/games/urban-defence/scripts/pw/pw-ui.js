@@ -86,12 +86,10 @@
   // (maps: wide rectangles, four thousand cells tall - Terraria's shape; the old names still read)
   // (the world-shape batch, 2026-12-06: every size 39% wider with the default, chunk-clean)
   // (the user's rule, 2026-12-08: ONE game size - Large. Every old name a link may carry reads
-  // as Large. A URL start that names no map - the suites - keeps the test world's width until
-  // the plates batch moves every lab, suite and fingerprint to Large (plan Q19, option B).)
+  // as Large. Every start, menu or URL, is Large.)
   const MAPS = { large: 66944 };
   const MAP_ALIAS = { small: 'large', medium: 'large', laptop: 'large', standard: 'large' };
   const MAP_TIME = { large: '20+ MIN' };
-  const TEST_WIDTH = 50176;   // (retired with option B)
   // (the aesthetics by letter - the user's: R for asian, B for modern, P for gothic)
   const STYLE_LETTER = { asian: 'R', modern: 'B', gothic: 'P' };
   const STYLE_OF = { R: 'asian', B: 'modern', P: 'gothic' };
@@ -206,7 +204,7 @@
       choice.map = mapOf(params.get('map'));
       const st = params.get('style');
       choice.style = st ? (STYLE_OF[st.toUpperCase()] || (STYLE_LETTER[st] ? st : null)) : null;
-      onStart({ ...choice, width: params.get('map') ? MAPS[choice.map] : TEST_WIDTH });
+      onStart({ ...choice, width: MAPS[choice.map] });
       return;
     }
     if (!document.getElementById('gm-menu-css')) {

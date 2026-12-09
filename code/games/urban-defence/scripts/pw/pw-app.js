@@ -61,8 +61,11 @@
         // the world 4032 rows for the old 4096 at full size, 1152 at the game scale: the flat
         // floor at row 892 there, the ground under it 260 deep, the rim walls topping at 226 with
         // 150 rows of sky headroom. At scale 1 the height is 2304: the same shape, rows doubled)
-        world = SC.world > 1 ? PW.createWorld(chunks((opts.width || 50176) / SC.world), chunks(4032 / SC.world))
-          : PW.createWorld(chunks(opts.width || 50176), 2304);
+        // (the user's rule, 2026-12-08: ONE game size, Large - 66944 - for every page, lab and suite;
+        // the medium test world, 50176, is retired with the plates batch's re-baseline)
+        const LARGE = 66944;
+        world = SC.world > 1 ? PW.createWorld(chunks((opts.width || LARGE) / SC.world), chunks(4032 / SC.world))
+          : PW.createWorld(chunks(opts.width || LARGE), 2304);
         world.random = PW.createRandom(seed + 99);
         world.effects = [];
       } },
