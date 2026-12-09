@@ -25,6 +25,8 @@
   // wherever the retirement is, or on ?roots=1 for PS's tests)
   if (PW.RETIRED === undefined) PW.RETIRED = ((PW.SCALE && PW.SCALE.k) || 1) > 1 && !!PW.roots;
   if (PW.ROOTS === undefined) PW.ROOTS = PW.RETIRED || (rootsOn && !!PW.roots);
+  // (the ground layer as in the live app: on wherever its module is loaded; flags=PLATES:0 off)
+  if (PW.PLATES === undefined) PW.PLATES = !!PW.plates;
 
   // (the rescale, PW.SCALE: the lab's land at this scale - its width, depth, control points, lakes
   // and strata over k, in whole chunks; as it was at ?scale=1. The lab keeps the same land in

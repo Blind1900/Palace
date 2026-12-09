@@ -56,6 +56,9 @@
         // in - PS's: a farm with no lake in reach grows them to the nearest; flags=DRY_AQUIFERS:0
         // keeps them)
         if (PW.DRY_AQUIFERS === undefined) PW.DRY_AQUIFERS = !!PW.RETIRED && !!(PW.roots && PW.roots.watered);
+        // (THE FOUNDATIONAL GROUND LAYER, Q14: towns on relief seat on compound plates wherever
+        // the module is loaded; flags=PLATES:0 turns it off for an A/B)
+        if (PW.PLATES === undefined) PW.PLATES = !!PW.plates;
         const chunks = (n) => Math.max(PW.CHUNK, Math.round(n / PW.CHUNK) * PW.CHUNK);
         // (the world-shape batch, 2026-12-06: the map 39% wider - 50176 for the old 36096 - and
         // the world 4032 rows for the old 4096 at full size, 1152 at the game scale: the flat

@@ -25,8 +25,8 @@
 // ever written over water, tunnels or carved cells); edge ramps re-baseline surface0 like
 // every gen comb; one stability look per plate.
 //
-// OFF BY DEFAULT: nothing calls this module unless PW.PLATES is set - the engine is identical
-// until the plate batch flips it on.
+// ON BY DEFAULT wherever this module is loaded (pw-app / the capital lab set PW.PLATES);
+// flags=PLATES:0 turns it off, and nothing here runs then.
 (() => {
   const PW = window.PW || (window.PW = {});
   const M = PW.M;
