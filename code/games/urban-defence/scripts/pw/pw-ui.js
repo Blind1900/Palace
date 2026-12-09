@@ -85,9 +85,13 @@
   // it all (start=versus|watch|test, side=, map=, style=, seed=) - the suites and a shared link do.
   // (maps: wide rectangles, four thousand cells tall - Terraria's shape; the old names still read)
   // (the world-shape batch, 2026-12-06: every size 39% wider with the default, chunk-clean)
-  const MAPS = { small: 33472, medium: 50176, large: 66944 };
-  const MAP_ALIAS = { laptop: 'small', standard: 'medium' };
-  const MAP_TIME = { small: '5-10 MIN', medium: '10-20 MIN', large: '20+ MIN' };
+  // (the user's rule, 2026-12-08: ONE game size - Large. Every old name a link may carry reads
+  // as Large. A URL start that names no map - the suites - keeps the test world's width until
+  // the plates batch moves every lab, suite and fingerprint to Large (plan Q19, option B).)
+  const MAPS = { large: 66944 };
+  const MAP_ALIAS = { small: 'large', medium: 'large', laptop: 'large', standard: 'large' };
+  const MAP_TIME = { large: '20+ MIN' };
+  const TEST_WIDTH = 50176;   // (retired with option B)
   // (the aesthetics by letter - the user's: R for asian, B for modern, P for gothic)
   const STYLE_LETTER = { asian: 'R', modern: 'B', gothic: 'P' };
   const STYLE_OF = { R: 'asian', B: 'modern', P: 'gothic' };
@@ -188,9 +192,9 @@
   }
   function menu({ seed, params, onStart }) {
     style();
-    const choice = { mode: 'versus', human: 'left', map: 'medium', seed, test: false, style: null };
+    const choice = { mode: 'versus', human: 'left', map: 'large', seed, test: false, style: null };
     const fromUrl = params.get('start');
-    const mapOf = (name) => (MAPS[name] ? name : MAP_ALIAS[name] || 'medium');
+    const mapOf = (name) => (MAPS[name] ? name : MAP_ALIAS[name] || 'large');
     if (fromUrl) {
       // (N115: start=test - the gameplay test: you against the computer, each placing its capital)
       choice.mode = fromUrl === 'watch' ? 'watch' : 'versus';
@@ -202,7 +206,7 @@
       choice.map = mapOf(params.get('map'));
       const st = params.get('style');
       choice.style = st ? (STYLE_OF[st.toUpperCase()] || (STYLE_LETTER[st] ? st : null)) : null;
-      onStart({ ...choice, width: MAPS[choice.map] });
+      onStart({ ...choice, width: params.get('map') ? MAPS[choice.map] : TEST_WIDTH });
       return;
     }
     if (!document.getElementById('gm-menu-css')) {
@@ -405,7 +409,8 @@
       fpsSum += app.fps(); fpsN += 1;
       if (fpsN >= 20) {
         slowTold = true;
-        if (fpsSum / fpsN < 40 && app.world.width > MAPS.small) PW.game.alert(match, null, `Running at ${Math.round(fpsSum / fpsN)} fps here: for a smoother game start a new match on the SMALL map`, 'bad');
+        // (one game size now - Large - so there is no smaller map to send a slow machine to)
+        void fpsSum;
       }
     }
     // (the seed and deploy tools are for the side a person plays)

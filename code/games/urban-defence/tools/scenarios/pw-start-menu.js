@@ -35,10 +35,11 @@ const groups = [...mode.querySelectorAll('.ph-group > span')].filter(seen).map((
 check(['MATCH', 'MAP SIZE', 'SIDE', 'AESTHETIC'].every((g) => groups.includes(g)), `its choices: ${groups.join(', ')}`);
 check(!/difficulty|easy|normal|hard/i.test(text), 'no difficulty option');
 const maps = [...mode.querySelectorAll('[data-map]')].map((e) => e.dataset.map);
-check(maps.join() === 'small,medium,large' && /5-10 MIN/.test(text) && /10-20 MIN/.test(text) && /20\+ MIN/.test(text), `map sizes small, medium and large with their times (${maps.join(', ')})`);
-// (each drawn to its own shape - a wide rectangle, wider the larger)
+// (the user's rule, 2026-12-08: ONE game size - the menu offers Large alone, with its time)
+check(maps.join() === 'large' && /20\+ MIN/.test(text) && !/5-10 MIN|10-20 MIN/.test(text), `one map size, Large, with its time (${maps.join(', ')})`);
+// (drawn to its shape - a wide rectangle)
 const cw = maps.map((k) => { const c = mode.querySelector(`[data-map="${k}"] canvas`); return c ? [c.width, c.height] : [0, 1]; });
-check(cw[0][0] < cw[1][0] && cw[1][0] < cw[2][0] && cw.every(([w, h]) => w / h >= 5), `each map drawn as a wide strip to its size (${cw.map(([w, h]) => `${w}x${h}`).join(', ')})`);
+check(cw.length === 1 && cw[0][0] / cw[0][1] >= 5, `the map drawn as a wide strip (${cw.map(([w, h]) => `${w}x${h}`).join(', ')})`);
 const letters = [...mode.querySelectorAll('.ph-style b')].map((b) => b.textContent.trim());
 check(letters.join() === 'R,B,P' && !/ASIAN|MODERN|GOTHIC/.test(text), `the aesthetics are R, B and P, not the styles' names (${letters.join(', ')})`);
 const styleOf = Object.fromEntries([...mode.querySelectorAll('.ph-style')].map((e) => [e.querySelector('b').textContent.trim(), e.dataset.style]));
@@ -60,8 +61,8 @@ check(seen(title) && !seen(mode), 'Esc goes back to the start screen');
 key('Enter'); await sleep(60);
 check(seen(mode), 'Enter opens the mode menu again');
 
-// 3. Chosen and started: the small map, the right side, R - the world made so.
-await press(mode.querySelector('[data-map="small"]'));
+// 3. Chosen and started: the Large map (already chosen - the only one), the right side, R.
+check(on('[data-map]').join() === 'large', `Large is chosen from the start (${on('[data-map]').join(', ')})`);
 await press(mode.querySelector('[data-side="right"]'));
 await press(mode.querySelector('.ph-style[data-style="asian"]'));
 shots.push(await shot('n118-mode-chosen'));
@@ -77,10 +78,9 @@ const m = window.pwApp && pwApp.match();
 check(!!m, 'the match begins');
 if (!m) return { checks, shots };
 // (the rescale: the map's extent over the world factor, in whole chunks - as pw-app allocates it)
-// (33472: the geometry batch's UI sizes - small 33472, medium 50176, large 66944 old cells;
-// the old 24064 predates the +39% width)
+// (66944 old cells: the Large map, the one game size)
 const WF = (PW.SCALE && PW.SCALE.world) || 1;
-check(pwApp.world.width === Math.max(PW.CHUNK, Math.round(33472 / WF / PW.CHUNK) * PW.CHUNK), `the small map (${pwApp.world.width} wide, ${pwApp.world.height} tall)`);
+check(pwApp.world.width === Math.max(PW.CHUNK, Math.round(66944 / WF / PW.CHUNK) * PW.CHUNK), `the Large map (${pwApp.world.width} wide, ${pwApp.world.height} tall)`);
 check(m.human === 'right' && m.sides.right.style === 'asian', `you hold the right side, in R (${m.human}, ${m.sides.right.style})`);
 const hud = document.querySelector('#gm-top [data-info] .side');
 check(!!hud && /RIGHT · R \(YOU\)/.test(hud.textContent), `the HUD names the side by its letter (${hud ? hud.textContent : '-'})`);
