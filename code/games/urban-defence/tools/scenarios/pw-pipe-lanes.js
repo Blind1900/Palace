@@ -51,11 +51,15 @@ const laneForm = (line, x, y) => {
 };
 // The lane a cell carries: a carved channel by its back wall (ink = a slim intake's blacked
 // lane, any lane), wall-face and sleeve paint by their colour. undefined = not a channel.
+// (the user's YES, 2026-12-09, Large-sweep question E: a CLOSED lane painted dark on a wall face - a
+// riser fixed to an open pier bay's wall under a plate, the lane no taker on that stretch - is open
+// bore to the flow as a carved one is: any lane passes it. Large seed 3, plates on, line#3 x16265.)
+const wallInk = new Set();
 const cellLane = (line, x, y) => {
   let l;
   if (carvedOwn(line, x, y)) { l = laneOf(unpack(PW.getLayer(world, 'back', x, y))); return l === 'ink' ? null : l === 'body' ? undefined : l; }
   const p = PW.getLayer(world, 'pipe', x, y);
-  if (p && id(x, y) !== M.PIPE) l = laneOf(unpack(p));
+  if (p && id(x, y) !== M.PIPE) { l = laneOf(unpack(p)); if (l === 'ink') { wallInk.add(y * W + x); return null; } }
   else if ((PW.getFlags(world, x, y) & FLAG.FIXTURE) && PW.getLayer(world, 'paint', x, y) && id(x, y) !== M.PIPE) l = laneOf(unpack(PW.getLayer(world, 'paint', x, y)));
   return l && l !== 'ink' && l !== 'body' ? l : undefined;
 };
@@ -168,7 +172,7 @@ function jacket() {
 const s0 = scan('frame0'), j0 = joints('frame0'), jk = jacket();
 // (N124/N133: four towns on gentler land - fewer runs and level changes than the old five on rough)
 check(s0.cols > sci(4000) && s0.cuts === 0, `every run lane is an open channel at generation (${s0.cuts} cut cells in ${s0.cols} columns)`);
-check(j0.bad === 0, `every lane passes every bend and level change at generation (${j0.bad} failures in ${j0.tested} fittings)`);
+check(j0.bad === 0, `every lane passes every bend and level change at generation (${j0.bad} failures in ${j0.tested} fittings${wallInk.size ? `; ${wallInk.size} closed-lane cells on a wall face passed as open bore, as carved ones are - the user's yes, 12-09` : ''})`);
 check(jk.cased > sci(4000) && jk.bare === 0, `the cased runs wear their armoured jacket (${jk.worn} of ${jk.cased} rows, ${jk.barred} barred by others' works, ${jk.bare} missing)`);
 pwApp.stepWorld(60 * 60);
 const s1 = scan('after60s'), j1 = joints('after60s');
