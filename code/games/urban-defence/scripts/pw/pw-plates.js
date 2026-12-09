@@ -293,6 +293,18 @@
     }
     // the OUTER edge ramps: natural ground combed to each end's deck at RAMP_GRADE
     for (const [edge, dir, level] of [[first.x0 - P.EDGE_T, -1, first.level], [last.x1 + P.EDGE_T, 1, last.level]]) {
+      // (the ramp is built only if its whole run MEETS the land - within reach, before water or
+      // anyone's cells. Over a drop to a lake it would bank soil out to the shore and stop there
+      // in a sheer face, the cliff the user rules out; the plate's head wall is the edge instead)
+      let meets = false;
+      for (let k = 1; k < Li(200); k += 1) {
+        const x = edge + dir * k;
+        if (x < 3 || x > world.width - 4) break;
+        const g = world.groundTop[x], want = Math.round(level - 1 + k * P.RAMP_GRADE);
+        if ((PW.get(world, x, g) & 63) === M.WATER || PW.getOwner(world, x, g)) break;
+        if (g <= want + 1) { meets = true; break; }
+      }
+      if (!meets) continue;
       let want = level - 1;
       for (let k = 1; k < Li(200); k += 1) {
         const x = edge + dir * k;
@@ -342,10 +354,16 @@
       const w0 = Math.min(j.at, j.at + j.dir * Math.abs(j.to - j.from)), w1 = Math.max(j.at, j.at + j.dir * Math.abs(j.to - j.from));
       if (bx1 >= w0 && bx0 <= w1) return { record: null, why: `the body crosses the joint at ${j.at}` };
     }
-    const id = world.buildings.length + 1;
+    // (runtime growth passes the lot's reserved id and grows: only the gift - the cores - is
+    // stamped and the crews raise the body, as on any runtime seat)
+    const id = info.id || world.buildings.length + 1;
     const groundY = deckRow(plate);
-    const stamp = PW.stampBuilding(world, canvas, worldX, groundY, { owner: id });
-    const rec = PW.buildingRecord(world, stamp, { id, ...info, onPlate: record.id });
+    const stamp = info.grow && PW.foundations && PW.foundations.stampGift
+      ? PW.foundations.stampGift(world, canvas, worldX, groundY, id)
+      : PW.stampBuilding(world, canvas, worldX, groundY, { owner: id });
+    const { grow, ...rest } = info;
+    void grow;
+    const rec = PW.buildingRecord(world, stamp, { ...rest, id, onPlate: record.id });
     world.buildings[id - 1] = rec;
     for (let x = worldX; x < worldX + canvas.width; x += 1) PW.refreshGroundTop(world, x);
     return { record: rec, why: null };

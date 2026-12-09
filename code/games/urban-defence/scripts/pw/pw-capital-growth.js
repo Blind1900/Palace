@@ -616,7 +616,24 @@
       // N73: cores first - with a repair system standing, only the gift and the hearts are
       // stamped; the body above is blueprint, raised by the translators cell by cell.
       const grow = !!(world.repair && !PW.INSTANT_BUILDS);
-      const res = PW.foundations.place(world, canvas, worldX, { style: city.style, owner: lot.owner, grow });
+      // THE FOUNDATIONAL GROUND LAYER, runtime (Q14 P2, behind PW.PLATES): the lot stands on a
+      // plate of its own - planned round its body, built, and the building seated on the deck
+      // with its reserved id; if it will not seat, what was built is lifted again and the lot
+      // takes its foundations as ever.
+      let res = null;
+      if (PW.PLATES && PW.plates) {
+        const bL = worldX + canvas.body.left, bR = worldX + canvas.body.right;
+        const ps = PW.plates.planAround(world, bL - Li(24), bR + Li(24), [[bL, bR]]);
+        const recs = ps.length ? PW.plates.build(world, ps) || [] : [];
+        const host = recs.find((r) => PW.plates.levelUnder(r, bL, bR));
+        const seated = host ? PW.plates.seat(world, host, canvas, worldX, { id: lot.owner, grow }) : null;
+        if (seated && seated.record) {
+          const r = seated.record;
+          res = { stamp: { canvas, x: r.ox, y: r.oy, width: canvas.width, height: canvas.height }, works: host.works, grown: grow, plate: host };
+          lot.plate = host.id;
+        } else for (const r of recs) PW.plates.takeUp(world, r);
+      }
+      if (!res) res = PW.foundations.place(world, canvas, worldX, { style: city.style, owner: lot.owner, grow });
       if (!res) return false;
       lot.x = Math.round(centerX);
       lot.placed = { x0: res.stamp.x, y0: res.stamp.y, x1: res.stamp.x + res.stamp.width - 1,
@@ -629,9 +646,11 @@
       world.buildings[lot.owner - 1] = PW.buildingRecord(world, res.stamp,
         // (side is layout here; faction is the real allegiance - the tanks' gate rule keys
         // off b.faction ?? b.side, PS's half)
-        { id: lot.owner, side: 'left', faction: city.faction || null, type: lot.type, style: city.style, level: lot.level, kind: city.kind });
+        { id: lot.owner, side: 'left', faction: city.faction || null, type: lot.type, style: city.style, level: lot.level, kind: city.kind,
+          onPlate: res.plate ? res.plate.id : undefined });
       // N132: banked up to on either side where the ground falls away from its floor
-      if (!PW.NO_APRON_FILL && Number.isFinite(world.buildings[lot.owner - 1].ground)) {
+      // (a plate's edges carry their own head walls and ramps: no apron round a plate lot)
+      if (!res.plate && !PW.NO_APRON_FILL && Number.isFinite(world.buildings[lot.owner - 1].ground)) {
         apronFill(city, lot, world.buildings[lot.owner - 1].ground);
         lot.groundSig = apronSig(lot.placed);
       }
@@ -802,6 +821,15 @@
         PW.setFlag(world, x, y, FLAG.LADDER | FLAG.FIXTURE | FLAG.HATCH | FLAG.NOBUILD | FLAG.CARVED | FLAG.ROAD, false);
       }
       if (lot.fill && !PW.NO_BANK_TAKEUP) takeUpBanks(lot);
+      // (Q14 P2: the lot's own plate lifts as a unit, the ground restored to its natural line -
+      // no leftover course, no plate-shaped pit; the building on it has just been erased)
+      if (lot.plate && PW.plates) {
+        const br = world.buildings[lot.owner - 1];
+        if (br && br.onPlate === lot.plate) br.onPlate = null;
+        const pr = world.buildings[lot.plate - 1];
+        if (pr && pr.plate && !pr.takenUp) PW.plates.takeUp(world, pr);
+        lot.plate = null;
+      }
       // (where the line ran through made ground the lot stood on - above the land's first surface -
       // its trench is backfilled too, so the re-lay below has ground to carve its lanes in)
       const trench = (x) => {

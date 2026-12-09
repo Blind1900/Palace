@@ -1141,5 +1141,5 @@
     if (!f) return b ? b.ground : 0;
     return b.ground + (f.dy[(x - b.ox) - f.x0] || 0);
   }
-  PW.foundations = { plan, measure, place, lie, allows, rockTerrace, coreRoots, bedUnderbody, floorLineAt, refollow, STEEP, STYLE, CUT_MAX, CUT_MAX_HANGAR };
+  PW.foundations = { plan, measure, place, lie, allows, rockTerrace, coreRoots, bedUnderbody, floorLineAt, refollow, stampGift, STEEP, STYLE, CUT_MAX, CUT_MAX_HANGAR };
 })();
