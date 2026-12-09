@@ -1068,8 +1068,28 @@
     }
     return m;
   }
+  // (the boxes of the buildings whose clearing is carrying their debris out this tick - body, two cells
+  // round: what moves in them is the clearing's housekeeping - its grains carried, falling back, the
+  // loose stuff over them shaken down, a fleck landing - not debris coming down: WGM's find, pw-repair.
+  // Made once a tick)
+  let carryTick = -1, carryWorld = null;
+  const carryBoxes = [];
+  function carrying(world) {
+    const t = world.tick || 0;
+    if (carryTick === t && carryWorld === world) return carryBoxes;
+    carryTick = t; carryWorld = world; carryBoxes.length = 0;
+    const cl = world.clearing;
+    if (cl && cl.size) for (const [id, c] of cl) {
+      if (!c || c.phase !== 'carry') continue;
+      const b = world.buildings && world.buildings[id - 1];
+      if (b && b.body) carryBoxes.push(b.body.left - 2, b.body.top - 2, b.body.right + 2, (b.ground ?? b.body.bottom) + 2);
+    }
+    return carryBoxes;
+  }
   // (debris moved at cell (x, y) this tick)
   function debrisStamp(world, x, y) {
+    const cb = world.clearing && world.clearing.size ? carrying(world) : null;
+    if (cb) for (let k = 0; k < cb.length; k += 4) if (x >= cb[k] && y >= cb[k + 1] && x <= cb[k + 2] && y <= cb[k + 3]) return;
     const m = world.debrisMoved || debrisMap(world);
     const tx = x >> m.shift, ty = y >> m.shift;
     if (tx >= 0 && ty >= 0 && tx < m.tx && ty < m.ty) m.at[ty * m.tx + tx] = (world.tick || 0) + 1;

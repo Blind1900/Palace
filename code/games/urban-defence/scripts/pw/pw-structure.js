@@ -1221,7 +1221,12 @@
       }
       if (b.clearStuck !== undefined && n >= b.clearStuck) { clearing.delete(b.id); return; }
       b.clearStuck = undefined;
-      if (n < (b.clearLeast ?? Infinity)) { b.clearLeast = n; b.clearStill = 0; } else b.clearStill = (b.clearStill || 0) + 1;
+      // (less in it by a twentieth, two cells at least, is getting on; a cell or so less, now and then,
+      // is the same few grains carried up a cell and falling back - its way out shut - and with that
+      // taken for getting on it never let be, its crews' works churning for good: WGM's find, the work
+      // gate live, pw-repair ?scale=2 seeds 7 and 11)
+      if (n <= (b.clearLeast ?? Infinity) - Math.max(2, Math.ceil((b.clearLeast ?? 0) / 20))) { b.clearLeast = n; b.clearStill = 0; }
+      else { if (b.clearLeast === undefined) b.clearLeast = n; b.clearStill = (b.clearStill || 0) + 1; }
       if (b.clearStill > CLEAR_GIVE) { clearing.delete(b.id); b.clearStuck = b.clearLeast; b.clearLeast = undefined; b.clearStill = 0; return; }
       clearing.set(b.id, c);
       c.wakeK = 0;
