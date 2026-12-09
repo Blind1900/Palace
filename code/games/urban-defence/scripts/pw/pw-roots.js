@@ -73,7 +73,7 @@
     const CLEAR_RT = (PW.roadTunnels && PW.roadTunnels.CLEAR) || sci(96);
     const systems = [];              // one a capital (ore) or a dry farm (water): its core, its cells, its tips
     const grips = new Map();         // ore body or lake -> tips gripping it
-    const stats = { systems: 0, cells: 0, tips: 0, gripping: 0, harvested: 0, hm: 0, died: 0, cuts: 0, regrown: 0, waiting: 0, relinks: 0, steps: 0, farms: 0, watered: 0, drunk: 0, metered: 0, water: 0 };
+    const stats = { systems: 0, cells: 0, tips: 0, gripping: 0, harvested: 0, hm: 0, died: 0, cuts: 0, regrown: 0, waiting: 0, relinks: 0, steps: 0, farms: 0, watered: 0, drunk: 0, metered: 0, water: 0, gated: 0 };
     let gen = 0;
     // (ground a root may grow into: the land's own - nobody's, not a tunnel, a bore, a road or a
     // pipe, not bedrock, ore or another root - under COVER rows of it)
@@ -442,6 +442,17 @@
         stats.died += 1;
       }
     }
+    // (the work gate on a growth front at (x, y) - its tip, or where a cut is mended from: the front
+    // and GATE_AHEAD every way it may grow, GATE_OVER over it - asked once a tick a tip; a tip held
+    // says so, t.wait, for the labs)
+    const GATE_AHEAD = sc(48), GATE_OVER = sc(160);
+    function gateOpen(x, y, tick, t) {
+      if (!PW.workGate) return true;
+      if (t && t.gateAt === tick) return t.wait !== 'debris';
+      const open = PW.workGate(world, { x0: Math.floor(x - GATE_AHEAD), y0: Math.floor(y - GATE_OVER), x1: Math.ceil(x + GATE_AHEAD), y1: Math.ceil(y + GATE_AHEAD) }).open;
+      if (t) { t.gateAt = tick; t.wait = open ? '' : 'debris'; if (!open) stats.gated += 1; }
+      return open;
+    }
     // (a new tip, as the city's level allows - a farm's, one: from the joined root nearest the best body
     // still to be had - if its side holds the ground there; the core itself, if nothing of it is left)
     function sprout(sys) {
@@ -464,6 +475,8 @@
       }
       if (!from) return;
       if (enemyNear(sys.side, from[0], from[1])) { stats.waiting += 1; return; }
+      // (nor mended - a new tip from the cut - while debris moves over the place: see gateOpen)
+      if (!gateOpen(from[0], from[1], world.tick || 0, null)) { stats.gated += 1; return; }
       const tip = newTip(sys, from[0], from[1], target);
       if (!sys.cells.size) tip.neck = NECK;
       stats.regrown += sys.cells.size ? 1 : 0;
@@ -494,9 +507,11 @@
       let cells = 0, tips = 0, gripping = 0, farms = 0, watered = 0;
       for (const sys of systems) {
         if (fallen(sys)) { sys.watered = false; if (sys.cells.size) { for (const i of sys.cells) sys.dying.push(i); sys.cells.clear(); for (const t of sys.tips) { release(t); t.done = true; } } dieBack(sys); continue; }
-        // (its growth this tick, shared by its growing tips, round and round)
+        // (its growth this tick, shared by its growing tips, round and round - not a tip with debris
+        // moving over it or in its way: it holds where it is till that has lain still a while, the work
+        // gate - the user's, 2026-12-08; a tip gripping its ore drills on, the user's yes, 2026-12-09)
         sys.budget = Math.min(sys.budget + GROW * dt, GROW);
-        const growing = sys.tips.filter((t) => !t.done && !t.grip);
+        const growing = sys.tips.filter((t) => !t.done && !t.grip && gateOpen(t.x, t.y, tick, t));
         let spent = true;
         while (sys.budget >= 1 && growing.length && spent) {
           spent = false;

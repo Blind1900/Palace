@@ -480,6 +480,8 @@
     world.structure = world.styles = world.surface0 = world.tanks = world.terrainTop = world.troops = world.tunnels = undefined;
     world.vegetationStats = world.vents = world.visionExtra = world.visionGrants = world.visionGrid = world.waterHead = undefined;
     world.wells = world.wind = world.windSeed = world.wrecks = undefined;
+    // (the debris map - see PW.debris: the tick debris last moved in each of its tiles, 0 never)
+    world.debrisMoved = undefined;
     for (let c = 0; c < chunkCount; c += 1) { clearSimRect(world, c); clearHeatBox(world, c); }
     return world;
   }
@@ -1045,4 +1047,61 @@
     getOwner, setOwner, growing, isGrowing, getFlags, setFlag, boreAt, AMBIENT, heatAt, setHeat, addHeat, heatChunk, clearHeatBox, roadWay, barricadeAt,
     GLOW_FROM, GLOW_FULL, glowAt, glowing,
   });
+
+  // ---- The work gate (the user's, 2026-12-08, turns 345-346; Q18) ---------------------------------
+  // Building repair, regrowth, seed spread, roots and pipes do not build while debris moves over them,
+  // in them, or in their growth's way; they take up again once it has lain still near them CALM
+  // seconds. Debris moving: the powders the cell sim moves (rubble, debris, loose earth, sand, ash -
+  // never water, smoke or dust), a grain or a lump of matter in flight, a falling piece of a building
+  // or a tree (not a plant's limb swaying), and a look of the ground's own under way (a slide, a sag,
+  // a column going over - see pw-stability's settling). The map is the tick it last moved in each
+  // tile of TILE cells: world state, stamped by the world step only - an effect never stamps it, so
+  // the world is the same with the effects drawn or not.
+  const CALM = 5;   // seconds still before work takes up again
+  function debrisMap(world) {
+    let m = world.debrisMoved;
+    if (!m) {
+      const k = (PW.SCALE && PW.SCALE.k) || 1, tile = Math.max(1, Math.round(16 / k));
+      const shift = Math.round(Math.log2(tile)), tx = (world.width >> shift) + 1, ty = (world.height >> shift) + 1;
+      m = world.debrisMoved = { shift, tx, ty, at: new Int32Array(tx * ty) };
+    }
+    return m;
+  }
+  // (debris moved at cell (x, y) this tick)
+  function debrisStamp(world, x, y) {
+    const m = world.debrisMoved || debrisMap(world);
+    const tx = x >> m.shift, ty = y >> m.shift;
+    if (tx >= 0 && ty >= 0 && tx < m.tx && ty < m.ty) m.at[ty * m.tx + tx] = (world.tick || 0) + 1;
+  }
+  // (and over the box (x0, y0) - (x1, y1): what a falling piece covers)
+  function debrisStampBox(world, x0, y0, x1, y1) {
+    const m = world.debrisMoved || debrisMap(world), t = (world.tick || 0) + 1;
+    const a = Math.max(0, x0 >> m.shift), b = Math.min(m.tx - 1, x1 >> m.shift), c = Math.max(0, y0 >> m.shift), d = Math.min(m.ty - 1, y1 >> m.shift);
+    for (let ty = c; ty <= d; ty += 1) for (let tx = a; tx <= b; tx += 1) m.at[ty * m.tx + tx] = t;
+  }
+  // The tick debris last moved anywhere in the box - -Infinity if never; the ground's own look under
+  // way there, now.
+  function debrisLastMoved(world, x0, y0, x1, y1) {
+    if (world.stability && world.stability.settling && world.stability.settling(x0, y0, x1, y1)) return world.tick || 0;
+    const m = world.debrisMoved;
+    if (!m) return -Infinity;
+    const a = Math.max(0, x0 >> m.shift), b = Math.min(m.tx - 1, x1 >> m.shift), c = Math.max(0, y0 >> m.shift), d = Math.min(m.ty - 1, y1 >> m.shift);
+    let last = 0;
+    for (let ty = c; ty <= d; ty += 1) for (let tx = a, i = ty * m.tx + a; tx <= b; tx += 1, i += 1) if (m.at[i] > last) last = m.at[i];
+    return last ? last - 1 : -Infinity;
+  }
+  const debrisCalm = (world, box, secs = CALM) => (world.tick || 0) - debrisLastMoved(world, box.x0, box.y0, box.x1, box.y1) >= secs * 60;
+  // Whether work in the box - a building's (b), or a growth front's (no b) - may go on: { open, why }.
+  // Shut, why is 'fire' (b is burning - see pw-heat's room fires) or 'debris'. (The answers are shared:
+  // never changed by the caller.)
+  const GATE_OPEN = Object.freeze({ open: true, why: '' });
+  const GATE_DEBRIS = Object.freeze({ open: false, why: 'debris' });
+  const GATE_FIRE = Object.freeze({ open: false, why: 'fire' });
+  function workGate(world, box, b) {
+    if (b && PW.fire && PW.fire.burning && PW.fire.burning(b)) return GATE_FIRE;
+    return debrisCalm(world, box) ? GATE_OPEN : GATE_DEBRIS;
+  }
+  PW.debris = { CALM, get TILE() { return Math.max(1, Math.round(16 / ((PW.SCALE && PW.SCALE.k) || 1))); },
+    stamp: debrisStamp, stampBox: debrisStampBox, lastMoved: debrisLastMoved, calm: debrisCalm, map: debrisMap };
+  PW.workGate = workGate;
 })();

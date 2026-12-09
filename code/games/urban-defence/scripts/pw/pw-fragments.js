@@ -1566,6 +1566,13 @@
         }
         if (done) list.splice(k, 1);
       }
+      // (a piece falling, flying or going over - not a plant's limb swaying on it - is debris moving
+      // over all it covers: the work gate's, see PW.debris)
+      if (PW.debris) for (const p of list) {
+        if (p.mode === 'flex') continue;
+        const [cx, cy] = centre(p), r = Math.ceil(Math.hypot(p.gw, p.gh) / 2);
+        PW.debris.stampBox(world, Math.floor(cx) - r, Math.floor(cy) - r, Math.floor(cx) + r, Math.floor(cy) + r);
+      }
       stats.ms = performance.now() - t0;
     }
     // A building leaning over on its pivot presses its foot into the ground: the storeys there are

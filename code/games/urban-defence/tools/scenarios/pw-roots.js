@@ -38,6 +38,42 @@ check(!!sys, `its roots start under its main core (${sys ? `at ${sys.ox},${sys.o
 if (!sys) return { checks, shots };
 await view('roots-0-start', sys.ox, sys.oy - sc(40), 5);
 
+// 1b. The work gate (the user's, 2026-12-08; built 2026-12-09): debris moving - the powders, matter
+// in flight, falling pieces - stamps PW.debris; water and smoke do not. A growing tip holds while debris
+// moves over it or in its way, and grows on once it has lain still PW.debris.CALM seconds.
+if (PW.debris && PW.workGate) {
+  const D = PW.debris, now = () => world.tick || 0;
+  // (the sky over a stretch of the land well off the city: water poured, smoke let out, debris thrown)
+  const qx = Math.min(W - sci(200), sys.ox + sci(900)), qg = world.groundTop[qx], qy = qg - sci(140);
+  const box = (x, y, r) => [x - r, y - r, x + r, y + r];
+  const before = now();
+  for (let y = qy; y < qy + sci(6); y += 1) for (let x = qx - sci(4); x <= qx + sci(4); x += 1) PW.set(world, x, y, M.WATER);
+  for (let y = qy - sci(30); y < qy - sci(24); y += 1) for (let x = qx + sci(40); x <= qx + sci(48); x += 1) PW.set(world, x, y, M.SMOKE | 3 << 6);
+  pwLab.stepWorld(90);
+  const wet = D.lastMoved(world, qx - sci(20), qy - sci(10), qx + sci(20), qg + sci(4)), smoky = D.lastMoved(world, ...box(qx + sci(44), qy - sci(27), sci(30)));
+  const t2 = now(), F = PW.PARTICLE, P = pwLab.particles || world.particles;
+  for (let k = 0; k < 6; k += 1) P.spawn(qx - sci(80) + 0.5, qy - sci(60) + k, sc(40), -sc(20), M.DEBRIS, 0, F.LAND, 4);
+  pwLab.stepWorld(1);
+  const flying = D.lastMoved(world, ...box(qx - sci(80), qy - sci(57), sci(8)));
+  check(!(wet >= before) && !(smoky >= before) && flying >= t2,
+    `the debris signal: water poured and falling to the ground (${wet === -Infinity ? 'not' : `moved at ${wet}`}) and smoke drifting (${smoky === -Infinity ? 'not' : `moved at ${smoky}`}) are no debris moving; grains of debris in flight are (${flying >= t2 ? 'stamped' : 'not stamped'})`);
+  // (a pocket opened over a growing tip - within its front's reach - and debris let fall into it)
+  const tip = sys.tips.find((t) => !t.done && !t.grip);
+  if (!tip) info('no growing tip to hold');
+  else {
+    const px = tip.x, p0 = tip.y - sci(70), p1 = tip.y - sci(20);
+    for (let y = p0; y <= p1; y += 1) for (let x = px - sci(3); x <= px + sci(3); x += 1) PW.set(world, x, y, y < p0 + sci(10) ? M.DEBRIS : M.AIR, { quiet: true });
+    for (let y = p0; y <= p1; y += sci(4)) PW.wake(world, px, y);
+    const s0 = sys.cells.size, g0 = R.stats.gated, at0 = [tip.x, tip.y];
+    pwLab.stepWorld(60 * 4);
+    const grown4 = sys.cells.size - s0, held = grown4 === 0 && R.stats.gated > g0, wait = tip.wait;
+    let back = -1;
+    for (let s = 0; s < 60 * 10 && back < 0; s += 1) { pwLab.stepWorld(1); if (sys.cells.size > s0) back = s; }
+    check(held && wait === 'debris' && back > 0,
+      `a growing tip holds while debris falls over it (${grown4 === 0 ? 'not a cell grown' : `${grown4} grown`} in 4 s, waiting '${wait}', tip at ${at0}) and grows on once the debris has lain still ${D.CALM} s (${back > 0 ? `${((240 + back) / 60).toFixed(1)} s after it fell` : 'not within 14 s'})`);
+  }
+}
+
 // 2. Growth: 17 cells a second (the user's, 2026-12-03), shared by its tips - the length the tips grew
 // over 20 s: in soil a cell a cell, in stone 2.5, so somewhat under it over the two
 const steps0 = R.stats.steps;
@@ -115,8 +151,11 @@ if (cutAt) {
   // (the enemy goes; the cut grows again)
   if (foe) { foe.dead = true; world.troops.splice(world.troops.indexOf(foe), 1); }
   const r0 = R.stats.regrown;
-  for (let s = 0; s < 10 * 60; s += 1) pwLab.stepWorld(1);
-  check(waited > 0 && R.stats.regrown > r0, `the cut grows again only once no enemy is near it (waited ${waited} times while the trooper stood there; grew again ${R.stats.regrown - r0} time(s) after)`);
+  // (and once the blast's debris has lain still about it: the work gate - its crater slumping a cell
+  // or two every second or so for a dozen seconds, the cut grew again 17.6 s on, ?scale=2 seed 3)
+  let regrewAt = -1;
+  for (let s = 0; s < 30 * 60 && regrewAt < 0; s += 1) { pwLab.stepWorld(1); if (R.stats.regrown > r0) regrewAt = s; }
+  check(waited > 0 && R.stats.regrown > r0, `the cut grows again only once no enemy is near it (waited ${waited} times while the trooper stood there; grew again ${R.stats.regrown - r0} time(s) after, ${regrewAt >= 0 ? `${(regrewAt / 60).toFixed(1)} s after it went - its debris still ${PW.debris ? PW.debris.CALM : 0} s first` : 'not within 30 s'})`);
   await view('roots-4-regrown', cutAt[0], cutAt[1], 4);
 } else check(false, 'a root cell some way out to cut');
 await view('roots-5-overview', sys.ox, sys.oy + sc(80), 2);

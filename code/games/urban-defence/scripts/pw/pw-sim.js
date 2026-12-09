@@ -71,6 +71,8 @@
       PW.swapCells(world, i, j);
       const c = (ny >> CHUNK_SHIFT) * chunksX + (nx >> CHUNK_SHIFT);
       stampsOf(c)[(ny & CHUNK_MASK) << CHUNK_SHIFT | nx & CHUNK_MASK] = stamp;
+      // (debris moving - a powder, never water or a gas: the work gate's - see PW.debris)
+      if (phase[mat[j] & ID_MASK] === PHASE.POWDER) PW.debris.stamp(world, nx, ny);
       // A hole left by water matters to everything within the sideways search reach (and across
       // chunk edges), so a dropping surface levels out quickly instead of in chunk-wide steps.
       if (water) PW.wakeArea(world, x - HOLE_WAKE, y - 2, x + HOLE_WAKE, y + 2);
