@@ -1193,7 +1193,8 @@
     for (let q = list.length - 1; q >= 0; q -= 1) {
       const g = list[q];
       g.fuse -= dt;
-      if (g.fuse <= 0) { list.splice(q, 1); if (PW.explode) PW.explode(world, world.particles, { x: g.x, y: g.y - 1, radius: sc(10), power: 0.8 }); continue; }
+      // (ignite: a fifth of what sets a room on fire - five grenades in a room light it; Q17)
+      if (g.fuse <= 0) { list.splice(q, 1); if (PW.explode) PW.explode(world, world.particles, { x: g.x, y: g.y - 1, radius: sc(10), power: 0.8, ignite: 0.2 }); continue; }
       g.vy += G() * dt;
       const nx = g.x + g.vx * dt, ny = g.y + g.vy * dt;
       if (blocks(world, Math.floor(nx), Math.floor(g.y))) g.vx *= -0.4; else g.x = nx;

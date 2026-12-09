@@ -178,7 +178,9 @@
         for (let i = 0; i < w; i += 1, k += 1) {
           const x = ox + i * step + half;
           if (x < 0 || y < 0 || x >= W || y >= world.height) { d[k] = 255; blocked[k] = 1; continue; }
-          const pass = passesLight[mat[y * W + x] & ID_MASK];
+          // (thick smoke blocks the light - the user's, 2026-12-08, Q17: light, not sight; a drawing's
+          // matter only, the world the same)
+          const cm = mat[y * W + x], pass = passesLight[cm & ID_MASK] && !((cm & ID_MASK) === M.SMOKE && (cm >> 6) >= 2);
           blocked[k] = pass ? 0 : 1;
           d[k] = pass && y < groundTop[x] ? 0 : 255;
         }
@@ -220,7 +222,8 @@
 
     // Gas opacity by density (variant 0-3).
     const gasAlpha = new Array(64).fill(null);
-    gasAlpha[M.SMOKE] = [0.18, 0.3, 0.4, 0.49];
+    // (thick smoke darker - it blocks the light: the user's, Q17; was 0.4 and 0.49 at its two thickest)
+    gasAlpha[M.SMOKE] = [0.18, 0.3, 0.5, 0.66];
     gasAlpha[M.STEAM] = [0.18, 0.3, 0.42, 0.55];
     gasAlpha[M.DUST] = [0.24, 0.4, 0.55, 0.68];
     // (floats, by full cell byte: flotsam - wood debris, leaves - lies ON the water, so the

@@ -32,25 +32,26 @@
   // The rounds (speed: cells/s at the muzzle; drag: of its speed lost a second to the air; punch:
   // what it breaks through, in cells' hardness - see bore; blast: [radius, power] where it bursts;
   // damage: what a direct hit does to a vehicle's armour - see the vehicles; tracer: its streak's
-  // colour and length in cells; life: seconds it flies at most).
+  // colour and length in cells; life: seconds it flies at most; ignite: its burst's share of what sets
+  // a room on fire - two missiles, three tank shells - see pw-heat's room fires, the user's Q17).
   const KINDS = {
     // a rifle round (5.56 / 7.62 mm)
     bullet: { speed: sc(2400), drag: 0.35, punch: 0.33, damage: 0, tracer: [255, 232, 160], len: sc(9), life: 2, brush: true },
     // a tank's armour-piercing fin-stabilised dart (APFSDS): very fast, flat, boring through
     ap: { speed: sc(5200), drag: 0.02, punch: 9, damage: 60, tracer: [255, 222, 150], len: sc(30), life: 5 },
     // a tank's high-explosive shell
-    he: { speed: sc(4000), drag: 0.04, blast: [sc(9), 0.9], damage: 22, tracer: [255, 196, 120], len: sc(24), life: 6 },
+    he: { speed: sc(4000), drag: 0.04, blast: [sc(9), 0.9], ignite: 0.35, damage: 22, tracer: [255, 196, 120], len: sc(24), life: 6 },
     // a mech's (or a turret's) autocannon round: a small high-explosive one
-    cannon: { speed: sc(3000), drag: 0.1, blast: [sc(3.5), 0.45], damage: 4, tracer: [255, 210, 140], len: sc(14), life: 4, brush: true },
+    cannon: { speed: sc(3000), drag: 0.1, blast: [sc(3.5), 0.45], ignite: 0.08, damage: 4, tracer: [255, 210, 140], len: sc(14), life: 4, brush: true },
     // (N142, the user's: missiles' and rockets' blasts medium - 32 cells, the medium blast)
     // a missile: thrown off its rail at `launch`, then flown on its motor (thrust, for burn seconds)
     // up to its speed, turning for its mark at up to `turn` rad/s; it leaves a trail of smoke. (Its fins
     // 5 rad/s - 3.2 before the user's guidance, 2026-12-06: flying its collision course a jet's missile
     // dived on a tank driving away 190 cells off and 90 under it too late at 3.2, and passed over it)
-    missile: { speed: sc(1500), launch: sc(340), thrust: sc(2600), burn: 4, turn: 5, drag: 0.05, blast: [sc(32), 1.3], damage: 45, len: sc(7), life: 12, missile: true },
+    missile: { speed: sc(1500), launch: sc(340), thrust: sc(2600), burn: 4, turn: 5, drag: 0.05, blast: [sc(32), 1.3], ignite: 0.5, damage: 45, len: sc(7), life: 12, missile: true },
     // a launcher's artillery rocket (a salvo's - Grad, MLRS): off its tube at its speed, flying
     // straight on its motor a moment, then on a high arc, unguided, to burst where it comes down
-    rocket: { speed: sc(1100), launch: sc(1100), thrust: 0, burn: 0.8, turn: 0, drag: 0.004, blast: [sc(32), 1.1], damage: 40, len: sc(6), life: 30, missile: true },
+    rocket: { speed: sc(1100), launch: sc(1100), thrust: 0, burn: 0.8, turn: 0, drag: 0.004, blast: [sc(32), 1.1], ignite: 0.4, damage: 40, len: sc(6), life: 30, missile: true },
     // interceptors (N90, the user's Iron Dome and Patriot): fast, turning hard for the threat they
     // were launched at - led, where it will be - and bursting beside it on their proximity fuse,
     // destroying it more often than not (kill: the share of their bursts that do). Each climbs off its
@@ -590,7 +591,7 @@
     // (a missile's burst grows with the city that fired it: its level - see tierScale)
     const grow = s.k.missile && !s.k.prox ? tierScale(s.tier) : 1;
     const radius = base * grow, power = basePower * grow;
-    if (PW.explode) PW.explode(world, world.particles, { x, y, radius, power });
+    if (PW.explode) PW.explode(world, world.particles, { x, y, radius, power, ignite: s.k.ignite || 0 });
   }
   // A round strikes a unit: the unit takes it (see its target); an explosive one bursts on it.
   function strikeUnit(world, s, u) {

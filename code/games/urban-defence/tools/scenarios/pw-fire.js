@@ -130,5 +130,112 @@ check(PW.DETERMINISTIC || (seen(fx) && !seen(fx + sci(6010))),
 const fields = world.buildings.filter((b) => b.field);
 check(fields.every((b) => b.field.growth >= 0.95), `fields have grown to ripe wheat (${fields.map((b) => b.field.growth.toFixed(2)).join(', ')})`);
 check(world.heatList.length < 6, `cold chunks drop their heat arrays (${world.heatList.length} chunks still hold heat)`);
+
+// 5. Room fires (the user's, 2026-12-08, Q17): a building's rooms burn - hits light them (two
+// missiles, three tank shells; one missile, two shells do not), a lit room is engulfed in 6 s, its
+// floor follows, the fire goes up a storey, smoke pours out, men caught in it are burnt and get out,
+// water puts it out - and a block on fire costs at most a millisecond more to step and to draw.
+{
+  const RO = heat.rooms;
+  // (the towns held still the while, as pw-physics holds them: growing on, a town re-seated the tower
+  // the fire was in, a new building on new ground - ?scale=2 seeds 3 and 11)
+  const held = [world.repair, world.growth].filter((s) => s && s.step).map((s) => [s, s.step]);
+  for (const [s] of held) s.step = () => {};
+  if (pwApp.setDevelopSpeed) pwApp.setDevelopSpeed(0);
+  const towers = world.buildings.filter((b) => b && b.type === 'population' && !b.ruined && !b.underConstruction && RO.of(b) && RO.of(b).g.rooms.some((r) => r.storey >= 1))
+    .sort((a, b) => (a.ground - a.body.top) - (b.ground - b.body.top));
+  const A = towers[towers.length - 1];
+  check(!!A, `a tower with rooms over its ground floor to set on fire (${towers.length} towers)`);
+  if (A) {
+    const f = () => RO.of(A), G = f().g;
+    // (the block - the six buildings nearest it - and what stepping and drawing cost before any of it burns)
+    const block = world.buildings.filter((b) => b && b.body && !b.ruined && RO.of(b)).sort((a, b) => Math.abs(a.body.left - A.body.left) - Math.abs(b.body.left - A.body.left)).slice(0, 6);
+    const bx0 = Math.min(...block.map((b) => b.body.left)), bx1 = Math.max(...block.map((b) => b.body.right));
+    pwApp.focus(Math.round((bx0 + bx1) / 2), Math.round(A.body.top + sci(60)), 2);
+    for (let k = 0; k < 4; k += 1) await sleep(80);
+    const measure = () => { const s = [], d = []; for (let k = 0; k < 600; k += 1) { const t0 = performance.now(); pwApp.stepWorld(1); s.push(performance.now() - t0); if (k % 4 === 0) { const t1 = performance.now(); heat.draw(pwApp.renderer, k / 60); d.push(performance.now() - t1); } } return { s, d }; };
+    const mean = (a) => a.reduce((t, v) => t + v, 0) / a.length;
+    const before = measure();
+    const ground = Math.min(...G.rooms.filter((r) => r.storey >= 0).map((r) => r.storey));
+    const floor0 = G.rooms.map((r, i) => i).filter((i) => G.rooms[i].storey === ground).sort((a, b) => G.rooms[b].cells - G.rooms[a].cells);
+    const i0 = floor0[0], r0 = G.rooms[i0];
+    const mid = (r) => [A.ox + ((r.bx0 + r.bx1) >> 1), A.oy + ((r.by0 + r.by1) >> 1)];
+    const [cx, cy] = mid(r0);
+    // (points: a missile's half, a tank shell's 0.35 - through PW.explode, as the weapons burst)
+    RO.hit(cx, cy, sc(32), 0.5);
+    const oneMissile = f().st[i0];
+    RO.hit(cx, cy, sc(32), 0.5);
+    const twoMissiles = f().st[i0];
+    check(oneMissile === 0 && twoMissiles === 1 && PW.fire.burning(A), `one missile's worth leaves a room unlit (state ${oneMissile}), a second lights it (state ${twoMissiles}; burning ${PW.fire.burning(A)})`);
+    const T = { engulf: -1, floor: -1, up: -1 };
+    const upRooms = G.rooms.map((r, i) => i).filter((i) => G.rooms[i].storey === r0.storey + 1);
+    const smoulders0 = (world.smoulders || []).length;
+    let maxSmoke = 0, men = null, wet = null;
+    const smokeNear = () => count(A.body.left - sci(80), A.body.top - sci(160), A.body.right + sci(80), A.ground, [M.SMOKE]);
+    for (let s = 1; s <= 24; s += 1) {
+      pwApp.stepWorld(60);
+      const st = f().st;
+      if (T.engulf < 0 && st[i0] === 2) T.engulf = s;
+      if (T.floor < 0 && floor0.every((i) => st[i] >= 2)) T.floor = s;
+      if (T.up < 0 && upRooms.some((i) => st[i] >= 1)) T.up = s;
+      if (s % 4 === 0) maxSmoke = Math.max(maxSmoke, smokeNear());
+      if (s === 8) {
+        // (two men put on the burning floor, well inside it)
+        let fa = -1, fb = -1;
+        for (let q = 0; q < r0.runs.length; q += 3) if (r0.runs[q] === r0.by1 && r0.runs[q + 2] - r0.runs[q + 1] > fb - fa) { fa = r0.runs[q + 1]; fb = r0.runs[q + 2]; }
+        men = [0.3, 0.7].map((u) => PW.troops.create(world, { x: A.ox + fa + Math.round((fb - fa) * u) + 0.5, y: A.oy + r0.by1, side: 'left', style: 'modern', facing: 1 }));
+        men.hp0 = men.map((m) => m.hp); men.x0 = men.map((m) => m.x);
+      }
+      if (s === 11 && men) men.after = men.map((m) => ({ hp: m.hp, x: m.x, dodging: !!m.dodging }));
+      if (s === 12) await view('fire-room-engulfed', cx, cy - sci(30), 4);
+    }
+    check(T.engulf >= 5 && T.engulf <= 8, `a lit room is engulfed in about 6 s (${T.engulf} s)`);
+    check(T.floor > 0 && T.floor <= 18, `its whole floor is alight soon after - the next rooms 4 s after it is engulfed, each engulfed 6 s on (${T.floor} s, ${floor0.length} rooms)`);
+    check(T.up > 0 && T.up <= 21, `the fire goes up a storey, 12 s after the room under it is engulfed (${T.up} s)`);
+    check(maxSmoke > 60 / (K * K) && (world.smoulders || []).length > smoulders0, `it pours out smoke - its smoke in the air round it (${maxSmoke} cells) and a plume over it (${(world.smoulders || []).length - smoulders0} more smouldering)`);
+    if (men && men.after) {
+      const a = men.after;
+      check(a.some((m, k) => m.hp <= men.hp0[k] - 40) && a.every((m, k) => m.hp < men.hp0[k]) && a.every((m) => m.dodging),
+        `men on an engulfed floor are burnt while on it and get out (${a.map((m) => m.hp.toFixed(0)).join(', ')} of ${men.hp0.join(', ')} hp in 3 s; moved ${a.map((m, k) => (m.x - men.x0[k]).toFixed(0)).join(', ')})`);
+    }
+    // (tank shells through PW.explode, into a building not yet burning - one burning, a room of it
+    // catches at half the points: two do not light a room, a third does)
+    const B2 = block.find((b) => b !== A && !PW.fire.burning(b) && RO.of(b).g.rooms.length);
+    const G2 = B2 && RO.of(B2).g, f2 = () => RO.of(B2);
+    const i2 = G2 ? G2.rooms.map((r, i) => i).sort((a, b) => G2.rooms[b].cells - G2.rooms[a].cells)[0] : undefined;
+    if (i2 !== undefined) {
+      const mid2 = (r) => [B2.ox + ((r.bx0 + r.bx1) >> 1), B2.oy + ((r.by0 + r.by1) >> 1)];
+      const [hx, hy] = mid2(G2.rooms[i2]);
+      const shell = () => PW.explode(world, pwApp.particles, { x: hx, y: hy, radius: sc(3), power: 0.2, ignite: 0.35 });
+      shell(); shell();
+      const two = f2().st[i2];
+      shell();
+      const three = f2().st[i2];
+      check(two === 0 && three === 1, `tank shells bursting in a room of a building not burning: two leave it unlit (state ${two}), a third lights it (state ${three})`);
+      // (water over a tenth of its floor puts it out)
+      const ri = G2.rooms[i2];
+      for (let q = 0; q < ri.runs.length; q += 3) if (ri.runs[q] >= ri.by1 - Math.max(1, sci(2))) for (let x = ri.runs[q + 1]; x <= ri.runs[q + 2]; x += 1) if ((PW.get(world, B2.ox + x, B2.oy + ri.runs[q]) & 63) === M.AIR) PW.set(world, B2.ox + x, B2.oy + ri.runs[q], M.WATER);
+      pwApp.stepWorld(150);
+      wet = f2().st[i2];
+      check(wet === 0, `water on its floor puts a burning room out (state ${wet})`);
+    }
+    await view('fire-room-tower', (A.body.left + A.body.right) / 2, A.body.top + sci(60), 3);
+    // (a block on fire: every room of the six buildings nearest it lit at once, then engulfed - what
+    // it costs to step the world and to draw the fire, against the same with none alight)
+    pwApp.focus(Math.round((bx0 + bx1) / 2), Math.round(A.body.top + sci(60)), 2);
+    for (let k = 0; k < 4; k += 1) await sleep(80);
+    for (const b of block) { const g = RO.of(b); for (let i = 0; i < g.st.length; i += 1) RO.light(b, i); }
+    pwApp.stepWorld(60 * 7);
+    const after = measure();
+    const dS = mean(after.s) - mean(before.s), dD = mean(after.d) - mean(before.d);
+    // (the game's scale's budget - a burning block at ?scale=2; at scale 1, four times the cells to a
+    // building and its smoke, the cost is told, not judged: scale 1 is the informational one)
+    const costLine = `a block on fire (${block.length} buildings, ${heat.stats.roomsEngulfed} rooms engulfed) costs at most 1 ms a tick more to step (+${dS.toFixed(2)} ms) and 1 ms more to draw (+${dD.toFixed(2)} ms)`;
+    if (K > 1) check(dS <= 1 && dD <= 1, costLine); else checks.push(`INFO ${costLine} - scale 1, told only`);
+    await view('fire-room-block', (bx0 + bx1) / 2, A.body.top + sci(60), 2);
+  }
+  for (const [s, step] of held) s.step = step;
+  if (pwApp.setDevelopSpeed) pwApp.setDevelopSpeed(1);
+}
 pwApp.setPaused(false);
 return { checks, shots: shots.length, fire: { at: fx, meadow: best.n }, stats: heat.stats, life: life.stats };

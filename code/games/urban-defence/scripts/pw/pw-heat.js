@@ -496,12 +496,402 @@
       }
     }
 
+    // ---- Room fires (the user's, 2026-12-08, Q17) ------------------------------------------------------
+    // A building's concrete does not burn; its contents do. A building's rooms - the air inside it, a
+    // storey's at a time, parted by its walls (its canvas: no stuff, a back wall painted) - burn as
+    // rooms: hits load a room with ignition points (a missile half of what lights it, a tank's shell a
+    // third - two missiles or three shells light it, and the points wane, halving every 20 s); lit, its
+    // fire grows across it and in 6 s fills it (flashover: the room ENGULFED, flames floor to ceiling,
+    // tongues out of every window and door a storey and more high, over the roof from the top storey);
+    // an engulfed room lights the next room on its storey in 4 s, the one over it - up its stairs, or
+    // licking up the facade from window to window - in 12, down its stairs in 30, a neighbour's across a
+    // gap of a few metres in 25; it burns on its contents (a minute at a home's load - see LOAD) and
+    // dies down in 10 s, burnt out, till its building is whole again. Hit again while it burns, the
+    // fire jumps on: a room lit only now flashes over at once, and the rooms by it catch twice as fast
+    // a while. Water over a tenth of its floor puts it out; filled in or blown away, there is no room
+    // left to burn. Men in an engulfed room are burnt (they get out - see PW.troops' fallZones), and
+    // its smoke pours out of its openings. (The room is one state, not 950 degrees written into each
+    // cell of its air: its heat goes out to the world at its openings - see roomHeat)
+    const R = {
+      IGNITE: 1, IGNITE_BURNING: 0.5, HALF_LIFE: 20,
+      ENGULF: 6, NEXT: 4, UP: 12, DOWN: 30, ACROSS: 25, BOOST: 10, FUEL: 60, DYING: 10, RELIGHT: 120,
+      // (SMOKE: cells a second an engulfed room pours out, over k^2 - the world's smoke, that blocks
+      // the light; the plume over a burning building is a smoulder's - see vent)
+      SMOKE: 16, TEMP: 950, TONGUE: 1.2, ROOF: 0.6,
+      HURT_MAN: 20, HURT_MECH: 20, HURT_TANK: 2,
+      NEAR: sc(12), GAP: sci(6), LINK_DX: sci(8),
+    };
+    const ROOM_MIN = Math.max(4, Math.round(24 / (K * K)));   // cells: a pocket smaller is no room
+    const GLASS_ROLE = PW.buildingKit && PW.buildingKit.ROLE ? PW.buildingKit.ROLE.GLASS : 5;
+    // (what a room's contents burn for, against a home's - WGM's table, Q17: by the building's kind)
+    const LOAD = { population: { asian: 1.4, gothic: 1.1, modern: 0.8, warehouse: 1.8 }, farm: { barn: 1.6, silo: 0.3, silos: 0.3, greenhouse: 0.4 },
+      military: { barracks: 1.0, hangar: 0.7, hall: 0.7, tower: 0.2, cab: 0.5, bunker: 0.1 } };
+    const LOAD_KIND = { population: 1.0, farm: 1.0, military: 0.6 };
+    const loadOf = (b) => { const t = LOAD[b.type] || {}; return t[b.variant] ?? t[b.style] ?? t[b.kind] ?? LOAD_KIND[b.type] ?? 0; };
+    const burnable = (b) => !!(b && b.canvas && b.body && LOAD_KIND[b.type] !== undefined && loadOf(b) > 0 && !b.plate);
+    // A canvas's rooms (once a canvas): roomMap (its cells' room, 1-based), and each room's rows of
+    // runs [y, x0, x1], box, storey, openings (its mouths - a door, a window's glass, a hole to the
+    // open: where its flames and smoke come out), and the rooms its fire goes on to.
+    const roomGeo = new WeakMap();
+    function geometry(c) {
+      let g = roomGeo.get(c);
+      if (g) return g;
+      const w = c.width, h = c.height, map = new Uint16Array(w * h);
+      const inner = (i) => c.mat[i] === 0 && c.back[i] !== 0;
+      const fl = (c.floors || []).filter((f) => Number.isFinite(f.y)).slice().sort((a, b) => a.y - b.y);
+      // (its storey: the floor just under it, across its x)
+      const storeyOf = (x, y) => { for (let k = 0; k < fl.length; k += 1) { const f = fl[k]; if (f.y > y && x >= (f.left ?? 0) - 2 && x <= (f.right ?? w) + 2) return f.storey ?? k; } return -1; };
+      const key = new Int16Array(w * h).fill(-2);
+      for (let i = 0; i < w * h; i += 1) if (inner(i)) key[i] = storeyOf(i % w, (i / w) | 0);
+      const rooms = [], queue = [];
+      for (let i0 = 0; i0 < w * h; i0 += 1) {
+        if (key[i0] === -2 || map[i0]) continue;
+        const id = rooms.length + 1, k0 = key[i0], cells = [];
+        map[i0] = id; queue.length = 0; queue.push(i0);
+        while (queue.length) {
+          const i = queue.pop(); cells.push(i);
+          const x = i % w, y = (i / w) | 0;
+          for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) {
+            if (j >= 0 && !map[j] && key[j] === k0) { map[j] = id; queue.push(j); }
+          }
+        }
+        if (cells.length < ROOM_MIN) { for (const i of cells) map[i] = 0xffff; continue; }
+        let bx0 = w, by0 = h, bx1 = -1, by1 = -1;
+        for (const i of cells) { const x = i % w, y = (i / w) | 0; if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y; }
+        rooms.push({ id, storey: k0, cells: cells.length, bx0, by0, bx1, by1, runs: null, mouths: null, links: [] });
+      }
+      for (let i = 0; i < w * h; i += 1) if (map[i] === 0xffff) map[i] = 0;
+      for (const r of rooms) {
+        const runs = [], mouths = [], seen = new Set();
+        for (let y = r.by0; y <= r.by1; y += 1) {
+          for (let x = r.bx0; x <= r.bx1; x += 1) {
+            if (map[y * w + x] !== r.id) continue;
+            let e = x;
+            while (e + 1 <= r.bx1 && map[y * w + e + 1] === r.id) e += 1;
+            runs.push(y, x, e);
+            for (let q = x; q <= e; q += 1) {
+              for (const [nx, ny] of [[q - 1, y], [q + 1, y], [q, y - 1], [q, y + 1]]) {
+                const out = nx < 0 || ny < 0 || nx >= w || ny >= h;
+                const j = ny * w + nx;
+                if (!out && !(c.mat[j] === 0 && c.back[j] === 0) && c.role[j] !== GLASS_ROLE) continue;
+                const k = (ny + 1) * (w + 2) + nx + 1;
+                if (!seen.has(k)) { seen.add(k); mouths.push(nx, ny); }
+              }
+            }
+            x = e;
+          }
+        }
+        r.runs = Int16Array.from(runs);
+        // (one mouth in every few: its smoke and tongues - not every cell of a window)
+        const every = Math.max(1, Math.round((mouths.length / 2) / 24));
+        const kept = [];
+        for (let m = 0; m < mouths.length; m += 2 * every) kept.push(mouths[m], mouths[m + 1]);
+        r.mouths = Int16Array.from(kept);
+      }
+      // (the rooms a room's fire goes on to, by the building's lay: the rooms on its floor - side by
+      // side on the same band of rows, however their walls and the stair core part them - and those
+      // over and under it across a slab where they overlap: up its stairs and shafts, up the facade.
+      // Read off the cells next to each other, a stair core wider than a wall and a facade with no
+      // glass of its own left most of a gothic tower's rooms apart, seed 7: its fire never left its
+      // first two storeys)
+      const link = (a, b, kind) => { if (a !== b && !a.links.some((l) => l.to === b.id - 1 && l.kind === kind)) a.links.push({ to: b.id - 1, kind }); };
+      for (const a of rooms) for (const b of rooms) {
+        if (a === b) continue;
+        const over = Math.min(a.by1, b.by1) - Math.max(a.by0, b.by0) + 1, least = Math.min(a.by1 - a.by0, b.by1 - b.by0) + 1;
+        const gapX = Math.max(a.bx0, b.bx0) - Math.min(a.bx1, b.bx1);
+        if (over >= least * 0.5) link(a, b, 'next');
+        // (b over a: its floor a slab's depth or so over a's ceiling, the two overlapping across)
+        const slab = a.by0 - b.by1;
+        if (slab >= 1 && slab <= R.LINK_DX + 2 && gapX < 0) { link(a, b, 'up'); link(b, a, 'down'); }
+      }
+      // (the top storey: the rooms nothing is over - over the roof from them, see drawRooms)
+      let top = -1;
+      for (const r of rooms) top = Math.max(top, r.storey);
+      for (const r of rooms) r.top = !rooms.some((o) => o !== r && o.by1 < r.by0 && Math.min(o.bx1, r.bx1) >= Math.max(o.bx0, r.bx0));
+      g = { map, w, h, rooms, top };
+      roomGeo.set(c, g);
+      return g;
+    }
+    // (a building's fire: its rooms' states - 0 none, 1 lit and growing, 2 engulfed, 3 dying down, 4
+    // burnt out - their points, since when, their fuel, where each was lit; with the canvas it is of)
+    const NONE = 0, LIT = 1, ENGULFED = 2, DYING = 3, BURNT = 4;
+    // (the fire is the building's, by its id - world.buildings[id - 1] its record now: a building a
+    // town levels up is given a new record, a new canvas, and its fire went with the old record,
+    // its rooms lit for good and never engulfed - seed 7's block, mid-fire. On a new canvas each
+    // room carries on as the old room it stands mostly in did - where it stood, the same fire; a
+    // room where none stood is a new one)
+    const fires = new Map();
+    const fresh = (g, b) => { const n = g.rooms.length; return { canvas: b.canvas, g, ox: b.ox, oy: b.oy, st: new Uint8Array(n), pts: new Float32Array(n), at: new Int32Array(n), t: new Int32Array(n),
+      fuel: new Float32Array(n), fx: new Int16Array(n), boost: new Int32Array(n), vented: new Uint8Array(n), across: new Array(n).fill(null) }; };
+    function carry(f, b, g) {
+      const n = fresh(g, b), og = f.g;
+      for (let j = 0; j < g.rooms.length; j += 1) {
+        const r = g.rooms[j], votes = new Map(), step = Math.max(1, Math.floor(r.cells / 24));
+        let k = 0;
+        for (let q = 0; q < r.runs.length; q += 3) for (let x = r.runs[q + 1]; x <= r.runs[q + 2]; x += 1, k += 1) {
+          if (k % step) continue;
+          const lx = b.ox + x - f.ox, ly = b.oy + r.runs[q] - f.oy;
+          if (lx < 0 || ly < 0 || lx >= og.w || ly >= og.h) continue;
+          const i = og.map[ly * og.w + lx];
+          if (i) votes.set(i - 1, (votes.get(i - 1) || 0) + 1);
+        }
+        let best = -1, most = 0;
+        for (const [i, v] of votes) if (v > most) { most = v; best = i; }
+        if (best < 0) continue;
+        n.st[j] = f.st[best]; n.pts[j] = f.pts[best]; n.at[j] = f.at[best]; n.t[j] = f.t[best]; n.fuel[j] = f.fuel[best]; n.boost[j] = f.boost[best]; n.vented[j] = f.vented[best];
+        n.fx[j] = Math.max(r.bx0, Math.min(r.bx1, f.fx[best] + f.ox - b.ox));
+      }
+      return n;
+    }
+    function fireOf(b) {
+      if (!burnable(b)) return null;
+      let f = fires.get(b.id);
+      if (f && f.canvas !== b.canvas) { f = carry(f, b, geometry(b.canvas)); fires.set(b.id, f); }
+      if (!f) { f = fresh(geometry(b.canvas), b); fires.set(b.id, f); }
+      f.ox = b.ox; f.oy = b.oy;
+      b.fire = f;
+      return f;
+    }
+    // (the building ids with a room alight, loaded with points, or burnt out)
+    const roomFire = new Set();
+    const recordOf = (id) => { const b = world.buildings && world.buildings[id - 1]; return b && b.id === id ? b : null; };
+    const ticksOf = (s) => Math.round(s * 60);
+    const ptsNow = (f, i) => f.pts[i] * Math.pow(0.5, (tick - f.at[i]) / ticksOf(R.HALF_LIFE));
+    function lightRoom(b, f, i, x) {
+      if (f.st[i] !== NONE) return;
+      const r = f.g.rooms[i];
+      f.st[i] = LIT; f.t[i] = tick; f.pts[i] = 0;
+      f.fuel[i] = R.FUEL * loadOf(b);
+      f.fx[i] = Number.isFinite(x) ? Math.max(r.bx0, Math.min(r.bx1, Math.round(x - b.ox))) : (r.bx0 + r.bx1) >> 1;
+      roomFire.add(b.id);
+      stats.roomsLit = (stats.roomsLit || 0) + 1;
+    }
+    const burningIn = (f) => { for (let i = 0; i < f.st.length; i += 1) if (f.st[i] === LIT || f.st[i] === ENGULFED) return true; return false; };
+    // A blast at (cx, cy), reach r, bearing `points` toward lighting the rooms by it (see PW.explode).
+    function roomsHit(cx, cy, r, points) {
+      if (!(points > 0) || !world.buildings) return;
+      // (within a few metres of the room - or half its reach, for a big blast - not through the slab
+      // to the rooms over and under it as well)
+      const reach = Math.max(R.NEAR, r * 0.5);
+      for (const b of world.buildings) {
+        if (!b || !b.body || cx < b.body.left - reach - r || cx > b.body.right + reach + r) continue;
+        const f = fireOf(b);
+        if (!f || b.ruined) continue;
+        const alight = burningIn(f);
+        for (let i = 0; i < f.g.rooms.length; i += 1) {
+          const rm = f.g.rooms[i];
+          if (cx < b.ox + rm.bx0 - reach || cx > b.ox + rm.bx1 + reach || cy < b.oy + rm.by0 - reach || cy > b.oy + rm.by1 + reach) continue;
+          const s = f.st[i];
+          if (s === LIT) { f.st[i] = ENGULFED; f.t[i] = tick; vent(b, f, i); continue; }   // (hit as it catches: it flashes over)
+          if (s === ENGULFED) { f.boost[i] = tick + ticksOf(R.BOOST); continue; }
+          if (s !== NONE) continue;
+          f.pts[i] = ptsNow(f, i) + points; f.at[i] = tick;
+          roomFire.add(b.id);
+          if (f.pts[i] >= (alight ? R.IGNITE_BURNING : R.IGNITE) - 1e-6) lightRoom(b, f, i, cx);
+        }
+      }
+    }
+    // (a room's heat as its fire stands: growing up to its full heat, full, dying down)
+    function roomTemp(f, i) {
+      const s = f.st[i], age = tick - f.t[i];
+      if (s === LIT) return 300 + (R.TEMP - 300) * Math.min(1, age / ticksOf(R.ENGULF));
+      if (s === ENGULFED) return R.TEMP;
+      if (s === DYING) return R.TEMP - (R.TEMP - 400) * Math.min(1, age / ticksOf(R.DYING));
+      return AMBIENT;
+    }
+    // (how much of a room still stands as a room: its air, the building's, a sample of it - and how
+    // much of its floor is under water)
+    function roomState(b, f, i) {
+      const r = f.g.rooms[i], runs = r.runs, step = Math.max(1, Math.floor(r.cells / 40));
+      let n = 0, air = 0, k = 0, floor = 0, wet = 0;
+      const low = r.by1 - Math.max(1, sci(2));   // (its floor: its lowest rows)
+      for (let q = 0; q < runs.length; q += 3) for (let x = runs[q + 1]; x <= runs[q + 2]; x += 1, k += 1) {
+        const wx = b.ox + x, wy = b.oy + runs[q];
+        if (wx < 1 || wy < 1 || wx >= W - 1 || wy >= H - 1) continue;
+        const id = mat[wy * W + wx] & ID_MASK;
+        if (runs[q] > low) { floor += 1; if (id === M.WATER) wet += 1; }
+        if (k % step) continue;
+        n += 1;
+        if (open[id] && PW.getOwner(world, wx, wy) === b.id) air += 1;
+      }
+      return { standing: n ? air / n : 0, wet: floor ? wet / floor : 0 };
+    }
+    // Its heat out to the world at its openings (a window glowing, the facade over it, what grows
+    // by it catching), its smoke out of them, and the men in it burnt.
+    // (at a few of its openings - MOUTH_HEAT of them, hot enough to light the wood and the grass by
+    // them: written at every opening of every room, the heat woke the heat pass round every burning
+    // building, and a block on fire cost 2 ms a tick more, ?scale=2 seed 11)
+    const MOUTH_HEAT = 6, OUT_HEAT = 0.6;
+    function roomHeat(b, f, i) {
+      const r = f.g.rooms[i], T = roomTemp(f, i) * OUT_HEAT, m = r.mouths, every = Math.max(1, Math.ceil(m.length / 2 / MOUTH_HEAT));
+      for (let q = 0; q < m.length; q += 2 * every) {
+        const x = b.ox + m[q], y = b.oy + m[q + 1];
+        if (x < 1 || y < 2 || x >= W - 1 || y >= H - 1) continue;
+        if (PW.heatAt(world, x, y) < T) PW.setHeat(world, x, y, T);
+      }
+    }
+    // (in puffs of PUFF cells - a little cloud at a time; and a building's share of it - a tower
+    // with twenty rooms alight pours as much as one with SMOKE_ROOMS, not twenty rooms' worth into
+    // the gas: see roomTick)
+    const PUFF = 3, SMOKE_ROOMS = 6;
+    function roomSmoke(b, f, i, share = 1) {
+      const r = f.g.rooms[i], s = f.st[i];
+      const rate = (s === ENGULFED ? 1 : s === LIT ? 0.4 : 0.5) * share * R.SMOKE / (K * K) * DT / PUFF;
+      let n = Math.floor(rate);
+      if ((PW.hash3(b.id * 131 + i, tick, 17) & 1023) / 1024 < rate - n) n += 1;
+      for (let k = 0; k < n * PUFF; k += 1) {
+        // (a puff's cells round where it comes out: its first, then one beside it, one over it)
+        const h = PW.hash3(b.id * 131 + i, tick, Math.floor(k / PUFF) + 5), part = k % PUFF;
+        let x, y;
+        if (s === LIT) {
+          // (lit, the smoke gathers under its ceiling first)
+          const q = 3 * (h % (r.runs.length / 3));
+          x = b.ox + r.runs[q + 1] + ((h >> 8) % (r.runs[q + 2] - r.runs[q + 1] + 1)); y = b.oy + r.by0 + ((h >> 4) & 1);
+        } else if (r.mouths.length && (h & 3) !== 0) {
+          const q = 2 * ((h >> 2) % (r.mouths.length / 2));
+          x = b.ox + r.mouths[q]; y = b.oy + r.mouths[q + 1];
+        } else if (r.top && (h & 1)) {
+          // (through the roof from the top storey)
+          x = b.ox + r.bx0 + ((h >> 4) % (r.bx1 - r.bx0 + 1)); y = b.body.top - 1;
+        } else {
+          // (out at its walls under its ceiling - a facade with no openings of its own still pours
+          // smoke from its storeys: shut in, a gothic tower's smoke never showed, seed 7)
+          x = (h >> 3) & 1 ? b.body.right + 1 : b.body.left - 1; y = b.oy + r.by0 + 1 + ((h >> 5) & 3);
+        }
+        if (part === 1) x += (h >> 13) & 1 ? 1 : -1; else if (part === 2) y -= 1;
+        for (let up = 0; up <= 3; up += 1) {
+          const yy = y - up;
+          if (x < 1 || yy < 1 || x >= W - 1 || yy >= H - 1) break;
+          const id = mat[yy * W + x] & ID_MASK;
+          if (id === M.AIR) { PW.set(world, x, yy, M.SMOKE | (2 + ((h >> 12) & 1)) << 6, { quiet: true }); break; }
+          if (!open[id]) break;
+        }
+      }
+    }
+    // An engulfed room's plume: a smoulder (PW.addSmoulder - a crater's plume, its own budget for
+    // many at once) out at its facade under its ceiling - or on the roof over the top storey - for as
+    // long as the room will burn. Cells alone, the smoke never showed: a dozen a second off a burning
+    // floor, single cells of dark grey against the night, gone in seconds - seed 7's tower.
+    // (SMOKE_ROOMS of a building's rooms vent a plume at most: every engulfed room of a block its own,
+    // ninety of them, filled the effects pool and cost a millisecond a tick to step)
+    function vent(b, f, i) {
+      if (!PW.addSmoulder) return;
+      let venting = 0;
+      for (let k = 0; k < f.st.length; k += 1) if (f.vented[k] && (f.st[k] === ENGULFED || f.st[k] === DYING)) venting += 1;
+      if (venting >= SMOKE_ROOMS) return;
+      f.vented[i] = 1;
+      const r = f.g.rooms[i], h = PW.hash3(b.id, i, 7);
+      // (a top storey's over the whole of it; a storey's out at a side a few metres wide - a crater's
+      // plume is a thin stream: a burning building's is a heavier one)
+      const secs = Math.max(4, f.fuel[i]) + R.DYING, wide = Math.max(sc(6), Math.min(sc(60), r.bx1 - r.bx0 + 1));
+      if (r.top) PW.addSmoulder(world, b.ox + ((r.bx0 + r.bx1) >> 1), b.body.top - 1, secs, wide);
+      else {
+        const side = h & 1 ? 1 : -1, x = side > 0 ? b.body.right + sci(2) : b.body.left - sci(2);
+        PW.addSmoulder(world, x, b.oy + r.by0 + 1, secs, Math.min(wide, sc(14)));
+      }
+    }
+    function roomBurns(b, f, i) {
+      const r = f.g.rooms[i], x0 = b.ox + r.bx0, x1 = b.ox + r.bx1, y0 = b.oy + r.by0, y1 = b.oy + r.by1 + 1;
+      const dose = DT;
+      const at = (u, x, y) => { const lx = Math.round(x) - b.ox, ly = Math.round(y) - b.oy; return lx >= 0 && ly >= 0 && lx < f.g.w && ly < f.g.h && f.g.map[ly * f.g.w + lx] === r.id; };
+      for (const t of world.troops || []) if (!t.dead && t.x >= x0 && t.x <= x1 + 1 && t.y >= y0 && t.y <= y1 && at(t, t.x, t.y - 1) && PW.troops && PW.troops.hurt) PW.troops.hurt(world, t, R.HURT_MAN * dose, 'fire');
+      for (const m of world.mechs || []) if (!m.dead && m.x >= x0 && m.x <= x1 && m.y >= y0 && m.y <= y1 && at(m, m.x, m.y - 1) && PW.mechs && PW.mechs.hurt) PW.mechs.hurt(world, m, R.HURT_MECH * dose, 'fire');
+      for (const t of world.tanks || []) if (!t.dead && t.x >= x0 && t.x <= x1 && t.y >= y0 && t.y <= y1 && at(t, t.x, t.y - 1) && PW.tanks && PW.tanks.hurt) PW.tanks.hurt(world, t, R.HURT_TANK * dose, 'fire');
+      // (and the men are told to get out, those by it not to walk in - see PW.troops' dodgeFall)
+      if (PW.troops && PW.troops.warnZone && (tick - f.t[i]) % 30 < EVERY) PW.troops.warnZone(world, `fire ${b.id}:${i}`, { x0: x0 - 1, x1: x1 + 1, y0, y1 }, 60);
+    }
+    // (burnt out: its walls and what was in it blackened - its back wall's paint)
+    function charRoom(b, f, i) {
+      const r = f.g.rooms[i];
+      for (let q = 0; q < r.runs.length; q += 3) for (let x = r.runs[q + 1]; x <= r.runs[q + 2]; x += 1) {
+        const wx = b.ox + x, wy = b.oy + r.runs[q];
+        const back = PW.getLayer(world, 'back', wx, wy);
+        if (back) PW.setLayer(world, 'back', wx, wy, scorched(back, 0.55));
+      }
+    }
+    // (the rooms of the buildings by an engulfed room's openings, across a gap of a few metres)
+    function acrossOf(b, f, i) {
+      const out = [], r = f.g.rooms[i];
+      for (const o of world.buildings) {
+        if (!o || o === b || !o.body || o.body.right < b.ox + r.bx0 - R.GAP || o.body.left > b.ox + r.bx1 + R.GAP) continue;
+        const g = fireOf(o);
+        if (!g) continue;
+        for (let q = 0; q < r.mouths.length; q += 2) {
+          const mx = b.ox + r.mouths[q], my = b.oy + r.mouths[q + 1];
+          for (let d = -R.GAP; d <= R.GAP; d += 1) {
+            const lx = mx + d - o.ox, ly = my - o.oy;
+            if (lx < 0 || ly < 0 || lx >= g.g.w || ly >= g.g.h) continue;
+            const j = g.g.map[ly * g.g.w + lx];
+            if (j && !out.some((p) => p[0] === o.id && p[1] === j - 1)) out.push([o.id, j - 1]);
+          }
+        }
+      }
+      return out;
+    }
+    function roomTick() {
+      if (!roomFire.size) return;
+      for (const id of [...roomFire]) {
+        const b = recordOf(id), f = b && b.body ? fireOf(b) : null;
+        if (!f) { fires.delete(id); roomFire.delete(id); continue; }
+        let keep = false, alight = 0, hot = 0;
+        for (let i = 0; i < f.st.length; i += 1) if (f.st[i] === ENGULFED || f.st[i] === DYING) hot += 1;
+        const share = hot > SMOKE_ROOMS ? SMOKE_ROOMS / hot : 1;
+        for (let i = 0; i < f.st.length; i += 1) {
+          const s = f.st[i];
+          if (s === NONE) {
+            if (f.pts[i] > 0) { if (ptsNow(f, i) < 0.01) f.pts[i] = 0; else keep = true; }
+            continue;
+          }
+          if (s === BURNT) {
+            // (burnt out till its building stands whole again a while: the crews have mended it)
+            if ((b.health ?? 1) >= 0.999 && tick - f.t[i] > ticksOf(R.RELIGHT)) { f.st[i] = NONE; f.t[i] = tick; } else keep = true;
+            continue;
+          }
+          keep = true;
+          // (ruined, its rooms go out; filled in or blown away, or under water, a room's fire is out)
+          if (b.ruined) { f.st[i] = BURNT; f.t[i] = tick; continue; }
+          if ((tick + i * 7) % 120 < EVERY) {
+            const st = roomState(b, f, i);
+            if (st.wet >= 0.1) { f.st[i] = NONE; f.pts[i] = 0; f.t[i] = tick; continue; }
+            if (st.standing < 0.5) { f.st[i] = BURNT; f.t[i] = tick; continue; }
+          }
+          const age = tick - f.t[i];
+          if (s === LIT && age >= ticksOf(R.ENGULF)) { f.st[i] = ENGULFED; f.t[i] = tick; vent(b, f, i); }
+          else if (s === ENGULFED) {
+            f.fuel[i] -= DT;
+            const fast = f.boost[i] > tick ? 0.5 : 1;
+            for (const l of f.g.rooms[i].links) {
+              const delay = ticksOf((l.kind === 'next' ? R.NEXT : l.kind === 'up' ? R.UP : R.DOWN) * fast);
+              if (age >= delay && f.st[l.to] === NONE) lightRoom(b, f, l.to, b.ox + f.g.rooms[l.to].bx0 + ((f.g.rooms[l.to].bx1 - f.g.rooms[l.to].bx0) >> 1));
+            }
+            if (age >= ticksOf(R.ACROSS * fast)) {
+              if (!f.across[i]) f.across[i] = acrossOf(b, f, i);
+              for (const [oid, j] of f.across[i]) { const o = recordOf(oid), g = o && fireOf(o); if (g && j < g.st.length && g.st[j] === NONE && !o.ruined) lightRoom(o, g, j); }
+            }
+            if (f.fuel[i] <= 0) { f.st[i] = DYING; f.t[i] = tick; }
+          } else if (s === DYING && age >= ticksOf(R.DYING)) { f.st[i] = BURNT; f.t[i] = tick; charRoom(b, f, i); continue; }
+          const now = f.st[i];
+          if (now === LIT || now === ENGULFED || now === DYING) {
+            alight += now === DYING ? 0 : 1;
+            roomHeat(b, f, i);
+            roomSmoke(b, f, i, share);
+            if (now === ENGULFED) roomBurns(b, f, i);
+          }
+        }
+        if (alight) world.fireByOwner.set(id, (world.fireByOwner.get(id) || 0) + alight);
+        if (!keep) roomFire.delete(id);
+      }
+      let lit = 0, engulfed = 0;
+      for (const id of roomFire) { const f = fires.get(id); if (f) for (const s of f.st) { if (s === LIT) lit += 1; else if (s === ENGULFED) engulfed += 1; } }
+      stats.roomsAlight = lit + engulfed; stats.roomsEngulfed = engulfed;
+    }
+
     function step(dtTicks = 1) {
       const started = performance.now();
       for (let k = 0; k < dtTicks; k += 1) {
         tick += 1;
         heatTick(tick % EVERY);
-        if (tick % EVERY === 0) burnTick();
+        if (tick % EVERY === 0) { burnTick(); roomTick(); }
       }
       stats.ms = performance.now() - started;
       return stats;
@@ -512,8 +902,100 @@
     // (the detail ladder's knob - the user's order, 2026-12-01; turned by the governor, built after
     // the game is done: hot cells' glow drawn or not. Drawing only - the heat is the same)
     const detail = { glow: true };
+    // A room's fire as drawn (drawing only: the fire is its state): the room lit up within by it, and
+    // its flames - lit, growing out from where it caught; engulfed, filling it floor to ceiling, white
+    // and yellow low, orange and red under its ceiling, ragged and flickering; tongues out of each of
+    // its openings licking up the facade a storey and a fifth high, and over the roof from the top
+    // storey; dying down, fewer and lower. A few rectangles a row and a tongue: not a cell at a time.
+    const ROOM_GLOW = 'rgba(255,120,40,0.22)';
+    function drawRooms(renderer, time) {
+      if (!roomFire.size) return;
+      const { ctx, camera, view } = renderer;
+      const z = camera.zoom, vx0 = camera.x - 4, vy0 = camera.y - 4, vx1 = camera.x + view.width / z + 4, vy1 = camera.y + view.height / z + 4;
+      const frame = Math.floor(time * 12);
+      const groups = [[], [], [], []], glows = [];
+      const put = (g, x, y, w, h) => { if (w > 0 && h > 0) groups[g].push(Math.round((x - camera.x) * z), Math.round((y - camera.y) * z), Math.max(1, Math.round(w * z)), Math.max(1, Math.round(h * z))); };
+      for (const id of roomFire) {
+        const b = recordOf(id), f = fires.get(id);
+        if (!b || !f || b.fire !== f || !b.body || b.body.right < vx0 || b.body.left > vx1) continue;
+        for (let i = 0; i < f.st.length; i += 1) {
+          const s = f.st[i];
+          if (s !== LIT && s !== ENGULFED && s !== DYING) continue;
+          const r = f.g.rooms[i], x0 = b.ox + r.bx0, x1 = b.ox + r.bx1, y0 = b.oy + r.by0, y1 = b.oy + r.by1;
+          if (x1 < vx0 || x0 > vx1 || y1 < vy0 - sc(60) || y0 > vy1) continue;
+          const age = tick - f.t[i], tall = r.by1 - r.by0 + 1;
+          const p = s === LIT ? Math.min(1, age / ticksOf(R.ENGULF)) : s === DYING ? Math.max(0, 1 - age / ticksOf(R.DYING)) : 1;
+          glows.push(x0, y0, x1 - x0 + 1, tall, p);
+          // (its flames: tongues up from its floor a couple of cells apart, each white-yellow at its
+          // root, orange, red at its tip, flickering - as tall as the room, engulfed - and the fire
+          // rolling along under its ceiling; lit, only so far out from where it caught, and low)
+          const reach = p * (r.bx1 - r.bx0 + 1), fx = b.ox + f.fx[i], gap = Math.max(2, sci(6));
+          const fl0 = b.oy + r.by1;
+          for (let q = 0; q < r.runs.length; q += 3) {
+            if (b.oy + r.runs[q] !== fl0) continue;   // (its floor row's runs)
+            let a = b.ox + r.runs[q + 1], e = b.ox + r.runs[q + 2];
+            if (s === LIT) { a = Math.max(a, Math.round(fx - reach)); e = Math.min(e, Math.round(fx + reach)); }
+            for (let x = a; x <= e; x += gap) {
+              const h = PW.hash3(x, fl0, frame + ((x * 7) & 3));
+              const ht = Math.max(1, Math.round(tall * (s === LIT ? 0.25 + 0.5 * p : s === DYING ? p : 0.7) * (0.55 + (h & 255) / 255 * 0.6)));
+              const sway = ((h >> 8) & 1 ? 1 : -1) * ((h >> 9) & 1), w = Math.max(1, gap - ((h >> 10) & 1));
+              put(0, x, fl0 - Math.round(ht * 0.35) + 1, w, Math.round(ht * 0.35));
+              put(1, x, fl0 - Math.round(ht * 0.7) + 1, w, Math.round(ht * 0.35));
+              put(2, x + sway, fl0 - ht + 1, Math.max(1, w - 1), Math.round(ht * 0.3));
+            }
+          }
+          if (s === ENGULFED || (s === DYING && p > 0.5)) {
+            const ceil = b.oy + r.by0, roll = Math.max(1, Math.round(tall * 0.22));
+            for (let q = 0; q < r.runs.length; q += 3) {
+              const y = b.oy + r.runs[q];
+              if (y > ceil + roll) continue;
+              const h = PW.hash3(x0 + q, y, frame);
+              if ((h & 7) < 2) continue;
+              const a = b.ox + r.runs[q + 1] + ((h >> 3) & 3), e = b.ox + r.runs[q + 2] - ((h >> 5) & 3);
+              put(y - ceil < roll / 2 ? 3 : 2, a, y, e - a + 1, 1);
+            }
+          }
+          if (s === LIT && p < 0.6) continue;
+          // (tongues out of its openings, up the facade)
+          const m = r.mouths, every = Math.max(1, Math.ceil(m.length / 2 / 4));
+          const tongue = tall * R.TONGUE * p;
+          for (let q = 0; q < m.length; q += 2 * every) {
+            const mx = b.ox + m[q], my = b.oy + m[q + 1], h = PW.hash3(mx, my, frame);
+            const ht = Math.round(tongue * (0.55 + (h & 255) / 255 * 0.45));
+            const sway = ((h >> 8) & 1 ? 1 : -1) * ((h >> 9) & 1);
+            put(1, mx - 1, my - Math.round(ht * 0.3), 3, Math.round(ht * 0.3) + 1);
+            put(2, mx - 1 + sway, my - Math.round(ht * 0.65), 2, Math.round(ht * 0.35));
+            put(3, mx + sway, my - ht, 1, Math.round(ht * 0.35));
+          }
+          // (and over the roof from the top storey)
+          if (s === ENGULFED && r.top) {
+            const roofY = b.body.top - 1, over = tall * R.ROOF, gapX = Math.max(2, sci(5));
+            for (let x = x0; x <= x1; x += gapX) {
+              const h = PW.hash3(x, roofY, frame), ht = Math.round(over * (0.5 + (h & 255) / 255 * 0.5));
+              put(1, x, roofY - Math.round(ht * 0.4), 2, Math.round(ht * 0.4) + 1);
+              put(2, x + ((h >> 8) & 1), roofY - Math.round(ht * 0.75), 2, Math.round(ht * 0.35));
+              put(3, x + ((h >> 9) & 1), roofY - ht, 1, Math.round(ht * 0.25));
+            }
+          }
+        }
+      }
+      if (glows.length) {
+        ctx.fillStyle = ROOM_GLOW;
+        for (let k = 0; k < glows.length; k += 5) { ctx.globalAlpha = Math.min(1, 0.4 + glows[k + 4]); ctx.fillRect(Math.round((glows[k] - camera.x) * z), Math.round((glows[k + 1] - camera.y) * z), Math.round(glows[k + 2] * z), Math.round(glows[k + 3] * z)); }
+        ctx.globalAlpha = 1;
+      }
+      for (let g = 0; g < 4; g += 1) {
+        const list = groups[g];
+        if (!list.length) continue;
+        ctx.fillStyle = FLAME_COLORS[g];
+        ctx.beginPath();
+        for (let k = 0; k < list.length; k += 4) ctx.rect(list[k], list[k + 1], list[k + 2], list[k + 3]);
+        ctx.fill();
+      }
+    }
     function draw(renderer, time) {
       if (detail.glow) glow(renderer);
+      drawRooms(renderer, time);
       if (!burning.size) return;
       const { ctx, camera, view } = renderer;
       const z = camera.zoom, size = Math.max(1, Math.round(z));
@@ -620,8 +1102,24 @@
       }
     }
 
-    return { step, draw, stats, heatDisc, igniteCell, extinguish, burning, EVERY, detail };
+    // (the room fires' own: roomsHit for a blast's - see PW.explode; light, a room lit by hand - the
+    // labs and the tests; rooms, a building's rooms as its fire sees them)
+    // (a building is asked of by its record now - a record held from before a level-up is the
+    // building's old one)
+    const now = (b) => (b && recordOf(b.id)) || b;
+    const rooms = {
+      hit: roomsHit,
+      light: (b, i, x) => { const c = now(b), f = fireOf(c); if (f && i >= 0 && i < f.st.length) lightRoom(c, f, i, x); return !!f; },
+      of: (b) => fireOf(now(b)),
+      active: roomFire, R,
+    };
+    return { step, draw, stats, heatDisc, igniteCell, extinguish, burning, EVERY, detail, rooms };
   }
 
   PW.createHeat = createHeat;
+  // (whether a building is on fire - a room of it lit or engulfed: WGM's work gate asks it - no
+  // repair, no building while it burns, Q17)
+  PW.fire = {
+    burning: (b) => { const f = b && b.fire; if (!f) return false; for (let i = 0; i < f.st.length; i += 1) if (f.st[i] === 1 || f.st[i] === 2) return true; return false; },
+  };
 })();

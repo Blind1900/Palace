@@ -50,8 +50,10 @@
   const EDGE = sc(500);         // cells from the world's end it turns about
   const ARMOUR = 60;
   const DAMAGE = { bullet: 3, cannon: 12, he: 60, ap: 60, missile: 100, rocket: 60, interceptor: 60, patriot: 100 };
-  const WARHEAD = { radius: sc(32), power: 1.4 };   // what it brings down on what it strikes (N142: the medium blast)
-  const WRECKED = { radius: sc(14), power: 1.1 };   // ... shot down, where it falls
+  // (ignite: its share of what sets a room on fire - Q17, the user's 2026-12-08: a jet's strike more
+  // than a missile's; its burning wreck the like of a rocket's)
+  const WARHEAD = { radius: sc(32), power: 1.4, ignite: 0.6 };   // what it brings down on what it strikes (N142: the medium blast)
+  const WRECKED = { radius: sc(14), power: 1.1, ignite: 0.4 };   // ... shot down, where it falls
   const G = () => PW.GRAVITY || sc(260);
   const deg = Math.PI / 180;
   const stats = { created: 0, launched: 0, boosters: 0, struck: 0, shotDown: 0, crashed: 0 };
@@ -402,7 +404,7 @@
     if (held === j) held = null;
     const W = j.down ? WRECKED : WARHEAD;
     if (j.down) stats.crashed += 1; else stats.struck += 1;
-    if (PW.explode) PW.explode(world, world.particles, { x, y, radius: W.radius, power: W.power });
+    if (PW.explode) PW.explode(world, world.particles, { x, y, radius: W.radius, power: W.power, ignite: W.ignite });
     if (world.heatSystem) world.heatSystem.heatDisc(x, y, W.radius, 800);
     // (shot down, what is left of its airframe lies there burning)
     if (j.down) wreck(world, j);
