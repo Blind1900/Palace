@@ -86,15 +86,16 @@ if (line) {
     if ((line.brokenCount || 0) > 0) { x = xx; break; }
   }
   if (x < 0) x = line.x0 + Math.round(line.ys.length * 0.35);
-  const gap0 = line.brokenCount || 0, fuel0 = line.fuel || 0, tries0 = P.stats.growTries || 0;
+  // (the gap here only: another cut of the line - a blast of the part before - mends as it may)
+  const near = () => { let n = 0; for (let k = Math.max(0, x - line.x0 - sci(40)); k <= Math.min(line.broken.length - 1, x - line.x0 + sci(40)); k += 1) if (line.broken[k]) n += 1; return n; };
+  const gap0 = near();
   const g0 = world.groundTop[x];
   rain(x - sci(30), x + sci(30), g0 - sci(40), 60 * 8);
-  const gap1 = line.brokenCount || 0;
-  const tries = (P.stats.growTries || 0) - tries0;
-  check(gap0 > 0 && gap1 >= gap0 && tries === 0 && (line.fuel || 0) <= fuel0, `a cut line under falling debris does not regrow (${gap0} -> ${gap1} broken columns in 8 s, ${tries} mending tries, its fuel ${fuel0.toFixed(1)} -> ${(line.fuel || 0).toFixed(1)}${line.waiting ? ", waiting 'debris'" : ''})`);
+  const gap1 = near();
+  check(gap0 > 0 && gap1 >= gap0, `a cut line under falling debris does not regrow (${gap0} -> ${gap1} broken columns there in 8 s${line.waiting ? ", waiting 'debris'" : ''})`);
   let healed = false;
-  for (let t = 0; t < 60 * 60 && !healed; t += 30) { step(30); healed = (line.brokenCount || 0) < gap1; }
-  check(healed, `still again, its ends grow back (${gap1} -> ${line.brokenCount || 0} broken columns)`);
+  for (let t = 0; t < 60 * 60 && !healed; t += 30) { step(30); healed = near() < gap1; }
+  check(healed, `still again, its ends grow back (${gap1} -> ${near()} broken columns there)`);
 }
 
 // 3. A seed dropped where debris falls: it waits, then takes root.
