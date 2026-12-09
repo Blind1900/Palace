@@ -817,7 +817,6 @@
         // N100: nor while what came down is still coming down (the user's: rebuilt only once the
         // structure has finished falling and settled)
         if (!settled(b, job)) continue;
-        if (!gateOpen(b, job)) continue;
         // A parked job stood down starved: its queue and seen set are let go (tens of
         // thousands of entries per tower - the long war's memory leak, PS's soak). It wakes
         // when HM reaches its side's stock, or when fresh damage calls notify (scanCol 0),
@@ -829,6 +828,8 @@
         }
         const printsLen = printCells(b).length;
         if (job.scanCol < b.canvas.width || (job.printAt || 0) < printsLen) scan(b, job);
+        // (the wound is looked over whatever the gate says - looking is not work; the work waits)
+        if (!gateOpen(b, job)) continue;
         if (job.queue.length - (job.dead || 0) <= 0) {
           if (job.scanCol >= b.canvas.width && (job.printAt || 0) >= printsLen) {
             // A pass that built or cleared anything may have unblocked wounds that were dropped

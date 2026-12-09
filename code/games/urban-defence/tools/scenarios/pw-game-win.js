@@ -46,7 +46,13 @@ let seeded = null;
 for (let k = 0; k < 14 && !seeded; k += 1) {
   const x = rx + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 80;
   const r = G.seed(m, 'left', 'capital', x);
-  if (r.ok) seeded = r.city; else checks.push(`INFO seed at ${x}: ${r.note}`);
+  if (r.ok && r.city) seeded = r.city;
+  else if (r.ok && r.queued) {
+    // (Q18, the user's yes 2026-12-09: a seed dropped where the razed town's wreck still falls waits
+    // for the dust, then takes root - looked for as it does)
+    checks.push(`INFO seed at ${x}: ${r.note}`);
+    for (let s = 0; s < 60 && !seeded; s += 1) { step(1); seeded = world.capitalGrowth.cities.find((c) => c.overRuins === capital.id && c.faction === 'left') || null; }
+  } else checks.push(`INFO seed at ${x}: ${r.note}`);
 }
 check(!!seeded && seeded.overRuins === capital.id, `the left side plants its capital over the ruins (at ${seeded ? seeded.x : 'refused'})`);
 check(m.log.some((l) => /builds over the ruins/.test(l.text)), 'everyone is told it is building over them');

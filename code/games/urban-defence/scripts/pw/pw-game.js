@@ -1167,7 +1167,13 @@
     const rules = seedRules(match, side, kind, x, opts);
     if (!rules.ok) return rules;
     const fallen = ruinsAt(match, side, x);
-    const r = eng.drop(x, kind, match.sides[side].style, side, { start: !!opts.start, overRuins: fallen ? fallen.id : undefined });
+    // (a seed that waits for the dust - Q18 - is told of when it takes root, over the ruins or not)
+    const onRoot = (city) => {
+      if (fallen) alert(match, null, `${side.toUpperCase()} builds over the ruins of capital ${fallen.id}`, side === match.human ? 'good' : 'bad', x);
+      else alert(match, side, `${side}: ${kind} seed takes root`, 'good', x);
+      void city;
+    };
+    const r = eng.drop(x, kind, match.sides[side].style, side, { start: !!opts.start, overRuins: fallen ? fallen.id : undefined, onRoot });
     if (r.ok && opts.start) return { ok: true, note: 'starting capital placed', city: r.city };
     if (r.ok && fallen && r.city) {
       r.city.overRuins = fallen.id;   // (the win's half: a capital of ours over their ruins)

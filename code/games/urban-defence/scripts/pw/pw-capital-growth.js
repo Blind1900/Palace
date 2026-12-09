@@ -1924,6 +1924,7 @@
       if (ring >= city.level + 3) { if (!city.blocked[side]) city.blocked[side] = 'upkeep'; return false; }
       // N60: the edge does not build into a fresh crater's reach
       if (nearBlast(Math.min(city.edge[side], city.edge[side] + dir * Li(320)) - Li(120), Math.max(city.edge[side], city.edge[side] + dir * Li(320)) + Li(120))) return false;
+      if (!calmSpan(Math.min(city.edge[side], city.edge[side] + dir * Li(320)), Math.max(city.edge[side], city.edge[side] + dir * Li(320)))) return false;   // Q18: its front
       const lot = { type: 'population', level: 1, age: 0, ring, side, bornLevel: city.level,
         variant: POP_LOT_VARIANTS[rand.int(0, POP_LOT_VARIANTS.length - 1)], seedN: seedN += 17, owner: 0 };
       const canvas = canvasFor(city, lot);
@@ -2226,6 +2227,7 @@
         if (lot.type !== 'population' && !(lot.type === 'military' && lot.variant === 'tower')) continue;
         if (city.blocked[lot.side] === 'edge') continue;   // pinned at the map's edge: no room to grow
         if (lot.placed && nearBlast(lot.placed.worksL, lot.placed.worksR)) continue;   // N60: never into a live collapse
+        if (lot.placed && !calmSpan(lot.placed.worksL, lot.placed.worksR)) continue;   // Q18: nor while debris moves over it
         if (stillBuilding(lot)) continue;   // N73: a tower finishes rising before it ages
         // (nor while it, or a lot its re-seat would move, is still coming down off its heap)
         // (nor while a building its re-seat would move is still going up: re-seated, a site starts
@@ -3553,10 +3555,10 @@
     };
     // THE WORK GATE (Q18, the user's yes 2026-12-09): no growth where debris moves over, in or
     // ahead of it - PS's PW.workGate over the span widened GATE_SIDE each way, from GATE_ABOVE over
-    // the highest roof or ground across it to just under the lowest. Every refusal "never into a
-    // live collapse" below asks it too (an append's front, a tower's coming of age, a level-up, a
-    // paid upgrade); the clocks keep what they have and the action is tried again. Absent the
-    // gate, always calm.
+    // the highest roof or ground across it to just under the lowest. An append asks it of its front,
+    // a tower coming of age of its own lot; the clocks keep what they have and the action is tried
+    // again. (A level-up the side PAYS for is the player's choice and is not held: the crews who
+    // raise what it re-seats are - their gate is the repair's.) Absent the gate, always calm.
     const GATE_SIDE = Li(24), GATE_ABOVE = Li(160);
     const calmSpan = (x0, x1) => {
       if (!PW.workGate) return true;
@@ -3581,7 +3583,6 @@
       return !city.waiting;
     };
     const nearBlast = (x0, x1) => {
-      if (!calmSpan(x0, x1)) return true;
       if (!world.labBlasts) return false;
       const now = world.tick || 0;
       for (const bl of world.labBlasts) {
