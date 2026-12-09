@@ -666,7 +666,7 @@
         if (b.buildFree || !world.stock) { job.pool += 1 - 1 / CELLS_PER_HM; return true; }
         // The bundle's HM tops the pool up, one unit at a time.
         const stock = world.stock && world.stock[b.side];
-        if (stock && stock.hm >= 1) { stock.hm -= 1; job.pool += 1 - 1 / CELLS_PER_HM; stats.hmFromStock += 1; return true; }
+        if (stock && stock.hm >= 1) { stock.hm -= 1; job.pool += 1 - 1 / CELLS_PER_HM; stats.hmFromStock += 1; job.drawn = (job.drawn || 0) + 1; return true; }
         stats.waiting += 1;
         return false;
       };

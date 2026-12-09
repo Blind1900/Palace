@@ -47,22 +47,26 @@ if (b) {
   let built = 0, drawn = 0, waitingSeen = false;
   const yRain = b.body.top - sci(40);
   rain(b.body.left, b.body.right, yRain, 60, () => {});
-  const mid = { restored: repair.stats.restored, fromStock: repair.stats.hmFromStock || 0 };
+  const J = () => repair.jobs.get(b.id) || {};
+  const mid = { built: J().built || 0, drawn: J().drawn || 0 };
   rain(b.body.left, b.body.right, yRain, 60 * 5, () => { const j = repair.jobs.get(b.id); if (j && j.waiting === 'debris') waitingSeen = true; });
-  built = repair.stats.restored - mid.restored; drawn = (repair.stats.hmFromStock || 0) - mid.fromStock;
+  built = (J().built || 0) - mid.built; drawn = (J().drawn || 0) - mid.drawn;
   check(waitingSeen && built === 0 && drawn === 0, `under falling debris its crews wait: ${built} cells placed, ${drawn.toFixed(1)} HM drawn in 5 s, the job ${waitingSeen ? "waiting 'debris'" : 'never waiting'}`);
   await view('wg-tower-rain', (b.body.left + b.body.right) / 2, b.ground - sci(60), 4);
   // (the rain stops: the work starts again no sooner than CALM after the last debris moved there)
   const zone = { x0: b.body.left - sci(24), y0: b.body.top - sci(160), x1: b.body.right + sci(24), y1: b.ground };
-  let resumedAt = -1, lastMove = -1;
-  const r0 = repair.stats.restored;
-  for (let t = 0; t < 60 * 20 && resumedAt < 0; t += 1) {
+  // (its OWN job's cells - the town's other crews work on meanwhile; the debris looked at the tick
+  // before the first cell, the crater's rubble slumping on for a dozen seconds or more after a blast)
+  let resumedAt = -1, lastMove = PW.debris.lastMoved(world, zone.x0, zone.y0, zone.x1, zone.y1);
+  const r0 = J().built || 0;
+  for (let t = 0; t < 60 * 60 && resumedAt < 0; t += 1) {
+    const before = PW.debris.lastMoved(world, zone.x0, zone.y0, zone.x1, zone.y1);
     pwApp.stepWorld(1);
-    lastMove = PW.debris.lastMoved(world, zone.x0, zone.y0, zone.x1, zone.y1);
-    if (repair.stats.restored > r0) resumedAt = world.tick;
+    if ((J().built || 0) > r0) { resumedAt = world.tick; lastMove = before; }
+    if (!repair.jobs.get(b.id)) break;
   }
   const still = resumedAt >= 0 ? resumedAt - lastMove : -1;
-  check(resumedAt >= 0 && still >= CALM && still <= CALM + 60 * 2, `the rain over, the work starts again ${resumedAt >= 0 ? `${(still / 60).toFixed(1)} s after the last debris moved there` : 'never in 20 s'} (the calm ${(CALM / 60).toFixed(0)} s)`);
+  check(resumedAt >= 0 && still >= CALM && still <= CALM + 60 * 2, `the rain over, the work starts again ${resumedAt >= 0 ? `${(still / 60).toFixed(1)} s after the last debris moved there` : 'never in 60 s'} (the calm ${(CALM / 60).toFixed(0)} s)`);
 }
 
 // 2. A supply line cut, debris falling into the gap: its ends hold; mended once it is still.
@@ -70,11 +74,18 @@ const P = world.pipes;
 const line = P && P.lines && P.lines.find((l) => l.side === 'left' && l.ys.length > sci(800));
 check(!!line, 'a supply line of the left side');
 if (line) {
-  const k = Math.round(line.ys.length * 0.35), x = line.x0 + k, y = line.ys[k] + 2;
   // (a purse to mend from: a starved line waits on its stock, not on the gate)
   if (world.stock && world.stock.left) world.stock.left.hm = Math.max(world.stock.left.hm || 0, 4000);
-  pwApp.explode(x, y, sci(9), 1);
-  step(60 * 2);
+  // (a stretch of open run a blast cuts - under a building's floor the bore is sleeved in its works)
+  let x = -1;
+  for (const f of [0.35, 0.3, 0.4, 0.25, 0.45, 0.5, 0.2, 0.55]) {
+    const k = Math.round(line.ys.length * f), xx = line.x0 + k;
+    if (PW.getOwner(world, xx, world.groundTop[xx]) && PW.getOwner(world, xx, world.groundTop[xx]) < 60000) continue;
+    pwApp.explode(xx, line.ys[k] + 2, sci(9), 1);
+    step(60 * 2);
+    if ((line.brokenCount || 0) > 0) { x = xx; break; }
+  }
+  if (x < 0) x = line.x0 + Math.round(line.ys.length * 0.35);
   const gap0 = line.brokenCount || 0, fuel0 = line.fuel || 0, tries0 = P.stats.growTries || 0;
   const g0 = world.groundTop[x];
   rain(x - sci(30), x + sci(30), g0 - sci(40), 60 * 8);
