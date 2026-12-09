@@ -159,6 +159,12 @@
         if (i > 0) i -= 1;   // (the merged deck may now meet its left neighbour's wedge)
       } else i += 1;
     }
+    // (a sliver at either END that carries no lot is no plate: the run's margin past its last
+    // building - a 10-column deck 10 to 65 rows under its neighbour, a head wall's cliff for
+    // nothing, the line bedded over its gallery's air: seeds 7 and 3)
+    const holds = (p) => keep.some(([l, r]) => r >= p.x0 && l <= p.x1);
+    while (trimmed.length > 1 && trimmed[0].x1 - trimmed[0].x0 < P.MIN_W && !holds(trimmed[0])) trimmed.shift();
+    while (trimmed.length > 1 && trimmed[trimmed.length - 1].x1 - trimmed[trimmed.length - 1].x0 < P.MIN_W && !holds(trimmed[trimmed.length - 1])) trimmed.pop();
     return trimmed;
   }
   // Contiguous runs of plates: a WATER split (or any true hole) parts a span into separate
@@ -393,8 +399,35 @@
     void grow;
     const rec = PW.buildingRecord(world, stamp, { ...rest, id, onPlate: record.id });
     world.buildings[id - 1] = rec;
+    // (the building's own cells are no gallery: the seal stays on the plate's air only. Left on a
+    // core vault hung into the band, its open cells were bore - a gas wall to a round - and a shot
+    // down the vault stopped short of the core, Large seed 3, pw-shots)
+    const oy = groundY - canvas.ground;
+    for (let y = 0; y < canvas.height; y += 1) {
+      const wy = oy + y;
+      if (wy < 0 || wy >= world.height) continue;
+      for (let x = 0; x < canvas.width; x += 1) {
+        const wx = worldX + x, i = y * canvas.width + x;
+        if (wx < 0 || wx >= world.width || !(canvas.mat[i] || canvas.back[i])) continue;
+        if (PW.getFlags(world, wx, wy) & PW.FLAG.HOLLOW) PW.setFlag(world, wx, wy, PW.FLAG.HOLLOW, false);
+      }
+    }
     for (let x = worldX; x < worldX + canvas.width; x += 1) PW.refreshGroundTop(world, x);
     return { record: rec, why: null };
+  }
+  // A building erased off a compound's deck gives the gallery band under it back to the plate,
+  // sealed again (its cells there were its own, unsealed, while it stood).
+  function reseal(world, record, x0, x1) {
+    if (!record || !record.plate || record.takenUp) return;
+    for (const p of record.plates || []) {
+      for (let x = Math.max(x0, p.x0); x <= Math.min(x1, p.x1); x += 1) {
+        for (let y = p.level + 1; y <= p.level + P.GALLERY_H; y += 1) {
+          if ((PW.get(world, x, y) & 63) !== M.AIR || PW.getOwner(world, x, y)) continue;
+          PW.setOwner(world, x, y, record.id);
+          PW.setFlag(world, x, y, PW.FLAG.HOLLOW, true);
+        }
+      }
+    }
   }
 
   // ---- take-up: a compound's plate lifted as a unit, the ground restored beneath ---------------
@@ -445,5 +478,5 @@
     return { ok: true, why: null };
   }
 
-  PW.plates = { P, plan, planAround, groupsOf, compoundCanvas, build, seat, takeUp, deckRow, levelUnder };
+  PW.plates = { P, plan, planAround, groupsOf, compoundCanvas, build, seat, reseal, takeUp, deckRow, levelUnder };
 })();

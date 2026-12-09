@@ -823,6 +823,7 @@
       if (lot.fill && !PW.NO_BANK_TAKEUP) takeUpBanks(lot);
       // (Q14 P2: the lot's own plate lifts as a unit, the ground restored to its natural line -
       // no leftover course, no plate-shaped pit; the building on it has just been erased)
+      if (!lot.plate && PW.plates && rec && rec.onPlate) PW.plates.reseal(world, world.buildings[rec.onPlate - 1], x0, x1);
       if (lot.plate && PW.plates) {
         const br = world.buildings[lot.owner - 1];
         if (br && br.onPlate === lot.plate) br.onPlate = null;

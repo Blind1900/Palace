@@ -591,8 +591,13 @@
       // sleeves through any works it meets: the router picks a shaft's two levels, never what
       // stands between them, and refused there the lanes broke (seed 7's 289-row shaft down
       // through a building's floors).
-      if ((spanAt(x, y) && structural[id])
-        || (through && (structural[id] || (buildingOwned(x, y) && !terrain[id])) && id !== M.CORE)) {
+      // (a PLATE's pier, deck or body is engineered ground, built for the lanes to run in: the bore
+      // cuts it as it cuts the ground. Sleeved like a building's frame, a riser meeting a pier kept
+      // the pier's concrete in its lanes - three lanes squeezed to one open column, Large seed 3)
+      const plateOwner = PW.getOwner(world, x, y), plateRec = plateOwner && plateOwner < 60000 && world.buildings && world.buildings[plateOwner - 1];
+      const plateCell = !!(plateRec && plateRec.plate) && id !== M.CORE;
+      if (!plateCell && ((spanAt(x, y) && structural[id])
+        || (through && (structural[id] || (buildingOwned(x, y) && !terrain[id])) && id !== M.CORE))) {
         PW.setLayer(world, 'paint', x, y, rgb(color));
         PW.setFlag(world, x, y, FLAG.FIXTURE);
         return true;
@@ -608,7 +613,7 @@
       // (ore the route could not see - a stringer vein a few cells thick, missed between its
       // samples - is cut through by the bore like the ground round it: refused, it stood in the
       // lanes as cut cells, Large world seed 3. The router still steers clear of real lodes.)
-      if (!terrain[id] && id !== M.PIPE && id !== M.ASPHALT && id !== M.ROADBED && id !== M.ORE) return false;
+      if (!plateCell && !terrain[id] && id !== M.PIPE && id !== M.ASPHALT && id !== M.ROADBED && id !== M.ORE) return false;
       // N38 part 4: with the cavity on, a lane row in the ground is REAL space - the tube is
       // terrain, not deco. The lane's ribbed colour becomes the back wall behind the channel.
       if (PW.PIPE_CAVITY && !solid && inside && isLane(row)) {
