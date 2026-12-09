@@ -1581,6 +1581,10 @@
     // free soil grades to the comb's line, mounds cut, dips filled, skin re-laid.)
     for (const b of bs) {
       if (!b.body || b.body.right - b.body.left < Li(12)) continue;
+      // (a building seated on a plate stands on the deck, its yard already dead flat: the comb read
+      // through its core vaults' open grating to the ground under them and filled the vaults with
+      // soil - their foundation lost, the cores breached at once, Large seed 11)
+      if (b.onPlate) continue;
       const xs = [], free = [], cur = [];
       for (let x2 = Math.max(Li(4), b.body.left + 1); x2 < Math.min(world.width - Li(5), b.body.right); x2 += 1) {
         const g = world.groundTop[x2];

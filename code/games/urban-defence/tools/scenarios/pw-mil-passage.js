@@ -21,6 +21,10 @@ const sci = (n) => (K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs
 // At the old scale the trooper is 25 rows, so the same bar reads 26 there.
 const H_STAND = K === 1 ? 26 : 9;
 const H_LOOK = H_STAND;   // (the look margin is IN the bar now - no separate note tier)
+// (the user's YES, 2026-12-09, Large-sweep question C: the walking row may sit up to one step-up
+// over the floor line - a man steps a one-row masonry course without a thought; Large seed 3's
+// fortress #10 had one at 5835 with 29 clear rows over it. The standing bar is unchanged.)
+const STEP = (PW.troops && PW.troops.STEP_UP) || (K === 1 ? 11 : 6);
 
 const gas = (id) => (PW.mat.phase ? PW.mat.phase[id] <= PW.PHASE.GAS : id === 0);
 const gapsAt = (x, y0, y1) => {
@@ -44,7 +48,7 @@ for (const rec of world.buildings) {
   // The route is the GROUND FLOOR'S OWN LINE (streets run through the ground floors; a man
   // walks the floor, never an attic): a column passes when a gap of >= H_STAND rows CONTAINS
   // its floor line's walking row - or its ground line's, under a platform's open undercroft.
-  let stuckAt = null, lowAt = null;
+  let stuckAt = null, lowAt = null, stepAt = null, stepRows = 0;
   for (let x = L; x <= R; x += 1) {
     if (gateCols.has(x)) continue;   // the own side passes a gate span at full height
     const fl = PW.foundations.floorLineAt ? PW.foundations.floorLineAt(rec, x) : rec.ground;
@@ -53,7 +57,15 @@ for (const rec of world.buildings) {
     const y0 = Math.min(fl, gt) - sci(60), y1 = Math.max(fl, gt) + sci(4);
     const gaps = gapsAt(x, Math.max(3, y0), Math.min(world.height - 3, y1));
     const walkRows = [fl - 1, gt - 1];
-    const fits = gaps.filter((g) => g[2] >= H_STAND && walkRows.some((r) => g[0] <= r && r <= g[1]));
+    let fits = gaps.filter((g) => g[2] >= H_STAND && walkRows.some((r) => g[0] <= r && r <= g[1]));
+    if (!fits.length) {
+      // (a step up onto a course over the floor line: the gap's floor within one step-up of it)
+      fits = gaps.filter((g) => g[2] >= H_STAND && g[1] < fl - 1 && g[1] >= fl - 1 - STEP);
+      if (fits.length) {
+        const up = fl - 1 - Math.max(...fits.map((g) => g[1]));
+        if (up > stepRows) { stepRows = up; stepAt = x; }
+      }
+    }
     if (!fits.length) {
       if (stuckAt === null) {
         stuckAt = x;
@@ -69,7 +81,7 @@ for (const rec of world.buildings) {
     check(false, `${tag}: no standing route - stuck at ${stuckAt} (no >= ${H_STAND}-row gap chains there, and no gate span covers it)`);
     await view(`mil-passage-stuck-${rec.id}`, stuckAt, world.groundTop[stuckAt] - sci(16), 5);
   } else {
-    check(true, `${tag}: a standing route crosses (gates cover ${[...gateCols].filter((x) => x >= L && x <= R).length} columns)`);
+    check(true, `${tag}: a standing route crosses (gates cover ${[...gateCols].filter((x) => x >= L && x <= R).length} columns${stepAt !== null ? `; a step of ${stepRows} row${stepRows > 1 ? 's' : ''} up over the floor line at ${stepAt}, within the man's ${STEP}-row step-up` : ''})`);
     if (lowAt !== null) { lookNotes += 1; info(`${tag}: LOOK note - clearance of exactly ${H_STAND} at ${lowAt} (PS's < ${H_LOOK} flag)`); }
   }
 }

@@ -119,6 +119,9 @@
     // THROUGH the gap instead of into a lot's first columns)
     for (let i = 0; i + 1 < out.length; i += 1) {
       const A = out[i], B = out[i + 1];
+      // (each pair judged on its levels as they stand NOW: the pair before may have moved A's
+      // start, and a stale level sent seed 7's one-row wedge the wrong way, into the base's lot)
+      A.level = topOf(A.x0, A.x1) - 1; B.level = topOf(B.x0, B.x1) - 1;
       if (B.level > A.level) {
         // B lower: its wedge runs right from its x0 - start B at the gap's start
         const prevRight = Math.max(A.x0 + Li(8), ...keep.filter(([, r]) => r < B.x0 && r >= A.x0).map(([, r]) => r + 1));
@@ -133,12 +136,30 @@
     // (water splits from the free plan stay splits: a piece crossing a gap of the free plan is
     // trimmed back to the free plan's covered columns)
     const covered = (x) => free.some((p) => x >= p.x0 && x <= p.x1);
-    return out.map((p) => {
+    const trimmed = out.map((p) => {
       let a = p.x0, b = p.x1;
       while (a <= b && !covered(a)) a += 1;
       while (b >= a && !covered(b)) b -= 1;
       return { ...p, x0: a, x1: b };
-    }).filter((p) => p.x1 - p.x0 >= Li(8));
+    }).filter((p) => p.x1 - p.x0 >= Li(8)).map((p) => ({ ...p, level: topOf(p.x0, p.x1) - 1 }));
+    // (a joint whose wedge would still run into a lot's body - no gap wide enough on the lower
+    // side - is no joint: the two become ONE deck at the higher level, the lower ground filled
+    // or piered up to it. A body never lies across a wedge, so it always seats.)
+    const wedgeHits = (A, B) => {
+      const d = Math.abs(A.level - B.level);
+      if (!d) return false;
+      const w0 = B.level > A.level ? B.x0 : A.x1 - d, w1 = B.level > A.level ? B.x0 + d : A.x1;
+      return keep.some(([l, r]) => w1 >= l && w0 <= r);
+    };
+    for (let i = 0; i + 1 < trimmed.length;) {
+      const A = trimmed[i], B = trimmed[i + 1];
+      if (B.x0 - A.x1 <= 1 && wedgeHits(A, B)) {
+        A.x1 = B.x1; A.level = Math.min(A.level, B.level);
+        trimmed.splice(i + 1, 1);
+        if (i > 0) i -= 1;   // (the merged deck may now meet its left neighbour's wedge)
+      } else i += 1;
+    }
+    return trimmed;
   }
   // Contiguous runs of plates: a WATER split (or any true hole) parts a span into separate
   // compounds - each gets its own record, head walls and edge ramps.
@@ -255,7 +276,14 @@
     // a non-contiguous span builds one compound PER contiguous group
     const groups = groupsOf(plates);
     if (groups.length > 1) return groups.map((g2) => build(world, g2)).flat();
-    plates = groups[0];
+    // (each deck on the ground as it stands NOW: a compound built before it in the same span ramps
+    // its edge out over these columns - Large seed 3, a mountain post's pieces 4 columns apart,
+    // the ramp left the next deck 24 rows under the ground and its canvas a negative height)
+    plates = groups[0].map((p) => {
+      let t = Infinity;
+      for (let x = p.x0; x <= p.x1; x += 1) t = Math.min(t, world.groundTop[x]);
+      return t - 1 < p.level ? { ...p, level: t - 1 } : p;
+    });
     const Q = { quiet: true };
     const id = world.buildings.length + 1;
     const c = compoundCanvas(world, plates);

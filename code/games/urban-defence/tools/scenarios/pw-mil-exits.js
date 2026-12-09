@@ -171,7 +171,30 @@ check(capRec && capRec.type !== 'military' && !fromCap.ok, `nothing deploys from
 // 6. Hulls: refused while the base has no road tunnel through.
 const tk = G.wayOut(m, rec(), 'tank');
 const road = (world.roadTunnels || []).some((t) => t.done && t.side === 'left');
-check(road || !tk.ok, `a tank waits for the road tunnel (${tk.ok ? 'it has a way' : tk.why})`);
+// (the user's YES, 2026-12-09, Large-sweep question D: a base low on its mountain's flank - a slope
+// a 70-degree hull drives - has a real way for a tank before any road tunnel; Large seed 11's sat
+// 37 rows over the foot. Then a tank must REALLY drive out: the base raised to level 2, the
+// level tanks need, one deployed and driven to the open ground on the front, as the trooper was.)
+if (tk.ok && !road) {
+  while (base.level < 2) eng._levelUp(base);
+  for (let s = 0; s < 240 && !built(base); s += 1) secs(1);
+  const purse = { ...world.stock.left };
+  world.stock.left.hm = Math.max(world.stock.left.hm || 0, 8000); world.stock.left.sm = Math.max(world.stock.left.sm || 0, 4000);
+  const tw = G.wayOut(m, rec(), 'tank');
+  const can = G.canDeploy(m, 'left', 'tank', rec());
+  const td = can.ok ? G.deploy(m, 'left', 'tank', rec()) : { ok: false, note: can.note };
+  let drove = false, at = '-';
+  if (td.ok) {
+    const u = td.unit, goal = tw.goal || tk.goal;
+    for (let s = 0; s < 120 && goal && Math.abs(u.x - goal.x) > sci(40) && !u.dead; s += 1) secs(1);
+    drove = !u.dead && !!goal && Math.abs(u.x - goal.x) <= sci(60) && rel[Math.round(u.x)] <= 0.2;
+    at = `deployed at ${Math.round(td.unit.x)}, now at ${Math.round(u.x)},${Math.round(u.y)}, the goal ${goal ? goal.x : '-'}, relief ${rel[Math.round(u.x)].toFixed(2)}`;
+    await view('n130-tank-drives-out', u.x, u.y - sci(30), 4);
+    u.dead = true;
+  }
+  Object.assign(world.stock.left, purse);
+  check(drove, `a tank waits for the road tunnel - or, its base's flank a slope a hull drives, really drives out to the front (no road tunnel yet; level ${base.level}; ${td.ok ? at : td.note})`);
+} else check(road || !tk.ok, `a tank waits for the road tunnel (${tk.ok ? 'it has a way' : tk.why})`);
 // 7. Its tunnels joined to the capital's (the capital's shaft comes at level 3).
 while (start.level < 3) eng._levelUp(start);
 for (let s = 0; s < 900 && !(sh && sh.link && sh.link.end); s += 1) secs(1);
