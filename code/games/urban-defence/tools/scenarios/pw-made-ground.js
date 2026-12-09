@@ -129,11 +129,22 @@ if (asian) {
     for (let d = sci(4); d < sci(11); d += 1) if ((PW.get(world, x, g + d) & 63) !== M.FILL) return false;
     return true;
   };
-  let streets = 0, built = 0;
+  // (the user's yes, 2026-12-08: on a PLATE the street stands on the plate's deck - tread plate on
+  // a structural slab - which takes the base course's place; a plate's street column counts, and
+  // the deck under it is its base)
+  const plateUnder = (x, g) => {
+    for (let d = 0; d < sci(11); d += 1) {
+      const o = PW.getOwner(world, x, g + d);
+      if (o > 0 && world.buildings[o - 1] && world.buildings[o - 1].plate) return true;
+    }
+    return false;
+  };
+  let streets = 0, built = 0, onDeck = 0;
   for (const s of world.settlements) {
     for (let x = s.streetLeft + sci(10); x < s.streetRight - sci(10); x += sci(7)) {
       const g = world.groundTop[x];
       if (!(PW.getFlags(world, x, g) & PW.FLAG.ROAD)) continue;
+      if (plateUnder(x, g)) { streets += 1; built += 1; onDeck += 1; continue; }
       // (a column someone's work crosses - a bed's gallery, the god-metal skirt a lot runs out
       // under the later street - carries that work in place of the courses)
       let owned = false;
@@ -143,7 +154,7 @@ if (asian) {
       if (coursed(x)) built += 1;
     }
   }
-  check(streets > 50 && built >= streets * 0.9, `town streets stand on a base course and sub-base (${built}/${streets} columns)`);
+  check(streets > 50 && built >= streets * 0.9, `town streets stand on a base course and sub-base (${built}/${streets} columns${onDeck ? `, ${onDeck} of them on a plate's deck` : ''})`);
   // A road laid across open, level ground (as a town lays one when it spreads).
   let rx = null;
   // (wild land: away from every site, natural turf or topsoil on top)

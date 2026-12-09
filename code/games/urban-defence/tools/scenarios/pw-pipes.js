@@ -69,7 +69,7 @@ check(wisps > sci(20), `black tendril wisps wrap the casing (${wisps} ink cells 
 for (const s of world.settlements) {
   const line = pipes.lines.find((l) => l.settlement === s);
   if (!line) continue;
-  let columns = 0, soilLeft = 0, bedded = 0;
+  let columns = 0, soilLeft = 0, bedded = 0, plateCols = 0;
   const ends = (s.madeGround && s.madeGround.ends) || [];
   for (let x = s.streetLeft + sci(9); x <= s.streetRight - sci(9); x += sci(9)) {
     const g = world.groundTop[x];
@@ -94,10 +94,17 @@ for (const s of world.settlements) {
     // buried masonry wing is the building's own, not the street's: three such columns
     // held the eternal cells, nineteen then twelve, while five engine fixes hunted
     // writers who had never written them.)
-    let ownedCol = false;
-    for (let y = g + sci(4); y < top - BED && !ownedCol; y += 1) { const o = PW.getOwner(world, x, y); ownedCol = o > 0 && o < 50000; }
+    // (the user's yes, 2026-12-08: under a PLATE the street's ground is the plate - its deck and
+    // fill are built ground over the line, so a plate's column is judged, not skipped)
+    let ownedCol = false, plateCol = false;
+    for (let y = g + sci(4); y < top - BED && !ownedCol; y += 1) {
+      const o = PW.getOwner(world, x, y);
+      if (o > 0 && o < 50000 && world.buildings[o - 1] && world.buildings[o - 1].plate) { plateCol = true; continue; }
+      ownedCol = o > 0 && o < 50000;
+    }
     if (ownedCol) continue;
     columns += 1;
+    if (plateCol) plateCols += 1;
     for (let y = g + sci(4); y < top - BED; y += 1) if (NATURAL.includes(id(x, y)) && !PW.getOwner(world, x, y)) soilLeft += 1;
     // Properly bedded: inside the made ground with made ground running on below - or sleeved
     // through the building's own foundation gallery between its cores (the god's concrete, F2).
@@ -113,11 +120,12 @@ for (const s of world.settlements) {
     const overId = id(x, top - OVER), overBuilt = MADE.includes(overId) || overId === M.PIPE
       || [M.FOUNDATION, M.STEEL, M.REINFORCED, M.CONCRETE, M.BRICK, M.MASONRY, M.TILE].includes(overId);
     const belowSolid = [1, 2, 3].every((k) => { const i = id(x, bottom + sci(k)); return !PW.mat.open[i] && i !== M.WATER; });
-    if (gift(top - OVER) || gift(bottom + 1)) bedded += 1;
+    if (plateCol && belowSolid) bedded += 1;   // (the plate's deck is the line's built cover - the user's yes)
+    else if (gift(top - OVER) || gift(bottom + 1)) bedded += 1;
     else if (overBuilt && belowSolid) bedded += 1;
   }
-  check(columns >= 3 && soilLeft <= sci(8), `${s.side}@${s.site.x0} (${s.style}): made ground fills the street's ground over the bundle (${columns} columns, ${soilLeft} natural cells left)`);
-  check(columns > 0 && bedded >= columns * 0.9, `${s.side}@${s.site.x0}: the bundle is bedded inside the made ground, which runs on below it (${bedded}/${columns} columns)`);
+  check(columns >= 3 && soilLeft <= sci(8), `${s.side}@${s.site.x0} (${s.style}): made ground fills the street's ground over the bundle (${columns} columns, ${plateCols} of them under a plate's deck, ${soilLeft} natural cells left)`);
+  check(columns > 0 && bedded >= columns * 0.9, `${s.side}@${s.site.x0}: the bundle is bedded inside the made ground, which runs on below it (${bedded}/${columns} columns${plateCols ? `, ${plateCols} under a plate's deck` : ''})`);
 }
 // The bundle runs in smooth curves (judged clear of the core approaches, which step on purpose).
 let notches = 0, runs = 0;
