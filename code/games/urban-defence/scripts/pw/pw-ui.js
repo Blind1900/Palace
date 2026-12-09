@@ -522,7 +522,7 @@
       // (N115: the test's opening - the capital seed in hand is the side's starting capital)
       const first = match.phase === 'placing' && kind === 'capital';
       const r = first ? PW.game.placeStart(match, match.human, p.x) : PW.game.seed(match, match.human, kind, p.x);
-      if (PW.notify) PW.notify.flash(r.ok ? (first ? 'Your starting capital is placed' : `${kind} seed planted`) : `Seed refused: ${r.note}`, r.ok ? 'good' : 'bad', 2.5);
+      if (PW.notify) PW.notify.flash(r.ok ? (first ? 'Your starting capital is placed' : r.queued ? `${kind} seed waits for the dust to settle` : `${kind} seed planted`) : `Seed refused: ${r.note}`, r.ok ? 'good' : 'bad', 2.5);
       if (r.ok) setTool('select');
       return true;
     }

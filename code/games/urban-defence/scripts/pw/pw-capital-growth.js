@@ -1226,6 +1226,9 @@
           br.off = null;
         }
         if (!near) continue;   // (no town beside it: it waits, broken or half built)
+        // (Q18: nor while debris moves over the span - laying and mending wait for the calm)
+        if (!calmSpan(br.x0, br.x1)) { br.waiting = 'debris'; continue; }
+        br.waiting = null;
         const alive = br.cores.filter(coreAlive);
         if (!alive.length) { plantMiniCores(br); continue; }
         // from each living core's end inward, the first missing columns
@@ -1524,11 +1527,24 @@
       const worldX = Math.round(x - canvas.body.left - bodyWidth(canvas) / 2);
       const m = PW.foundations.measure(world, canvas, worldX, style);
       if (!m) return { ok: false, note: 'ground too steep for a seed', canvas, worldX };
+      if (!start && !calmSpan(x - Li(120), x + Li(120))) return { ok: true, note: 'waiting: debris - it takes root when the ground is still', canvas, worldX, floor: m.plan.G, waiting: 'debris' };
       return { ok: true, note: '', canvas, worldX, floor: m.plan.G };
     }
     // (opts.start - N115's gameplay test: a side's STARTING capital, its main the core bunker - the
     // orb in its pit under the floating armoured block - standing fixed as a home town's does, the
     // rings growing round it; a later capital's main is the capital building, as ever)
+    const waitingSeeds = [];
+    // (the waiting seeds, looked at twice a second: one whose ground is still takes root - or is
+    // let go if the world changed under it and it is refused now)
+    function stepSeeds() {
+      for (let i = 0; i < waitingSeeds.length; i += 1) {
+        const q = waitingSeeds[i];
+        if (!calmSpan(q.x - Li(120), q.x + Li(120))) continue;
+        waitingSeeds.splice(i, 1); i -= 1;
+        const r = drop(q.x, q.kind, q.style, q.faction, { ...q.opts, fromQueue: true });
+        if (r && r.city && q.opts.onRoot) q.opts.onRoot(r.city);
+      }
+    }
     function drop(xIn, kind, style, faction, opts = {}) {
       const x = Math.round(xIn);
       if (x < Li(120) || x > world.width - Li(120)) return { ok: false, note: 'off the map' };
@@ -1561,6 +1577,13 @@
         if (!farmish) for (const o of cities) if (o.kind === 'farm' && Math.abs(o.x - x) < Li(700)) farmish = true;
         setting = nearMtn && nearMtn.kind === 'mountain' ? 'mountain' : farmish ? 'farm' : 'urban';
       }
+      // THE WORK GATE (Q18): a seed dropped where debris still moves WAITS - queued, the player's click
+      // kept - and takes root once the ground round it has been still a while (stepSeeds). A side's
+      // starting capital is the match's opening and never waits.
+      if (!opts.start && !opts.fromQueue && !calmSpan(x - Li(120), x + Li(120))) {
+        waitingSeeds.push({ x, kind, style, faction, opts: { ...opts } });
+        return { ok: true, queued: true, note: 'waiting: debris - it takes root when the ground is still' };
+      }
       const city = { id: cities.length + 1, kind, style, x, setting, faction: faction || null, level: 1, clock: 0, actions: 0,
         appendClock: { left: APPEND_EVERY, right: APPEND_EVERY },   // the first rings come at once
         infillClock: 0,
@@ -1583,6 +1606,7 @@
         return { ok: false, note: 'ground too steep for a seed' };
       }
       if (start) { main.fixed = true; city.start = true; }
+      if (opts.overRuins) city.overRuins = opts.overRuins;
       city.main = main;
       city.capEdge = { left: main.placed.worksL - Li(2), right: main.placed.worksR + Li(2) };
       city.edge = { left: city.capEdge.left, right: city.capEdge.right };
@@ -3485,12 +3509,13 @@
           if (tryAppend(city, s)) { city.appendClock[s] = 0; return true; }
           city.appendClock[s] = APPEND_EVERY * 0.6;   // blocked: look again a little later
         }
-        if (city.infillClock >= INFILL_EVERY) {       // N51: the town fills its gaps as it grows
+        if (city.infillClock >= INFILL_EVERY && calmCity(city)) {       // N51: the town fills its gaps as it grows
           city.infillClock = 0;
           if (tryInfill(city)) return true;
         }
         return false;
       }
+      if (city.kind !== 'capital' && !calmCity(city)) return false;
       if (city.kind === 'farm') {
         if (city.actions % 5 === 4) {
           if (!manual && city.level < 7 && city.actions % 10 === 9 && pay(city, 'level')) return farmLevelUp(city);   // N69 cap; N4 paid; N116 by hand in a match
@@ -3526,7 +3551,37 @@
       }
       return false;
     };
+    // THE WORK GATE (Q18, the user's yes 2026-12-09): no growth where debris moves over, in or
+    // ahead of it - PS's PW.workGate over the span widened GATE_SIDE each way, from GATE_ABOVE over
+    // the highest roof or ground across it to just under the lowest. Every refusal "never into a
+    // live collapse" below asks it too (an append's front, a tower's coming of age, a level-up, a
+    // paid upgrade); the clocks keep what they have and the action is tried again. Absent the
+    // gate, always calm.
+    const GATE_SIDE = Li(24), GATE_ABOVE = Li(160);
+    const calmSpan = (x0, x1) => {
+      if (!PW.workGate) return true;
+      const a = Math.max(0, Math.round(Math.min(x0, x1)) - GATE_SIDE), z = Math.min(world.width - 1, Math.round(Math.max(x0, x1)) + GATE_SIDE);
+      let top = Infinity, bot = -Infinity;
+      for (let x = a; x <= z; x += Li(8)) { const g = world.groundTop[x]; if (g < top) top = g; if (g > bot) bot = g; }
+      if (!Number.isFinite(top)) return true;
+      const g = PW.workGate(world, { x0: a, y0: Math.max(0, top - GATE_ABOVE), x1: z, y1: Math.min(world.height - 1, bot + Li(24)) });
+      return !g || g.open;
+    };
+    // (a city's whole span, looked at once a half second for the work that may land anywhere in it -
+    // infill, joints, wings, a farm's fields, a base's outbuildings)
+    const calmCity = (city) => {
+      const t = world.tick || 0;
+      if (city.gateAt !== undefined && t < city.gateAt) return !city.waiting;
+      city.gateAt = t + 30;
+      const es = [city.edge, city.fieldEdge].filter(Boolean);
+      if (!es.length) return true;
+      const l = Math.min(...es.map((e) => e.left));
+      const r = Math.max(...es.map((e) => e.right));
+      city.waiting = calmSpan(l, r) ? null : 'debris';
+      return !city.waiting;
+    };
     const nearBlast = (x0, x1) => {
+      if (!calmSpan(x0, x1)) return true;
       if (!world.labBlasts) return false;
       const now = world.tick || 0;
       for (const bl of world.labBlasts) {
@@ -4013,6 +4068,7 @@
       stepTick += 1;
       if (stepTick % 30 === 0) for (const city of cities) stepBridges(city);   // N56
       if (stepTick % 30 === 15) stepBridgeWorks();   // N136: built and mended by their mini cores
+      if (stepTick % 30 === 7 && waitingSeeds.length) stepSeeds();   // Q18: seeds waiting for the dust
       if (stepTick % 60 === 17 && !PW.NO_FARM_WATER) stepWells();   // N136
       const storm = stormy();
       const heavyMax = storm ? 0 : (world.particles && world.particles.count > 60 ? 1 : 3);   // (matter only: the old 1500 of both - 82% of a storm against 98%)
@@ -4042,7 +4098,7 @@
         if ((stepTick + city.id) % 60 === 0) clearLogs(city);   // N120
         laneKeep(city);   // N141: the lane keeps itself (self-gated on PW.NO_LANE_BANK)
         city.jointClock += gdt;
-        if (city.jointClock >= JOINT_EVERY) {   // N58: close neighbours join through a merge point
+        if (city.jointClock >= JOINT_EVERY && calmCity(city)) {   // N58: close neighbours join through a merge point
           city.jointClock = 0;
           if (heavy < heavyMax && tryJoint(city)) heavy += 1;
         }
@@ -4053,8 +4109,8 @@
         }
         if (city.clock > GROW_EVERY * 4) city.clock = GROW_EVERY * 4;
         if (city.kind === 'capital' && heavy < heavyMax && ageLots(city)) heavy += 1;
-        if (city.kind === 'capital' && heavy < heavyMax && mendWingRunways(city)) heavy += 1;
-        if (city.kind === 'capital' && heavy < heavyMax && weldWings(city)) heavy += 1;
+        if (city.kind === 'capital' && heavy < heavyMax && calmCity(city) && mendWingRunways(city)) heavy += 1;
+        if (city.kind === 'capital' && heavy < heavyMax && calmCity(city) && weldWings(city)) heavy += 1;
       }
       for (let i = flashes.length - 1; i >= 0; i -= 1) { flashes[i].age += 1 / 60; if (flashes[i].age > 0.9) flashes.splice(i, 1); }
     }
@@ -4117,6 +4173,7 @@
       upgrade, topLevel,   // N116: a level bought by the city's side
       GROW_SECS,           // N122: how long a match's seed building takes to grow, by kind
       canDrop,             // N120/N112: would a seed take here - and the building that would stand
+      waitingSeeds: () => waitingSeeds,   // Q18: seeds dropped while debris moved, waiting to take root
       get manual() { return manual; }, set manual(v) { manual = !!v; },
       get factionFacing() { return factionFacing; }, set factionFacing(v) { factionFacing = !!v; } };
     world.capitalGrowth = api;     // N2: vision reads the engine's cities off the world

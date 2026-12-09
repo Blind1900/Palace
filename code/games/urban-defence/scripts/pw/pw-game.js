@@ -1167,13 +1167,13 @@
     const rules = seedRules(match, side, kind, x, opts);
     if (!rules.ok) return rules;
     const fallen = ruinsAt(match, side, x);
-    const r = eng.drop(x, kind, match.sides[side].style, side, { start: !!opts.start });
+    const r = eng.drop(x, kind, match.sides[side].style, side, { start: !!opts.start, overRuins: fallen ? fallen.id : undefined });
     if (r.ok && opts.start) return { ok: true, note: 'starting capital placed', city: r.city };
     if (r.ok && fallen && r.city) {
       r.city.overRuins = fallen.id;   // (the win's half: a capital of ours over their ruins)
       alert(match, null, `${side.toUpperCase()} builds over the ruins of capital ${fallen.id}`, side === match.human ? 'good' : 'bad', x);
-    } else if (r.ok) alert(match, side, `${side}: ${kind} seed planted`, 'good', x);
-    return r.ok ? { ok: true, note: `${kind} planted`, city: r.city } : { ok: false, note: r.note || 'refused' };
+    } else if (r.ok) alert(match, side, r.queued ? `${side}: ${kind} seed waits for the dust to settle` : `${side}: ${kind} seed planted`, 'good', x);
+    return r.ok ? { ok: true, note: r.queued ? `${kind} waiting: debris` : `${kind} planted`, city: r.city, queued: !!r.queued } : { ok: false, note: r.note || 'refused' };
   }
 
   PW.game = { create, step, alert, takeOver, handBack, purse, frontOf, seed, ownerOf, other, SIDES,

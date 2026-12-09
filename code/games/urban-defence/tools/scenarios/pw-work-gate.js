@@ -1,0 +1,110 @@
+// Q18 (the user's yes, 2026-12-09) - THE WORK GATE, WGM's half: what builds pauses while debris
+// moves over it, in it or ahead of it, and resumes once the ground there has been still a while
+// (PS's PW.debris and PW.workGate, CALM 5 s). Run with --params=seed=N&det=1.
+// 1. a wounded tower under falling debris: no cell placed, no HM drawn, the job shows 'debris';
+//    the work starts again no sooner than CALM after the last debris stops, and not long after;
+// 2. a cut supply line under falling debris: its ends keep their gap, no HM drawn for it; mended after;
+// 3. a seed dropped where debris falls waits, then takes root once the ground is still.
+const { world } = pwApp;
+const { M } = PW;
+const checks = [];
+const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
+const info = (t) => checks.push(`INFO ${t}`);
+const shots = [];
+const view = async (name, x, y, z) => { pwApp.focus(x, y, z); for (let t = 0; t < 6; t += 1) await sleep(100); shots.push(await shot(name)); };
+const K = (PW.SCALE && PW.SCALE.k) || 1;
+const sci = (n) => (K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / K)));
+const area = (n) => (K === 1 ? n : Math.max(1, Math.round(n / (K * K))));
+const repair = world.repair;
+check(!!PW.workGate && !!PW.debris, `the work gate is in (PW.workGate ${!!PW.workGate}, PW.debris ${!!PW.debris})`);
+if (!PW.workGate || !PW.debris) return { checks };
+const CALM = (PW.debris.CALM || 5) * 60;
+const step = (n) => { for (let t = 0; t < n; t += 1) pwApp.stepWorld(1); };
+// (debris poured from a row over a span, a few grains a tick - it falls and heaps as rubble does)
+const rain = (x0, x1, y, ticks, each) => {
+  for (let t = 0; t < ticks; t += 1) {
+    for (let k = 0; k < 3; k += 1) {
+      const x = x0 + ((t * 7 + k * 13) % Math.max(1, x1 - x0));
+      if ((PW.get(world, x, y) & 63) === M.AIR) PW.set(world, x, y, M.DEBRIS);
+    }
+    pwApp.stepWorld(1);
+    if (each) each(t);
+  }
+};
+
+// 1. A tower, wounded and at rest: the crews at work; then debris rains on it.
+const b = world.buildings.filter((q) => q && q.type === 'population' && (q.side === 'left' || q.faction === 'left') && !q.ruined)
+  .sort((p, q) => (p.ground - p.body.top) - (q.ground - q.body.top))[0];
+check(!!b, 'a standing tower of the left side');
+if (b) {
+  const holeY = b.ground - sci(30) - ((b.canvas && b.canvas.meta && b.canvas.meta.hallRaise) || 0);
+  pwApp.explode(b.body.left + sci(10), holeY, sci(11), 1);
+  for (let w = 0; w < 60 * 30 && !((repair.jobs.get(b.id) || {}).calm && !(repair.jobs.get(b.id) || {}).waiting); w += 10) step(10);
+  step(60);
+  const stock = world.stock && world.stock[b.side || b.faction];
+  const before = { restored: repair.stats.restored, hm: stock ? stock.hm : 0, fromStock: repair.stats.hmFromStock || 0 };
+  // (the rain's first second lets the gate see it: from then on nothing may be built)
+  let built = 0, drawn = 0, waitingSeen = false;
+  const yRain = b.body.top - sci(40);
+  rain(b.body.left, b.body.right, yRain, 60, () => {});
+  const mid = { restored: repair.stats.restored, fromStock: repair.stats.hmFromStock || 0 };
+  rain(b.body.left, b.body.right, yRain, 60 * 5, () => { const j = repair.jobs.get(b.id); if (j && j.waiting === 'debris') waitingSeen = true; });
+  built = repair.stats.restored - mid.restored; drawn = (repair.stats.hmFromStock || 0) - mid.fromStock;
+  check(waitingSeen && built === 0 && drawn === 0, `under falling debris its crews wait: ${built} cells placed, ${drawn.toFixed(1)} HM drawn in 5 s, the job ${waitingSeen ? "waiting 'debris'" : 'never waiting'}`);
+  await view('wg-tower-rain', (b.body.left + b.body.right) / 2, b.ground - sci(60), 4);
+  // (the rain stops: the work starts again no sooner than CALM after the last debris moved there)
+  const zone = { x0: b.body.left - sci(24), y0: b.body.top - sci(160), x1: b.body.right + sci(24), y1: b.ground };
+  let resumedAt = -1, lastMove = -1;
+  const r0 = repair.stats.restored;
+  for (let t = 0; t < 60 * 20 && resumedAt < 0; t += 1) {
+    pwApp.stepWorld(1);
+    lastMove = PW.debris.lastMoved(world, zone.x0, zone.y0, zone.x1, zone.y1);
+    if (repair.stats.restored > r0) resumedAt = world.tick;
+  }
+  const still = resumedAt >= 0 ? resumedAt - lastMove : -1;
+  check(resumedAt >= 0 && still >= CALM && still <= CALM + 60 * 2, `the rain over, the work starts again ${resumedAt >= 0 ? `${(still / 60).toFixed(1)} s after the last debris moved there` : 'never in 20 s'} (the calm ${(CALM / 60).toFixed(0)} s)`);
+}
+
+// 2. A supply line cut, debris falling into the gap: its ends hold; mended once it is still.
+const P = world.pipes;
+const line = P && P.lines && P.lines.find((l) => l.side === 'left' && l.ys.length > sci(800));
+check(!!line, 'a supply line of the left side');
+if (line) {
+  const k = Math.round(line.ys.length * 0.35), x = line.x0 + k, y = line.ys[k] + 2;
+  // (a purse to mend from: a starved line waits on its stock, not on the gate)
+  if (world.stock && world.stock.left) world.stock.left.hm = Math.max(world.stock.left.hm || 0, 4000);
+  pwApp.explode(x, y, sci(9), 1);
+  step(60 * 2);
+  const gap0 = line.brokenCount || 0, fuel0 = line.fuel || 0, tries0 = P.stats.growTries || 0;
+  const g0 = world.groundTop[x];
+  rain(x - sci(30), x + sci(30), g0 - sci(40), 60 * 8);
+  const gap1 = line.brokenCount || 0;
+  const tries = (P.stats.growTries || 0) - tries0;
+  check(gap0 > 0 && gap1 >= gap0 && tries === 0 && (line.fuel || 0) <= fuel0, `a cut line under falling debris does not regrow (${gap0} -> ${gap1} broken columns in 8 s, ${tries} mending tries, its fuel ${fuel0.toFixed(1)} -> ${(line.fuel || 0).toFixed(1)}${line.waiting ? ", waiting 'debris'" : ''})`);
+  let healed = false;
+  for (let t = 0; t < 60 * 60 && !healed; t += 30) { step(30); healed = (line.brokenCount || 0) < gap1; }
+  check(healed, `still again, its ends grow back (${gap1} -> ${line.brokenCount || 0} broken columns)`);
+}
+
+// 3. A seed dropped where debris falls: it waits, then takes root.
+const eng = world.capitalGrowth;
+if (eng) {
+  let sx = -1;
+  for (let x = Math.round(world.width * 0.3); x < world.width * 0.45 && sx < 0; x += sci(40)) {
+    const c = eng.canDrop(x, 'farm', 'modern', 'left');
+    if (c.ok && !c.waiting) sx = x;
+  }
+  check(sx > 0, `open ground for a seed (${sx})`);
+  if (sx > 0) {
+    const n0 = eng.cities.length;
+    let r = null;
+    rain(sx - sci(60), sx + sci(60), world.groundTop[sx] - sci(60), 60, (t) => { if (t === 40) r = eng.drop(sx, 'farm', 'modern', 'left'); });
+    const queued = !!(r && r.ok && r.queued) && eng.cities.length === n0;
+    rain(sx - sci(60), sx + sci(60), world.groundTop[sx] - sci(60), 60 * 3);
+    const stillWaiting = eng.cities.length === n0;
+    let rooted = false;
+    for (let t = 0; t < 60 * 20 && !rooted; t += 30) { step(30); rooted = eng.cities.length > n0; }
+    check(queued && stillWaiting && rooted, `a seed dropped under falling debris waits (${r ? r.note : '-'}), and takes root once the ground is still (${rooted ? 'rooted' : 'never'})`);
+  }
+}
+return { checks, shots };

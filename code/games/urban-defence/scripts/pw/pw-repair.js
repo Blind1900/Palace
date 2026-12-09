@@ -185,6 +185,25 @@
       // ever on seed 7. The town re-paves its street under a landed building as it always has.)
       || (y >= homeOf(b) - Li(4) && !PW.getOwner(world, x, y)
         && ((PW.get(world, x, y) & ID_MASK) === M.ROADBED || (PW.get(world, x, y) & ID_MASK) === M.ASPHALT)));
+    // THE WORK GATE (Q18, the user's yes 2026-12-09): no crew works while debris moves over its
+    // building, in it or falling toward it, nor while it burns - PS's PW.workGate over the zone
+    // (the footprint and GATE_SIDE either side, GATE_ABOVE over its top), looked at a couple of
+    // times a second. Closed, the job's tick is skipped whole: no budget, no HM drawn, no
+    // recycling, no sinking; the job shows waiting 'debris' or 'fire'. Absent the gate, always open.
+    const GATE_SIDE = Li(24), GATE_ABOVE = Li(160), GATE_EVERY = 30;
+    function gateOpen(b, job) {
+      if (!PW.workGate) return true;
+      const tick = world.tick || 0;
+      if (tick < (job.gateAt || 0)) return !job.waiting;
+      job.gateAt = tick + GATE_EVERY;
+      const top = Math.min(b.body.top, Number.isFinite(b.oy) ? b.oy : b.body.top);
+      const g = PW.workGate(world, { x0: Math.max(0, b.body.left - GATE_SIDE), y0: Math.max(0, top - GATE_ABOVE),
+        x1: Math.min(world.width - 1, b.body.right + GATE_SIDE), y1: Math.min(world.height - 1, (b.ground || b.body.bottom) + Li(6)) }, b);
+      job.waiting = g && !g.open ? (g.why || 'debris') : null;
+      b.waiting = job.waiting;
+      if (job.waiting) stats.gated = (stats.gated || 0) + 1;
+      return !job.waiting;
+    }
     // (1) At rest: the building's lot - the body and the fence round it, down to where its heap
     // lies - quiet, no ball of it still rising or floating, a few looks running. Quiet is PS's
     // recipe with the solids judged by the heap's own profile (as the re-found's look does: smoke
@@ -798,6 +817,7 @@
         // N100: nor while what came down is still coming down (the user's: rebuilt only once the
         // structure has finished falling and settled)
         if (!settled(b, job)) continue;
+        if (!gateOpen(b, job)) continue;
         // A parked job stood down starved: its queue and seen set are let go (tens of
         // thousands of entries per tower - the long war's memory leak, PS's soak). It wakes
         // when HM reaches its side's stock, or when fresh damage calls notify (scanCol 0),
@@ -838,7 +858,7 @@
               if (b.mound && homeOf(b) <= b.ground + Li(3)) b.mound = null;
               const stock = world.stock && world.stock[b.side];
               if (stock && job.heapCredit) { stock.hm += job.heapCredit * HM_PER_DEBRIS; stats.hmFromDebris += job.heapCredit * HM_PER_DEBRIS; }
-              jobs.delete(id); b.growing = false;
+              jobs.delete(id); b.growing = false; b.waiting = null;
               // N73: the first build is over - the site opens, and later wounds pay their way.
               if (b.buildFree) b.buildFree = false;
               if (b.underConstruction) b.underConstruction = false;

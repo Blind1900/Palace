@@ -1725,6 +1725,19 @@
         }
       }
     }
+    // THE WORK GATE (Q18, the user's yes 2026-12-09): a cut's two ends regrow only while the ground
+    // round the gap - the gap, GATE_AHEAD past each end, GATE_ABOVE over the bore - has been still a
+    // while (PS's PW.workGate). Waiting, the ends draw no HM; the open ends keep spilling and
+    // clogging as ever (that is the cut's physics, not work), and the lanes still standing carry
+    // their cargo - transport is never gated. Absent the gate, always calm.
+    const GATE_AHEAD = Li(48), GATE_ABOVE = Li(160);
+    function gapCalm(line, k0, k1) {
+      if (!PW.workGate) return true;
+      const xa = Math.max(0, line.x0 + k0 - GATE_AHEAD), xb = Math.min(W - 1, line.x0 + k1 + GATE_AHEAD);
+      const ya = Math.min(line.ys[k0], line.ys[k1]), yb = Math.max(line.ys[k0], line.ys[k1]);
+      const g = PW.workGate(world, { x0: xa, y0: Math.max(0, ya - GATE_ABOVE), x1: xb, y1: Math.min(H - 1, yb + BORE + Li(24)) });
+      return !g || g.open;
+    }
     function regrow() {
       for (const line of lines) {
         if (!line.brokenCount || !line.hurt) { if (!line.brokenCount) line.growPath = null; continue; }
@@ -1740,7 +1753,9 @@
           const settled = tick - Math.max(line.brokenAt[k], line.brokenAt[k1]) >= REGROW_DELAY;
           stats.gapsSeen = (stats.gapsSeen || 0) + 1;
           if (!settled) stats.gapsFresh = (stats.gapsFresh || 0) + 1;
-          if (settled && tick % GROW_EVERY === 0) {
+          if (settled && tick % GROW_EVERY === 0 && !gapCalm(line, k, k1)) { stats.growGated = (stats.growGated || 0) + 1; line.waiting = 'debris'; }
+          else if (settled && tick % GROW_EVERY === 0) {
+            line.waiting = null;
             stats.growTries = (stats.growTries || 0) + 1;
             // Starved ends draw from their side's stock (the cores send it down the line);
             // otherwise the clogged HM pays for every cell. A RICH purse buys a bigger
