@@ -698,9 +698,12 @@
       // ?scale=1 seed 3, the patrol on the relocated world. Held for near its root row, either side, as
       // before; further down on its fall's side, within its height of its foot - far down a slope, only
       // so far out: held for all the zone's men down there, a group's pace fell 9% short at ?scale=2)
-      const far = tall + sc(30);
+      // (and on ahead of where it comes down, as far again: knocked over in its hull's way, it is driven
+      // on before the hull - a tree 129 rows tall was carried 250 cells on and came down on a man of the
+      // group walking on ahead, 30 past where it would have fallen: ?scale=2 seed 11, the Large world)
+      const fall = tall + sc(30), far = fall + tall;
       let low = row;
-      for (let d = 0; d <= far; d += 1) {
+      for (let d = 0; d <= fall; d += 1) {
         const gx = rx + dir * d;
         if (gx < 0 || gx >= world.width) break;
         if (world.groundTop[gx] > low) low = world.groundTop[gx];
