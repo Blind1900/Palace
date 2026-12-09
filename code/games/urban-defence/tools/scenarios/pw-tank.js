@@ -981,7 +981,10 @@ else {
       if (!shoved || shoved.ticks++ > 60) return;
       let m = 0, mv = 0;
       for (const p of (world.fragments ? world.fragments.list : [])) if (p.owner === farm.id) { shoved.vx = Math.max(shoved.vx, p.vx * dir); m += p.mass; mv += p.mass * p.vx * dir; }
-      if (m && Math.abs(mv / m) > Math.abs(shoved.mean)) shoved.mean = mv / m;
+      // (the most they go the tank's way, all told: shoved over that way they do, a farm falling back on
+      // the tank never; what they do after - the wreck sliding back down a plate's ramp it landed on,
+      // the Large world with plates, ?scale=2 seed 7 - is not the shove. The user's question H)
+      if (m && mv / m > shoved.mean) shoved.mean = mv / m;
     };
     const raider = drive(farm, 'raiders', 10, watch);
     for (let k = 0; k < 60 * 3; k += 1) { pwApp.stepWorld(1); watch(raider); }
@@ -996,7 +999,7 @@ else {
     // (none of the tower's cells crushed by it - though the town may build on while it drives; the
     // cells it smashes a count over an area: over k^2)
     check(passed && !friend.rammed && f1 >= f0 && shoved && shoved.reason === 'swept' && shoved.vx > sc(10) && shoved.mean > sc(5) && rammer.rammed > 100 / (K * K) && !towerFell,
-      `in the world's towns: a tank of a tower's side drives right through it (${passed ? 'its nose out through the far wall' : `stopped short: ${friend.blocked}`}, ${friend.rammed || 0} of its cells crushed); an enemy's rams a farm and shoves it over the way it drives (${shoved ? `${shoved.reason}, its pieces going ${shoved.mean.toFixed(0)} cells/s the tank's way all told, the fastest ${shoved.vx.toFixed(0)}` : 'it stood'}); one ramming a tower (${tower.ground - tower.body.top} cells tall) smashes ${rammer.rammed || 0} cells of its ground floor and the tower stands (${towerFell ? `it went over: pushed ${how && how.push} against ${how && how.holds}, ${how && tower.ground - how.y} up, ${how && how.load} over it` : 'standing'})`);
+      `in the world's towns: a tank of a tower's side drives right through it (${passed ? 'its nose out through the far wall' : `stopped short: ${friend.blocked}`}, ${friend.rammed || 0} of its cells crushed); an enemy's rams a farm and shoves it over the way it drives (${shoved ? `${shoved.reason}, its pieces going ${shoved.mean.toFixed(0)} cells/s the tank's way all told at the most, the fastest ${shoved.vx.toFixed(0)}` : 'it stood'}); one ramming a tower (${tower.ground - tower.body.top} cells tall) smashes ${rammer.rammed || 0} cells of its ground floor and the tower stands (${towerFell ? `it went over: pushed ${how && how.push} against ${how && how.holds}, ${how && tower.ground - how.y} up, ${how && how.load} over it` : 'standing'})`);
   }
 }
 pwApp.setPaused(false);
