@@ -58,6 +58,10 @@ const levelHere = (x) => {
 };
 let hx = Math.round(front() + dirR * sci(260));
 for (let k = 0; k < 40 && !levelHere(hx); k += 1) hx += dirR * sci(20);
+// (its town's own guns held here too, as for the part after: with the ground layer on, Large seed 3,
+// the right town's turrets reached the knot - one man down, the other two blasted in onto him, too
+// near for a grenade)
+for (const u of world.defence || []) if (!u.dead && u.side === 'right' && Math.abs(u.x - hx) < sci(900) && PW.units && PW.units.disable) PW.units.disable(u, 20);
 const mine = PW.troops.create(world, { x: hx + 0.5, y: ground(hx) - 1, side: 'right', style: 'modern', facing: -dirR });
 mine.game = { side: 'right', kind: 'trooper', order: { type: 'auto' }, goal: null, born: m.clock };
 const knot = [0, 1, 2].map((k) => PW.troops.create(world, { x: hx - dirR * sci(110 + k * 12) + 0.5, y: ground(hx - dirR * sci(110 + k * 12)) - 1, side: 'left', style: 'modern', facing: dirR }));

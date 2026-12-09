@@ -74,7 +74,13 @@ check(V.seenAt(world, 'left', gx, gy) && !V.sees(world, 'left', gx), 'the ground
 check(grey.chroma < before.chroma * 0.5 + 1 && grey.lum < before.lum && grey.lum > 3, `out of sight it is grey (chroma ${before.chroma.toFixed(1)} -> ${grey.chroma.toFixed(1)}, light ${before.lum.toFixed(1)} -> ${grey.lum.toFixed(1)})`);
 shots.push(await shot('n123-seen-grey'));
 // (a block of bright stone laid out of sight - not shown yet)
-for (let y = gy - 40; y < gy - 10; y += 1) for (let x = gx - 15; x < gx + 15; x += 1) PW.set(world, x, y, PW.M.CONCRETE);
+// (the block replaces what stood there, a tree's crown too: with the ground layer on, Large seed 11,
+// a crown overhung the spot and its leaves drew over the new stone - 61 for its 122 bare)
+for (let y = gy - 40; y < gy - 10; y += 1) for (let x = gx - 15; x < gx + 15; x += 1) {
+  PW.set(world, x, y, PW.M.CONCRETE);
+  PW.setLayer(world, 'deco', x, y, 0);
+  PW.setFlag(world, x, y, PW.FLAG.FLORA | PW.FLAG.WOOD | PW.FLAG.CHARRED, false);
+}
 await frames(6);
 const held = px(gx, gy - 25, 5);
 check(Math.abs(held.lum - px(gx - 60, gy - 25, 5).lum) < 25, `a change out of sight does not show (light there ${held.lum.toFixed(1)})`);
