@@ -716,6 +716,18 @@
       }
       return { standing: n ? air / n : 0, wet: floor ? wet / floor : 0 };
     }
+    // (the share of its floor's cells - its lowest rows - under water)
+    function roomWet(b, f, i) {
+      const r = f.g.rooms[i], runs = r.runs, low = r.by1 - Math.max(1, sci(2));
+      let floor = 0, wet = 0;
+      for (let q = runs.length - 3; q >= 0 && runs[q] > low; q -= 3) for (let x = runs[q + 1]; x <= runs[q + 2]; x += 1) {
+        const wx = b.ox + x, wy = b.oy + runs[q];
+        if (wx < 1 || wy < 1 || wx >= W - 1 || wy >= H - 1) continue;
+        floor += 1;
+        if ((mat[wy * W + wx] & ID_MASK) === M.WATER) wet += 1;
+      }
+      return floor ? wet / floor : 0;
+    }
     // Its heat out to the world at its openings (a window glowing, the facade over it, what grows
     // by it catching), its smoke out of them, and the men in it burnt.
     // (at a few of its openings - MOUTH_HEAT of them, hot enough to light the wood and the grass by
@@ -772,13 +784,15 @@
     // many at once) out at its facade under its ceiling - or on the roof over the top storey - for as
     // long as the room will burn. Cells alone, the smoke never showed: a dozen a second off a burning
     // floor, single cells of dark grey against the night, gone in seconds - seed 7's tower.
-    // (SMOKE_ROOMS of a building's rooms vent a plume at most: every engulfed room of a block its own,
-    // ninety of them, filled the effects pool and cost a millisecond a tick to step)
+    // (VENTS of a building's rooms vent a plume at most: every engulfed room of a block its own, ninety
+    // of them, filled the effects pool and cost a millisecond a tick to step; six a building left a
+    // burning block on the Large world a tenth of a millisecond from its budget, ?scale=2 seed 3)
+    const VENTS = 3;
     function vent(b, f, i) {
       if (!PW.addSmoulder) return;
       let venting = 0;
       for (let k = 0; k < f.st.length; k += 1) if (f.vented[k] && (f.st[k] === ENGULFED || f.st[k] === DYING)) venting += 1;
-      if (venting >= SMOKE_ROOMS) return;
+      if (venting >= VENTS) return;
       f.vented[i] = 1;
       const r = f.g.rooms[i], h = PW.hash3(b.id, i, 7);
       // (a top storey's over the whole of it; a storey's out at a side a few metres wide - a crater's
@@ -850,6 +864,10 @@
           keep = true;
           // (ruined, its rooms go out; filled in or blown away, or under water, a room's fire is out)
           if (b.ruined) { f.st[i] = BURNT; f.t[i] = tick; continue; }
+          // (water on its floor looked for every half second - its floor rows only: a dousing runs off
+          // out of its door in a second or two, and looked for every two seconds it had gone, the fire
+          // burning on - the Large world on its plates, ?scale=2 seed 3; how much of it stands, as before)
+          if ((tick + i * 7) % 32 < EVERY && roomWet(b, f, i) >= 0.1) { f.st[i] = NONE; f.pts[i] = 0; f.t[i] = tick; continue; }
           if ((tick + i * 7) % 120 < EVERY) {
             const st = roomState(b, f, i);
             if (st.wet >= 0.1) { f.st[i] = NONE; f.pts[i] = 0; f.t[i] = tick; continue; }

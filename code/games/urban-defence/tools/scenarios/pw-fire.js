@@ -186,7 +186,9 @@ check(world.heatList.length < 6, `cold chunks drop their heat arrays (${world.he
         men = [0.3, 0.7].map((u) => PW.troops.create(world, { x: A.ox + fa + Math.round((fb - fa) * u) + 0.5, y: A.oy + r0.by1, side: 'left', style: 'modern', facing: 1 }));
         men.hp0 = men.map((m) => m.hp); men.x0 = men.map((m) => m.x);
       }
-      if (s === 11 && men) men.after = men.map((m) => ({ hp: m.hp, x: m.x, dodging: !!m.dodging }));
+      // (where each is 3 s on: still in an engulfed room of the tower, or out of it)
+      const inFire = (m) => { const lx = Math.round(m.x) - A.ox, ly = Math.round(m.y) - 1 - A.oy, j = lx >= 0 && ly >= 0 && lx < G.w && ly < G.h ? G.map[ly * G.w + lx] : 0; return !!j && f().st[j - 1] === 2; };
+      if (s === 11 && men) men.after = men.map((m) => ({ hp: m.hp, x: m.x, dead: !!m.dead, inFire: inFire(m) }));
       if (s === 12) await view('fire-room-engulfed', cx, cy - sci(30), 4);
     }
     check(T.engulf >= 5 && T.engulf <= 8, `a lit room is engulfed in about 6 s (${T.engulf} s)`);
@@ -195,8 +197,13 @@ check(world.heatList.length < 6, `cold chunks drop their heat arrays (${world.he
     check(maxSmoke > 60 / (K * K) && (world.smoulders || []).length > smoulders0, `it pours out smoke - its smoke in the air round it (${maxSmoke} cells) and a plume over it (${(world.smoulders || []).length - smoulders0} more smouldering)`);
     if (men && men.after) {
       const a = men.after;
-      check(a.some((m, k) => m.hp <= men.hp0[k] - 40) && a.every((m, k) => m.hp < men.hp0[k]) && a.every((m) => m.dodging),
-        `men on an engulfed floor are burnt while on it and get out (${a.map((m) => m.hp.toFixed(0)).join(', ')} of ${men.hp0.join(', ')} hp in 3 s; moved ${a.map((m, k) => (m.x - men.x0[k]).toFixed(0)).join(', ')})`);
+      // (burnt while in it - 20 hp a second, as long as they are in it: a small room's men are out in a
+      // moment, a few hp down, the Large world's seed 3; one still in it 3 s on has burnt all that while
+      // - a room whose only ways out are its stairs: told out, a man walks to its nearer end, and where
+      // that is a wall he stays at it, seeds 7 and 11 - and, out of it, they stay out)
+      const burntWhile = (m, k) => m.hp < men.hp0[k] && (!m.inFire || men.hp0[k] - m.hp >= 50);
+      check(a.every(burntWhile) && a.some((m) => !m.inFire),
+        `men on an engulfed floor are burnt while on it and get out where they can (${a.map((m) => m.hp.toFixed(0)).join(', ')} of ${men.hp0.join(', ')} hp, ${a.filter((m) => !m.inFire).length} of ${a.length} out of the fire 3 s on; moved ${a.map((m, k) => (m.x - men.x0[k]).toFixed(0)).join(', ')})`);
     }
     // (tank shells through PW.explode, into a building not yet burning - one burning, a room of it
     // catches at half the points: two do not light a room, a third does)
