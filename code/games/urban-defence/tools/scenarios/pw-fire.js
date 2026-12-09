@@ -172,14 +172,14 @@ check(world.heatList.length < 6, `cold chunks drop their heat arrays (${world.he
     const smoulders0 = (world.smoulders || []).length;
     let maxSmoke = 0, men = null, wet = null;
     const smokeNear = () => count(A.body.left - sci(80), A.body.top - sci(160), A.body.right + sci(80), A.ground, [M.SMOKE]);
-    for (let s = 1; s <= 24; s += 1) {
+    for (let s = 1; s <= 40; s += 1) {
       pwApp.stepWorld(60);
       const st = f().st;
       if (T.engulf < 0 && st[i0] === 2) T.engulf = s;
       if (T.floor < 0 && floor0.every((i) => st[i] >= 2)) T.floor = s;
       if (T.up < 0 && upRooms.some((i) => st[i] >= 1)) T.up = s;
       if (s % 4 === 0) maxSmoke = Math.max(maxSmoke, smokeNear());
-      if (s === 8) {
+      if (s === 14) {
         // (two men put on the burning floor, well inside it)
         let fa = -1, fb = -1;
         for (let q = 0; q < r0.runs.length; q += 3) if (r0.runs[q] === r0.by1 && r0.runs[q + 2] - r0.runs[q + 1] > fb - fa) { fa = r0.runs[q + 1]; fb = r0.runs[q + 2]; }
@@ -188,12 +188,12 @@ check(world.heatList.length < 6, `cold chunks drop their heat arrays (${world.he
       }
       // (where each is 3 s on: still in an engulfed room of the tower, or out of it)
       const inFire = (m) => { const lx = Math.round(m.x) - A.ox, ly = Math.round(m.y) - 1 - A.oy, j = lx >= 0 && ly >= 0 && lx < G.w && ly < G.h ? G.map[ly * G.w + lx] : 0; return !!j && f().st[j - 1] === 2; };
-      if (s === 11 && men) men.after = men.map((m) => ({ hp: m.hp, x: m.x, dead: !!m.dead, inFire: inFire(m) }));
-      if (s === 12) await view('fire-room-engulfed', cx, cy - sci(30), 4);
+      if (s === 17 && men) men.after = men.map((m) => ({ hp: m.hp, x: m.x, dead: !!m.dead, inFire: inFire(m) }));
+      if (s === 18) await view('fire-room-engulfed', cx, cy - sci(30), 4);
     }
-    check(T.engulf >= 5 && T.engulf <= 8, `a lit room is engulfed in about 6 s (${T.engulf} s)`);
-    check(T.floor > 0 && T.floor <= 18, `its whole floor is alight soon after - the next rooms 4 s after it is engulfed, each engulfed 6 s on (${T.floor} s, ${floor0.length} rooms)`);
-    check(T.up > 0 && T.up <= 21, `the fire goes up a storey, 12 s after the room under it is engulfed (${T.up} s)`);
+    check(T.engulf >= 11 && T.engulf <= 14, `a lit room is engulfed in about 12 s (${T.engulf} s)`);
+    check(T.floor > 0 && T.floor <= 34, `its whole floor is alight in time - the next rooms 8 s after it is engulfed, each engulfed 12 s on (${T.floor} s, ${floor0.length} rooms)`);
+    check(T.up > 0 && T.up <= 35, `the fire goes up a storey, 20 s after the room under it is engulfed (${T.up} s)`);
     check(maxSmoke > 60 / (K * K) && (world.smoulders || []).length > smoulders0, `it pours out smoke - its smoke in the air round it (${maxSmoke} cells) and a plume over it (${(world.smoulders || []).length - smoulders0} more smouldering)`);
     if (men && men.after) {
       const a = men.after;
@@ -207,7 +207,7 @@ check(world.heatList.length < 6, `cold chunks drop their heat arrays (${world.he
     }
     // (tank shells through PW.explode, into a building not yet burning - one burning, a room of it
     // catches at half the points: two do not light a room, a third does)
-    const B2 = block.find((b) => b !== A && !PW.fire.burning(b) && RO.of(b).g.rooms.length);
+    const B2 = block.find((b) => b !== A && b.type === 'population' && !PW.fire.burning(b) && RO.of(b).g.rooms.length);
     const G2 = B2 && RO.of(B2).g, f2 = () => RO.of(B2);
     const i2 = G2 ? G2.rooms.map((r, i) => i).sort((a, b) => G2.rooms[b].cells - G2.rooms[a].cells)[0] : undefined;
     if (i2 !== undefined) {
@@ -226,6 +226,42 @@ check(world.heatList.length < 6, `cold chunks drop their heat arrays (${world.he
       wet = f2().st[i2];
       check(wet === 0, `water on its floor puts a burning room out (state ${wet})`);
     }
+    // (the user's, 2026-12-09: a military building resists fire - twice the points to light a room of
+    // it, three missiles not, four; a farm catches easily - one missile lights its barn; its crops
+    // catch at 150 degrees, not a plant's 250)
+    const bigRoom = (b) => { const g = RO.of(b).g; return g.rooms.map((r, i) => i).sort((a, c) => g.rooms[c].cells - g.rooms[a].cells)[0]; };
+    const roomMid = (b, i) => { const r = RO.of(b).g.rooms[i]; return [b.ox + ((r.bx0 + r.bx1) >> 1), b.oy + ((r.by0 + r.by1) >> 1)]; };
+    const MB = world.buildings.find((b) => b && b.type === 'military' && !b.ruined && RO.of(b) && RO.of(b).g.rooms.length && !PW.fire.burning(b));
+    if (MB) {
+      const im = bigRoom(MB), [mx, my] = roomMid(MB, im);
+      for (let k = 0; k < 3; k += 1) RO.hit(mx, my, sc(32), 0.5);
+      const three = RO.of(MB).st[im];
+      RO.hit(mx, my, sc(32), 0.5);
+      check(three === 0 && RO.of(MB).st[im] === 1, `a military building resists fire: three missiles' worth leave its room unlit (state ${three}), a fourth lights it (state ${RO.of(MB).st[im]}; #${MB.id} ${MB.variant})`);
+    } else checks.push('INFO no military building with rooms to light');
+    const FB = world.buildings.find((b) => b && b.type === 'farm' && !b.ruined && RO.of(b) && RO.of(b).g.rooms.length && !PW.fire.burning(b));
+    if (FB) {
+      const ib = bigRoom(FB), [bx, by] = roomMid(FB, ib);
+      RO.hit(bx, by, sc(32), 0.5);
+      check(RO.of(FB).st[ib] === 1, `a farm catches fire easily: one missile's worth lights its room (state ${RO.of(FB).st[ib]}; #${FB.id} ${FB.variant})`);
+    } else checks.push('INFO no farm with rooms to light');
+    let crop = null;
+    for (let x = 4; x < W - 4 && !crop; x += 3) {
+      const g = world.groundTop[x];
+      if (!(PW.getFlags(world, x, g) & FLAG.FIELD)) continue;
+      for (let y = g - 1; y > g - sci(12) && !crop; y -= 1) if ((PW.getFlags(world, x, y) & FLAG.FLORA) && PW.getLayer(world, 'deco', x, y)) crop = [x, y];
+    }
+    if (crop) {
+      // (warmed as a fire by it warms it - a patch of air round it, not the one cell, which the air
+      // round it cools in a heat tick)
+      // (a patch of air round it warmed - to 260 where the warmth is laid, the air at the crop under the
+      // 250 a plant takes once the heat pass has worked it, about 195: as a burning barn's doorway
+      // warms the wheat by it - and the hottest it reads, kept)
+      let hottest = 0;
+      for (let k = 0; k < 60 && !heat.burning.has(crop[1] * W + crop[0]); k += 1) { heat.heatDisc(crop[0] + 0.5, crop[1] + 0.5, Math.max(sc(10), 5), 260); pwApp.stepWorld(1); if (!heat.burning.has(crop[1] * W + crop[0])) hottest = Math.max(hottest, PW.heatAt(world, crop[0], crop[1])); }
+      check(hottest < 260 && (heat.burning.has(crop[1] * W + crop[0]) || (PW.getFlags(world, crop[0], crop[1]) & FLAG.CHARRED) || !(PW.getFlags(world, crop[0], crop[1]) & FLAG.FLORA)),
+        `a field's crop catches in air under a plant's 250 degrees (${hottest.toFixed(0)} at the most as read after the heat pass, at ${crop}${heat.burning.has(crop[1] * W + crop[0]) ? ', burning' : ''})`);
+    } else checks.push('INFO no field crop to light');
     await view('fire-room-tower', (A.body.left + A.body.right) / 2, A.body.top + sci(60), 3);
     // (a block on fire: every room of the six buildings nearest it lit at once, then engulfed - what
     // it costs to step the world and to draw the fire, against the same with none alight)

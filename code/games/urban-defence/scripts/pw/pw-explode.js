@@ -663,8 +663,9 @@
   // space round it with smoke.
   // (cells: the patch's width at least; how far up through what lies on it its smoke finds the air)
   const SMOULDER_MIN = sc(4), SMOKE_CLIMB = sci(80);
-  function addSmoulder(world, x, y, seconds, width) {
-    (world.smoulders || (world.smoulders = [])).push({ x, y, width: Math.max(SMOULDER_MIN, width), life: seconds, left: seconds, n: 0, age: 0,
+  // (dark: a burning building's - its column thick and near black, the user's photos, 2026-12-09)
+  function addSmoulder(world, x, y, seconds, width, dark = false) {
+    (world.smoulders || (world.smoulders = [])).push({ x, y, width: Math.max(SMOULDER_MIN, width), life: seconds, left: seconds, n: 0, age: 0, dark,
       seed: (PW.hash2(x | 0, y | 0) & 1023) / 163, acc: 0, sky: false, skyAt: -1e9 });
   }
   // (the first open cell over the smouldering ground at column x - off the top of what lies on it
@@ -702,7 +703,7 @@
   const PLUME_RATE = 1.8 / K;  // smoke pixels a second for each cell across the patch, at its height
   const PLUME_DRIFT = sc(0.4), PLUME_UP = sc(16);   // cells/s: its pixels' drift either way, each step of 31; and rise, at least and more
   const PLUME_CORE = 0.35;     // share of the patch's width the column rises from: its hottest middle
-  const PLUME_TONES = [[104, 98, 93], [84, 79, 75], [66, 62, 59]];
+  const PLUME_TONES = [[104, 98, 93], [84, 79, 75], [66, 62, 59]], DARK_TONES = [[58, 54, 51], [44, 41, 39], [32, 30, 29]];
   // (many at once - a battle's worth of strikes - each is the thinner: they never take more than
   // PLUME_SHARE of the particles between them)
   const PLUME_SHARE = 0.35;
@@ -717,8 +718,8 @@
       const x = s.x + ((h & 1023) / 1023 - 0.5) * spread, y = smokeFrom(world, Math.round(x), s.y);
       if (y < 0) continue;
       // (the darkest leaves the heap's heart; each lighter, thinner the less it smoulders)
-      const t = PLUME_TONES[2 - Math.min(2, Math.floor(((h >>> 10) & 255) / 255 * 1.5 * (1.6 - f) + Math.abs(x - s.x) / Math.max(sc(1), spread) * 2.4))];
-      const alpha = (0.7 + ((h >>> 18) & 15) / 15 * 0.2) * (0.55 + 0.45 * f);
+      const t = (s.dark ? DARK_TONES : PLUME_TONES)[2 - Math.min(2, Math.floor(((h >>> 10) & 255) / 255 * 1.5 * (1.6 - f) + Math.abs(x - s.x) / Math.max(sc(1), spread) * 2.4))];
+      const alpha = Math.min(1, (0.7 + ((h >>> 18) & 15) / 15 * 0.2) * (0.55 + 0.45 * f) * (s.dark ? 1.15 : 1));
       particles.spawn(x + 0.5, y + 0.5, (((h >>> 22) & 31) - 15.5) * PLUME_DRIFT, -(PLUME_UP + (h2 & 31) / 31 * PLUME_UP), 0, PW.abgr(t[0], t[1], t[2], Math.round(alpha * 255)),
         F.SMOKE | F.THIN, (9 + ((h2 >>> 5) & 63) / 63 * 7) * (0.6 + 0.4 * f));
     }
