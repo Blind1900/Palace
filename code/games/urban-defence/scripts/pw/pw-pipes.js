@@ -605,8 +605,10 @@
         PW.setFlag(world, x, y, FLAG.FIXTURE);
         return true;
       }
-      if (!terrain[id] && id !== M.PIPE && id !== M.ASPHALT && id !== M.ROADBED) return false;
-      if (id === M.ORE) return false;
+      // (ore the route could not see - a stringer vein a few cells thick, missed between its
+      // samples - is cut through by the bore like the ground round it: refused, it stood in the
+      // lanes as cut cells, Large world seed 3. The router still steers clear of real lodes.)
+      if (!terrain[id] && id !== M.PIPE && id !== M.ASPHALT && id !== M.ROADBED && id !== M.ORE) return false;
       // N38 part 4: with the cavity on, a lane row in the ground is REAL space - the tube is
       // terrain, not deco. The lane's ribbed colour becomes the back wall behind the channel.
       if (PW.PIPE_CAVITY && !solid && inside && isLane(row)) {

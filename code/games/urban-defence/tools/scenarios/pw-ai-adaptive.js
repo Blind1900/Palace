@@ -61,6 +61,11 @@ for (let k = 0; k < 40 && !levelHere(hx); k += 1) hx += dirR * sci(20);
 const mine = PW.troops.create(world, { x: hx + 0.5, y: ground(hx) - 1, side: 'right', style: 'modern', facing: -dirR });
 mine.game = { side: 'right', kind: 'trooper', order: { type: 'auto' }, goal: null, born: m.clock };
 const knot = [0, 1, 2].map((k) => PW.troops.create(world, { x: hx - dirR * sci(110 + k * 12) + 0.5, y: ground(hx - dirR * sci(110 + k * 12)) - 1, side: 'left', style: 'modern', facing: dirR }));
+// (the knot holds where it is set: left to themselves the men closed on him, and on Large seed 3,
+// the commander's first look 1.5 s after, they stood 11-17 cells off - inside a grenade's
+// nearest throw, no knot to throw at)
+G.order(m, knot, { type: 'hold' });
+mine.hp = 1e6;   // (and he stands their fire till the commander has looked, as they stand his)
 knot[1].hp = (PW.troops.HP || 100) * 0.2;   // (the weakest)
 // (the other two stand the few seconds: on some worlds its town's turrets reach them first)
 knot[0].hp = knot[2].hp = 1e6;
