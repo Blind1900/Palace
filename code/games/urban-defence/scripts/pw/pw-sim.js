@@ -64,6 +64,15 @@
     }
     const rnd = (x, y) => (PW.hash3(x, y, world.tick) & 1023) / 1023;
 
+    // (cell (x, y) of a building whose clearing is carrying its debris out - see pw-structure's clearOut)
+    const beingCleared = (x, y) => {
+      const cl = world.clearing;
+      if (!cl || !cl.size) return false;
+      const o = PW.getOwner(world, x, y);
+      if (o <= 0) return false;
+      const c = cl.get(o);
+      return !!c && c.phase === 'carry';
+    };
     // Move the cell at flat index i (x, y) to j (nx, ny), stamp it, and wake both neighbourhoods.
     function move(i, x, y, j, nx, ny, kind) {
       if (kind) stats.kinds[kind] = (stats.kinds[kind] || 0) + 1;
@@ -71,8 +80,11 @@
       PW.swapCells(world, i, j);
       const c = (ny >> CHUNK_SHIFT) * chunksX + (nx >> CHUNK_SHIFT);
       stampsOf(c)[(ny & CHUNK_MASK) << CHUNK_SHIFT | nx & CHUNK_MASK] = stamp;
-      // (debris moving - a powder, never water or a gas: the work gate's - see PW.debris)
-      if (phase[mat[j] & ID_MASK] === PHASE.POWDER) PW.debris.stamp(world, nx, ny);
+      // (debris moving - a powder, never water or a gas: the work gate's - see PW.debris. Not the
+      // clearing's carrying it out of a building, nor its falling back inside one being cleared: that
+      // is housekeeping, and a blasted tower's own debris carried up a cell and falling back, over and
+      // over, stamped its works 900 times a second and its crews never started - WGM's find, pw-repair)
+      if (phase[mat[j] & ID_MASK] === PHASE.POWDER && kind !== 'carried' && !beingCleared(nx, ny)) PW.debris.stamp(world, nx, ny);
       // A hole left by water matters to everything within the sideways search reach (and across
       // chunk edges), so a dropping surface levels out quickly instead of in chunk-wide steps.
       if (water) PW.wakeArea(world, x - HOLE_WAKE, y - 2, x + HOLE_WAKE, y + 2);

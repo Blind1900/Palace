@@ -1155,7 +1155,16 @@
       }
       return true;
     }
-    return { step, disturb, shock, panels, loose, looseLater, stats, settling, atRest, busy:() => pending.length > 0 || sags.length > 0 || toppling.length > 0 || stillFalling() };
+    // (the ground coming down in the box now - a sag or a column going over there: the work gate's, see
+    // PW.debris. Not a look of its own pending: one is raised by every building put down and every
+    // cell dug, and the next one beside it was held 5 s for it - WGM's find, the gate live, pw-fences;
+    // nor a column going over anywhere in the world, as settling has it)
+    function moving(x0, y0, x1, y1) {
+      for (const s of sags) if (s.x0 <= x1 && s.x1 >= x0 && s.yTop <= y1 && s.yBottom >= y0) return true;
+      for (const t of toppling) if (t.pivot.x >= x0 - sc(60) && t.pivot.x <= x1 + sc(60) && t.base >= y0 && t.base - sc(120) <= y1) return true;
+      return false;
+    }
+    return { step, disturb, shock, panels, loose, looseLater, stats, settling, moving, atRest, busy:() => pending.length > 0 || sags.length > 0 || toppling.length > 0 || stillFalling() };
   }
 
   PW.createStability = createStability;

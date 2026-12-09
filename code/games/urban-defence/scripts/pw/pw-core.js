@@ -1052,9 +1052,10 @@
   // Building repair, regrowth, seed spread, roots and pipes do not build while debris moves over them,
   // in them, or in their growth's way; they take up again once it has lain still near them CALM
   // seconds. Debris moving: the powders the cell sim moves (rubble, debris, loose earth, sand, ash -
-  // never water, smoke or dust), a grain or a lump of matter in flight, a falling piece of a building
-  // or a tree (not a plant's limb swaying), and a look of the ground's own under way (a slide, a sag,
-  // a column going over - see pw-stability's settling). The map is the tick it last moved in each
+  // never water, smoke or dust; not the clearing carrying it out of a building - housekeeping, see
+  // pw-sim's move), a grain or a lump of matter falling (not a crew's work fleck or a vent's dust,
+  // which land nothing), a falling piece of a building or a tree (not a plant's limb swaying), and the
+  // ground coming down (a sag, a column going over - see pw-stability's moving). The map is the tick it last moved in each
   // tile of TILE cells: world state, stamped by the world step only - an effect never stamps it, so
   // the world is the same with the effects drawn or not.
   const CALM = 5;   // seconds still before work takes up again
@@ -1079,10 +1080,10 @@
     const a = Math.max(0, x0 >> m.shift), b = Math.min(m.tx - 1, x1 >> m.shift), c = Math.max(0, y0 >> m.shift), d = Math.min(m.ty - 1, y1 >> m.shift);
     for (let ty = c; ty <= d; ty += 1) for (let tx = a; tx <= b; tx += 1) m.at[ty * m.tx + tx] = t;
   }
-  // The tick debris last moved anywhere in the box - -Infinity if never; the ground's own look under
-  // way there, now.
+  // The tick debris last moved anywhere in the box - -Infinity if never; the ground coming down there
+  // - a sag, a column going over - now (pw-stability's moving: not a look of its own pending).
   function debrisLastMoved(world, x0, y0, x1, y1) {
-    if (world.stability && world.stability.settling && world.stability.settling(x0, y0, x1, y1)) return world.tick || 0;
+    if (world.stability && world.stability.moving && world.stability.moving(x0, y0, x1, y1)) return world.tick || 0;
     const m = world.debrisMoved;
     if (!m) return -Infinity;
     const a = Math.max(0, x0 >> m.shift), b = Math.min(m.tx - 1, x1 >> m.shift), c = Math.max(0, y0 >> m.shift), d = Math.min(m.ty - 1, y1 >> m.shift);

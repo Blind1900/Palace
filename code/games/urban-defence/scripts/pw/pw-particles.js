@@ -973,9 +973,10 @@
       };
       for (let i = count - 1; i >= 0; i -= 1) one(i);
       for (let i = E0 + ecount - 1; i >= E0; i -= 1) one(i);
-      // (matter in flight - a grain, a lump, a chunk of debris; not a drop of water, and never an
-      // effect - is debris moving where it is: the work gate's, see PW.debris)
-      if (PW.debris) for (let i = 0; i < count; i += 1) if (!(flags[i] & F.WATER)) PW.debris.stamp(world, px[i] | 0, py[i] | 0);
+      // (matter falling - a grain, a lump, a chunk of debris that lands; not a drop of water, not a
+      // crew's work fleck or a vent's dust, which land nothing - a city building at speed stamped its own
+      // works every few seconds, WGM's find - and never an effect: the work gate's, see PW.debris)
+      if (PW.debris) for (let i = 0; i < count; i += 1) if ((flags[i] & (F.LAND | F.WATER)) === F.LAND) PW.debris.stamp(world, px[i] | 0, py[i] | 0);
       stats.count = count; stats.effects = ecount;
       // (whether the next step takes the effects at half rate: see HALF_ON)
       if (!PW.DETERMINISTIC) { const ms = performance.now() - t0; effectsHalf = effectsHalf ? ms > HALF_OFF : ms > HALF_ON; stats.effectsHalf = effectsHalf; }
