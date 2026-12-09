@@ -330,12 +330,16 @@
       // (the ramp is built only if its whole run MEETS the land - within reach, before water or
       // anyone's cells. Over a drop to a lake it would bank soil out to the shore and stop there
       // in a sheer face, the cliff the user rules out; the plate's head wall is the edge instead)
+      // (a supply line's casing at the surface is ground the ramp banks over, not anyone's works:
+      // read as a building's, it refused every ramp in a grown capital where the line runs
+      // shallow between the lots - a head wall's step at each lot's end, hulls stopped, pw-vehicle)
+      const works = (x, y) => { const o = PW.getOwner(world, x, y); return o > 0 && o < 60000; };
       let meets = false;
       for (let k = 1; k < Li(200); k += 1) {
         const x = edge + dir * k;
         if (x < 3 || x > world.width - 4) break;
         const g = world.groundTop[x], want = Math.round(level - 1 + k * P.RAMP_GRADE);
-        if ((PW.get(world, x, g) & 63) === M.WATER || PW.getOwner(world, x, g)) break;
+        if ((PW.get(world, x, g) & 63) === M.WATER || works(x, g)) break;
         if (g <= want + 1) { meets = true; break; }
       }
       if (!meets) continue;
@@ -350,7 +354,8 @@
         let filled = false;
         for (let y = want; y < g; y += 1) {
           if ((PW.get(world, x, y) & 63) === M.WATER) { filled = false; break; }
-          if (PW.getOwner(world, x, y) || (PW.getFlags(world, x, y) & (PW.FLAG.TUNNEL | PW.FLAG.CARVED))) break;
+          if (works(x, y) || (PW.getFlags(world, x, y) & (PW.FLAG.TUNNEL | PW.FLAG.CARVED))) break;
+          if (PW.getOwner(world, x, y)) continue;   // (the line's own cells stay as laid)
           PW.set(world, x, y, (y - want < Li(2) ? M.GRASS : M.SOIL) | ((PW.hash2(x, y) & 3) << 6), Q);
           filled = true;
         }

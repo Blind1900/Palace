@@ -649,8 +649,10 @@
         { id: lot.owner, side: 'left', faction: city.faction || null, type: lot.type, style: city.style, level: lot.level, kind: city.kind,
           onPlate: res.plate ? res.plate.id : undefined });
       // N132: banked up to on either side where the ground falls away from its floor
-      // (a plate's edges carry their own head walls and ramps: no apron round a plate lot)
-      if (!res.plate && !PW.NO_APRON_FILL && Number.isFinite(world.buildings[lot.owner - 1].ground)) {
+      // (a plate lot too: its own edge ramp is refused wherever its run meets another's works,
+      // and the head wall stood as a step no hull climbs - the apron's profile banks down from
+      // the wall's top, anchored on it, as round any lot. Grown capital, Large seed 11)
+      if (!PW.NO_APRON_FILL && Number.isFinite(world.buildings[lot.owner - 1].ground)) {
         apronFill(city, lot, world.buildings[lot.owner - 1].ground);
         lot.groundSig = apronSig(lot.placed);
       }
