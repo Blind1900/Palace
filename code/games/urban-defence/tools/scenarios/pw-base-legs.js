@@ -38,11 +38,25 @@ const fell = (b) => under(b).map((f) => `${f.reason}${f.dir > 0 ? '>' : '<'}`).j
 // (a hillside in the wilds, apart from the last: `n` lots each 800 wide - a shelf 260 wide, then a fall
 // of `drop` over `run`)
 const used = [];
+// (no supply line under it: a lane's bore is kept open through all it runs through - on the Large
+// world the hillside fell on a line's route, its bore cut the tall tower from its legs before the
+// test did, and it hung off the hill by its stage's end - ?scale=2 seeds 7, 3 and 11)
+const laneAt = new Map();
+const lanes = (x) => {
+  if (!laneAt.has(x)) {
+    const g = world.groundTop[x];
+    let hit = false;
+    for (let y = Math.max(1, g - sci(100)); y < Math.min(world.height - 1, g + sci(400)) && !hit; y += 1) hit = id(x, y) === M.PIPE || (PW.getFlags(world, x, y) & PW.FLAG.HOLLOW) !== 0;
+    laneAt.set(x, hit);
+  }
+  return laneAt.get(x);
+};
 function hillside(n, drop, run) {
   let x0 = -1;
   const LOT = sci(800), SHELF = sci(260);
+  const clear = (x) => { for (let d = -sci(100); d < n * LOT + sci(100); d += 2) if (lanes(x + d)) return false; return true; };
   for (const z of layout.wilds || []) for (let x = (K === 1 ? z.x0 : Math.round(z.x0)) + sci(100); x0 < 0 && x + n * LOT + sci(100) < z.x1; x += sci(200)) {
-    if (!used.some(([a, b]) => x < b + sci(300) && x + n * LOT > a - sci(300))) x0 = x;
+    if (!used.some(([a, b]) => x < b + sci(300) && x + n * LOT > a - sci(300)) && clear(x)) x0 = x;
   }
   if (x0 < 0) return null;
   used.push([x0, x0 + n * LOT]);
