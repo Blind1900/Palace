@@ -138,8 +138,10 @@ check(world.heatList.length < 6, `cold chunks drop their heat arrays (${world.he
 {
   const RO = heat.rooms;
   // (the towns held still the while, as pw-physics holds them: growing on, a town re-seated the tower
-  // the fire was in, a new building on new ground - ?scale=2 seeds 3 and 11)
-  const held = [world.repair, world.growth].filter((s) => s && s.step).map((s) => [s, s.step]);
+  // the fire was in, a new building on new ground - ?scale=2 seeds 3 and 11; and the capital's own
+  // growth: item 10's seed 3, its ring come of age re-seated the burning tower 80 cells on, its
+  // fire gone with the old one - see pw-capital-growth's ageLots)
+  const held = [world.repair, world.growth, world.capitalGrowth].filter((s) => s && s.step).map((s) => [s, s.step]);
   for (const [s] of held) s.step = () => {};
   if (pwApp.setDevelopSpeed) pwApp.setDevelopSpeed(0);
   const towers = world.buildings.filter((b) => b && b.type === 'population' && !b.ruined && !b.underConstruction && RO.of(b) && RO.of(b).g.rooms.some((r) => r.storey >= 1))
