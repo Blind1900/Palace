@@ -1716,6 +1716,15 @@
       const cand = Math.max(g1.x0 + Li(10), Math.min(g1.x1 - Li(10), summit - facing * Math.round(half * f)));
       if (coreXs.every((cx) => Math.abs(cand - cx) >= Li(20))) { shaftX = cand; break; }
     }
+    // (none of those clear of the beds - item 10's narrower blockhouse sets its cores closer: the
+    // shaft cut down through a vault, its grating gone, and its men came up into the pit - seed 3)
+    if (!coreXs.every((cx) => Math.abs(shaftX - cx) >= Li(20))) {
+      let best = -1;
+      for (let x = g1.x0 + Li(10); x <= g1.x1 - Li(10); x += 1) {
+        const d = coreXs.length ? Math.min(...coreXs.map((cx) => Math.abs(x - cx))) : Infinity;
+        if (d > best) { best = d; shaftX = x; }
+      }
+    }
     const shaftBottom = g2.y1 + Li(50);
     // (item 10: a man's door at the drawings' own reduction)
     const DH = Math.max(1, Math.round(S.DOOR_H / ((PW.SCALE && PW.SCALE.build) || SCALE_K))), SW = Li(7);
