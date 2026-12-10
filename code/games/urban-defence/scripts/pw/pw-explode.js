@@ -17,6 +17,11 @@
   const SOOT_DEPTH = sci(2);
   // Rock laid bare behind a blasted-away tunnel or shaft wall: dark and blackened.
   const BLASTED_ROCK = [[46, 38, 32], [38, 32, 27], [52, 43, 36], [34, 29, 25]].map((c) => PW.abgr(c[0], c[1], c[2]));
+  // (item 10, the user's 2026-12-10: buildings drawn PW.SCALE.build smaller keep their toughness - a
+  // blast reaches into a building's cells k / build as far: its superellipse's measure, p = 4, times
+  // (build / k)^4. 1 at ?scale=1)
+  const BUILD_S = Math.pow((((PW.SCALE && PW.SCALE.build) || 1) / ((PW.SCALE && PW.SCALE.k) || 1)), 4);
+  const plateOwner = (world, o) => { const b = world.buildings && world.buildings[o - 1]; return !!(b && b.id === o && b.plate); };
 
   // Soot and scorch on the buildings round a blast: the faces it reached - walls and floors a
   // couple of cells deep, and back walls in the open - are darkened, deepest by the hole and
@@ -203,10 +208,14 @@
     for (let y = y0; y <= y1; y += 1) {
       for (let x = x0; x <= x1; x += 1) {
         const nx = (x - cx) / r, ny = (y - cy) / (y > cy ? below : r);
-        const s = nx * nx * nx * nx + ny * ny * ny * ny;   // superellipse, p = 4
+        let s = nx * nx * nx * nx + ny * ny * ny * ny;   // superellipse, p = 4
         if (s > 1.35) continue;
         const i = y * W + x;
         const m = mat[i], id = m & ID_MASK;
+        // (a building's own cells - drawn PW.SCALE.build smaller, each the more of its wall - meet it
+        // at its reach over build / k: it takes as many blows to bring down as it did. Its core and
+        // vault, a plate - the world's size - as they were)
+        if (BUILD_S > 1) { const o = layer(OWNER, x, y); if (o > 0 && o < 50000 && id !== M.CORE && id !== M.FOUNDATION && !plateOwner(world, o)) { s *= BUILD_S; if (s > 1.35) continue; } }
         // Vegetation and props in the blast: what is in the heart of it is torn to pieces (leaves
         // flung off, wood thrown out as splinters that land as wood rubble); a plant the blast
         // only reached is knocked over or broken up after the blast (see PW.flora.afterBlast).
