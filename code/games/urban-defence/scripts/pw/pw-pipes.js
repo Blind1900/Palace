@@ -2132,19 +2132,21 @@
       if (!v) { if (PW.laneAt(world, x, y)) PW.setLane(world, x, y, 0); return; }
       if (PW.getFlags(world, x, y) & FLAG.HOLLOW) PW.setLane(world, x, y, v);
     }
-    // (straight columns of the run - a fitting's columns keep their own lanes, as refreshLanes)
-    const fittingColumn = (line, k) => (k > 0 && line.ys[k - 1] !== line.ys[k]) || (k < line.ys.length - 1 && line.ys[k + 1] !== line.ys[k]);
+    // (the run's own lane cells - every column at ys + the lane's row, a one-row grade step
+    // included (its cells meet corner to corner); only a cell a fitting lays is left to the fitting)
     function stampLanes(line, k0 = 0, k1 = line.ys.length - 1) {
       k0 = Math.max(0, k0); k1 = Math.min(line.ys.length - 1, k1);
       if (k1 < k0) return;
+      const fitted = (x, y) => [...(line.wells || []), ...(line.joints || [])].some((w) => w.cells && x >= w.xa && x <= w.xb && w.cells.has(y * W + x));
       let y0 = Infinity, y1 = -Infinity;
       for (let k = k0; k <= k1; k += 1) {
         const x = line.x0 + k, y = line.ys[k];
         y0 = Math.min(y0, y); y1 = Math.max(y1, y + BORE);
-        if (fittingColumn(line, k)) continue;
         const dead = line.broken[k] || throughAt(line, x);
         for (let lane = 0; lane < LANES.length; lane += 1) {
-          laneCell(x, y + LANES[lane].row, dead || !laneOpen(line.lanes, LANES[lane].resource, x) ? 0 : lane + 1);
+          const ly = y + LANES[lane].row;
+          if (fitted(x, ly)) continue;
+          laneCell(x, ly, dead || !laneOpen(line.lanes, LANES[lane].resource, x) ? 0 : lane + 1);
         }
       }
       for (const w of [...(line.wells || []), ...(line.joints || [])]) {
@@ -2218,11 +2220,16 @@
       for (const i of portCells(line, source.core, lane)) if (C.inject(world, i, resource, line.side)) return true;
       return false;
     }
-    // For PS's roots: the HM port of a building's core on its line (its root's origin is joined to it).
+    // For PS's roots: where a building's root joins its line for `resource` - the capital's main core
+    // is the stores intake riser (its mouth takes every lane: a sink, so the root's cargo is counted
+    // in there); any other building, the port of its core on the line. -1 with no line threaded yet.
     function portOf(building, resource = 'hm') {
+      const lane = LANE_OF[resource];
       for (const line of lines) {
+        const r = line.risers.find((q) => q.building === building && q.flow === 'in');
+        if (r) return riserPath(line, r, lane)[0];
         const core = line.cores.find((c) => c.building === building);
-        if (core && throughAt(line, core.x)) return portCells(line, core, LANE_OF[resource])[0];
+        if (core && throughAt(line, core.x)) return portCells(line, core, lane)[0];
       }
       return -1;
     }
