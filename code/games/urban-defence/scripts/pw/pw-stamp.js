@@ -297,8 +297,11 @@
     }
     return v;
   }
+  // (item 10, the user's 2026-12-10: buildings at the UNITS' scale - reduced k x unit times, PS's
+  // PW.SCALE.build, 3 at the game's scale 2: a storey 13 rows, a door 9, as the men are sized; the
+  // vehicle halls, cores, pads and mounts are drawn build / k times larger so they hold their size)
   function scaleCanvas(c) {
-    const k = (PW.SCALE && PW.SCALE.k) || 1;
+    const k = (PW.SCALE && (PW.SCALE.build || PW.SCALE.k)) || 1;
     if (k <= 1 || !c || c.scaled) return c;
     // (the grid is laid from the body's back edge - its left facing right, its right facing left - so
     // a design and its mirror reduce to mirror images about the body)

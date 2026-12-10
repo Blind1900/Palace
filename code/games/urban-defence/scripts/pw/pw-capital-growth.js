@@ -2571,7 +2571,9 @@
     // and a re-seated neighbour gets it laid afresh (the signature goes stale).
     // (KIT is declared further down; the kit global is loaded first. The weld works in world space
     // against reduced buildings: the kit's storey, slab and door at this scale)
-    const S = SCALE_K === 1 ? PW.buildingKit.S : { FLOOR: Li(PW.buildingKit.S.FLOOR), SLAB: Li(PW.buildingKit.S.SLAB), DOOR_H: Li(PW.buildingKit.S.DOOR_H) };
+    // (item 10: at the drawings' own reduction, PW.SCALE.build)
+    const WB = (PW.SCALE && PW.SCALE.build) || SCALE_K, Wi = (n) => Math.max(1, Math.round(n / WB));
+    const S = SCALE_K === 1 ? PW.buildingKit.S : { FLOOR: Wi(PW.buildingKit.S.FLOOR), SLAB: Wi(PW.buildingKit.S.SLAB), DOOR_H: Wi(PW.buildingKit.S.DOOR_H) };
     function clearWeld(l, key) {
       const w = l[key];
       if (!w) { l[key] = null; return; }
@@ -3190,8 +3192,9 @@
           const decorKind = jointDecorKind(A.type, B.type);
           // N70: the spine climbs to the SHORTER tower's roofline, tying floors and roofs.
           const rise = riseFor(A.owner, B.owner);
-          // (drawn at today's detail - w cells at this scale are w x k of today's - then reduced)
-          const canvas = PW.scaleCanvas ? PW.scaleCanvas(buildJoint(city.style, Math.round(w * SCALE_K), decorKind, rise)) : buildJoint(city.style, w, decorKind, rise);
+          // (drawn at today's detail - w cells at this scale are w x the build factor of today's - then reduced)
+          const BUILD = (PW.SCALE && PW.SCALE.build) || SCALE_K;
+          const canvas = PW.scaleCanvas ? PW.scaleCanvas(buildJoint(city.style, Math.round(w * BUILD), decorKind, rise)) : buildJoint(city.style, w, decorKind, rise);
           const owner = allotOwner();
           // N73: the joint too - its core lands first, and the spine climbs out of it.
           const growJ = !!(world.repair && !PW.INSTANT_BUILDS);
@@ -3208,7 +3211,8 @@
           // so the floors genuinely run through the spine (the N66 weld's probe rule).
           {
             // (the kit's storey and door at this scale: the towers stand reduced)
-            const S3 = { FLOOR: KIT.S.FLOOR / SCALE_K, DOOR_H: Li(KIT.S.DOOR_H) };
+            const BLD = (PW.SCALE && PW.SCALE.build) || SCALE_K;   // (item 10: the drawings' own reduction)
+            const S3 = { FLOOR: KIT.S.FLOOR / BLD, DOOR_H: Math.max(1, Math.round(KIT.S.DOOR_H / BLD)) };
             const groundW = world.buildings[owner - 1].ground;
             const arms = Math.floor((rise - 8) / KIT.S.FLOOR);
             for (let j = 1; j <= arms + 3; j += 1) {

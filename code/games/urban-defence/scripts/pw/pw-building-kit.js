@@ -5,6 +5,13 @@
   const PW = window.PW;
   const { M } = PW;
 
+  // (item 10, the user's 2026-12-10: a drawing is reduced PW.SCALE.build times - k x unit, 3 at the
+  // game's scale - so a building stands at the men's size; what a VEHICLE or the game's own rules
+  // need at its world size - the gate halls, the hangar, the spawn pad, the cores and their vaults -
+  // is drawn V = build / k times larger, and so holds the size it had)
+  const V = (PW.SCALE && PW.SCALE.k > 1) ? (PW.SCALE.build || PW.SCALE.k) / PW.SCALE.k : 1;
+  const Vr = (n) => Math.round(n * V);
+  const HALL = Vr(96);
   const S = Object.freeze({
     TROOPER: 25,      // standing trooper height (GIF art, 1:1 - UNCHANGED by the compact pass)
     // (the compact pass, the user's 2026-12-06: buildings smaller and more compact so the map
@@ -24,8 +31,8 @@
     // storey that is a vehicle GATE HALL stands HALL clear (the road tunnels' 96), its floors above
     // raised by HALL_RAISE over the plain pitch (the hall's FLOOR - SLAB + 1 rows, slab absorbed,
     // plus this - 41 + 55: the storey's 44 left the hall as tall as before, the tunnels' 96)
-    HALL: 96,
-    HALL_RAISE: 61,   // (re-paired with the compact FLOOR 38: hall = FLOOR - SLAB + 1 + raise = 96, the tunnels' height held; was 55 against the old 44)
+    HALL,             // (x V: a mech's 48 rows at any build scale)
+    HALL_RAISE: HALL - (38 - 4 + 1),   // (re-paired with the compact FLOOR 38: hall = FLOOR - SLAB + 1 + raise = 96, the tunnels' height held; was 55 against the old 44)
   });
 
   // Faction styles from the building style lab (frame colour, ornament colour, lamp light).
@@ -490,7 +497,7 @@
   const CORE_HOT = [255, 240, 186], CORE_RIM = [206, 98, 8];
   const PLATE = [112, 118, 126], PLATE_LIT = [156, 162, 170], PLATE_DARK = [66, 70, 78], PLATE_BUMP = [176, 182, 190];
   const ARMOUR = [58, 60, 66], ARMOUR_LIT = [84, 88, 96], HAZARD = [230, 184, 40];
-  const VAULT = Object.freeze({ half: 11, height: 30, wall: 3, lid: 2 });
+  const VAULT = Object.freeze({ half: Vr(11), height: Vr(30), wall: Vr(3), lid: Vr(2) });
   const VAULT_DEPTH = VAULT.lid + VAULT.height + VAULT.wall;   // rows under the ground floor
   // The column, from its bottom row `b` up 30 rows: ring, glow, ring, glow, neck, orb (r 5), neck,
   // glow, ring, glow, ring. Returns the orb's centre row.
@@ -533,9 +540,9 @@
   // (the gift, floors and every stamp consumer key on it). The ball's recess never passes
   // 8.4: that is the disc the Life lives on (PS's caution - the white stays alive).
   const CORE_TIERS = Object.freeze({
-    main: Object.freeze({ half: 13, bed: 12, streak: 7, socket: 13, nozzle: 6, lamp: 26, recess: 8.4 }),
-    descendant: Object.freeze({ half: 11, bed: 10, streak: 6, socket: 11, nozzle: 5, lamp: 20, recess: 8.4 }),
-    sub: Object.freeze({ half: 8, bed: 7, streak: 4, socket: 8, nozzle: 3, lamp: 14, recess: 5.4 }),
+    main: Object.freeze({ half: Vr(13), bed: Vr(12), streak: Vr(7), socket: Vr(13), nozzle: Vr(6), lamp: Vr(26), recess: 8.4 * V }),
+    descendant: Object.freeze({ half: Vr(11), bed: Vr(10), streak: Vr(6), socket: Vr(11), nozzle: Vr(5), lamp: Vr(20), recess: 8.4 * V }),
+    sub: Object.freeze({ half: Vr(8), bed: Vr(7), streak: Vr(4), socket: Vr(8), nozzle: Vr(3), lamp: Vr(14), recess: 5.4 * V }),
   });
   function coreUnit(c, cx, b, T = CORE_TIERS.descendant) {
     const B = T.bed;
@@ -639,7 +646,7 @@
   function militaryCasing(c, cx, floor, T, seed) {
     const { height, wall, lid } = VAULT;
     const half = T.half, top = floor + lid, bottom = top + height - 1, foot = bottom + wall;
-    const SH = 5, in0 = half + wall + 1;   // the shoulders: 5 columns of plate either side of the walls
+    const SH = Vr(5), in0 = half + wall + 1;   // the shoulders: 5 columns of plate either side of the walls
     const number = String(10 + (seed % 89));
     for (const side of [-1, 1]) {
       for (let d = 0; d < SH; d += 1) {
@@ -786,6 +793,6 @@
     tone, mix, pack, grain, clamp255,
     createCanvas, inside, solid, solidIfEmpty, clear, back, backIfEmpty, deco, isSolid, rect, bitmap,
     wallColor, slabColor, backWallColor, backWindow, FURNITURE, ceilingLamp, bakeLights, undercroft, core, coreColumn, coreUnit, corePillars, CORE_TIERS,
-    VAULT, VAULT_DEPTH, CORE_HOT,
+    VAULT, VAULT_DEPTH, CORE_HOT, V, Vr,
   };
 })();

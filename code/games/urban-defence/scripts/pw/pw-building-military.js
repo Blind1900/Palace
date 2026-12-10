@@ -10,12 +10,13 @@
   const MILITARY_VARIANTS = ['compound', 'fortress', 'command', 'bastion'];
 
   // Hangar sized for the fleet at real scale: jets ~180 cells long, mechs ~85 tall, tanks ~120 long.
-  const HANGAR = Object.freeze({ width: 260, clear: 108, door: 100, wall: 8, vaultRise: 30, vaultThick: 7 });
+  // (item 10: the hangar is a mech's and a jet's - drawn K.V times larger so it holds its world size)
+  const HANGAR = Object.freeze({ width: K.Vr(260), clear: K.Vr(108), door: K.Vr(100), wall: K.Vr(8), vaultRise: K.Vr(30), vaultThick: K.Vr(7) });
   // N57: the growth system's bases went vertical - the hangar NARROWER (a jet still just fits)
   // and the blocks a storey taller; the fleet's room is the runway outside, not floor. Passed
   // as options.vertical by the lab: the fixed worldgen keeps its proportions (changing them
   // under the towns reflowed the ruins and broke the core-rise and collapse checks on seed 3).
-  const HANGAR_VERTICAL_WIDTH = 210;
+  const HANGAR_VERTICAL_WIDTH = K.Vr(210);
 
   // N52: the military skin - geometric plate armour in gunmetal, read from the sci-fi base
   // references but drawn in the game's own sprite voice. Large flat panels with recessed seams,
@@ -44,7 +45,7 @@
 
   // N111: the spawn pad, the user's 140 wide - a tank (128 long), a mech, a drone or a squad
   // comes up on it.
-  const PAD_W = 140;
+  const PAD_W = K.Vr(140);
   // The pad (logical columns p0..p1): a steel lift deck flush with the hangar floor - diamond
   // plate, cyan marker lights, hazard chevrons at its ends - the lift's rams under it in their
   // housing; on the back wall behind it its bay: guide-light columns at its ends, the lift's
@@ -480,7 +481,7 @@
     if (!PW.NO_UNDERCROFT) K.undercroft(c, style, margin, margin + bodyWidth - 1);   // N3 vehicle rule: armour rolls through the base
     K.bakeLights(c, style);
     c.body = { left: margin, right: margin + bodyWidth - 1, top: hangar ? Math.min(floorRow(rearStoreys), wallTop - HANGAR.vaultRise) : floorRow(rearStoreys) - 34, bottom: ground - 1 };
-    if (hangar) c.runway = { from: X(hangarRight) + facing, direction: facing, length: 380, y: ground };
+    if (hangar) c.runway = { from: X(hangarRight) + facing, direction: facing, length: K.Vr(380), y: ground };
     return c;
   }
 
@@ -619,7 +620,7 @@
     const P = STYLES[style];
     const bodyWidth = 104, margin = 24, coreDepth = K.VAULT_DEPTH + 3;
     const bays = level >= 3 ? 2 : 1;
-    const bayClear = [92, 72];                        // mechs stand in the ground bay
+    const bayClear = [K.Vr(92), K.Vr(72)];            // mechs stand in the ground bay (item 10: at their size)
     const machine = 26 + (level >= 5 ? 14 : 0);       // the plant floor on top grows with level
     let top = 0;
     for (let b = 0; b < bays; b += 1) top += bayClear[b] + S.SLAB;
@@ -1111,7 +1112,7 @@
   // ladder up its legs; a bunker - a low pillbox of thick concrete with gun slits, its earth banked
   // against its sides. Each over a sub core of its own (the cores make everything).
   const POSTS = { barracks: { w: 96 }, watchtower: { w: 34 }, bunker: { w: 74 }, hangar: { w: 180 } };
-  const HANGAR_POST = Object.freeze({ clear: 76, door: 70 });   // N155: the hangar standing apart
+  const HANGAR_POST = Object.freeze({ clear: K.Vr(76), door: K.Vr(70) });   // N155: the hangar standing apart
   function militaryPost(options) {
     const style = options.style, variant = options.variant, level = options.level || 2;
     const facing = options.facing || 1, seed = options.seed || 1, setting = options.setting || null;
@@ -1276,7 +1277,7 @@
   // (the compact pass, 2026-12-06: the ops wing and annex trimmed ~15%; the tower's shaft and
   // cab KEEP their width - the watch silhouette is the base's identity - and the hall stays
   // vehicle-sized)
-  const WATCH = Object.freeze({ hallClear: 108, hallRoof: 8, shaftW: 44, cabW: 76, cabH: 44, wingW: 106, annexW: 64 });
+  const WATCH = Object.freeze({ hallClear: K.Vr(108), hallRoof: 8, shaftW: 44, cabW: 76, cabH: 44, wingW: 106, annexW: 64 });
   // (the war photos' own materials: precast and rendered concrete, sand-render, stone, olive steel)
   const WATCH_MAT = {
     modern: { shaft: [120, 124, 112], shaftDark: [96, 100, 90], joint: [86, 90, 80], cab: [84, 92, 80], trim: [70, 74, 66], mat: M.CONCRETE },
@@ -1333,7 +1334,9 @@
     const margin = 52, coreDepth = K.VAULT_DEPTH + 3;
     const hallTop = WATCH.hallClear + WATCH.hallRoof;
     // (the shaft above the hall's roof: the cab's roof 14-18 m up, 13-16 m on a mountain - the refs' 12-18 m)
-    const rise = high ? 16 + 6 * level : 30 + 10 * level;
+    // (item 10: the vehicle hall under it is drawn at the vehicles' size - the shaft gives back what
+    // the hall gained, so the cab stands its 12-18 m)
+    const rise = (high ? 16 + 6 * level : 30 + 10 * level) - (WATCH.hallClear - 108);
     const cabFloorUp = hallTop + rise, cabTopUp = cabFloorUp + WATCH.cabH;
     const top = hasTower ? cabTopUp + 60 : hallTop + 90;   // room for the masts and the sensor, or the roofs' guns
     const width = bodyWidth + margin * 2, height = top + coreDepth + 20;
@@ -1361,7 +1364,7 @@
       for (let d = 0; d < S.WALL; d += 1) {
         for (const lx of [hall0 + d, hall0 + hallW - 1 - d]) for (let y = hallRoofRow; y < ground; y += 1) {
           const front = lx > hall0 + hallW / 2;
-          if (front && y >= ground - 100) continue;   // the door, a tank's height and a mech's
+          if (front && y >= ground - K.Vr(100)) continue;   // the door, a tank's height and a mech's (item 10: at their size)
           K.solid(c, X(lx), y, M.STEEL, tone((x2 => (x2 % 6 < 3 ? [104, 108, 100] : [88, 92, 86]))(y), lit(d, S.WALL)), ROLE.WALL);
         }
       }
@@ -1379,9 +1382,9 @@
       spawnPad(c, X, p0, p1, ground);
       c.pad = { x0: Math.min(X(p0), X(p1)), x1: Math.max(X(p0), X(p1)), y: ground };
       c.hangar = { left: x0, right: x1, top: hallRoofRow, bottom: ground - 1,
-        door: { x: X(hall0 + hallW - 1), top: ground - 100, bottom: ground - 1 }, spawn: { x: X(pcx), y: ground } };
+        door: { x: X(hall0 + hallW - 1), top: ground - K.Vr(100), bottom: ground - 1 }, spawn: { x: X(pcx), y: ground } };
       c.floors.push({ storey: 0, y: ground, left: x0, right: x1 });
-      c.doors.push({ x: X(hall0 + hallW - 1), side: facing, top: ground - 100, bottom: ground - 1 });
+      c.doors.push({ x: X(hall0 + hallW - 1), side: facing, top: ground - K.Vr(100), bottom: ground - 1 });
     }
 
     // ---- the tower: the shaft, its stair ladder and landings, the cab, the roof deck and masts ----
@@ -1730,7 +1733,7 @@
   // side. annexSide -1 / +1 / 0 (both flanks), as militarise.
   // (as wide as the old wing it replaces - 5 m inside, a vehicle's bay: the town's rings stand where
   // they stood, no tower re-seated for it)
-  const GARAGE = Object.freeze({ w: 68, clear: 72, roof: 6, door: 66 });
+  const GARAGE = Object.freeze({ w: K.Vr(68), clear: K.Vr(72), roof: 6, door: K.Vr(66) });   // (item 10: a tank's)
   function militaryGarage(src, style, annexSide = -1) {
     const level = (src.meta && src.meta.level) || 1, seed = (src.meta && src.meta.seed) || 1;
     // (the footprint exactly the old wing's - its width by the building's storeys and level, the
@@ -1865,7 +1868,9 @@
   function clearwayPass(c, Hin) {
     if (!c || !c.role) return c;
     const g = c.ground, W = c.width;
-    const H = Hin || Math.max(2, Math.round(S.DOOR_H / ((PW.SCALE && PW.SCALE.k) || 1)));
+    // (the door's height at the drawing's own reduction - PW.SCALE.build, item 10: 9 rows at the game's
+    // scale, the user's 9-row bar; over k it read 14 and lifted the roofs of 11-row wings)
+    const H = Hin || Math.max(2, Math.round(S.DOOR_H / ((PW.SCALE && (PW.SCALE.build || PW.SCALE.k)) || 1)));
     c.gates = c.gates || [];
     const tally = { lifted: 0, swept: 0, gated: 0, H };   // (meta for the passage suite)
     c.meta = c.meta || {};

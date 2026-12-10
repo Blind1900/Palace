@@ -1717,7 +1717,8 @@
       if (coreXs.every((cx) => Math.abs(cand - cx) >= Li(20))) { shaftX = cand; break; }
     }
     const shaftBottom = g2.y1 + Li(50);
-    const DH = Li(S.DOOR_H), SW = Li(7);
+    // (item 10: a man's door at the drawings' own reduction)
+    const DH = Math.max(1, Math.round(S.DOOR_H / ((PW.SCALE && PW.SCALE.build) || SCALE_K))), SW = Li(7);
     // N35: the shaft is lined and its junction stub is a carved, lit chamber - built works in
     // the tunnel-lab language, never a black cut the eye reads as severed core matter.
     PW.bunkers.reinforce(world, shaftX - SW, Y - DH, shaftX + SW, shaftBottom + Li(26), id);

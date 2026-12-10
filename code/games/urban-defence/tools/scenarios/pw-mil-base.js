@@ -21,7 +21,10 @@ const built = (c) => { const r = world.buildings[c.main.owner - 1]; return r && 
 const K = (PW.SCALE && PW.SCALE.k) || 1;
 const sci = (n) => (K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / K)));
 const widthIs = (w, n) => (K === 1 ? w === n : Math.abs(w - n / K) <= 1);
-const CELLS_M = 13.9 / K;
+// (item 10: a building's drawing is reduced PW.SCALE.build times - its metres are the drawing's 13.9 a
+// metre over that; the vehicle sizes below stay the world's, over k)
+const B = (PW.SCALE && (PW.SCALE.build || PW.SCALE.k)) || 1;
+const CELLS_M = 13.9 / B;
 
 // 1. The designs: every faction, every level, the four main variants - a watch tower base.
 const bad = [], heights = [];
@@ -78,8 +81,8 @@ check(!bad.length, `every main base a watch tower 12-18 m on a winged base, its 
     const src = T.population(opts), drawn = PW.militaryGarage(raw(opts), style, side);
     const c = K > 1 && PW.scaleCanvas ? PW.scaleCanvas(drawn) : drawn;
     // (the reduction's grid is laid from the body, so the building's cells line up by its body)
-    const ph = (v) => (K - (v % K)) % K, Ls = raw(opts).body.left, Lc = drawn.meta.garageBody.left;
-    const padL = K > 1 ? (Lc - Ls + ph(Lc) - ph(Ls)) / K : c.meta.garagePad;
+    const ph = (v) => (B - (v % B)) % B, Ls = raw(opts).body.left, Lc = drawn.meta.garageBody.left;
+    const padL = B > 1 ? (Lc - Ls + ph(Lc) - ph(Ls)) / B : c.meta.garagePad;
     for (let y = 0; y < src.height; y += 1) for (let x = 0; x < src.width; x += 1) {
       const i = y * src.width + x;
       if (!src.mat[i] && !src.back[i]) continue;

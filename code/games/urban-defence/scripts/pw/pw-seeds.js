@@ -26,7 +26,7 @@
     let c = K.createCanvas(36, 48, 44);
     let oy = K.coreUnit(c, 18, 42);
     K.bakeLights(c, 'modern');
-    if (k > 1 && PW.scaleCanvas) { c = PW.scaleCanvas(c); oy = Math.round(oy / k); }
+    if (k > 1 && PW.scaleCanvas) { c = PW.scaleCanvas(c); oy = Math.round(oy / ((PW.SCALE && PW.SCALE.build) || k)); }
     // Deep in natural ground (the user's rule: cores sit deeper in the wild and rise up for
     // urban ground - the grown building's bed stands near the surface; the seed sinks).
     const groundY = ground + Li(42);

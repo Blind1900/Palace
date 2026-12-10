@@ -354,7 +354,8 @@
   // floor: pw-mounts lays those), its traversing ring on top. The turret itself is PS's (pw-defence):
   // seated on the plate's top row, drawn over the world, coming off when the plate under it goes.
   // This plate is the building's own - the crews rebuild it with the rest.
-  const BASE_W = 32, BASE_H = 6;
+  // (item 10: a weapon's plate is the weapon's size, not the building's - drawn K.V times larger)
+  const BASE_W = K.Vr(32), BASE_H = K.Vr(6);
   // The plate's colour at (dx, dy) - dy up from its foot: a dark flange, the bolted body, a hazard
   // band, and the ring on top (the bearing dark in the middle, its lip lit at the ends).
   function plateColor(dx, dy, tint = null, w = BASE_W) {
@@ -372,7 +373,7 @@
   // artillery built off a planted base, not vehicles - so a roof carries their plates, wider than a
   // turret's, and PS's launcher or interceptor is seated on each (pw-mounts' sweep).
   // (PS's turntables: launcher and Patriot 30, Iron Dome 22 - the plates a little wider)
-  const PLATE_W = { turret: BASE_W, launcher: 36, interceptor: 32 };
+  const PLATE_W = { turret: BASE_W, launcher: K.Vr(36), interceptor: K.Vr(32) };
   function plate(kind) {
     const w = PLATE_W[kind];
     return (c, P, x0, base, facing) => {
@@ -387,7 +388,7 @@
   const DEVICE_WIDTH = PLATE_W;
   // (a launcher's pods and an interceptor's box overhang their plate as they lay: PS's ~60 cells
   // ahead - no other device that near on the roof)
-  const DEVICE_GAP = { turret: 3, launcher: 60, interceptor: 60 };
+  const DEVICE_GAP = { turret: K.Vr(3), launcher: K.Vr(60), interceptor: K.Vr(60) };
   // Place devices on the highest, widest roofs, from the front edge, clear of crowns and each other.
   // facing 0 (neutral buildings) alternates the devices to cover both directions, starting with
   // `startFacing`.

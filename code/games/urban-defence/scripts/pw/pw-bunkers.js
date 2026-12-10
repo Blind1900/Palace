@@ -22,6 +22,9 @@
   // lengths above stay today's for the drawing, and the works in the world go over k, whole cells)
   const SCALE_K = (PW.SCALE && PW.SCALE.k) || 1;
   const Li = (n) => (SCALE_K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / SCALE_K)));
+  // (item 10: a length of the box's DRAWING - its storey, slab and door - at the drawing's own reduction)
+  const BUILD = (PW.SCALE && PW.SCALE.build) || SCALE_K;
+  const Bi = (n) => (BUILD === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / BUILD)));
 
   // ---- The gallery canvas ---------------------------------------------------------------------------
   function bunkerCanvas(options) {
@@ -255,8 +258,8 @@
           if (xF < Li(40) || xF > W - Li(40) || xR < Li(40) || xR > W - Li(40)) break;
           if ((world.outposts || []).some((p) => Math.min(xF, xR) - Li(40) < p.footprints[0][1] && Math.max(xF, xR) + Li(40) > p.footprints[0][0])) continue;
           const surfF = world.groundTop[xF];
-          const ground = surfF + Li(S.CLEAR + S.SLAB * 2 + 4 + COVER * 2);   // box fully behind the face
-          const roofTop = ground - Li(S.CLEAR + S.SLAB * 2 + 4);
+          const ground = surfF + Bi(S.CLEAR + S.SLAB * 2 + 4) + Li(COVER * 2);   // box fully behind the face
+          const roofTop = ground - Bi(S.CLEAR + S.SLAB * 2 + 4);
           // Every column of the box must be buried: surface above the roof, by COVER at least.
           let buried = true;
           for (let x = Math.min(xF, xR); x <= Math.max(xF, xR); x += 1) if (world.groundTop[x] > roofTop - Li(COVER)) { buried = false; break; }
@@ -278,7 +281,7 @@
           // tunnels to find (step H).
           const shaftX = xR - facing * Li(SHELL + 4);
           const shaftTop = ground, shaftBottom = ground + Li(60);
-          const DH = Li(S.DOOR_H), SW = Li(7);
+          const DH = Bi(S.DOOR_H), SW = Li(7);
           // N35: the shaft and its junction stub are BUILT works, not black cuts - the user's
           // screenshot read them as core matter severed from the generation. The shaft is
           // lined through the rock, its back the tunnel-lab tone; the stub below is a carved,
