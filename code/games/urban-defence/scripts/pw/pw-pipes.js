@@ -466,6 +466,8 @@
     function refreshLanes(line, all = false) {
       const old = line.lanes || null;
       line.lanes = laneSpans(line);
+      // (item 15: the wires follow the spans, and the line's ends are wired afresh)
+      if (wave()) { line.rewireQ = true; queueStamp(line, 0, line.ys.length - 1); }
       // (only the lane cells' colour changes - nothing is laid again: re-laying the columns walled a
       // fitting's lanes off at seed 3's step at 34070, the elbow's own cells being the fitting's)
       for (let x = line.x0; x <= line.x1; x += 1) {
@@ -519,6 +521,11 @@
     // lanes 1/3/5, dividers 2/4; omitted for fittings laid solid whatever the mode. `solid`
     // keeps the lanes solid even with the cavity on: a riser pierces the surface and the
     // machines - carved open it would drain the pump's own lake into the line for real.
+    // (the bore's mark off a cell, and with it the lane field a wire's cell carries - item 15)
+    function unhollow(x, y) {
+      PW.setFlag(world, x, y, FLAG.HOLLOW, false);
+      if (PW.setLane && PW.laneAt(world, x, y)) PW.setLane(world, x, y, 0);
+    }
     function layCell(line, x, y, color, row, solid, through) {
       if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return false;
       // The bore is hollow (N17F): its inside rows are marked - bookkeeping for the line's own
@@ -540,7 +547,7 @@
         if (row === undefined && !solid) return false;
         if (id === M.WATER && world.particles) world.particles.spawn(x + 0.5, y + 0.5, 0, -30 / SCALE_K, M.WATER, 0, PW.PARTICLE.WATER, 6);
         PW.set(world, x, y, M.PIPE, { quiet: true, lay: true });
-        if (!inside) PW.setFlag(world, x, y, FLAG.HOLLOW, false);
+        if (!inside) unhollow(x, y);
         PW.setLayer(world, 'back', x, y, 0);
         PW.setLayer(world, 'pipe', x, y, 0);
         PW.setLayer(world, 'paint', x, y, rgb(color));
@@ -646,7 +653,7 @@
       const own = PW.getOwner(world, x, y) === line.owner;
       if (id === M.PIPE) {
         if (!own) return false;
-        PW.setFlag(world, x, y, FLAG.HOLLOW, false);
+        unhollow(x, y);
         PW.setLayer(world, 'back', x, y, 0);
         PW.setLayer(world, 'paint', x, y, rgb(color));
         return true;
@@ -698,7 +705,7 @@
         PW.setLayer(world, 'back', x, y, 0);
       }
       PW.set(world, x, y, M.FILL, { quiet: true, lay: true });
-      PW.setFlag(world, x, y, FLAG.HOLLOW, false);
+      unhollow(x, y);
       PW.setLayer(world, 'paint', x, y, rgb(tone(SAND, (PW.hash2(x, y) & 3) === 0 ? 0.88 : 1)));
       PW.setOwner(world, x, y, 0);
       return true;
@@ -754,6 +761,7 @@
         const shut = lane && !laneOpen(line.lanes, lane.resource, x);
         layCell(line, x, y + r, slim ? intakeColor(r, x) : shut ? closedLane(x) : pipeColor(r, x), r);
       }
+      queueStamp(line, x - line.x0, x - line.x0);
     }
     // A riser between the line and an anchor at (x, y): for the few taps that are not cores (the
     // lake pump, a mining hopper, the main core's pedestal). It is the SAME pipe, turned (the
@@ -940,7 +948,7 @@
       // (already the line's own body: repaint only - a re-laid fitting rewriting every cell
       // fed the structure system churn it never needed)
       if (id0 === M.PIPE && PW.getOwner(world, x, y) === line.owner) {
-        if (PW.getFlags(world, x, y) & FLAG.HOLLOW) PW.setFlag(world, x, y, FLAG.HOLLOW, false);
+        if (PW.getFlags(world, x, y) & FLAG.HOLLOW) unhollow(x, y);
         PW.setLayer(world, 'back', x, y, 0);
         PW.setLayer(world, 'paint', x, y, rgb(color));
         return;
@@ -953,14 +961,14 @@
           world.particles.spawn(x + 0.5, y + 0.5, 0, -30 / SCALE_K, M.WATER, 0, PW.PARTICLE.WATER, 6);
         }
         PW.set(world, x, y, M.PIPE, { quiet: true, lay: true });
-        PW.setFlag(world, x, y, FLAG.HOLLOW, false);
+        unhollow(x, y);
         PW.setLayer(world, 'back', x, y, 0);
         PW.setLayer(world, 'paint', x, y, rgb(color));
         return;
       }
       if (!layCell(line, x, y, color, undefined, true, true)) return;
       if ((mat[y * W + x] & ID_MASK) === M.PIPE) {
-        PW.setFlag(world, x, y, FLAG.HOLLOW, false);
+        unhollow(x, y);
         PW.setLayer(world, 'back', x, y, 0);
       }
     }
@@ -1091,6 +1099,7 @@
       // watch, the cargo and the sweeps all read the bore off ys - a staircase or a one-column
       // spike left in it would read as wounds under a whole ramp, and re-lay differently).
       for (const [kk, top] of cells.tops) if (kk >= 0 && kk < line.ys.length) line.ys[kk] = top;
+      queueStamp(line, p, q);
       return cells;
     }
     // Is (x, y) one of a standing fitting's own cells? (the sweeps must leave them be)
@@ -1541,12 +1550,14 @@
       line.broken[k] = 1; line.brokenAt[k] = tick;
       line.brokenCount = (line.brokenCount || 0) + 1;
       spill(line, line.x0 + k);
+      queueStamp(line, k, k);   // (item 15: a cut column conducts nothing - its cargo holds at the cut)
       line.hurt = line.hurt ? { k0: Math.min(line.hurt.k0, k), k1: Math.max(line.hurt.k1, k) } : { k0: k, k1: k };
     }
     function clearBroken(line, k) {
       if (!line.broken[k]) return;
       line.broken[k] = 0;
       line.brokenCount -= 1;
+      queueStamp(line, k, k);
       if (!line.brokenCount && line.hurt) {
         // (the fittings kept off the break while it was open are laid across the whole healed
         // span now it has closed - a step a few columns from the last column to heal was left
@@ -1762,7 +1773,9 @@
             // draught - the adoption era's re-seat churn cuts the line by the dozen, and a
             // one-coin trickle paced the crews to minutes; a funded town mends in step
             // with its own growth (still paid for, coin for coin: N4).
-            if ((line.fuel || 0) < REPAIR_HM_PER_CELL && tick - (line.fedAt || 0) > STARVED) {
+            // (item 15: under the wave no cargo clogs at a cut to fuel it - the cut holds what it
+            // carries - so the mend draws on the stock at once)
+            if ((line.fuel || 0) < REPAIR_HM_PER_CELL && (wave() || tick - (line.fedAt || 0) > STARVED)) {
               const stock = world.stock && world.stock[line.side];
               if (stock && stock.hm >= 1) {
                 const draw = Math.min(8, Math.floor(stock.hm / 40) + 1, stock.hm);
@@ -1828,6 +1841,7 @@
       checkSpan(line, Math.max(0, M.x0 - line.x0 - Li(2)), Math.min(line.ys.length - 1, M.x1 - line.x0 + Li(2)));
       stats.cores += 0;   // (the cores only changed hands)
       stats.merged = (stats.merged || 0) + 1;
+      if (wave()) PW.conduct.drop(world, M.owner);   // (item 15: the absorbed line's ends go with it)
       refreshLanes(line, true);   // (N162: the fused line's lanes laid afresh over its whole length)
     }
     // N75: the city engine says two same-side cities have MET - every line of the side
@@ -2099,6 +2113,130 @@
     const heading = (p) => Math.sign(p.dstX - p.x) || 1;
     // The port columns either side of a core's bed.
     const ports = (core) => [core.x - HOP, core.x + HOP];
+
+    // ---- Item 15: the lanes as wires (PW.PIPE_WAVE) ------------------------------------------------------
+    // The user's conductivity rule (2026-12-10): cargo is conducted cell by cell along the lanes - a
+    // stream down a one-cell lane, by PS's substrate (PW.conduct) - instead of carried as packets.
+    // What a lane cell IS says what it conducts: its LANE field (PW.laneAt, 1 hm / 2 sm / 3 water),
+    // stamped here over every open, unbroken lane cell of a run and of its fittings. What the cells
+    // cannot say is listed: the junctions - a core's bed (in one port, out the other) and a riser's
+    // shaft (the anchor end down its lane column to the trunk's lane) - and the ends: an in-tap
+    // core's ports and an in-riser's mouth take cargo in (sinks), a source injects at its port.
+    // Off (the default until the flip), nothing here runs and the packets carry as ever.
+    const KIND = LANES.map((l) => l.resource);
+    const wave = () => !!(PW.PIPE_WAVE && PW.conduct && PW.setLane);
+    const cellIx = (x, y) => y * W + x;
+    // (a lane cell's own field - set over open, unbroken lane, cleared everywhere else it was)
+    function laneCell(x, y, v) {
+      if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return;
+      if (!v) { if (PW.laneAt(world, x, y)) PW.setLane(world, x, y, 0); return; }
+      if (PW.getFlags(world, x, y) & FLAG.HOLLOW) PW.setLane(world, x, y, v);
+    }
+    // (straight columns of the run - a fitting's columns keep their own lanes, as refreshLanes)
+    const fittingColumn = (line, k) => (k > 0 && line.ys[k - 1] !== line.ys[k]) || (k < line.ys.length - 1 && line.ys[k + 1] !== line.ys[k]);
+    function stampLanes(line, k0 = 0, k1 = line.ys.length - 1) {
+      k0 = Math.max(0, k0); k1 = Math.min(line.ys.length - 1, k1);
+      if (k1 < k0) return;
+      let y0 = Infinity, y1 = -Infinity;
+      for (let k = k0; k <= k1; k += 1) {
+        const x = line.x0 + k, y = line.ys[k];
+        y0 = Math.min(y0, y); y1 = Math.max(y1, y + BORE);
+        if (fittingColumn(line, k)) continue;
+        const dead = line.broken[k] || throughAt(line, x);
+        for (let lane = 0; lane < LANES.length; lane += 1) {
+          laneCell(x, y + LANES[lane].row, dead || !laneOpen(line.lanes, LANES[lane].resource, x) ? 0 : lane + 1);
+        }
+      }
+      for (const w of [...(line.wells || []), ...(line.joints || [])]) {
+        if (!w.cells || w.xb < line.x0 + k0 || w.xa > line.x0 + k1) continue;
+        for (const [key, v] of w.cells) {
+          const idx = (v >> 2) - 1;
+          if (idx < 0 || idx >= BORE || !isLane(idx)) continue;
+          const x = key % W, y = (key - x) / W, k = x - line.x0;
+          if (k < k0 || k > k1) continue;
+          const lane = LANE_AT[idx];
+          laneCell(x, y, line.broken[k] || !laneOpen(line.lanes, LANES[lane].resource, x) ? 0 : lane + 1);
+          y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+        }
+      }
+      PW.conduct.dirty(world, line.x0 + k0 - 1, y0 - 2, line.x0 + k1 + 1, y1 + 2);
+    }
+    // (a line's re-stamp waits for the step: every re-lay, cut and heal of a tick in one pass)
+    function queueStamp(line, k0, k1) {
+      if (!wave()) return;
+      const q = line.stampQ;
+      line.stampQ = q ? [Math.min(q[0], k0), Math.max(q[1], k1)] : [k0, k1];
+    }
+    // A riser's path for one lane: its lane column from the anchor's end to the run, then the run's
+    // own lane cell at that column (the shaft's cells are the riser's occupancy today, in order).
+    function riserPath(line, r, lane) {
+      const cx = r.x - HALF + LANES[lane].row;
+      const yr = line.ys[Math.max(0, Math.min(line.ys.length - 1, cx - line.x0))];
+      const out = [];
+      if (r.anchorY < yr) for (let y = r.y0; y <= yr - 2; y += 1) out.push(cellIx(cx, y));
+      else for (let y = r.y1; y >= yr + BORE + 1; y -= 1) out.push(cellIx(cx, y));
+      out.push(cellIx(cx, yr + LANES[lane].row));
+      return out;
+    }
+    const riserLanes = (r) => LANES.map((l, i) => i).filter((i) => r.flow === 'in' || !r.resource || LANES[i].resource === r.resource);
+    // A core's port cell for a lane, either side of its bed.
+    const portCells = (line, core, lane) => ports(core).map((px) => cellIx(px, rowOf(line, px, lane)));
+    // Cargo counted in where it arrives - the side's stock, as the packets' deliver().
+    function arrive(w, side, kind) {
+      stats.delivered[kind] = (stats.delivered[kind] || 0) + 1;
+      const stock = world.stock || (world.stock = {});
+      const own = stock[side] || (stock[side] = { sm: 0, hm: 0, water: 0 });
+      own[kind] = (own[kind] || 0) + 1;
+    }
+    // A line's junctions and taking ends, laid afresh (keyed by its owner: one drop clears the old set).
+    function rewire(line) {
+      if (!wave()) return;
+      const C = PW.conduct, key = line.owner;
+      C.drop(world, key);
+      for (const core of line.cores) {
+        if (!throughAt(line, core.x)) continue;
+        for (let lane = 0; lane < LANES.length; lane += 1) {
+          const res = KIND[lane], cells = portCells(line, core, lane);
+          C.junction(world, cells, [res], key);
+          if (core.taps[res] === 'in') for (const i of cells) C.sink(world, i, res, arrive, key);
+        }
+      }
+      for (const r of line.risers) {
+        for (const lane of riserLanes(r)) {
+          const path = riserPath(line, r, lane);
+          C.junction(world, path, [KIND[lane]], key);
+          if (r.flow === 'in') C.sink(world, path[0], KIND[lane], arrive, key);
+        }
+      }
+    }
+    // A source's cargo into the wire: a core at the port nearer its nearest taker if that one is
+    // full, the other; a riser at its mouth. False when the wire is full there (the source holds
+    // its feed back and tries again, as a packet waits for a free lane).
+    function injectAt(line, resource, source) {
+      const lane = LANE_OF[resource], C = PW.conduct;
+      if (source.riser) return C.inject(world, riserPath(line, source.riser, lane)[0], resource, line.side);
+      for (const i of portCells(line, source.core, lane)) if (C.inject(world, i, resource, line.side)) return true;
+      return false;
+    }
+    // For PS's roots: the HM port of a building's core on its line (its root's origin is joined to it).
+    function portOf(building, resource = 'hm') {
+      for (const line of lines) {
+        const core = line.cores.find((c) => c.building === building);
+        if (core && throughAt(line, core.x)) return portCells(line, core, LANE_OF[resource])[0];
+      }
+      return -1;
+    }
+    // A source's next unit: into the wire under the wave, as a packet otherwise.
+    const feed = (line, resource, source) => (wave() ? injectAt(line, resource, source) : spawnAt(line, resource, source));
+    function flushStamps() {
+      for (const line of lines) {
+        if (line.rewireQ) { line.rewireQ = false; rewire(line); }
+        if (!line.stampQ) continue;
+        const [k0, k1] = line.stampQ;
+        line.stampQ = null;
+        stampLanes(line, k0, k1);
+      }
+    }
     // Where packets of `resource` may be delivered.
     function destinations(line, resource) {
       const out = [];
@@ -2145,24 +2283,24 @@
             const rate = core.type === 'farm' && resource === 'sm' ? farmYield(core.building) : 1;
             if (rate <= 0) continue;
             core.timer += dt * rate;
-            if (core.timer >= LANES[LANE_OF[resource]].every && spawnAt(line, resource, { core })) core.timer = 0;
+            if (core.timer >= LANES[LANE_OF[resource]].every && feed(line, resource, { core })) core.timer = 0;
           }
         }
         // (the roots' backlog at a core feeds in no faster than its lane carries, as a hopper's does)
         for (const core of line.cores) {
           if (!core.pending) continue;
           for (const resource of ['hm', 'sm', 'water']) {
-            if (core.pending[resource] > 0 && tick % 4 === 0 && spawnAt(line, resource, { core })) core.pending[resource] -= 1;
+            if (core.pending[resource] > 0 && tick % 4 === 0 && feed(line, resource, { core })) core.pending[resource] -= 1;
           }
         }
         for (const riser of line.risers) {
           if (riser.flow !== 'out') continue;
           if (riser.kind === 'pump') {
             riser.timer += dt;
-            if (riser.timer >= LANES[LANE_OF.water].every && spawnAt(line, 'water', { riser })) riser.timer = 0;
+            if (riser.timer >= LANES[LANE_OF.water].every && feed(line, 'water', { riser })) riser.timer = 0;
           }
           // (a hopper's backlog feeds in no faster than its lane carries, so the lane never jams solid)
-          if (riser.pending > 0 && tick % 4 === 0 && spawnAt(line, riser.resource, { riser })) riser.pending -= 1;
+          if (riser.pending > 0 && tick % 4 === 0 && feed(line, riser.resource, { riser })) riser.pending -= 1;
         }
       }
     }
@@ -2436,6 +2574,9 @@
       for (const line of lines) {
         if (line.tidy && tick >= line.tidy.at) { sweepAround(line, line.tidy.k0, line.tidy.k1); line.tidy = null; }
       }
+      // (item 15: under the wave the cargo is the substrate's - the wires stamped and wired before
+      // the sources feed them, and no packet moves)
+      if (wave()) { flushStamps(); produce(dt); return; }
       produce(dt);
       moveCargo(dt);
     }
@@ -2472,6 +2613,16 @@
           const wob = p.stage === 1 ? Math.round(Math.sin(p.x * (0.42 * SCALE_K) + p.lane * 2.1) * (1.1 / SCALE_K)) : 0;
           cell(p.x, p.y + wob, cargo[p.shade % 3]);
         }
+      }
+      // (item 15: under the wave the cargo is in the wires' cells - one pixel per unit, where it is;
+      // no wobble, a conducted unit sits in its cell)
+      if (wave() && PW.conduct.each) {
+        PW.conduct.each(world, (i, kind) => {
+          const lane = LANE_OF[kind];
+          if (lane === undefined) return;
+          const x = i % W, y = (i - x) / W;
+          cell(x, y, LANES[lane].cargo[(PW.hash2(x, y) >>> 0) % 3]);
+        });
       }
       // ---- The god's life in the plant (N27F) ---------------------------------------------------------
       // Quiet black-and-white signs in the energy ball's own language - a white point, a grey
@@ -2535,10 +2686,17 @@
       }
     }
 
-    const api = { build, step, draw, attach, attachWell, carry, receive, connectCore, releaseBuilding, releaseSeedCore, notifyDamage, heal, openEnds, unite, lines, stats, flowing, lineFor, lineNear, contour, relayAlong, BORE, BED, LANES, TAPS };
+    const api = { build, step, draw, attach, attachWell, carry, receive, connectCore, releaseBuilding, releaseSeedCore, notifyDamage, heal, openEnds, unite, lines, stats, flowing, lineFor, lineNear, contour, relayAlong, BORE, BED, LANES, TAPS, portOf };
     return api;
   }
 
+  // Item 15: a lane cell conducts its own kind - read off its LANE field (1 hm, 2 sm, 3 water), set
+  // by the lines over open, unbroken lane (see stampLanes). Registered once; it reads nothing
+  // until PW.PIPE_WAVE puts cargo on the wires.
+  if (PW.conduct && PW.conduct.kindTest && PW.laneAt && !PW.conduct.pipeLanes) {
+    PW.conduct.pipeLanes = true;
+    LANES.forEach((lane, k) => PW.conduct.kindTest(lane.resource, (world, i) => PW.laneAt(world, i % world.width, (i / world.width) | 0) === k + 1));
+  }
   PW.createPipes = createPipes;
   PW.PIPE_LANES = LANES;
 })();
