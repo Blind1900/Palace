@@ -2132,6 +2132,9 @@
       if (!v) { if (PW.laneAt(world, x, y)) PW.setLane(world, x, y, 0); return; }
       if (PW.getFlags(world, x, y) & FLAG.HOLLOW) PW.setLane(world, x, y, v);
     }
+    // (a SHUT lane - past the last of its sources and takers - still conducts, as it was always open
+    // bore to the packets: no taker lies beyond it, so nothing is drawn in, and cargo caught in a span
+    // that closes finds its way to the takers left instead of spilling - PS's 10-min s7 count)
     // (the run's own lane cells - every column at ys + the lane's row, a one-row grade step
     // included (its cells meet corner to corner); only a cell a fitting lays is left to the fitting)
     function stampLanes(line, k0 = 0, k1 = line.ys.length - 1) {
@@ -2146,7 +2149,7 @@
         for (let lane = 0; lane < LANES.length; lane += 1) {
           const ly = y + LANES[lane].row;
           if (fitted(x, ly)) continue;
-          laneCell(x, ly, dead || !laneOpen(line.lanes, LANES[lane].resource, x) ? 0 : lane + 1);
+          laneCell(x, ly, dead ? 0 : lane + 1);
         }
       }
       for (const w of [...(line.wells || []), ...(line.joints || [])]) {
@@ -2157,7 +2160,7 @@
           const x = key % W, y = (key - x) / W, k = x - line.x0;
           if (k < k0 || k > k1) continue;
           const lane = LANE_AT[idx];
-          laneCell(x, y, line.broken[k] || !laneOpen(line.lanes, LANES[lane].resource, x) ? 0 : lane + 1);
+          laneCell(x, y, line.broken[k] ? 0 : lane + 1);
           y0 = Math.min(y0, y); y1 = Math.max(y1, y);
         }
       }
