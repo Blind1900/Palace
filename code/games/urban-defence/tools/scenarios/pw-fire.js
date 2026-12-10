@@ -252,10 +252,18 @@ check(world.heatList.length < 6, `cold chunks drop their heat arrays (${world.he
       check(RO.of(FB).st[ib] === 1, `a farm catches fire easily: one missile's worth lights its room (state ${RO.of(FB).st[ib]}; #${FB.id} ${FB.variant})`);
     } else checks.push('INFO no farm with rooms to light');
     let crop = null;
+    // (a crop away from anything burning or warm - the farm lit just now, and what catches from it,
+    // warms its field: item 10's seed 11 after the tree cap, the crop 35 cells off its farm read 340
+    // before it caught)
+    const burnAt = [];
+    for (const i of heat.burning.keys()) burnAt.push(i % W);
+    const burningNear = (x) => world.buildings.some((b) => b && b.body && PW.fire.burning(b) && x > b.body.left - sci(300) && x < b.body.right + sci(300))
+      || burnAt.some((bx) => Math.abs(bx - x) < sci(120));
+    const ambient = PW.heatAt(world, -1, -1);
     for (let x = 4; x < W - 4 && !crop; x += 3) {
       const g = world.groundTop[x];
-      if (!(PW.getFlags(world, x, g) & FLAG.FIELD)) continue;
-      for (let y = g - 1; y > g - sci(12) && !crop; y -= 1) if ((PW.getFlags(world, x, y) & FLAG.FLORA) && PW.getLayer(world, 'deco', x, y)) crop = [x, y];
+      if (!(PW.getFlags(world, x, g) & FLAG.FIELD) || burningNear(x)) continue;
+      for (let y = g - 1; y > g - sci(12) && !crop; y -= 1) if ((PW.getFlags(world, x, y) & FLAG.FLORA) && PW.getLayer(world, 'deco', x, y) && PW.heatAt(world, x, y) <= ambient + 5) crop = [x, y];
     }
     if (crop) {
       // (warmed as a fire by it warms it - a patch of air round it, not the one cell, which the air
