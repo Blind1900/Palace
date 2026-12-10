@@ -1558,5 +1558,7 @@
     conducts: (world, i, kind) => conducts(world, conductState(world), i, kindIndex(kind)),
     state: conductState,
   };
-  if (PW.PIPE_WAVE === undefined) PW.PIPE_WAVE = false;
+  // Item 15's flip (the user's go, 2026-12-10): cargo is conducted along the wires by default - the
+  // lanes, the roots and their junctions one system; flags=PIPE_WAVE:0 keeps the old packet mover.
+  if (PW.PIPE_WAVE === undefined) PW.PIPE_WAVE = true;
 })();
