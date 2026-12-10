@@ -1990,7 +1990,8 @@
         const t = ease(Math.min(1, Math.min(k - a, bk - k) / RAMP));
         const ny = Math.round(old + (fresh[j] - old) * t);
         if (ny === old) continue;
-        // (take up the old pipe in this column, then lay it on the new row)
+        // (take up the old pipe in this column, then lay it on the new row - its cargo carried across)
+        carryColumn(line, line.x0 + k, old, ny);
         for (let r = -1; r <= BORE; r += 1) {
           const yy = old + r, xx = line.x0 + k;
           takeUp(line, xx, yy);
@@ -2022,6 +2023,7 @@
       // across the lane rows the splice just laid.
       sleeveOverlap();
       refreshLanes(line);
+      if (wave()) flushStamps();   // (item 15: the splice wired and its cargo carried across now)
       return core;
     }
     // N104: a road bored through a mountain carries the bundle with it - every line crossing [x0, x1]
@@ -2054,6 +2056,7 @@
           const target = rowAt(Math.max(X0, Math.min(X1, x)));
           const ny = Math.round(old + (target - old) * t);
           if (ny === old) continue;
+          carryColumn(line, x, old, ny);
           for (let r = -1; r <= BORE; r += 1) {
             takeUp(line, x, old + r);
             if (r >= 0 && r < BORE) PW.setLayer(world, 'pipe', x, old + r, 0);
@@ -2068,6 +2071,7 @@
         enforceGrade(line, a, bk);
         for (let k = a; k <= bk; k += 1) if (line.broken[k] && intactAt(line, line.x0 + k)) clearBroken(line, k);
       }
+      if (moved && wave()) flushStamps();   // (item 15: the new run wired and its cargo carried across now)
       return moved;
     }
     const FIT_RELAY = Li(5);
@@ -2236,6 +2240,14 @@
       }
       return -1;
     }
+    // A column re-laid on another row takes its cargo with it: each lane's old cell to its new one,
+    // moved once the new cells are stamped (the substrate hands a unit on only two cells - a re-lay
+    // that moves the bore storeys spilled what it carried, PS's 10-min s7 count).
+    function carryColumn(line, x, oldY, newY) {
+      if (!wave() || !PW.conduct.move) return;
+      const q = line.carryQ || (line.carryQ = []);
+      for (const lane of LANES) q.push(cellIx(x, oldY + lane.row), cellIx(x, newY + lane.row));
+    }
     // A source's next unit: into the wire under the wave, as a packet otherwise.
     const feed = (line, resource, source) => (wave() ? injectAt(line, resource, source) : spawnAt(line, resource, source));
     function flushStamps() {
@@ -2245,6 +2257,7 @@
         const [k0, k1] = line.stampQ;
         line.stampQ = null;
         stampLanes(line, k0, k1);
+        if (line.carryQ) { const q = line.carryQ; line.carryQ = null; for (let j = 0; j < q.length; j += 2) PW.conduct.move(world, q[j], q[j + 1]); }
       }
     }
     // Where packets of `resource` may be delivered.
