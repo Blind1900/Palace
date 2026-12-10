@@ -159,6 +159,20 @@ const Y = Math.max(20, Math.round(40 / K)), X = Math.round(W * 0.3);
   const w1 = ((world.conduct.stats.toWorldBy || {})[SIDE] || 0) - w0, wet = worldWater() - ww0;
   check(handed >= 1 && by().sm - sm0 === 1 && w1 === 1 && wet === 1 && whole(), `a cell gone under a quantum: handed to a conducting neighbour (${handed}); with none in reach spilled - SM counted (${by().sm - sm0}), water let go into the world as water (${w1}; the world's water ${wet >= 0 ? '+' : ''}${wet}); nothing gained or lost (${whole()})`);
 }
+// 6b. A bore laid again rows off (WGM's carryColumn): move carries what is in a cell to a free conducting
+// one, its amount and side kept; not to a cell that does not conduct, nor to one taken.
+{
+  const y = Y + 52, kind = 'water';
+  line(kind, X, X + 10, y); line(kind, X, X + 10, y + 12);
+  settle();
+  inj(at(X + 3, y), kind, 5); inj(at(X + 6, y + 12), kind, 1);
+  const okMove = C.move(world, at(X + 3, y), at(X + 3, y + 12));
+  const toRock = C.move(world, at(X + 3, y + 12), at(X + 3, y + 6));
+  const toTaken = C.move(world, at(X + 3, y + 12), at(X + 6, y + 12));
+  let found = null; mine((i, k) => { if (i === at(X + 3, y + 12)) found = i; });
+  let amt = 0; C.each(world, (i, k, side, amount) => { if (i === at(X + 3, y + 12) && side === SIDE) amt = amount; });
+  check(okMove && !toRock && !toTaken && found !== null && amt === 5 && whole(), `move carries a cell's cargo to a free conducting cell 12 rows off, its amount kept (${okMove}, ${amt}), and not into a cell that does not conduct (${toRock}) nor one taken (${toTaken}); nothing gained or lost (${whole()})`);
+}
 // 7. What it costs - the plan's budget: the world's own lines and roots carrying under PW.PIPE_WAVE,
 // a lane of a line with cargo in it cut and mended every 10 s, at most half a millisecond a tick on
 // average. (With no lines of the world's carrying - pw-pipes' side not in - three lanes of its own

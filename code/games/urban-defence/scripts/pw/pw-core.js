@@ -1537,11 +1537,24 @@
   // line's flowing - its front come to its takers)
   function front(world, i, kind) { const s = world.conduct; if (!s) return -1; const t = s.reached[kindIndex(kind)].get(i); return t === undefined ? -1 : t; }
   function eachQuantum(world, fn) { const s = world.conduct; if (!s) return; for (let q = 0; q < s.n; q += 1) fn(s.cell[q], CONDUCT_KINDS[s.kind[q]], s.side[q], s.amt[q]); }
+  // (what is in cell `from` carried to `to` - its amount, side and pace kept - if `to` takes its kind
+  // (conducts it, or is a taker of it) and is free: a line's bore taken up and laid again rows off,
+  // its cargo laid with it - WGM's carryColumn. False: left where it is, for the step's hand-off)
+  function moveQuantum(world, from, to) {
+    const s = world.conduct;
+    if (!s || from === to) return false;
+    const q = s.occ.get(from);
+    if (q === undefined || s.occ.has(to)) return false;
+    const k = s.kind[q];
+    if (!sinkOf(s, to, k) && !conducts(world, s, to, k)) return false;
+    moveQ(s, q, to, world.tick || 0);
+    return true;
+  }
   function distAt(world, i, kind) { const s = world.conduct; if (!s) return undefined; return s.field[kindIndex(kind)].get(i); }
   function settled(world) { const s = world.conduct; return !s || (s.job.every((j) => !j) && s.again.every((a) => !a)); }
   PW.conduct = {
     KINDS: CONDUCT_KINDS, get SPEED() { return CONDUCT_SPEED.map((v) => v / ((PW.SCALE && PW.SCALE.k) || 1)); }, MAX: CONDUCT_MAX,
-    kindTest, junction, sink, drop, inject, dirty, grew, step: conductStep, inTransit, front, each: eachQuantum, distAt, settled,
+    kindTest, junction, sink, drop, inject, dirty, grew, step: conductStep, inTransit, front, each: eachQuantum, distAt, settled, move: moveQuantum,
     conducts: (world, i, kind) => conducts(world, conductState(world), i, kindIndex(kind)),
     state: conductState,
   };
