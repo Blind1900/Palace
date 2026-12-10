@@ -63,11 +63,17 @@ await view('rp-hole', wx, b.ground - sci(40), 4);
   // first check holds - but the plume no longer has to stand right over them.)
   const roofTop = b.body.top;
   // (smoke is an effect - its own pool since PS's af91000: walked with both through scan)
-  P.scan((i) => {
+  // (looked at over 6 s, the most at once: a vent breathes once in so much work, and one look at a
+  // single moment caught it between breaths - 0 or 2 cells by chance, PS's note; item 10's smaller
+  // towers work in fewer cells, their breaths further apart. The bar is as it was: some gas.)
+  const count = () => { let n = 0; P.scan((i) => {
     if (!(P.flags[i] & F.SMOKE)) return;
-    if (P.px[i] >= b.body.left - sci(10) && P.px[i] <= b.body.right + sci(10)
-      && P.py[i] < roofTop + sci(2) && P.py[i] > roofTop - sci(140)) puffs += 1;
-  });
+    // (over the roof each vent stands on - a setback's lower roof too: its gas rises from there)
+    if (P.px[i] < b.body.left - sci(10) || P.px[i] > b.body.right + sci(10)) return;
+    const tops = [roofTop, ...((b.vents && b.vents.list) || []).map((v) => v.roof)];
+    if (tops.some((t) => P.py[i] < t + sci(2) && P.py[i] > t - sci(140))) n += 1;
+  }); return n; };
+  for (let t = 0; t < 60 * 6 && puffs === 0; t += 10) { puffs = Math.max(puffs, count()); if (!puffs) pwApp.stepWorld(10); }
   check(vents.length >= 1 && flagged === vents.length && world.vents && world.vents.size >= vents.length,
     `its roof has vents (${vents.map((v) => `${v.x},${v.roof}`).join(' ')}), each flagged the air's outlet`);
   check(puffs > 0, `the work's gas rises over its roof as the crews work (${puffs} plume cells over the roof span)`);

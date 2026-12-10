@@ -480,7 +480,9 @@
       const span = right - left;
       for (const f of span > Li(60) ? [0.22, 0.78] : [0.5]) {
         let best = null;
-        for (let d = 0; d < Math.max(Li(8), span * 0.12) && !best; d += 1) {
+        // (looked for a third of the roof either way: item 10's smaller roofs carry their plates and
+        // parapets over more of their span, and a tower on seed 11 found no open place at 12%)
+        for (let d = 0; d < Math.max(Li(8), span * 0.3) && !best; d += 1) {
           for (const x of [Math.round(left + span * f) + d, Math.round(left + span * f) - d]) {
             const y = roofAt(x);
             if (y > 1 && PW.mat.open[PW.get(world, x, y - 1) & ID_MASK] && PW.mat.open[PW.get(world, x, y - 2) & ID_MASK]) { best = { x, y: y - 1, roof: y }; break; }
