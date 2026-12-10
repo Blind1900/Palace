@@ -2161,7 +2161,7 @@
           y0 = Math.min(y0, y); y1 = Math.max(y1, y);
         }
       }
-      PW.conduct.dirty(world, line.x0 + k0 - 1, y0 - 2, line.x0 + k1 + 1, y1 + 2);
+      PW.conduct.dirty(world, KIND);   // (the lane kinds only - a root's field is left be)
     }
     // (a line's re-stamp waits for the step: every re-lay, cut and heal of a tick in one pass)
     function queueStamp(line, k0, k1) {
@@ -2184,11 +2184,11 @@
     // A core's port cell for a lane, either side of its bed.
     const portCells = (line, core, lane) => ports(core).map((px) => cellIx(px, rowOf(line, px, lane)));
     // Cargo counted in where it arrives - the side's stock, as the packets' deliver().
-    function arrive(w, side, kind) {
-      stats.delivered[kind] = (stats.delivered[kind] || 0) + 1;
+    function arrive(w, side, kind, i, amount = 1) {
+      stats.delivered[kind] = (stats.delivered[kind] || 0) + amount;
       const stock = world.stock || (world.stock = {});
       const own = stock[side] || (stock[side] = { sm: 0, hm: 0, water: 0 });
-      own[kind] = (own[kind] || 0) + 1;
+      own[kind] = (own[kind] || 0) + amount;
     }
     // A line's junctions and taking ends, laid afresh (keyed by its owner: one drop clears the old set).
     function rewire(line) {
