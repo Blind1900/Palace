@@ -97,7 +97,10 @@ const lx = Math.round(lake.x), ly = Math.round(lake.level);
 // (the world's water whole: its cells, the drops in flight, and what the farms' water roots drank
 // meanwhile - into their side's stock, not lost; past the flip they drink from the lakes the while)
 const drunk = () => (world.roots && world.roots.stats && world.roots.stats.drunk) || 0;
-const allWater = () => pwApp.countWater() + pwApp.particles.airWater() + drunk();
+// (and, under PW.PIPE_WAVE - item 15 - less what the wires let out into the world as water cells:
+// a lane's water the pumps metered in, not the lake's - WGM's find, seed 11)
+const fromWires = () => (world.conduct && world.conduct.stats.toWorld) || 0;
+const allWater = () => pwApp.countWater() + pwApp.particles.airWater() + drunk() - fromWires();
 const waterBefore = allWater();
 for (let k = 0; k < 20; k += 1) { heat.heatDisc(lx, ly + sci(3), sc(10), 900); pwApp.stepWorld(3); }
 const steam = count(lx - sci(120), ly - sci(300), lx + sci(120), ly + sci(20), [M.STEAM]);
@@ -155,7 +158,10 @@ check(world.heatList.length < 6, `cold chunks drop their heat arrays (${world.he
     const bx0 = Math.min(...block.map((b) => b.body.left)), bx1 = Math.max(...block.map((b) => b.body.right));
     pwApp.focus(Math.round((bx0 + bx1) / 2), Math.round(A.body.top + sci(60)), 2);
     for (let k = 0; k < 4; k += 1) await sleep(80);
-    const measure = () => { const s = [], d = []; for (let k = 0; k < 600; k += 1) { const t0 = performance.now(); pwApp.stepWorld(1); s.push(performance.now() - t0); if (k % 4 === 0) { const t1 = performance.now(); heat.draw(pwApp.renderer, k / 60); d.push(performance.now() - t1); } } return { s, d }; };
+    // (the fire's own: less the conductors' step - item 15's, under PW.PIPE_WAVE: the lines' cargo moving
+    // and their fields filled as the burning town's lines change, timed apart and judged by pw-conduct)
+    const conductMs = () => (world.conduct && world.conduct.stats.ms) || 0;
+    const measure = () => { const s = [], d = []; for (let k = 0; k < 600; k += 1) { const t0 = performance.now(); pwApp.stepWorld(1); s.push(performance.now() - t0 - conductMs()); if (k % 4 === 0) { const t1 = performance.now(); heat.draw(pwApp.renderer, k / 60); d.push(performance.now() - t1); } } return { s, d }; };
     const mean = (a) => a.reduce((t, v) => t + v, 0) / a.length;
     const before = measure();
     const ground = Math.min(...G.rooms.filter((r) => r.storey >= 0).map((r) => r.storey));

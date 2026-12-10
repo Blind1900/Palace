@@ -1172,10 +1172,34 @@
   const CONDUCT_KINDS = ['hm', 'sm', 'water'];
   const CONDUCT_SPEED = [15, 26, 42];   // cells/s at k = 1 - pw-pipes' lanes', over k (the world's cells)
   const CONDUCT_MAX = 12000;   // quanta in the world at most (pw-pipes' 1500 a line, eight lines): a source holds back
-  const FIELD_BUDGET = 1200;   // cells of a field filled a tick, at most, ?det=1 (a Large trunk's three lanes in about a second)
+  const FIELD_BUDGET = 400;    // cells of a field filled a tick, at most, ?det=1 - about the live budget's (a Large trunk's lane in under a second)
   const HELD_LOOK = 30;        // ticks between looks at the cell of one that has not moved
   const HAND_REACH = 2;        // cells round a cell gone that what it held is handed to
   const kindIndex = (kind) => (typeof kind === 'number' ? kind : CONDUCT_KINDS.indexOf(kind));
+  // (a kind's field - the steps to a taker by cell - in 16 x 16 tiles where it has any: an Int32 a
+  // cell, its fill's number over the steps + 1 (0xffff: looked at, conducts not). Two to a kind, the
+  // one in use and the one being filled, swapped as a fill is done; the fill's number tells this
+  // fill's cells from an old one's, so nothing is cleared. Read and written many times a tick - a
+  // Map's lookups were most of the step's time)
+  const TS = 4, TM = 15, NOT = 0xffff;
+  class TileField {
+    constructor(world) { this.W = world.width; this.tx = (world.width >> TS) + 1; this.t = new Array(this.tx * ((world.height >> TS) + 1)); this.gen = 0; this.size = 0; }
+    at(i) { const x = i % this.W, y = (i / this.W) | 0; return [(y >> TS) * this.tx + (x >> TS), (y & TM) << TS | x & TM]; }
+    raw(i) { const W = this.W, x = i % W, y = (i / W) | 0, c = this.t[(y >> TS) * this.tx + (x >> TS)]; if (!c) return 0; const v = c[(y & TM) << TS | x & TM]; return (v >>> 16) === this.gen ? v & 0xffff : 0; }
+    get(i) { const v = this.raw(i); return v && v !== NOT ? v - 1 : undefined; }
+    has(i) { const v = this.raw(i); return v !== 0 && v !== NOT; }
+    seen(i) { return this.raw(i) !== 0; }
+    put(i, low) {
+      const W = this.W, x = i % W, y = (i / W) | 0, k = (y >> TS) * this.tx + (x >> TS);
+      const c = this.t[k] || (this.t[k] = new Int32Array(256));
+      c[(y & TM) << TS | x & TM] = (this.gen << 16) | low;
+    }
+    set(i, d) { if (!this.has(i)) this.size += 1; this.put(i, Math.min(NOT - 1, d + 1)); }
+    no(i) { this.put(i, NOT); }
+    // (made over for a new fill: its number the next - every cell of an old fill reads as none)
+    renew(gen) { this.gen = gen; this.size = 0; }
+    clear() { for (const c of this.t) if (c) c.fill(0); }
+  }
   const conductTests = [[], [], []];
   // (a test throwing is counted, never stops the step: a cell it throws on conducts nothing)
   let conductThrew = 0;
@@ -1184,7 +1208,8 @@
     if (!s) {
       s = world.conduct = {
         n: 0, cell: new Int32Array(1024), kind: new Uint8Array(1024), side: [], acc: new Float32Array(1024), dist: new Float64Array(1024), seen: new Int32Array(1024), amt: new Float64Array(1024),
-        occ: new Map(), junc: new Map(), juncBy: new Map(), sinks: new Map(), field: [new Map(), new Map(), new Map()], job: [null, null, null], again: [false, false, false],
+        occ: new Map(), junc: new Map(), juncBy: new Map(), sinks: new Map(), job: [null, null, null], again: [false, false, false],
+        field: [0, 1, 2].map(() => new TileField(world)), spare: [0, 1, 2].map(() => new TileField(world)), fieldGen: 0,
         reached: [new Map(), new Map(), new Map()],
         // (toWorld: water spilled as a cell of water - the world's water now, counted there)
         stats: { injected: 0, arrived: 0, moved: 0, handed: 0, held: 0, choked: 0, fills: 0, ms: 0, msMax: 0, spilled: { hm: 0, sm: 0, water: 0 }, spilledBy: {}, toWorld: 0, threw: 0 },
@@ -1194,12 +1219,12 @@
     return s;
   }
   function conducts(world, s, i, k) {
-    const j = s.junc.get(i);
-    if (j && (j.mask & (1 << k))) return true;
+    if (s.junc.size) { const j = s.junc.get(i); if (j && (j.mask & (1 << k))) return true; }
     const list = conductTests[k];
-    for (let t = 0; t < list.length; t += 1) {
-      try { if (list[t](world, i)) return true; } catch (err) { conductThrew += 1; s.stats.threw = conductThrew; }
-    }
+    // (one try about them all - a try a test kept the step from being made fast)
+    try {
+      for (let t = 0; t < list.length; t += 1) if (list[t](world, i)) return true;
+    } catch (err) { conductThrew += 1; s.stats.threw = conductThrew; }
     return false;
   }
   // (a cell's neighbours: its eight - a lane's one-row grade step joins its cells corner to corner,
@@ -1213,7 +1238,7 @@
     if (r) nbr[n++] = i + 1;
     if (u) { nbr[n++] = i - W; if (l) nbr[n++] = i - W - 1; if (r) nbr[n++] = i - W + 1; }
     if (d) { nbr[n++] = i + W; if (l) nbr[n++] = i + W - 1; if (r) nbr[n++] = i + W + 1; }
-    const j = s.junc.get(i);
+    const j = s.junc.size ? s.junc.get(i) : undefined;
     if (j) for (const t of j.links) if (n < 16) nbr[n++] = t;
     return n;
   }
@@ -1390,27 +1415,34 @@
     for (let k = 0; k < 3 && budget > 0; k += 1) {
       if (!s.job[k] && s.again[k]) {
         s.again[k] = false;
-        const dist = new Map(), queue = [];
+        // (the next fill's number - run out, every tile of every field cleared and begun again)
+        s.fieldGen += 1;
+        if (s.fieldGen > 0x7ffe) { for (const f of [...s.field, ...s.spare]) { f.clear(); f.renew(0); } s.fieldGen = 1; for (let q = 0; q < 3; q += 1) if (q !== k) s.again[q] = true; }
+        const dist = s.spare[k], queue = [];
+        dist.renew(s.fieldGen);
         for (const [i, l] of s.sinks) if (l.some((e) => e.k === k) && !dist.has(i)) { dist.set(i, 0); queue.push(i); }
-        // (no: the cells looked at and found not to conduct - a lane's casing is a neighbour of three of its cells)
-        s.job[k] = { dist, queue, head: 0, no: new Set() };
+        s.job[k] = { dist, queue, head: 0 };
       }
       const job = s.job[k];
       if (!job) continue;
+      const dist = job.dist;
       while (job.head < job.queue.length && budget > 0) {
-        const i = job.queue[job.head++], d = job.dist.get(i) + 1;
+        const i = job.queue[job.head++], d = dist.get(i) + 1;
         budget -= 1; done += 1;
         if (!PW.DETERMINISTIC && (done & 63) === 0 && done >= FIELD_LEAST && performance.now() - t0 > FIELD_MS) budget = 0;
         const n = neighbours(world, s, i);
         for (let t = 0; t < n; t += 1) {
           const j = nbr[t];
-          if (job.dist.has(j) || job.no.has(j)) continue;
-          if (!conducts(world, s, j, k)) { job.no.add(j); continue; }
-          job.dist.set(j, d);
+          // (seen: given its steps, or looked at and found not to conduct - a lane's casing is a
+          // neighbour of three of its cells)
+          if (dist.seen(j)) continue;
+          if (!conducts(world, s, j, k)) { dist.no(j); continue; }
+          dist.set(j, d);
           job.queue.push(j);
         }
       }
       if (job.head >= job.queue.length) {
+        s.spare[k] = s.field[k];
         s.field[k] = job.dist; s.job[k] = null; s.stats.fills += 1;
         for (let q = 0; q < s.n; q += 1) if (s.kind[q] === k) { const d = job.dist.get(s.cell[q]); s.dist[q] = d === undefined ? Infinity : d; }
       }

@@ -151,35 +151,47 @@ const Y = Math.max(20, Math.round(40 / K)), X = Math.round(W * 0.3);
   inj(at(X + 20, y2), 'water'); inj(at(X + 80, y2), 'sm');
   for (let d = -2; d <= 2; d += 1) { sets.water.delete(at(X + 20 + d, y2)); sets.sm.delete(at(X + 80 + d, y2)); }
   const by = () => world.conduct.stats.spilledBy[SIDE] || { sm: 0 }, sm0 = by().sm, w0 = (world.conduct.stats.toWorldBy || {})[SIDE] || 0;
-  // (the cell of water let go: the one the quantum was in, open sky - read before it falls)
-  let wet = false;
-  for (let t = 0; t < 8 && !wet; t += 1) { pwApp.stepWorld(1); wet = ((world.conduct.stats.toWorldBy || {})[SIDE] || 0) > w0 && (PW.get(world, X + 20, y2) & 63) === M.WATER; }
-  step(8);
-  const w1 = ((world.conduct.stats.toWorldBy || {})[SIDE] || 0) - w0;
-  check(handed >= 1 && by().sm - sm0 === 1 && w1 === 1 && wet && whole(), `a cell gone under a quantum: handed to a conducting neighbour (${handed}); with none in reach spilled - SM counted (${by().sm - sm0}), water let go as a cell of water where it was (${w1}, ${wet}); nothing gained or lost (${whole()})`);
+  // (the water let go into the world: the world's water - its cells and its drops in flight - the more
+  // by it, less what else the wires let out meanwhile; as it falls from the sky it may be either)
+  const worldWater = () => pwApp.countWater() + pwApp.particles.airWater() - (world.conduct.stats.toWorld - ((world.conduct.stats.toWorldBy || {})[SIDE] || 0));
+  const ww0 = worldWater();
+  step(16);
+  const w1 = ((world.conduct.stats.toWorldBy || {})[SIDE] || 0) - w0, wet = worldWater() - ww0;
+  check(handed >= 1 && by().sm - sm0 === 1 && w1 === 1 && wet === 1 && whole(), `a cell gone under a quantum: handed to a conducting neighbour (${handed}); with none in reach spilled - SM counted (${by().sm - sm0}), water let go into the world as water (${w1}; the world's water ${wet >= 0 ? '+' : ''}${wet}); nothing gained or lost (${whole()})`);
 }
-// 7. What it costs: three lanes 6000 cells long, fed every tick, cut and mended every 10 s - with
-// the world's own roots and lines carrying beside them, under PW.PIPE_WAVE.
+// 7. What it costs - the plan's budget: the world's own lines and roots carrying under PW.PIPE_WAVE,
+// a lane of a line with cargo in it cut and mended every 10 s, at most half a millisecond a tick on
+// average. (With no lines of the world's carrying - pw-pipes' side not in - three lanes of its own
+// 6000 cells long, fed every tick, stand in for them.)
 {
   C.drop(world, 'test');
   for (const k of ['hm', 'sm', 'water']) sets[k].clear();
   C.dirty(world);
+  step(600);
+  let lane = -1, laneKind = '';
+  C.each(world, (i, k, side) => { if (lane < 0 && side !== SIDE && PW.laneAt(world, i % W, (i / W) | 0)) { lane = i; laneKind = k; } });
+  const own = lane < 0;
   const L = Math.min(6000, W - 2 * Math.round(W * 0.1)), x0 = Math.round(W * 0.1), ys = [Y, Y + 3, Y + 6];
-  ['hm', 'sm', 'water'].forEach((k, j) => { line(k, x0, x0 + L - 1, ys[j]); C.sink(world, at(x0 + L - 1, ys[j]), k, () => {}, 'bench'); });
-  settle();
+  if (own) { ['hm', 'sm', 'water'].forEach((k, j) => { line(k, x0, x0 + L - 1, ys[j]); C.sink(world, at(x0 + L - 1, ys[j]), k, () => {}, 'bench'); }); settle(); }
+  const lx = lane % W, ly = (lane / W) | 0, lv = lane >= 0 ? PW.laneAt(world, lx, ly) : 0;
   const times = [], fills = [];
   for (let t = 0; t < 60 * 40; t += 1) {
-    ['hm', 'sm', 'water'].forEach((k, j) => inj(at(x0, ys[j]), k));
-    if (t > 0 && t % 600 === 0) { const j = (t / 600) % 3, k = ['hm', 'sm', 'water'][j]; sets[k].delete(at(x0 + (L >> 1), ys[j])); C.dirty(world, k); }
-    if (t % 600 === 300) { for (let j = 0; j < 3; j += 1) sets[['hm', 'sm', 'water'][j]].add(at(x0 + (L >> 1), ys[j])); C.dirty(world); }
+    if (own) ['hm', 'sm', 'water'].forEach((k, j) => inj(at(x0, ys[j]), k));
+    if (t > 0 && t % 600 === 0) {
+      if (own) { const j = (t / 600) % 3, k = ['hm', 'sm', 'water'][j]; sets[k].delete(at(x0 + (L >> 1), ys[j])); C.dirty(world, k); } else { PW.setLane(world, lx, ly, 0); C.dirty(world, laneKind); }
+    }
+    if (t % 600 === 300) {
+      if (own) { for (let j = 0; j < 3; j += 1) sets[['hm', 'sm', 'water'][j]].add(at(x0 + (L >> 1), ys[j])); C.dirty(world); } else { PW.setLane(world, lx, ly, lv); C.dirty(world, laneKind); }
+    }
     pwApp.stepWorld(1);
     if (t >= 600) { times.push(world.conduct.stats.ms); fills.push(world.conduct.stats.fillMs || 0); }
   }
   const fillMean = fills.reduce((a, b) => a + b, 0) / fills.length;
   times.sort((a, b) => a - b);
   const mean = times.reduce((a, b) => a + b, 0) / times.length, p95 = times[Math.floor(times.length * 0.95)];
-  const theirs = C.inTransit(world) - C.inTransit(world, null, null, SIDE);
-  const line2 = `what it costs: three lanes ${L} cells long carrying ${C.inTransit(world, null, null, SIDE)} quanta, fed every tick, one cut and mended each 10 s - with the world's own (${theirs} of theirs in transit) - ${mean.toFixed(3)} ms a tick on average (${fillMean.toFixed(3)} of it filling fields), ${p95.toFixed(3)} at the 95th, ${world.conduct.stats.msMax.toFixed(2)} at most (${world.conduct.stats.fills} fields filled)`;
+  const what = own ? `three lanes of its own ${L} cells long carrying ${C.inTransit(world, null, null, SIDE)}, fed every tick, one cut and mended each 10 s, beside the world's roots`
+    : `the world's own lines and roots carrying (${C.inTransit(world)} in transit), a lane of a line - ${laneKind} at ${lx},${ly} - cut and mended each 10 s`;
+  const line2 = `what it costs: ${what} - ${mean.toFixed(3)} ms a tick on average (${fillMean.toFixed(3)} of it filling fields), ${p95.toFixed(3)} at the 95th, ${world.conduct.stats.msMax.toFixed(2)} at most (${world.conduct.stats.fills} fields filled)`;
   if (K > 1) check(mean <= 0.5 && p95 <= 1, line2); else info(`${line2} - scale 1, told only`);
 }
 // 8. Heat (the user's rule: a wire is a line of conducting pixels inside heat-resistant ones): a bore
