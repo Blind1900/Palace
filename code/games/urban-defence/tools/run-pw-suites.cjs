@@ -27,6 +27,8 @@ const SUITES = [
   // (pw-collapse studies the wreck itself: its beds stay where they were - N87's re-founding
   // packs the heap into the new footing, and pw-refound tests that)
   { name: 'pw-fire', alone: true, params: 'det=1' }, { name: 'pw-collapse', alone: true, params: 'det=1&flags=REFOUND_BEDS:0' },
+  { name: 'pw-conduct', alone: true, params: 'det=1' },   // item 15: PS's conductor substrate - stream, wave, junction, cut, spill, its cost
+
   // the first capital-lab suite: the vehicle rule end to end (N3) - heavy, so it runs alone
   { name: 'pw-vehicle', alone: true, page: 'capital-lab.html', ready: 'window.pwLab && pwLab.ready', params: 'det=1' },
   // N92: the tunnel and traversal lab - a squad finds its way through a course dug as it watches

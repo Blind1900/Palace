@@ -1235,6 +1235,9 @@
       stats.chunks = processed;
       stats.active = world.activeList.length;
       stats.pending = compactQueue.length;
+      // (item 15: the cargo in the conductors - roots, lanes, junctions - moves with the world's step,
+      // behind PW.PIPE_WAVE till the flip; its own time, in world.conduct.stats.ms)
+      if (PW.PIPE_WAVE && PW.conduct && world.conduct) PW.conduct.step(world, 1 / 60);
       return stats;
     }
     // Water cells, counting steam (water that boiled and will condense back).
