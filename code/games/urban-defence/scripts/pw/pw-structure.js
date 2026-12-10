@@ -30,15 +30,21 @@
   // scale: only its lengths go over k, and its areas - a load, a part's size, the cells worked
   // through a tick - over k^2. What other modules hand in - PW.mat, PW.GRAVITY, the water's head, a
   // tank's ram, a style's deck - is theirs, at the scale already)
+  // (item 10, the user's 2026-12-10: a building drawn over PW.SCALE.build, k * unit - 3 at ?scale=2 - so
+  // what is measured on a building - a floor's span, the gaps in a row, the load a row is judged from,
+  // a part cut loose, its neighbours' and its ruins' reach - goes over that, bc and B; what is the
+  // world's - a raised base's deck and piers, the water, the ground, a speed - stays over k)
   const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
+  const B = (PW.SCALE && PW.SCALE.build) || K, bc = PW.bc || sc, bci = PW.bci || sci;
   const CLEAR_SOON = 600;       // ticks between looks over a building told of, at most (see clearOut)
   const groundMat = PW.mat.ground;
 
   const FAIL_RATIO = 1.8;     // a row gives way when each support carries 1.8 times its built load (a ratio: any scale)
   const TOPPLE_MARGIN = sc(3);    // cells the centre of the load may overhang its supports
-  const MIN_LOAD = 80 / (K * K);  // rows carrying less than this are not checked (roof ornaments...) - frame cells: an area
-  const CRUMBLE_ONLY = 40 / (K * K);   // parts smaller than this crumble instead of falling whole (cells: an area)
-  const SPAN = sc(60);            // cells (about 4 m) a floor spans unsupported before it sags in
+  const MIN_LOAD = 80 / (B * B);  // rows carrying less than this are not checked (roof ornaments...) - frame cells: an area
+  const CRUMBLE_ONLY = 40 / (K * K);   // parts smaller than this crumble instead of falling whole (cells: an area - the least piece, the lead's 3 x 3: over k^2)
+  const SPAN = sc(60);            // cells (about 4 m) a raised base's deck spans unsupported before it sags in (the world's: see baseCheck)
+  const ROW_SPAN = bc(60);        // ... and a building's floor (about 4 m of it)
   // (a row's load per support is a height - frame cells over a column: as built it is counted as a
   // cell of it at least)
   const LEAST_LOAD = sc(1);
@@ -50,7 +56,7 @@
   // takes it away); its works hold its loose parts up while it was worked within SITE_IDLE ticks;
   // it is a building like any other again once SITE_DONE of it stands and the work has stopped.
   // (GROW_LOSS frame cells: an area)
-  const GROW_LOSS = 60 / (K * K), SITE_IDLE = 1800, SITE_DONE = 0.9;
+  const GROW_LOSS = 60 / (B * B), SITE_IDLE = 1800, SITE_DONE = 0.9;
   // (N99: a storey of a site left standing on less than this share of the most it stood on was
   // struck, not built - it is judged: see analyse)
   const SITE_GIVE = 0.35;
@@ -66,7 +72,10 @@
   // holds, over its weight, gives it while the water falls on it.
   // (at the scale: the push on a storey is a head over its rows - a length times a length - and what
   // it holds a head over the frame cells across it, so SHEAR, a head, goes over k with the rest)
-  const SHEAR = sc(55);         // head (cells) a frame cell across a storey takes, per unit of hardness
+  // (item 10: a building drawn B / k smaller is the same building - each frame cell of it stands for
+  // B / k more of its wall across, (B / k)^2 more of its weight: it takes the water and a tank's ram as
+  // it did, those the world's and a tank's as they were)
+  const SHEAR = sc(55) * B / K;   // head (cells) a frame cell across a storey takes, per unit of hardness
   const BACK_HARD = 0.4;        // a back wall's hardness (brick)
   const SURGE_HEAD = sc(13);    // cells: water running at it at a surge's speed (60 cells/s at k = 1: see pw-sim)
   const WATER_HEAD_MAX = sc(400);
@@ -79,17 +88,17 @@
   const RAM_FOR = 30;           // ticks a tank's ram goes on pushing on a building after it last struck it
   // (a ratio per frame cell: the load over the row, cells, and the push it is set against, summed
   // over cells too, go over k^2 alike - the same at any scale)
-  const RAM_GRIP = 0.2;         // what a ram must overcome per frame cell over the row it shoves (its weight's friction)
+  const RAM_GRIP = 0.2 * (B / K) * (B / K);   // what a ram must overcome per frame cell over the row it shoves (its weight's friction - see SHEAR)
   // (reaches and margins, at the scale)
   const AREA_PAD = sci(4), BASE_BELOW = sci(190), FOOT_BELOW = sci(40);   // cells round and under it a building's area takes in (see areaOf)
   const BODY_PAD = sci(2);      // columns past its body a row's own columns are counted (see analyse)
-  const GAP_SLACK = sc(12);     // cells wider than half again its widest gap as built a row's gap must be to bring it down
-  const BIG_PART = 300 / (K * K);   // cells (an area): a part cut loose this big drops into its footprint, a smaller one tumbles
+  const GAP_SLACK = bc(12);     // cells wider than half again its widest gap as built a row's gap must be to bring it down
+  const BIG_PART = 300 / (B * B);   // cells (an area): a part cut loose this big drops into its footprint, a smaller one tumbles
   const JAG = sci(2), JAG_RUN = sc(2);          // the ragged break: cells it wanders up or down, at most, and how wide a step of it
   const BAND_UP = sc(1), BAND_DOWN = sc(2);     // the band that crumbles at the break: rows over its line and under it
   const PUFF_RX = sc(4), PUFF_RY = sc(2);       // cells the dust puffed from the band spreads
-  const LEAN_REACH = sc(60);    // cells round a collapse its neighbours are told of it
-  const PANEL_SIDE = sci(48), PANEL_UP = sci(120);   // cells round a damaged building its ruins' panels are looked at (pw-stability's)
+  const LEAN_REACH = bc(60);    // cells round a collapse its neighbours are told of it
+  const PANEL_SIDE = bci(48), PANEL_UP = bci(120);   // cells round a damaged building its ruins' panels are looked at (pw-stability's)
   const FIT_FLING = sc(60), FIT_HOP = sc(10);   // cells/s a fitting coming down is flung sideways (at most) and up
   const DECK = sci(4);          // cells: a raised base's deck, its style not saying
   const LADDER_PAD = sci(3);    // columns either side of a gate hall's ladder its hatch takes
@@ -681,7 +690,7 @@
             const even = support < against.support[r] * 0.08 || Math.abs(shift) < 0.1;
             fail = { y, dir, pivotX: dir < 0 ? (support ? right + 1 : bp.right[r] + 1) : (support ? left : bp.left[r]),
               reason: even ? 'pancake' : 'crushed', load, support, built, shift, row: r, builtSupport: against.support[r] };
-          } else if (!site && gap > Math.max(SPAN, bp.maxGap[r] * 1.5 + GAP_SLACK) && state[at(gapAt, y - 1)]) {
+          } else if (!site && gap > Math.max(ROW_SPAN, bp.maxGap[r] * 1.5 + GAP_SLACK) && state[at(gapAt, y - 1)]) {
             // Its walls blown out from under it: what is left of the row above spans a gap far
             // wider than anything it spanned as built, and comes down into it.
             fail = { y, dir: 1, pivotX: gapAt, reason: 'pancake', load, support, built, gap };

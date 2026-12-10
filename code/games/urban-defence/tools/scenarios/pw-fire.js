@@ -207,7 +207,11 @@ check(world.heatList.length < 6, `cold chunks drop their heat arrays (${world.he
     }
     // (tank shells through PW.explode, into a building not yet burning - one burning, a room of it
     // catches at half the points: two do not light a room, a third does)
-    const B2 = block.find((b) => b !== A && b.type === 'population' && !PW.fire.burning(b) && RO.of(b).g.rooms.length);
+    // (one standing now - its record as it is now: item 10's buildings, drawn smaller, seed 7's next
+    // to A was ruined by the missiles that lit A, and a site going up stood in its place)
+    const standing = (b) => b && b.body && !b.ruined && !b.site && RO.of(b);
+    const B2 = world.buildings.filter((b) => standing(b) && b.id !== A.id && b.type === 'population' && !PW.fire.burning(b) && RO.of(b).g.rooms.length)
+      .sort((p, q) => Math.abs(p.body.left - A.body.left) - Math.abs(q.body.left - A.body.left))[0];
     const G2 = B2 && RO.of(B2).g, f2 = () => RO.of(B2);
     const i2 = G2 ? G2.rooms.map((r, i) => i).sort((a, b) => G2.rooms[b].cells - G2.rooms[a].cells)[0] : undefined;
     if (i2 !== undefined) {

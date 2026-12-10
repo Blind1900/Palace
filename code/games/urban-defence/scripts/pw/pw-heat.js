@@ -538,17 +538,22 @@
       // the light; the plume over a burning building is a smoulder's - see vent)
       SMOKE: 16, TEMP: 800, TONGUE: 0.7, ROOF: 0.35,
       HURT_MAN: 20, HURT_MECH: 20, HURT_TANK: 2,
-      NEAR: sc(12), GAP: sci(6), LINK_DX: sci(8),
+      // (a few metres from a room, and across to a neighbour's: measured on buildings, so over
+      // PW.SCALE.build - item 10, a building drawn k * unit smaller, its lots as close)
+      NEAR: PW.bc(12), GAP: PW.bci(6), LINK_DX: sci(8),
     };
-    const ROOM_MIN = Math.max(4, Math.round(24 / (K * K)));   // cells: a pocket smaller is no room
+    const BB = (PW.SCALE && PW.SCALE.build) || K;
+    const ROOM_MIN = Math.max(4, Math.round(24 / (BB * BB)));   // cells: a pocket smaller is no room
     const GLASS_ROLE = PW.buildingKit && PW.buildingKit.ROLE ? PW.buildingKit.ROLE.GLASS : 5;
     // (what a room's contents burn for, against a home's - WGM's table, Q17: by the building's kind.
     // The user's, 2026-12-09: military buildings resist fire, farms catch easily - WGM's numbers)
-    const LOAD = { population: { asian: 1.4, gothic: 1.1, modern: 0.8, warehouse: 1.8 }, farm: { barn: 2.2, farmhouse: 1.8, silo: 0.8, silos: 0.8, greenhouse: 0.6 },
+    // (a farm is one building - the user's, 2026-12-10, item 10: its main building holding its store,
+    // its fields round it - burning as the barn did, 2.2: LOAD_KIND's)
+    const LOAD = { population: { asian: 1.4, gothic: 1.1, modern: 0.8, warehouse: 1.8 }, farm: {},
       // (by the variants the world's bases are: a compound's barracks and stores the most, a bunker next
       // to nothing - WGM's, 2026-12-09)
       military: { compound: 0.5, command: 0.4, fortress: 0.3, outpost: 0.3, bastion: 0.2, tower: 0.15, mast: 0.1, bunker: 0.05 } };
-    const LOAD_KIND = { population: 1.0, farm: 1.0, military: 0.4 };
+    const LOAD_KIND = { population: 1.0, farm: 2.2, military: 0.4 };
     // (and how hard its rooms are to light, and how slowly its fire goes on - each a share of a home's:
     // a military building's twice as hard, half again as slow; a farm's half as hard, faster)
     const IGNITE_KIND = { population: 1, farm: 0.5, military: 2 };

@@ -51,7 +51,9 @@
   // A piece (or a chunk of one) at least RUIN_MIN cells big comes to rest whole where it lands -
   // tilted, misplaced, cracked at its edges - as a ruin, part of the ground.
   const RUIN_MIN = LEAST(60);        // (a weight: see LEAST)
-  const RUIN_CRACK = 2500 / (K * K); // a building's piece of more frame than this comes to rest cracked into several (over k^2)
+  // (a building's piece of more frame than this comes to rest cracked into several - over the building's
+  // own scale squared, PW.SCALE.build: item 10, a building drawn k * unit smaller cracks as it did)
+  const RUIN_CRACK = 2500 / Math.pow((PW.SCALE && PW.SCALE.build) || K, 2);
   // (the hitbox debug view: a blow this hard, cells/s, shows red; it fades at HIT_FADE per second)
   const HIT_FULL = sc(300), HIT_FADE = 1.2;
   const touched = new Int32Array(480);   // (the outline points touching in a contact test - debug view only)

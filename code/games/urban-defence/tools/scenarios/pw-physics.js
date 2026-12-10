@@ -7,6 +7,8 @@ const { M } = PW;
 // (the game's scale - pw-core's PW.SCALE: lengths and speeds in cells are today's over k, sc a float,
 // sci whole cells never under 1; a count of cells over an area over k^2. k = 1 as before)
 const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
+// (a length measured on a building - drawn PW.SCALE.build smaller, item 10: whole cells over that)
+const bci = PW.bci || sci, BB = (PW.SCALE && PW.SCALE.build) || K;
 // (the water the farms' roots have drunk - into their side's stock, not lost: counted with the world's
 // where the world's water is counted whole. Nothing at k = 1, where the roots do not run)
 // (and less what the supply lines let in: a line cut with a pump's water in its span spills it into
@@ -861,18 +863,18 @@ putOut();
   // (finished: whole, no site, nothing of it being built - see pw-structure's clearOut - and kept so
   // while it is cleared: the crews mending it took what lay in it for their building)
   const release = holdTowns();
-  const towers = [loneTower()].filter((b) => b && b.ground - b.body.top > sci(150) && (b.health === undefined || b.health >= 1) && !b.ruined && !b.site && !b.siteWanted
+  const towers = [loneTower()].filter((b) => b && b.ground - b.body.top > bci(150) && (b.health === undefined || b.health >= 1) && !b.ruined && !b.site && !b.siteWanted
     && !(PW.isGrowing && PW.isGrowing(world, b)));
   // (a storey's floor in it, 110 to 200 cells up - a flight of stairs or two and, over a gate hall, its ladder's hatch
-  // under it: a run of its own open cells 24 wide, its floor under it)
+  // under it: a run of its own open cells 24 wide, its floor under it - the building's lengths, over PW.SCALE.build)
   let T = null, fx = -1, fy = -1;
   for (const b of towers) {
-    for (let y = Math.max(b.body.top + sci(20), b.ground - sci(200)); y < b.ground - sci(110) && fx < 0; y += 1) {
+    for (let y = Math.max(b.body.top + bci(20), b.ground - bci(200)); y < b.ground - bci(110) && fx < 0; y += 1) {
       let run = 0;
-      for (let x = b.body.left + sci(2); x < b.body.right - sci(2); x += 1) {
+      for (let x = b.body.left + bci(2); x < b.body.right - bci(2); x += 1) {
         const ok = PW.getOwner(world, x, y) === b.id && PW.mat.open[id(x, y)] && PW.getOwner(world, x, y + 1) === b.id && !PW.mat.open[id(x, y + 1)] && id(x, y + 1) !== M.PLATFORM;
         run = ok ? run + 1 : 0;
-        if (run >= sci(24)) { fx = x - sci(24) + 1; fy = y; break; }
+        if (run >= bci(24)) { fx = x - bci(24) + 1; fy = y; break; }
       }
     }
     if (fx >= 0) { T = b; break; }
@@ -890,7 +892,7 @@ putOut();
     // (a heap on the floor: loose stone under, sand over it - 24 across, 6 high - as a blow inside it would
     // leave it: the building told of it, and looked over at once)
     let poured = 0;
-    for (let y = fy; y > fy - sci(6); y -= 1) for (let x = fx; x < fx + sci(24); x += 1) if (PW.mat.open[id(x, y)]) { PW.set(world, x, y, y > fy - sci(3) ? M.LOOSE_STONE : M.SAND); poured += 1; }
+    for (let y = fy; y > fy - bci(6); y -= 1) for (let x = fx; x < fx + bci(24); x += 1) if (PW.mat.open[id(x, y)]) { PW.set(world, x, y, y > fy - bci(3) ? M.LOOSE_STONE : M.SAND); poured += 1; }
     pwApp.structure.notify(T.id);
     const S = pwApp.structure && pwApp.structure.stats, sim = pwApp.sim.stats, out0 = sim.carriedOut || 0;
     // (carried out - two minutes at most: what is in a tower with one way out of it goes by that one, its whole round down its stairs and out of its door; and, 3 s on, what has slid back in at its door - a doorway lower
@@ -929,7 +931,7 @@ putOut();
     await view('cleared-out', (T.body.left + T.body.right) / 2, T.ground - sci(60), 4);
     // (how the tower's clearing stands, should it not have gone)
     const C = T.clear, why = left > 0 ? ` - its clearing ${C ? `${C.phase}, ${C.found.length} found, ${C.dist.filter((d) => d === 0).length} cells by its openings` : 'never begun'}; ${PW.isGrowing && PW.isGrowing(world, T) ? 'growing' : 'not growing'}, health ${T.health ?? 1}${T.site ? ', a site' : ''}${T.clearStuck !== undefined ? `, let be stuck with ${T.clearStuck} in it` : ''}` : '';
-    check(poured >= 120 / (K * K) && gone >= 0 && left <= 0 && kept >= poured * 0.97 && clearMax2 < 1 && onTreads > 0,
+    check(poured >= 120 / (BB * BB) && gone >= 0 && left <= 0 && kept >= poured * 0.97 && clearMax2 < 1 && onTreads > 0,
       `loose stone and sand poured on a storey's floor up a tower (${poured} cells, ${T.ground - fy} cells up) are carried out of it (${gone >= 0 ? `all out in ${(gone / 60).toFixed(1)} s` : 'not all out in 120 s'}${back ? `, ${back} slid back in at its door 3 s on${left > 0 ? ` and ${left} still in it 12 s later` : ' and carried out again'}` : ''}${why}; ${(sim.carriedOut || 0) - out0} cells set out of buildings meanwhile; carried down its stairs over their treads, up to ${onTreads} cells seen lying on them at once) and lie outside it, none lost (${kept} of them round it), the clearing ${clearMax2.toFixed(2)} ms a tick at most but one (${clearMax.toFixed(2)} its worst), its round of the buildings ${S && S.clearRound ? (S.clearRound / 60).toFixed(1) + ' s' : '-'}`);
   }
 }
