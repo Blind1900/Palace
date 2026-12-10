@@ -1,6 +1,7 @@
 // Item 15 (the user's, 2026-12-10: roots, pipes and highways one system, run by conductivity) - PS's
 // conductor substrate, PW.conduct, on conductors of its own (cells the suite says conduct, up in the
-// open sky, apart from the world's lines and roots). Run with --params=seed=N&det=1.
+// open sky, apart from the world's lines and roots - its quanta of a side of their own, SIDE, told
+// apart from the world's, which carry on beside them). Run with --params=seed=N&det=1.
 // 1. a stream: a one-wide conductor carries a quantum to its taker at its kind's speed, and a flow of
 //    them in the order they went in;
 // 2. a wave: a five-wide conductor carries a batch side by side - its front more than a cell deep -
@@ -9,7 +10,8 @@
 // 4. two takers: a quantum goes to the nearer;
 // 5. a cut holds what is behind it, a mend lets it on - nothing gained or lost all the while;
 // 6. a cell gone under a quantum hands it to a conducting neighbour, or spills it (water as water);
-// 7. what it costs: three long lanes carrying, cut and mended, at most half a millisecond a tick.
+// 7. what it costs: three long lanes carrying - with the world's own - cut and mended, at most half a
+//    millisecond a tick on average.
 const { world } = pwApp;
 const { M } = PW;
 const checks = [];
@@ -22,7 +24,7 @@ if (!C) return { checks };
 const W = world.width;
 const wave0 = PW.PIPE_WAVE;
 PW.PIPE_WAVE = true;
-world.conduct = undefined;
+const SIDE = 'pw-conduct';
 const at = (x, y) => y * W + x;
 const SP = C.SPEED;   // cells/s by kind at the scale: hm, sm, water
 const sets = { hm: new Set(), sm: new Set(), water: new Set() };
@@ -30,14 +32,20 @@ const offs = ['hm', 'sm', 'water'].map((k) => C.kindTest(k, (w, i) => sets[k].ha
 const line = (kind, x0, x1, y) => { const cells = []; for (let x = x0; x <= x1; x += 1) { sets[kind].add(at(x, y)); cells.push(at(x, y)); } return cells; };
 const band = (kind, x0, x1, y0, y1) => { for (let y = y0; y <= y1; y += 1) for (let x = x0; x <= x1; x += 1) sets[kind].add(at(x, y)); };
 const step = (n) => { for (let t = 0; t < n; t += 1) pwApp.stepWorld(1); };
-const settle = () => { for (let t = 0; t < 60 && !C.settled(world); t += 1) pwApp.stepWorld(1); };
+const settle = () => { for (let t = 0; t < 120 && !C.settled(world); t += 1) pwApp.stepWorld(1); };
 const arrivals = [];
-const taker = (key) => (w, side, kind, i) => arrivals.push({ key, side, kind, i, tick: world.tick });
+const taker = (key) => (w, side, kind, i, amount) => arrivals.push({ key, side, kind, i, tick: world.tick, amount });
+// (what the suite put in, against what came out at its takers, is held, was spilled)
+let putIn = 0;
+const inj = (i, kind, amount = 1) => { const ok = C.inject(world, i, kind, SIDE, amount); if (ok) putIn += amount; return ok; };
+const mine = (fn) => C.each(world, (i, k, side) => { if (side === SIDE) fn(i, k); });
+const whole = () => {
+  const s = world.conduct.stats, sp = s.spilledBy[SIDE] || { hm: 0, sm: 0, water: 0 };
+  const out = arrivals.reduce((t, a) => t + (a.amount || 0), 0), held = C.inTransit(world, null, null, SIDE), spilled = sp.hm + sp.sm + sp.water + ((s.toWorldBy || {})[SIDE] || 0);
+  return putIn === out + held + spilled;
+};
 // (the sky over the middle of the map: open air, nothing of the world's there)
 const Y = Math.max(20, Math.round(40 / K)), X = Math.round(W * 0.3);
-// (what went in against what came out, is held, was spilled - counted, or as water into the world)
-const tally = () => { const s = world.conduct.stats; return { injected: s.injected, arrived: s.arrived, held: C.inTransit(world), spilled: s.spilled.hm + s.spilled.sm + s.spilled.water + s.toWorld }; };
-const whole = (t) => t.injected === t.arrived + t.held + t.spilled;
 
 // 1. A stream.
 {
@@ -46,16 +54,17 @@ const whole = (t) => t.injected === t.arrived + t.held + t.spilled;
   C.sink(world, at(X + L - 1, y), kind, taker('stream'), 'test');
   settle();
   const t0 = world.tick;
-  C.inject(world, at(X, y), kind, 0);
+  inj(at(X, y), kind);
   for (let t = 0; t < 60 * 60 && !arrivals.some((a) => a.key === 'stream'); t += 1) pwApp.stepWorld(1);
   const first = arrivals.find((a) => a.key === 'stream'), secs = first ? (first.tick - t0) / 60 : -1, want = (L - 1) / SP[1];
   check(first && Math.abs(secs - want) <= want * 0.1 + 0.2, `a stream: one-wide, a quantum reaches its taker ${L - 1} cells on at its kind's speed (${secs.toFixed(1)} s, ${want.toFixed(1)} s at ${SP[1].toFixed(1)} cells/s)`);
-  // (a flow: one put in every tick it will take one, 10 s - they come out in the order they went in, as fast as the lane carries)
-  arrivals.length = 0;
+  // (a flow: one put in every tick it will take one, 10 s - each its number, as its amount - they come
+  // out in the order they went in, as fast as the lane carries)
+  const n0 = arrivals.length;
   let tag = 1;
-  for (let t = 0; t < 600; t += 1) { if (C.inject(world, at(X, y), kind, tag)) tag += 1; pwApp.stepWorld(1); }
-  for (let t = 0; t < 60 * 40 && C.inTransit(world, kind) > 0; t += 1) pwApp.stepWorld(1);
-  const got = arrivals.filter((a) => a.key === 'stream').map((a) => a.side), inOrder = got.every((v, k) => k === 0 || v > got[k - 1]);
+  for (let t = 0; t < 600; t += 1) { if (inj(at(X, y), kind, tag)) tag += 1; pwApp.stepWorld(1); }
+  for (let t = 0; t < 60 * 40 && arrivals.filter((a) => a.key === 'stream').length - 1 < tag - 1; t += 1) pwApp.stepWorld(1);
+  const got = arrivals.slice(n0).filter((a) => a.key === 'stream').map((a) => a.amount), inOrder = got.every((v, k) => k === 0 || v > got[k - 1]);
   check(got.length === tag - 1 && inOrder && got.length >= SP[1] * 10 * 0.8, `and a flow of them in the order they went in (${got.length} of ${tag - 1} arrived, in order ${inOrder}; ${(got.length / 10).toFixed(1)} a second put in against the lane's ${SP[1].toFixed(1)})`);
 }
 // 2. A wave.
@@ -64,15 +73,14 @@ const whole = (t) => t.injected === t.arrived + t.held + t.spilled;
   band(kind, X, X + L - 1, y0, y0 + Wd - 1);
   for (let y = y0; y < y0 + Wd; y += 1) C.sink(world, at(X + L - 1, y), kind, taker('wave'), 'test');
   settle();
-  arrivals.length = 0;
   let put = 0;
-  for (let x = X; x < X + 10; x += 1) for (let y = y0; y < y0 + Wd; y += 1) if (C.inject(world, at(x, y), kind, 0)) put += 1;
+  for (let x = X; x < X + 10; x += 1) for (let y = y0; y < y0 + Wd; y += 1) if (inj(at(x, y), kind)) put += 1;
   let wide = 0;
   for (let t = 0; t < 60 * 60 && arrivals.filter((a) => a.key === 'wave').length < put; t += 1) {
     pwApp.stepWorld(1);
-    // (its front: the rows the quanta in its leading three columns take)
-    let lead = -1; C.each(world, (i, k) => { if (k === kind) lead = Math.max(lead, i % W); });
-    const rows = new Set(); C.each(world, (i, k) => { if (k === kind && i % W >= lead - 2) rows.add((i / W) | 0); });
+    // (its front: the rows the suite's quanta in its leading three columns take)
+    let lead = -1; mine((i, k) => { if (k === kind) lead = Math.max(lead, i % W); });
+    const rows = new Set(); mine((i, k) => { if (k === kind && i % W >= lead - 2) rows.add((i / W) | 0); });
     wide = Math.max(wide, rows.size);
   }
   const n = arrivals.filter((a) => a.key === 'wave').length;
@@ -85,8 +93,7 @@ const whole = (t) => t.injected === t.arrived + t.held + t.spilled;
   C.junction(world, [a[a.length - 1], b[0]], kind, 'test');
   C.sink(world, b[b.length - 1], kind, taker('hop'), 'test');
   settle();
-  arrivals.length = 0;
-  C.inject(world, a[0], kind, 0);
+  inj(a[0], kind);
   for (let t = 0; t < 60 * 20 && !arrivals.some((x) => x.key === 'hop'); t += 1) pwApp.stepWorld(1);
   check(arrivals.some((x) => x.key === 'hop'), `a junction joins two conductors that do not touch: a quantum hops the 30-cell gap and arrives (${arrivals.some((x) => x.key === 'hop')})`);
 }
@@ -97,9 +104,8 @@ const whole = (t) => t.injected === t.arrived + t.held + t.spilled;
   C.sink(world, at(X, y), kind, taker('left'), 'test');
   C.sink(world, at(X + L - 1, y), kind, taker('right'), 'test');
   settle();
-  arrivals.length = 0;
-  C.inject(world, at(X + 50, y), kind, 0);
-  C.inject(world, at(X + 150, y), kind, 0);
+  inj(at(X + 50, y), kind);
+  inj(at(X + 150, y), kind);
   step(60 * 15);
   const l = arrivals.filter((x) => x.key === 'left').length, r = arrivals.filter((x) => x.key === 'right').length;
   check(l === 1 && r === 1, `two takers: each quantum goes to the nearer (${l} left from a quarter of the way, ${r} right from three quarters)`);
@@ -110,72 +116,75 @@ const whole = (t) => t.injected === t.arrived + t.held + t.spilled;
   line(kind, X, X + L - 1, y);
   C.sink(world, at(X + L - 1, y), kind, taker('cut'), 'test');
   settle();
-  arrivals.length = 0;
   let whileOk = true;
-  const feed = (n) => { for (let t = 0; t < n; t += 1) { C.inject(world, at(X, y), kind, 0); pwApp.stepWorld(1); if (!whole(tally())) whileOk = false; } };
+  const count = () => arrivals.filter((x) => x.key === 'cut').length;
+  const feed = (n) => { for (let t = 0; t < n; t += 1) { inj(at(X, y), kind); pwApp.stepWorld(1); if (!whole()) whileOk = false; } };
   feed(60 * 30);
-  const before = arrivals.filter((x) => x.key === 'cut').length;
-  sets[kind].delete(cut); C.dirty(world);
+  const before = count();
+  sets[kind].delete(cut); C.dirty(world, kind);
   feed(60 * 20);
-  const mid = arrivals.filter((x) => x.key === 'cut').length;
+  const mid = count();
   feed(60 * 10);
-  const stopped = arrivals.filter((x) => x.key === 'cut').length - mid;
-  let behind = 0; C.each(world, (i, k) => { if (k === kind && (i / W | 0) === y && i % W < X + 80) behind += 1; });
-  sets[kind].add(cut); C.dirty(world);
+  const stopped = count() - mid;
+  let behind = 0; mine((i, k) => { if (k === kind && (i / W | 0) === y && i % W < X + 80) behind += 1; });
+  sets[kind].add(cut); C.dirty(world, kind);
   feed(60 * 30);
-  const after = arrivals.filter((x) => x.key === 'cut').length - mid - stopped;
-  check(before > 0 && stopped === 0 && behind > 60 && after > 0 && whileOk, `a cut holds what is behind it - ${behind} quanta waiting there, none arriving in 10 s (${stopped}) - and a mend lets them on (${after} arrived in 30 s); nothing gained or lost all the while (${whileOk})`);
+  const after = count() - mid - stopped;
+  check(before > 0 && stopped === 0 && behind > 60 && after > 0 && whileOk, `a cut holds what is behind it - ${behind} quanta waiting there, none arriving in 10 s (${stopped}) - and a mend lets them on (${after} arrived in 30 s; ${before} before the cut); nothing gained or lost all the while (${whileOk})`);
 }
 // 6. A cell gone under a quantum: handed on, or spilled.
 {
+  // (a band with no taker: what is in it waits where it is - its cell then blown away under it)
   const y = Y + 40, kind = 'sm';
   band(kind, X, X + 20, y, y + 2);
-  C.sink(world, at(X + 20, y + 1), kind, taker('band'), 'test');
   settle();
-  C.inject(world, at(X + 5, y + 1), kind, 0);
+  inj(at(X + 5, y + 1), kind);
   sets[kind].delete(at(X + 5, y + 1));
   const h0 = world.conduct.stats.handed;
   step(40);
   const handed = world.conduct.stats.handed - h0;
-  // (one wide: nothing within reach - spilled; water as a water cell)
+  // (one wide: nothing within reach - spilled; water as a cell of water)
   const y2 = Y + 46;
   line('water', X, X + 40, y2);
   line('sm', X + 60, X + 100, y2);
   settle();
-  C.inject(world, at(X + 20, y2), 'water', 7); C.inject(world, at(X + 80, y2), 'sm', 7);
+  inj(at(X + 20, y2), 'water'); inj(at(X + 80, y2), 'sm');
   for (let d = -2; d <= 2; d += 1) { sets.water.delete(at(X + 20 + d, y2)); sets.sm.delete(at(X + 80 + d, y2)); }
-  const sp0 = { ...world.conduct.stats.spilled }, w0 = world.conduct.stats.toWorld;
+  const by = () => world.conduct.stats.spilledBy[SIDE] || { sm: 0 }, sm0 = by().sm, w0 = (world.conduct.stats.toWorldBy || {})[SIDE] || 0;
   // (the cell of water let go: the one the quantum was in, open sky - read before it falls)
   let wet = false;
-  for (let t = 0; t < 8 && !wet; t += 1) { pwApp.stepWorld(1); wet = world.conduct.stats.toWorld > w0 && (PW.get(world, X + 20, y2) & 63) === M.WATER; }
-  step(8 - 1);
-  const sp = world.conduct.stats.spilled;
-  check(handed >= 1 && sp.sm - sp0.sm === 1 && world.conduct.stats.toWorld - w0 === 1 && wet && whole(tally()), `a cell gone under a quantum: handed to a conducting neighbour (${handed}); with none in reach spilled - SM counted (${sp.sm - sp0.sm}), water let go as a cell of water where it was (${world.conduct.stats.toWorld - w0}, ${wet}); nothing gained or lost (${whole(tally())})`);
+  for (let t = 0; t < 8 && !wet; t += 1) { pwApp.stepWorld(1); wet = ((world.conduct.stats.toWorldBy || {})[SIDE] || 0) > w0 && (PW.get(world, X + 20, y2) & 63) === M.WATER; }
+  step(8);
+  const w1 = ((world.conduct.stats.toWorldBy || {})[SIDE] || 0) - w0;
+  check(handed >= 1 && by().sm - sm0 === 1 && w1 === 1 && wet && whole(), `a cell gone under a quantum: handed to a conducting neighbour (${handed}); with none in reach spilled - SM counted (${by().sm - sm0}), water let go as a cell of water where it was (${w1}, ${wet}); nothing gained or lost (${whole()})`);
 }
-// 7. What it costs: three lanes 6000 cells long, fed every tick, cut and mended every 10 s.
+// 7. What it costs: three lanes 6000 cells long, fed every tick, cut and mended every 10 s - with
+// the world's own roots and lines carrying beside them, under PW.PIPE_WAVE.
 {
   C.drop(world, 'test');
   for (const k of ['hm', 'sm', 'water']) sets[k].clear();
-  world.conduct = undefined;
+  C.dirty(world);
   const L = Math.min(6000, W - 2 * Math.round(W * 0.1)), x0 = Math.round(W * 0.1), ys = [Y, Y + 3, Y + 6];
   ['hm', 'sm', 'water'].forEach((k, j) => { line(k, x0, x0 + L - 1, ys[j]); C.sink(world, at(x0 + L - 1, ys[j]), k, () => {}, 'bench'); });
   settle();
-  const times = [];
+  const times = [], fills = [];
   for (let t = 0; t < 60 * 40; t += 1) {
-    ['hm', 'sm', 'water'].forEach((k, j) => C.inject(world, at(x0, ys[j]), k, 0));
-    if (t > 0 && t % 600 === 0) { const c = at(x0 + (L >> 1), ys[(t / 600) % 3]); const k = ['hm', 'sm', 'water'][(t / 600) % 3]; if (sets[k].has(c)) sets[k].delete(c); else sets[k].add(c); C.dirty(world); }
+    ['hm', 'sm', 'water'].forEach((k, j) => inj(at(x0, ys[j]), k));
+    if (t > 0 && t % 600 === 0) { const j = (t / 600) % 3, k = ['hm', 'sm', 'water'][j]; sets[k].delete(at(x0 + (L >> 1), ys[j])); C.dirty(world, k); }
     if (t % 600 === 300) { for (let j = 0; j < 3; j += 1) sets[['hm', 'sm', 'water'][j]].add(at(x0 + (L >> 1), ys[j])); C.dirty(world); }
     pwApp.stepWorld(1);
-    if (t >= 600) times.push(world.conduct.stats.ms);
+    if (t >= 600) { times.push(world.conduct.stats.ms); fills.push(world.conduct.stats.fillMs || 0); }
   }
+  const fillMean = fills.reduce((a, b) => a + b, 0) / fills.length;
   times.sort((a, b) => a - b);
   const mean = times.reduce((a, b) => a + b, 0) / times.length, p95 = times[Math.floor(times.length * 0.95)];
-  const line2 = `what it costs: three lanes ${L} cells long carrying ${C.inTransit(world)} quanta, fed every tick, one cut and mended each 10 s - ${mean.toFixed(3)} ms a tick on average, ${p95.toFixed(3)} at the 95th, ${world.conduct.stats.msMax.toFixed(2)} at most (${world.conduct.stats.fills} fields filled)`;
+  const theirs = C.inTransit(world) - C.inTransit(world, null, null, SIDE);
+  const line2 = `what it costs: three lanes ${L} cells long carrying ${C.inTransit(world, null, null, SIDE)} quanta, fed every tick, one cut and mended each 10 s - with the world's own (${theirs} of theirs in transit) - ${mean.toFixed(3)} ms a tick on average (${fillMean.toFixed(3)} of it filling fields), ${p95.toFixed(3)} at the 95th, ${world.conduct.stats.msMax.toFixed(2)} at most (${world.conduct.stats.fills} fields filled)`;
   if (K > 1) check(mean <= 0.5 && p95 <= 1, line2); else info(`${line2} - scale 1, told only`);
 }
-// (the world as it was)
+// (the world as it was - its own conductors left be)
 C.drop(world, 'bench');
 for (const off of offs) off();
-world.conduct = undefined;
+C.dirty(world);
 PW.PIPE_WAVE = wave0;
 return { checks };

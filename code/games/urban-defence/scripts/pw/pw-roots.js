@@ -73,8 +73,66 @@
     const CLEAR_RT = (PW.roadTunnels && PW.roadTunnels.CLEAR) || sci(96);
     const systems = [];              // one a capital (ore) or a dry farm (water): its core, its cells, its tips
     const grips = new Map();         // ore body or lake -> tips gripping it
-    const stats = { systems: 0, cells: 0, tips: 0, gripping: 0, harvested: 0, hm: 0, died: 0, cuts: 0, regrown: 0, waiting: 0, relinks: 0, steps: 0, farms: 0, watered: 0, drunk: 0, metered: 0, water: 0, gated: 0 };
+    const stats = { systems: 0, cells: 0, tips: 0, gripping: 0, harvested: 0, hm: 0, died: 0, cuts: 0, regrown: 0, waiting: 0, relinks: 0, steps: 0, farms: 0, watered: 0, drunk: 0, metered: 0, water: 0, gated: 0, hmIn: 0, waterIn: 0, spilled: 0 };
     let gen = 0;
+    // Item 15 (the user's, 2026-12-10: roots, pipes and highways one system, run by conductivity):
+    // under PW.PIPE_WAVE a root is a conductor - an ore root's cells carry HM, a water root's water -
+    // and what a tip takes goes home through it as a quantum (an ore cell's HM, a draw's water),
+    // credited to its side's stock as it reaches the core's place (the main core is a taker of its
+    // own: a trunk cut does not starve it, a root cut holds it at the cut - agreed with WGM). A tip
+    // holding OWED_MAX not yet put into its root - the root full - takes no more till it is. Off, the
+    // stock straight away, as before.
+    const wave = () => !!(PW.PIPE_WAVE && PW.conduct);
+    const OWED_MAX = 3;
+    const conductKind = (sys) => (sys.kind === 'water' ? 'water' : 'hm');
+    let rootKeys = 0;
+    // (the kind a cell carries: an ore root's or a water root's - its cells, and those of it cut off and
+    // dying, which hold what is in them till they die)
+    // (kept as a cell's system as it is laid; let go as it is found no longer root, or dies back)
+    const cellSys = new Map();
+    const kindOfCell = (i) => { const sys = cellSys.get(i); return sys && (sys.cells.has(i) || sys.dyingSet.has(i)) ? sys.kind : null; };
+    if (PW.conduct) {
+      PW.conduct.kindTest('hm', (w, i) => w === world && (w.mat[i] & ID_MASK) === M.ROOT && kindOfCell(i) === 'ore');
+      PW.conduct.kindTest('water', (w, i) => w === world && (w.mat[i] & ID_MASK) === M.ROOT && kindOfCell(i) === 'water');
+    }
+    // (its takers: the cells about the core's place, read again as the core moves)
+    function credit(sys, kind, side, amount) {
+      const stock = world.stock || (world.stock = {});
+      const st = stock[side] || (stock[side] = { sm: 0, hm: 0, water: 0 });
+      st[kind] = (st[kind] || 0) + amount;
+      if (kind === 'hm') { stats.hmIn += amount; if (!world.hmDelivered) world.hmDelivered = {}; world.hmDelivered[side] = (world.hmDelivered[side] || 0) + amount; } else stats.waterIn += amount;
+    }
+    // (the core's place: its root cells within ANCHOR of it - what joins the core, as check reads it -
+    // looked at again each CHECK, and its takers laid again when they changed)
+    function takers(sys) {
+      const tick = world.tick || 0;
+      if (sys.sinkIn === world.conduct && tick - (sys.takersAt ?? -Infinity) < CHECK) return;
+      sys.takersAt = tick;
+      const near = [];
+      for (const i of sys.cells) if (Math.hypot(i % W - sys.ox, ((i / W) | 0) - sys.oy) <= ANCHOR) near.push(i);
+      const sig = `${sys.oy * W + sys.ox}:${near.length}`;
+      if (sys.sinkSig === sig && sys.sinkIn === world.conduct) return;
+      if (sys.sinkIn !== world.conduct) sys.key = null;   // (the world's conductors made anew - a lab's reset)
+      sys.sinkIn = PW.conduct.state(world);
+      if (sys.key) PW.conduct.drop(world, sys.key); else sys.key = `root:${rootKeys += 1}`;
+      sys.sinkSig = sig;
+      const kind = conductKind(sys);
+      for (const i of near) PW.conduct.sink(world, i, kind, (w, side, kd, c, amount) => credit(sys, kd, side, amount), sys.key);
+    }
+    // (what its tips took, into the root at a gripping tip - or, none gripping now, where it last took)
+    function putIn(sys) {
+      if (!sys.owed.length) return;
+      const kind = conductKind(sys), at = [];
+      for (const tip of sys.tips) if (tip.grip && !tip.done) at.push(tip.y * W + tip.x);
+      if (!at.length && sys.lastAt !== undefined) at.push(sys.lastAt);
+      for (const c of at) {
+        for (let k = -1; k < DIRS.length && sys.owed.length; k += 1) {
+          const i = k < 0 ? c : c + DIRS[k][1] * W + DIRS[k][0];
+          if (sys.cells.has(i) && PW.conduct.inject(world, i, kind, sys.side, sys.owed[0])) sys.owed.shift();
+        }
+      }
+    }
+    const full = (sys) => wave() && sys.owed.length >= OWED_MAX;
     // (ground a root may grow into: the land's own - nobody's, not a tunnel, a bore, a road or a
     // pipe, not bedrock, ore or another root - under COVER rows of it)
     const growable = (x, y) => {
@@ -101,13 +159,18 @@
     // may take. Its cost: the hardest ground it took - a cell's growth if it took none)
     function lay(sys, cx, cy) {
       let cost = 1;
+      const laid = wave() ? [] : null;
       for (let dy = -HALF; dy <= HALF; dy += 1) for (let dx = -HALF; dx <= HALF; dx += 1) {
         const x = cx + dx, y = cy + dy;
         if (!growable(x, y)) continue;
         cost = Math.max(cost, costOf(x, y));
         PW.set(world, x, y, M.ROOT | (PW.hash2(x, y) & 3) << 6, { quiet: true });
         sys.cells.add(y * W + x);
+        cellSys.set(y * W + x, sys);
+        if (laid) laid.push(y * W + x);
       }
+      // (the conductor grown on: its steps to the core at once)
+      if (laid && laid.length) PW.conduct.grew(world, laid, conductKind(sys));
       return cost;
     }
     // (the ore bodies of the map, as the generator laid them: what is left of each)
@@ -238,7 +301,7 @@
         const o = originOf(city);
         if (!o) continue;
         const [ox, oy] = o;
-        const sys = { kind: 'ore', city, side: city.faction || 'neutral', ox, oy, cells: new Set(), tips: [], budget: 0, dying: [], life: new Map(), lastCheck: world.tick || 0, linkSince: -1 };
+        const sys = { kind: 'ore', city, side: city.faction || 'neutral', ox, oy, cells: new Set(), tips: [], budget: 0, dying: [], dyingSet: new Set(), owed: [], life: new Map(), lastCheck: world.tick || 0, linkSince: -1 };
         systems.push(sys);
         lay(sys, ox, oy);
         const tip = newTip(sys, ox, oy, null);
@@ -257,7 +320,7 @@
         const o = originUnder(b);
         if (!o) continue;
         const [ox, oy] = o;
-        const sys = { kind: 'water', farm: b, city: null, side: b.faction ?? b.side ?? 'neutral', ox, oy, cells: new Set(), tips: [], budget: 0, dying: [], life: new Map(), lastCheck: world.tick || 0, linkSince: -1, watered: false };
+        const sys = { kind: 'water', farm: b, city: null, side: b.faction ?? b.side ?? 'neutral', ox, oy, cells: new Set(), tips: [], budget: 0, dying: [], dyingSet: new Set(), owed: [], life: new Map(), lastCheck: world.tick || 0, linkSince: -1, watered: false };
         systems.push(sys);
         lay(sys, ox, oy);
         const tip = newTip(sys, ox, oy, null);
@@ -327,19 +390,24 @@
     function harvest(sys, tip, dt) {
       if (sys.kind === 'water') { drink(sys, tip, dt); return; }
       const n = tip.grip;
+      // (its root full of what it took and has not yet carried: it waits, the ore left in the ground)
+      if (full(sys)) return;
       tip.timer += dt;
       while (tip.timer >= DRILL_TIME) {
         tip.timer -= DRILL_TIME;
         const at = oreNear(n, tip.x, tip.y, REACH + 1);
         if (!at) { release(tip); if (leftOf(n) > 0) tip.since = 0; else tip.target = null; return; }
         const [x, y] = at, m = mat[y * W + x];
+        const laid = wave() ? [] : null;
         // (the root closes over the ground between it and the ore it takes, so what it took stays joined)
         for (let k = 1, n2 = Math.max(Math.abs(x - tip.x), Math.abs(y - tip.y)); k < n2; k += 1) {
           const bx = Math.round(tip.x + (x - tip.x) * k / n2), by = Math.round(tip.y + (y - tip.y) * k / n2);
-          if (growable(bx, by)) { PW.set(world, bx, by, M.ROOT | (PW.hash2(bx, by) & 3) << 6, { quiet: true }); sys.cells.add(by * W + bx); }
+          if (growable(bx, by)) { PW.set(world, bx, by, M.ROOT | (PW.hash2(bx, by) & 3) << 6, { quiet: true }); sys.cells.add(by * W + bx); cellSys.set(by * W + bx, sys); if (laid) laid.push(by * W + bx); }
         }
         PW.set(world, x, y, M.ROOT | (m & 0xc0), { quiet: true });
         sys.cells.add(y * W + x);
+        cellSys.set(y * W + x, sys);
+        if (laid) { laid.push(y * W + x); PW.conduct.grew(world, laid, 'hm'); sys.lastAt = y * W + x; }
         n.rootLeft = Math.max(0, leftOf(n) - 1);
         tip.x = x; tip.y = y;
         deliver(sys, HM_PER[(m >> 6) & 3] || 1);
@@ -354,20 +422,23 @@
     // shallow, wadeable lakes stay as they are and go on feeding the farms. It took the cell before,
     // stats.drunk; stats.metered counts its draws now)
     function drink(sys, tip, dt) {
+      if (full(sys)) return;
       tip.timer += dt;
       while (tip.timer >= DRINK_TIME) {
         tip.timer -= DRINK_TIME;
         const at = waterNear(tip.x, tip.y, WATER_REACH + 1);
         if (!at) { release(tip); tip.target = null; return; }
         stats.metered += 1;
+        sys.lastAt = tip.y * W + tip.x;
         deliverWater(sys, WATER_PER);
       }
     }
     // (the water at the farm: its side's stock, whole - WGM's pick (b), 2026-12-03: not through the
     // farm's own core into the line, a packet bound back to its own port; the root itself is what an
-    // enemy cuts, as the pump's line is)
+    // enemy cuts, as the pump's line is. Under PW.PIPE_WAVE, through the root to the farm's core's place)
     function deliverWater(sys, n) {
       stats.water += n;
+      if (wave()) { sys.owed.push(n); return; }
       const stock = world.stock || (world.stock = {});
       const st = stock[sys.side] || (stock[sys.side] = { sm: 0, hm: 0, water: 0 });
       st.water = (st.water || 0) + n;
@@ -383,6 +454,8 @@
     // no such pipes, its side's stock, as a pipe's delivery to a core is)
     function deliver(sys, hm) {
       stats.hm += hm;
+      // (item 15: through the root, a quantum of the ore cell's HM - see putIn and takers)
+      if (wave()) { sys.owed.push(hm); return; }
       if (PW.pipes && PW.pipes.receive && sys.city.main) { PW.pipes.receive(sys.city.main.owner, 'hm', hm); return; }
       const st = world.stock && world.stock[sys.side];
       if (st) st.hm += hm;
@@ -393,7 +466,9 @@
     // let go, and a flood from the core through the rest - what it does not reach is cut off, and
     // dies back, nearest the cut first. Its tips go with it.
     function check(sys, tick) {
-      for (const i of sys.cells) if ((mat[i] & ID_MASK) !== M.ROOT) sys.cells.delete(i);
+      const size0 = sys.cells.size;
+      for (const i of sys.cells) if ((mat[i] & ID_MASK) !== M.ROOT) { sys.cells.delete(i); cellSys.delete(i); }
+      if (sys.cells.size !== size0 && wave()) PW.conduct.dirty(world, conductKind(sys));
       const o = originOfSys(sys);
       if (o) { sys.ox = o[0]; sys.oy = o[1]; }
       // (what joins the core: its root cells near the core's place, ANCHOR at most - the core
@@ -425,7 +500,8 @@
       for (const i of sys.cells) if (!reached.has(i)) cut.push(i);
       // (nearest the core first: the cut end dies back towards the tip)
       cut.sort((a, b) => Math.hypot(a % W - sys.ox, ((a / W) | 0) - sys.oy) - Math.hypot(b % W - sys.ox, ((b / W) | 0) - sys.oy));
-      for (const i of cut) { sys.cells.delete(i); sys.dying.push(i); }
+      for (const i of cut) { sys.cells.delete(i); sys.dying.push(i); sys.dyingSet.add(i); }
+      if (wave()) PW.conduct.dirty(world, conductKind(sys));
       stats.cuts += 1;
       for (const tip of sys.tips) {
         if (tip.done) continue;
@@ -436,6 +512,8 @@
     function dieBack(sys) {
       for (let k = 0; k < DIE && sys.dying.length; k += 1) {
         const i = sys.dying.shift();
+        sys.dyingSet.delete(i);
+        if (cellSys.get(i) === sys) cellSys.delete(i);
         if ((mat[i] & ID_MASK) !== M.ROOT) continue;
         PW.set(world, i % W, (i / W) | 0, M.LOOSE_STONE, { quiet: true });
         sys.life.delete(i);
@@ -506,7 +584,17 @@
       if (tick % 30 === 0) { adopt(); adoptFarms(); }
       let cells = 0, tips = 0, gripping = 0, farms = 0, watered = 0;
       for (const sys of systems) {
-        if (fallen(sys)) { sys.watered = false; if (sys.cells.size) { for (const i of sys.cells) sys.dying.push(i); sys.cells.clear(); for (const t of sys.tips) { release(t); t.done = true; } } dieBack(sys); continue; }
+        if (fallen(sys)) {
+          sys.watered = false;
+          if (sys.cells.size) { for (const i of sys.cells) { sys.dying.push(i); sys.dyingSet.add(i); } sys.cells.clear(); for (const t of sys.tips) { release(t); t.done = true; } }
+          // (its takers gone with its core: what it carried waits in it, and spills as it dies; what it
+          // had not put in yet, spilled now)
+          if (sys.key && PW.conduct) { PW.conduct.drop(world, sys.key); sys.key = null; sys.sinkSig = ''; }
+          for (const a of sys.owed) stats.spilled += a;
+          sys.owed.length = 0;
+          dieBack(sys);
+          continue;
+        }
         // (its growth this tick, shared by its growing tips, round and round - not a tip with debris
         // moving over it or in its way: it holds where it is till that has lain still a while, the work
         // gate - the user's, 2026-12-08; a tip gripping its ore drills on, the user's yes, 2026-12-09)
@@ -522,6 +610,8 @@
           }
         }
         for (const tip of sys.tips) if (tip.grip && !tip.done) harvest(sys, tip, dt);
+        // (item 15: its takers at the core's place, and what its tips took put into the root)
+        if (wave()) { takers(sys); putIn(sys); }
         sys.tips = sys.tips.filter((t) => !t.done || t.grip);
         if (tick - sys.lastCheck >= CHECK) { sys.lastCheck = tick; check(sys, tick); sprout(sys); }
         // (a farm is watered while a tip of its, still joined to it, drinks)

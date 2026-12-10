@@ -1172,7 +1172,7 @@
   const CONDUCT_KINDS = ['hm', 'sm', 'water'];
   const CONDUCT_SPEED = [15, 26, 42];   // cells/s at k = 1 - pw-pipes' lanes', over k (the world's cells)
   const CONDUCT_MAX = 12000;   // quanta in the world at most (pw-pipes' 1500 a line, eight lines): a source holds back
-  const FIELD_BUDGET = 2500;   // cells of a field filled a tick, at most (a Large trunk's three lanes in a few ticks, under a millisecond each)
+  const FIELD_BUDGET = 1200;   // cells of a field filled a tick, at most, ?det=1 (a Large trunk's three lanes in about a second)
   const HELD_LOOK = 30;        // ticks between looks at the cell of one that has not moved
   const HAND_REACH = 2;        // cells round a cell gone that what it held is handed to
   const kindIndex = (kind) => (typeof kind === 'number' ? kind : CONDUCT_KINDS.indexOf(kind));
@@ -1183,7 +1183,7 @@
     let s = world.conduct;
     if (!s) {
       s = world.conduct = {
-        n: 0, cell: new Int32Array(1024), kind: new Uint8Array(1024), side: [], acc: new Float32Array(1024), dist: new Float64Array(1024), seen: new Int32Array(1024),
+        n: 0, cell: new Int32Array(1024), kind: new Uint8Array(1024), side: [], acc: new Float32Array(1024), dist: new Float64Array(1024), seen: new Int32Array(1024), amt: new Float64Array(1024),
         occ: new Map(), junc: new Map(), juncBy: new Map(), sinks: new Map(), field: [new Map(), new Map(), new Map()], job: [null, null, null], again: [false, false, false],
         reached: [new Map(), new Map(), new Map()],
         // (toWorld: water spilled as a cell of water - the world's water now, counted there)
@@ -1256,48 +1256,73 @@
   // (every junction and taker under the key gone - the junctions' cells made again from the rest)
   function drop(world, key) {
     const s = conductState(world);
-    if (s.juncBy.delete(key)) {
+    let mask = 0;
+    const gone = s.juncBy.get(key);
+    if (gone) {
+      for (const c of gone) mask |= c.mask;
+      s.juncBy.delete(key);
       s.junc.clear();
       for (const list of s.juncBy.values()) for (const c of list) addJunction(s, c.cells, c.mask);
     }
     for (const [i, l] of s.sinks) {
       const kept = l.filter((e) => e.key !== key);
       if (kept.length === l.length) continue;
+      for (const e of l) if (e.key === key) mask |= 1 << e.k;
       if (kept.length) s.sinks.set(i, kept); else s.sinks.delete(i);
     }
-    for (let k = 0; k < 3; k += 1) s.again[k] = true;
+    // (the fields of the kinds it held filled again - only theirs)
+    for (let k = 0; k < 3; k += 1) if (mask & (1 << k)) s.again[k] = true;
   }
   const sinkOf = (s, i, k) => { const l = s.sinks.get(i); if (!l) return null; for (const e of l) if (e.k === k) return e; return null; };
-  // (the conductors changed in the box - cut, mended, grown: the fields are filled again)
-  function dirty(world) {
+  // (the conductors changed - cut, mended: the fields filled again - of the kinds given, or all)
+  function dirty(world, kinds) {
     const s = conductState(world);
-    for (let k = 0; k < 3; k += 1) s.again[k] = true;
+    if (kinds == null) { for (let k = 0; k < 3; k += 1) s.again[k] = true; return; }
+    for (const kd of [].concat(kinds)) { const k = kindIndex(kd); if (k >= 0) s.again[k] = true; }
+  }
+  // (cells grown on to a conductor of the kind - a root's tip laying on: their steps from the field's
+  // at once, not the field filled again; it being filled, it finds them itself)
+  function grew(world, cells, kind) {
+    const s = conductState(world), k = kindIndex(kind);
+    if (s.job[k] || s.again[k] || !cells.length) return;
+    const f = s.field[k];
+    for (let round = 0, changed = true; changed && round < 4; round += 1) {
+      changed = false;
+      for (const i of cells) {
+        if (!conducts(world, s, i, k)) continue;
+        const was = f.get(i) ?? Infinity, n = neighbours(world, s, i);
+        let best = was;
+        for (let t = 0; t < n; t += 1) { const d = f.get(nbr[t]); if (d !== undefined && d + 1 < best) best = d + 1; }
+        if (best < was) { f.set(i, best); changed = true; }
+      }
+    }
   }
   function grow(s) {
     const cap = s.cell.length * 2;
     const g = (A, T) => { const b = new T(cap); b.set(A); return b; };
-    s.cell = g(s.cell, Int32Array); s.kind = g(s.kind, Uint8Array); s.acc = g(s.acc, Float32Array); s.dist = g(s.dist, Float64Array); s.seen = g(s.seen, Int32Array);
+    s.cell = g(s.cell, Int32Array); s.kind = g(s.kind, Uint8Array); s.acc = g(s.acc, Float32Array); s.dist = g(s.dist, Float64Array); s.seen = g(s.seen, Int32Array); s.amt = g(s.amt, Float64Array);
   }
   function reach(s, k, i, tick) { s.reached[k].set(i, tick); }
-  function inject(world, i, kind, side) {
+  // (a quantum of `amount` - a lane's packet's 1; a root's, the ore cell it took: see pw-roots)
+  function inject(world, i, kind, side, amount = 1) {
     const s = conductState(world), k = kindIndex(kind);
     if (s.n >= CONDUCT_MAX) { s.stats.choked += 1; return false; }
     if (s.occ.has(i) || !conducts(world, s, i, k)) return false;
     if (s.n >= s.cell.length) grow(s);
     const q = s.n++;
-    s.cell[q] = i; s.kind[q] = k; s.side[q] = side; s.acc[q] = 0; s.seen[q] = world.tick || 0;
+    s.cell[q] = i; s.kind[q] = k; s.side[q] = side; s.acc[q] = 0; s.seen[q] = world.tick || 0; s.amt[q] = amount;
     const d = s.field[k].get(i);
     s.dist[q] = d === undefined ? Infinity : d;
     s.occ.set(i, q);
     reach(s, k, i, world.tick || 0);
-    s.stats.injected += 1;
+    s.stats.injected += 1; s.stats.injectedAmt = (s.stats.injectedAmt || 0) + amount;
     return true;
   }
   function removeQ(s, q) {
     s.occ.delete(s.cell[q]);
     const last = --s.n;
     if (q !== last) {
-      s.cell[q] = s.cell[last]; s.kind[q] = s.kind[last]; s.side[q] = s.side[last]; s.acc[q] = s.acc[last]; s.dist[q] = s.dist[last]; s.seen[q] = s.seen[last];
+      s.cell[q] = s.cell[last]; s.kind[q] = s.kind[last]; s.side[q] = s.side[last]; s.acc[q] = s.acc[last]; s.dist[q] = s.dist[last]; s.seen[q] = s.seen[last]; s.amt[q] = s.amt[last];
       s.occ.set(s.cell[q], q);
     }
     s.side.length = s.n;
@@ -1309,7 +1334,6 @@
     const d = s.field[s.kind[q]].get(to);
     s.dist[q] = d === undefined ? Infinity : d;
     s.seen[q] = tick;
-    reach(s, s.kind[q], to, tick);
   }
   function spill(world, s, q) {
     const k = s.kind[q], side = s.side[q], i = s.cell[q], W = world.width;
@@ -1320,12 +1344,19 @@
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
         const x = x0 + dx, y = y0 + dy;
         if (x < 1 || y < 1 || x >= W - 1 || y >= world.height - 1) continue;
-        if ((world.mat[y * W + x] & ID_MASK) === M.AIR) { set(world, x, y, M.WATER); s.stats.toWorld += 1; removeQ(s, q); return; }
+        if ((world.mat[y * W + x] & ID_MASK) === M.AIR) {
+          set(world, x, y, M.WATER);
+          s.stats.toWorld += s.amt[q];
+          const tw = s.stats.toWorldBy || (s.stats.toWorldBy = {});
+          tw[side] = (tw[side] || 0) + s.amt[q];
+          removeQ(s, q);
+          return;
+        }
       }
     }
-    s.stats.spilled[CONDUCT_KINDS[k]] += 1;
+    s.stats.spilled[CONDUCT_KINDS[k]] += s.amt[q];
     const by = s.stats.spilledBy[side] || (s.stats.spilledBy[side] = { hm: 0, sm: 0, water: 0 });
-    by[CONDUCT_KINDS[k]] += 1;
+    by[CONDUCT_KINDS[k]] += s.amt[q];
     removeQ(s, q);
   }
   // (its cell no longer conducts: to a free one of its kind within HAND_REACH - the nearest, by the
@@ -1350,24 +1381,31 @@
   }
   // (the fields: each kind's, filled breadth first from its takers over its conductors, FIELD_BUDGET
   // cells a tick; the old one used till the new is done)
+  // (live, FIELD_MS of the tick at most, FIELD_LEAST cells at least; ?det=1 - the suites, the storm
+  // hash - FIELD_BUDGET cells, the same every run)
+  const FIELD_MS = 0.25, FIELD_LEAST = 400;
   function fieldStep(world, s) {
-    let budget = FIELD_BUDGET;
+    let budget = PW.DETERMINISTIC ? FIELD_BUDGET : Infinity, done = 0;
+    const t0 = PW.DETERMINISTIC ? 0 : performance.now();
     for (let k = 0; k < 3 && budget > 0; k += 1) {
       if (!s.job[k] && s.again[k]) {
         s.again[k] = false;
         const dist = new Map(), queue = [];
         for (const [i, l] of s.sinks) if (l.some((e) => e.k === k) && !dist.has(i)) { dist.set(i, 0); queue.push(i); }
-        s.job[k] = { dist, queue, head: 0 };
+        // (no: the cells looked at and found not to conduct - a lane's casing is a neighbour of three of its cells)
+        s.job[k] = { dist, queue, head: 0, no: new Set() };
       }
       const job = s.job[k];
       if (!job) continue;
       while (job.head < job.queue.length && budget > 0) {
         const i = job.queue[job.head++], d = job.dist.get(i) + 1;
-        budget -= 1;
+        budget -= 1; done += 1;
+        if (!PW.DETERMINISTIC && (done & 63) === 0 && done >= FIELD_LEAST && performance.now() - t0 > FIELD_MS) budget = 0;
         const n = neighbours(world, s, i);
         for (let t = 0; t < n; t += 1) {
           const j = nbr[t];
-          if (job.dist.has(j) || !conducts(world, s, j, k)) continue;
+          if (job.dist.has(j) || job.no.has(j)) continue;
+          if (!conducts(world, s, j, k)) { job.no.add(j); continue; }
           job.dist.set(j, d);
           job.queue.push(j);
         }
@@ -1384,6 +1422,7 @@
     if (!s) return;
     const t0 = performance.now(), tick = world.tick || 0, K = (PW.SCALE && PW.SCALE.k) || 1;
     fieldStep(world, s);
+    s.stats.fillMs = performance.now() - t0;
     if (s.n) {
       // (the ones due to move this tick, the nearest a taker first - ties by cell, the same every run)
       if (order.length < s.n) order = new Int32Array(s.cell.length);
@@ -1402,29 +1441,43 @@
         let q = s.occ.get(at);
         if (q === undefined) continue;
         const k = s.kind[q];
-        if (!conducts(world, s, at, k)) { if (!handOff(world, s, q, tick)) continue; q = s.occ.get(s.cell[q]) ?? q; }
+        // (its own cell asked whether it still conducts now and then - held, or one move in eight - a
+        // cell blown away under it found within half a second)
+        if ((s.acc[q] < 1 || ((at + tick) & 7) === 0) && !conducts(world, s, at, k)) { if (!handOff(world, s, q, tick)) continue; q = s.occ.get(s.cell[q]) ?? q; }
         s.seen[q] = tick;
         while (s.acc[q] >= 1) {
           const here = s.cell[q], e = sinkOf(s, here, k);
           if (e) {
+            reach(s, k, here, tick);
             s.stats.arrived += 1;
-            const side = s.side[q];
+            const side = s.side[q], amount = s.amt[q];
+            s.stats.arrivedAmt = (s.stats.arrivedAmt || 0) + amount;
             removeQ(s, q);
-            try { e.onArrive(world, side, CONDUCT_KINDS[k], here); } catch (err) { conductThrew += 1; s.stats.threw = conductThrew; }
+            try { e.onArrive(world, side, CONDUCT_KINDS[k], here, amount); } catch (err) { conductThrew += 1; s.stats.threw = conductThrew; }
             q = -1;
             break;
           }
-          const n = neighbours(world, s, here), dHere = s.dist[q];
-          let best = -1, bestD = dHere, bestH = 0;
-          for (let t = 0; t < n; t += 1) {
-            const j = nbr[t];
-            if (s.occ.has(j)) continue;
-            const d = s.field[k].get(j);
-            if (d === undefined || d > bestD || (d === bestD && best < 0) || !conducts(world, s, j, k)) continue;
-            const h = hash3(j, tick, 0x5c);
-            if (best < 0 || d < bestD || h < bestH) { best = j; bestD = d; bestH = h; }
+          // (the best of its free neighbours by the field - nearest a taker, ties by hash - asked whether it
+          // still conducts only when chosen: a cell blown away since the field was filled is passed over)
+          const n = neighbours(world, s, here), dHere = s.dist[q], field = s.field[k];
+          let best = -1, bestD = dHere;
+          for (let pass = 0; pass < 3; pass += 1) {
+            best = -1; bestD = dHere;
+            let bestH = 0;
+            for (let t = 0; t < n; t += 1) {
+              const j = nbr[t];
+              if (j < 0) continue;
+              const d = field.get(j);
+              if (d === undefined || d >= dHere || d > bestD || s.occ.has(j)) continue;
+              const h = hash3(j, tick, 0x5c);
+              if (best < 0 || d < bestD || h < bestH) { best = j; bestD = d; bestH = h; }
+            }
+            // (a taker's own cell takes it whatever it is made of - a core's place, a riser's mouth)
+            if (best < 0 || sinkOf(s, best, k) || conducts(world, s, best, k)) break;
+            for (let t = 0; t < n; t += 1) if (nbr[t] === best) nbr[t] = -1;
+            best = -1;
           }
-          if (best < 0 || bestD >= dHere) { s.acc[q] = Math.min(s.acc[q], 1); s.stats.held += 1; break; }
+          if (best < 0) { s.acc[q] = Math.min(s.acc[q], 1); s.stats.held += 1; break; }
           moveQ(s, q, best, tick);
           s.acc[q] -= 1;
           s.stats.moved += 1;
@@ -1444,18 +1497,19 @@
       if (k >= 0 && s.kind[q] !== k) continue;
       if (side !== undefined && s.side[q] !== side) continue;
       if (box) { const i = s.cell[q], x = i % W, y = (i / W) | 0; if (x < box.x0 || x > box.x1 || y < box.y0 || y > box.y1) continue; }
-      n += 1;
+      n += s.amt[q];
     }
-    return n;
+    return n;   // (the amount: a lane's quantum 1, a root's its ore cell's)
   }
-  // (has a quantum of the kind reached cell i - the tick it last did, or -1)
+  // (has a quantum of the kind reached taker i - or been put in at i: the tick it last did, or -1. A
+  // line's flowing - its front come to its takers)
   function front(world, i, kind) { const s = world.conduct; if (!s) return -1; const t = s.reached[kindIndex(kind)].get(i); return t === undefined ? -1 : t; }
-  function eachQuantum(world, fn) { const s = world.conduct; if (!s) return; for (let q = 0; q < s.n; q += 1) fn(s.cell[q], CONDUCT_KINDS[s.kind[q]], s.side[q]); }
+  function eachQuantum(world, fn) { const s = world.conduct; if (!s) return; for (let q = 0; q < s.n; q += 1) fn(s.cell[q], CONDUCT_KINDS[s.kind[q]], s.side[q], s.amt[q]); }
   function distAt(world, i, kind) { const s = world.conduct; if (!s) return undefined; return s.field[kindIndex(kind)].get(i); }
   function settled(world) { const s = world.conduct; return !s || (s.job.every((j) => !j) && s.again.every((a) => !a)); }
   PW.conduct = {
     KINDS: CONDUCT_KINDS, get SPEED() { return CONDUCT_SPEED.map((v) => v / ((PW.SCALE && PW.SCALE.k) || 1)); }, MAX: CONDUCT_MAX,
-    kindTest, junction, sink, drop, inject, dirty, step: conductStep, inTransit, front, each: eachQuantum, distAt, settled,
+    kindTest, junction, sink, drop, inject, dirty, grew, step: conductStep, inTransit, front, each: eachQuantum, distAt, settled,
     conducts: (world, i, kind) => conducts(world, conductState(world), i, kindIndex(kind)),
     state: conductState,
   };

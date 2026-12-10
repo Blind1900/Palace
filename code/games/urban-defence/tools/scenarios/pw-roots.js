@@ -220,5 +220,30 @@ await view('roots-5-overview', sys.ox, sys.oy + sc(80), 2);
   for (let s = 0; s < 8 * 60; s += 1) pwLab.stepWorld(1);
   check(!PW.roots.watered(world, id) && (!farmSys || farmSys.cells.size === 0), `its farm gone, the water roots die back and it is watered no more (${farmSys ? farmSys.cells.size : 0} cells left)`);
 }
+// 7. Item 15 (the user's, 2026-12-10: roots, pipes and highways one system, run by conductivity):
+// under PW.PIPE_WAVE the root carries its HM home - an ore cell's worth put in at the tip as a
+// quantum, carried through the root at the HM lane's speed, credited to its side as it reaches the
+// core's place; nothing gained or lost: taken = arrived + in the root + waiting to go in + spilled.
+if (PW.conduct) {
+  const wave0 = PW.PIPE_WAVE;
+  PW.PIPE_WAVE = true;
+  const side = sys.side;
+  const inRoot = () => { let n = 0; PW.conduct.each(world, (i, k, s, amount) => { if (k === 'hm' && s === side && (world.mat[i] & 63) === M.ROOT) n += amount; }); return n; };
+  const owed = () => (sys.owed || []).reduce((a, b) => a + b, 0);
+  const spilled = () => ((world.conduct && world.conduct.stats.spilledBy[side]) || { hm: 0 }).hm + (R.stats.spilled || 0);
+  const took0 = R.stats.hm, in0 = R.stats.hmIn, sp0 = spilled(), t1 = world.tick;
+  let firstIn = -1, most = 0;
+  for (let s = 0; s < 150 * 60 && (firstIn < 0 || world.tick - t1 < 60 * 60); s += 1) {
+    pwLab.stepWorld(1);
+    if (firstIn < 0 && R.stats.hmIn > in0) firstIn = (world.tick - t1) / 60;
+    if (s % 60 === 0) most = Math.max(most, inRoot());
+  }
+  const took = R.stats.hm - took0, arrived = R.stats.hmIn - in0, held = inRoot(), wait = owed(), lost = spilled() - sp0;
+  const q = grip || sys.tips.find((t) => t.grip);
+  if (q) await view('roots-7-carrying', q.x, q.y, 5);
+  check(took > 0 && arrived > 0 && most > 0 && took === arrived + held + wait + lost,
+    `under the conducting system its HM goes home through the root: ${took} HM taken at its tips, the first in at the core after ${firstIn.toFixed(1)} s, ${arrived} in in all, ${held} in the root now (${most} at the most), ${wait} waiting to go in, ${lost} spilled - nothing gained or lost (${took} = ${arrived + held + wait + lost})`);
+  PW.PIPE_WAVE = wave0;
+}
 info(`stats ${JSON.stringify(R.stats)}`);
 return { checks, shots };
