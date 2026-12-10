@@ -644,7 +644,22 @@
         }
         ctx.fill();
       }
+      // (item 15: what a root carries home under PW.PIPE_WAVE - its ore violet, its water blue - drawn
+      // where it is, over the root; drawn from the state, nothing of the world changed by it)
+      if (!wave() || !world.conduct) return;
+      for (const [kind, tone] of [['hm', CARGO_TONES.hm], ['water', CARGO_TONES.water]]) {
+        ctx.fillStyle = tone;
+        ctx.beginPath();
+        PW.conduct.each(world, (i, k) => {
+          if (k !== kind || (mat[i] & ID_MASK) !== M.ROOT) return;
+          const x = i % W, y = (i / W) | 0;
+          if (x < x0 || x > x1 || y < y0 || y > y1) return;
+          ctx.rect(Math.round((x - camera.x) * z), Math.round((y - camera.y) * z), size, size);
+        });
+        ctx.fill();
+      }
     }
+    const CARGO_TONES = { hm: 'rgba(196, 132, 255, 0.95)', water: 'rgba(110, 200, 255, 0.95)' };
     // (is this farm watered by its roots? - WGM's stepWells asks, for a farm with no other water)
     const watered = (id) => systems.some((s) => s.kind === 'water' && s.farm.id === id && s.watered);
     // (step H, the user's 2026-12-06: the deepest row a root runs at column x - a water tip's run
