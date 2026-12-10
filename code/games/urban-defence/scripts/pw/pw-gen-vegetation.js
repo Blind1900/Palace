@@ -586,6 +586,15 @@
   // a line (a trunk or bough never breaks), leaves where a quarter of the block is leaf (the crown
   // keeps its outline), the anchor, foot and trunk over k. At k = 1 neither runs.
   const SK = () => (PW.SCALE && PW.SCALE.k) || 1;
+  // Item 10, trees at the units' size: at the game scale the tall end stands no higher than 133
+  // rows (a conifer stands at most ~0.57 of its drawn size, a broadleaf ~0.73). The sizes over the
+  // knee are pressed in under the cap, not cut off at it, so a forest keeps its spread of heights.
+  // [knee, the drawn range's top, the cap's size]
+  const TALL = { conifer: [180, 290, 230], broadleaf: [140, 230, 178] };
+  const tall = (type, size) => {
+    const t = SK() > 1 && TALL[type];
+    return !t || size <= t[0] ? size : t[0] + (size - t[0]) * (t[2] - t[0]) / (t[1] - t[0]);
+  };
   // (a prop's floor profile has no surface of its own: its ground is its surface)
   // (each block of k columns from the anchor stands on its one final column's ground)
   const bigGround = (g, k) => Object.assign((dx) => g(Math.floor(dx / k)) * k, { surface: (dx) => (g.surface || g)(Math.floor(dx / k)) * k, freeze: g.freeze });
@@ -1862,6 +1871,7 @@
       else if (roll < 0.72) { type = 'conifer'; size = random.range(140, 260); }
       else if (roll < 0.86) { type = 'birch'; size = random.range(110, 180); }
       else { type = 'bush'; size = random.range(18, 38); }
+      size = tall(type, size);
       const half = type === 'bush' ? size * 1.6 : type === 'conifer' ? size * 0.3 : size * 0.55;
       if (!clearOf(x, Lv(half * 0.75))) { stats.crowded += 1; continue; }
       if (!footClear(x, Lv(type === 'bush' ? half : size * 0.08))) { stats.rocks += 1; continue; }
