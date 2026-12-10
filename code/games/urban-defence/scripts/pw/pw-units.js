@@ -202,6 +202,7 @@
   // CORE_LOOK round it; a shut building fired at SHUT_LOW over its ground at most - lengths, over k.
   // A gun laid within its error and LAID cells at the target - LAID_NEAR cells off at least - fires)
   const CORE_AT_X = sc(8), CORE_AT_Y = sc(16), CORE_LOOK = sci(4), SHUT_LOW = sc(60), LAID = sc(6), LAID_NEAR = sc(60);
+  const UNLAID = 120;           // ticks in range, loaded, its gun not laid on it, before a tank closes in (its turret's turn and more)
   // A trooper's way to a place a long way off - a core, a foe across the world - is looked for a stage
   // at a time: the way to a place STAGE cells on towards it, on the ground's top there, looked for as
   // the last is walked (the search's box spans the whole way: across the world, it was millions of
@@ -254,14 +255,23 @@
     }
     if (u.kind === 'tank') {
       const T = PW.tanks;
-      if (far) { T.drive(u, Math.sign(dx) || 1); return true; }
-      T.drive(u, 0);
+      if (far) { u.unlaid = 0; T.drive(u, Math.sign(dx) || 1); return true; }
       T.aimAt(u, p.x, p.y);
-      if (u.reload > 0) return true;
+      if (u.reload > 0) { T.drive(u, 0); return true; }
       const m = T.muzzle(u), want = Math.atan2(p.y - m.y, p.x - m.x), have = Math.atan2(m.dy, m.dx);
       let dd = Math.abs(want - have);
       if (dd > Math.PI) dd = 2 * Math.PI - dd;
-      if (dd < 0.04 + LAID / Math.max(LAID_NEAR, Math.hypot(p.x - m.x, p.y - m.y)) && T.fire(world, u)) stats.atCore = (stats.atCore || 0) + 1;
+      if (dd < 0.04 + LAID / Math.max(LAID_NEAR, Math.hypot(p.x - m.x, p.y - m.y))) {
+        u.unlaid = 0;
+        T.drive(u, 0);
+        if (T.fire(world, u)) stats.atCore = (stats.atCore || 0) + 1;
+        return true;
+      }
+      // (its gun not to be laid on it from here, UNLAID on - more under it than the gun dips below the
+      // hull's line: the tank on a hill over the town, item 10's lower buildings, seed 7's farm 38 rows
+      // under it 281 cells off - it closes in, down to it, till it is)
+      u.unlaid = (u.unlaid || 0) + 1;
+      T.drive(u, u.unlaid > UNLAID ? (Math.sign(dx) || 1) : 0);
       return true;
     }
     if (u.kind === 'mech') {
