@@ -199,7 +199,11 @@
       const top = Math.min(b.body.top, Number.isFinite(b.oy) ? b.oy : b.body.top);
       const g = PW.workGate(world, { x0: Math.max(0, b.body.left - GATE_SIDE), y0: Math.max(0, top - GATE_ABOVE),
         x1: Math.min(world.width - 1, b.body.right + GATE_SIDE), y1: Math.min(world.height - 1, (b.ground || b.body.bottom) + Li(6)) }, b);
+      const was = job.waiting;
       job.waiting = g && !g.open ? (g.why || 'debris') : null;
+      // (the calm come, the crews take up at once: the first cell's worth in hand - item 10's smaller
+      // towers banked it slowly from nothing, a second or two late)
+      if (was && !job.waiting) job.budget = Math.max(job.budget || 0, 1);
       b.waiting = job.waiting;
       if (job.waiting) stats.gated = (stats.gated || 0) + 1;
       return !job.waiting;

@@ -159,7 +159,9 @@ if (d.ok) {
   const u = d.unit, cores = [...(rec().cores || []), ...(rec().spawnCores || [])];
   check(cores.some((q) => Math.abs(q.x - u.x) < sci(70)), `it came up at a core (nearest ${Math.round(Math.min(...cores.map((q) => Math.abs(q.x - u.x))))} cells)`);
   const goal = w1.goal;
-  for (let s = 0; s < 90 && goal && Math.abs(u.x - goal.x) > sci(40); s += 1) secs(1);
+  // (looked at six times a second, not once: past the mouth he is re-ordered on and walks away from
+  // it - item 10's seed 11, 21.8 cells off at one look and gone by the next, PS's trace)
+  for (let t = 0; t < 90 * 6 && goal && Math.abs(u.x - goal.x) > sci(40); t += 1) pwApp.stepWorld(10);
   check(!u.dead && goal && Math.abs(u.x - goal.x) <= sci(60) && rel[Math.round(u.x)] <= 0.2, `and walks out to the open ground on the front (at ${Math.round(u.x)},${Math.round(u.y)}, the goal ${goal ? goal.x : '-'})`);
   await view('n130-out-on-the-front', u.x, u.y - sci(30), 4);
 }

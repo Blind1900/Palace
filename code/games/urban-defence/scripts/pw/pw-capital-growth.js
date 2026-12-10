@@ -3838,6 +3838,9 @@
         const near = SCALE_K === 1 ? ahead : Math.max(0, Math.min(world.width - 1, e.x + e.dir));
         if (world.groundTop[ahead] >= e.row - Li(2) && world.groundTop[near] >= e.row - Li(2)) {
           e.done = true; e.mouth = e.x; portal(e, net);
+          // (the shaft's foot made good level with the adit's floor: it ran a row or two deeper, a pit
+          // under the ladder with no rung in it - a man coming back fell in and stayed, PS's mil-exits s11)
+          levelFloor(s.x - Li(40), s.x + Li(40), e.row);
           // (and the LIP: the through test above only proves no WALL stands ahead - on a steep
           // flank the ground outside can lie rows BELOW the floor, and a man steps out of the
           // mouth into a drop ('no floor', mil-exits s7/s11 on the free mountains once the
