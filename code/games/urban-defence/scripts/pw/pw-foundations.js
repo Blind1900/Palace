@@ -713,12 +713,15 @@
   // the turf either side, stepping with the terrain and breaking up into it with distance - the
   // city radiating outward from its cores (the user's roots/circuit rule), and the band's ends
   // smoothed into the land instead of a vertical face.
-  function giftSkirt(world, p, owner) {
+  function giftSkirt(world, p, owner, ext = null) {
     for (const side of [-1, 1]) {
       const edge = side < 0 ? p.x0 : p.x1;
       for (let d = 1; d <= Li(14); d += 1) {
         const x = edge + side * d;
         if (x < 2 || x >= world.width - 2) break;
+        // (never past the works measure() promised: item 10's smaller gothic base's skirt ran a
+        // column over it on a mountain foot)
+        if (ext && (x < ext.left || x > ext.right)) break;
         const g = ground(world, x);
         if (PW.getFlags(world, x, g) & FLAG.ROAD) break;        // the street's own base takes over
         if (PW.getOwner(world, x, g + Li(2))) break;                // a neighbour's work already there
@@ -1072,7 +1075,7 @@
     }
     const walls = p.uphill.map((side) => retainingWall(world, p, side, owner)).filter(Boolean);
     const under = underStructure(world, p, owner);
-    giftSkirt(world, p, owner);
+    giftSkirt(world, p, owner, extent);
     // N3 vehicle rule: the rim ramps - and its reach is part of the WORKS, so the suite's
     // extent relations, re-seat erasure and the apron sigs all see the same span.
     const runwaySide = canvas.runway ? Math.sign(canvas.runway.direction || (canvas.meta && canvas.meta.facing) || 0) : 0;

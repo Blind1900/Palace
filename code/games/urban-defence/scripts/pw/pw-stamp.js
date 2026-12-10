@@ -343,6 +343,17 @@
       if (out.light.length) out.light[o] = c.light[Math.max(0, Math.min(c.height - 1, y * k + (k >> 1) - q)) * c.width + Math.max(0, Math.min(c.width - 1, x * k + (k >> 1) - p))];
       void bestClass;
     }
+    // (a crumb the reduction left - one cell with nothing solid round it, the last of a member
+    // thinner than the grain - goes: it would hang in the air, item 10's mountain-foot base at 3)
+    if (k > 2) for (let y = 0; y < H; y += 1) for (let x = 0; x < W; x += 1) {
+      const o = y * W + x;
+      if (!out.mat[o] || ROLE_CLASS[out.role[o]] >= 4) continue;
+      let lone = true;
+      for (let dy = -1; dy <= 1 && lone; dy += 1) for (let dx = -1; dx <= 1 && lone; dx += 1) {
+        if ((dx || dy) && x + dx >= 0 && x + dx < W && y + dy >= 0 && y + dy < H && out.mat[(y + dy) * W + x + dx]) lone = false;
+      }
+      if (lone) { out.mat[o] = 0; out.paint[o] = 0; out.role[o] = 0; }
+    }
     // (a core's place is its reduced cell: the nearest CORE cell to where it fell)
     if (Array.isArray(out.cores) && PW.M && PW.M.CORE) for (const kc of out.cores) {
       if (typeof kc.x !== 'number' || typeof kc.y !== 'number') continue;

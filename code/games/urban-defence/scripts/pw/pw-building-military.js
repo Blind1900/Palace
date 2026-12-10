@@ -1369,8 +1369,8 @@
         }
       }
       // the door's frame: a hazard-banded lintel, a red and amber lamp at each side of it
-      for (let d = 0; d < S.WALL; d += 1) K.solid(c, X(hall0 + hallW - 1 - d), ground - 101, M.STEEL, (d & 1) ? MIL_AMBER : [40, 40, 44], ROLE.FRAME);
-      c.lamps.push({ x: X(hall0 + hallW - 3), y: ground - 104, radius: 12, strength: 0.4, color: MIL_AMBER });
+      for (let d = 0; d < S.WALL; d += 1) K.solid(c, X(hall0 + hallW - 1 - d), ground - K.Vr(100) - 1, M.STEEL, (d & 1) ? MIL_AMBER : [40, 40, 44], ROLE.FRAME);
+      c.lamps.push({ x: X(hall0 + hallW - 3), y: ground - K.Vr(100) - 4, radius: 12, strength: 0.4, color: MIL_AMBER });
       // the flat roof: slab and a low parapet lip, the drip edge in the trim colour
       for (let lx = hall0; lx < hall0 + hallW; lx += 1) for (let t = 0; t < WATCH.hallRoof; t += 1) {
         K.solid(c, X(lx), hallRoofRow - 1 - t, M.CONCRETE, t === WATCH.hallRoof - 1 ? tone([150, 148, 140], 1.05) : t === 0 ? tone(W8.trim, 0.9) : [118, 116, 110], ROLE.ROOF);
