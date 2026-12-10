@@ -155,10 +155,21 @@ for (const side of ['left', 'right']) {
 }
 // (twenty a line: N136's farms stand dry till their wells are down, and a town whose farm is the
 // only source may still be filling - ten a line from four lines needed every line already full)
-const sample = pipes.lines.flatMap((l) => l.packets.slice(0, 20).map((p) => ({ p, x: p.x, y: p.y })));
-pwApp.stepWorld(30);
-const moved = sample.filter((s) => s.p.x !== s.x || s.p.y !== s.y || s.p.done).length;
-check(sample.length > 30 && moved > sample.length * 0.7, `particles move along the lanes (${moved}/${sample.length} moved in half a second, ${pipes.stats.packets} in the lines)`);
+// (item 15, PW.PIPE_WAVE: the cargo is conducted along the wires - the substrate's own counts)
+const WAVE = !!(PW.PIPE_WAVE && PW.conduct);
+const CS = () => PW.conduct.state(world).stats;
+const wireCount = () => { let n = 0; PW.conduct.each(world, (i, kind) => { if (kind !== 'hm' || PW.laneAt(world, i % world.width, (i / world.width) | 0)) n += 1; }); return n; };
+if (WAVE) {
+  const n = wireCount(), m0 = CS().moved;
+  pwApp.stepWorld(30);
+  const moved = CS().moved - m0;
+  check(n > 30 && moved >= n, `the cargo moves along the wires (${moved} steps by ${n} units in the lines in half a second)`);
+} else {
+  const sample = pipes.lines.flatMap((l) => l.packets.slice(0, 20).map((p) => ({ p, x: p.x, y: p.y })));
+  pwApp.stepWorld(30);
+  const moved = sample.filter((s) => s.p.x !== s.x || s.p.y !== s.y || s.p.done).length;
+  check(sample.length > 30 && moved > sample.length * 0.7, `particles move along the lanes (${moved}/${sample.length} moved in half a second, ${pipes.stats.packets} in the lines)`);
+}
 const left = world.settlements.find((s) => s.side === 'left');
 const water = pipes.lineFor('left');
 const core = water.cores[2] || water.cores[0];
@@ -217,12 +228,26 @@ pwApp.stepWorld(6);
 const broken = pipesBefore - pipeCells(cutX - sci(10), cutX + sci(10));
 // (up to 10 s: the spill needs the debris settled and a packet arrived at the break - the old
 // 2 s window missed it by about a second)
-for (let t = 0; t < 100 && !(pipes.stats.spilled > 0); t += 1) pwApp.stepWorld(6);
-check(broken > 0 && pipes.stats.spilled > 0, `a blast cuts the bundle and the water in it spills (${broken} pipe cells destroyed of ${pipesBefore} at cut ${cutX},${cutY}; ${pipes.stats.spilled} spilled)`);
-pwApp.stepWorld(60 * 3);
 const dir = Math.sign(town - pump.x);
-const queued = water4.packets.filter((p) => p.stage === 1 && p.resource === 'water' && (cutX - p.x) * dir > 0 && (cutX - p.x) * dir < sci(60)).length;
-check(queued > 8, `the stream queues at the break (${queued} water particles within ${sci(60)} cells upstream)`);
+if (WAVE) {
+  // (under the wave the cut HOLDS what it carries - the plan's rule: only what the blast itself
+  // destroyed spills or is handed on - and every unit is accounted for: in at a source = counted
+  // in at a taker + still on the wires + spilled)
+  pwApp.stepWorld(60);
+  const s = CS(), spilt = Object.values(s.spilled || {}).reduce((a, v) => a + v, 0);
+  const owed = (s.injectedAmt ?? s.injected) - (s.arrivedAmt ?? s.arrived) - PW.conduct.inTransit(world) - spilt - (s.toWorld || 0);
+  check(broken > 0 && Math.abs(owed) < 1e-6, `a blast cuts the bundle and the cut holds its cargo, nothing lost (${broken} pipe cells destroyed of ${pipesBefore} at cut ${cutX},${cutY}; ${spilt} spilled, ${s.toWorld || 0} back to the world as water, ${s.handed} handed on, balance ${owed})`);
+  pwApp.stepWorld(60 * 3);
+  let queued = 0;
+  PW.conduct.each(world, (i, kind) => { const x = i % world.width; if (kind === 'water' && (cutX - x) * dir > 0 && (cutX - x) * dir < sci(60)) queued += 1; });
+  check(queued > 8, `the stream holds at the break (${queued} water units within ${sci(60)} cells upstream)`);
+} else {
+  for (let t = 0; t < 100 && !(pipes.stats.spilled > 0); t += 1) pwApp.stepWorld(6);
+  check(broken > 0 && pipes.stats.spilled > 0, `a blast cuts the bundle and the water in it spills (${broken} pipe cells destroyed of ${pipesBefore} at cut ${cutX},${cutY}; ${pipes.stats.spilled} spilled)`);
+  pwApp.stepWorld(60 * 3);
+  const queued = water4.packets.filter((p) => p.stage === 1 && p.resource === 'water' && (cutX - p.x) * dir > 0 && (cutX - p.x) * dir < sci(60)).length;
+  check(queued > 8, `the stream queues at the break (${queued} water particles within ${sci(60)} cells upstream)`);
+}
 await view('pp-break', cutX - dir * sci(20), cutY - sci(6), 7);
 for (let s = 0; s < 40 && [...water4.broken].some(Boolean); s += 1) pwApp.stepWorld(60);
 check(![...water4.broken].some(Boolean), `the broken ends regrow toward each other and reconnect (${pipes.stats.repaired} cells, ${Math.round(pipes.stats.repairHM)} HM)`);
@@ -284,7 +309,13 @@ if (planted) await view('pp-seed', planted.x, planted.y - sci(4), 6);
 // a step, and at the core's connector it reaches it disintegrates and ignites. Three lumps
 // go in (one per lane) on a flat stretch beside the main core; whichever lanes carry
 // traffic walk theirs to the port and burn them, and the line never reads as cut.
-const main = water.cores.reduce((a, c) => (!a || Math.abs(c.x - water.coreX) < Math.abs(a.x - water.coreX) ? c : a), null);
+// (item 15: under the wave each unit goes to its NEAREST taker, so the stream only runs as far as
+// the first in-tap core from a source - the pump's water stops at the first that takes it; the
+// lumps are seated where the stream runs: beside that core)
+const pumpX = (water.risers.find((r) => r.kind === 'pump') || {}).x;
+const main = WAVE && pumpX !== undefined
+  ? water.cores.filter((c) => c.taps.water === 'in').reduce((a, c) => (!a || Math.abs(c.x - pumpX) < Math.abs(a.x - pumpX) ? c : a), null)
+  : water.cores.reduce((a, c) => (!a || Math.abs(c.x - water.coreX) < Math.abs(a.x - water.coreX) ? c : a), null);
 // Lumps go a few cells outside the connector (the pass-through spans HOP=11 columns), one
 // per lane on its own column, so the first packets on ANY lane walk theirs in and burn it.
 let px = null;

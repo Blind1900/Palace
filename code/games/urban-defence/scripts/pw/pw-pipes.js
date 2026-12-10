@@ -2362,6 +2362,90 @@
       const own = stock[line.side] || (stock[line.side] = { sm: 0, hm: 0, water: 0 });
       own[p.resource] += 1;
     }
+    // N17's lump walk, for the packets and the wires alike (item 15): the stray lump at (nx, ty) in
+    // a lane is shoved portward along the lane, burned at a core's mouth, or ground where it jams.
+    // False when the stream must wait a step behind it (ground or burned in a jam).
+    function walkLump(line, nx, ty, lane, dir) {
+      // (<= HOP + 2, not === HOP: the bed's socket juts a cell or two proud of the port
+      // column, and a lump rolled up against it must burn there, not grind - PS's
+      // end-to-end catch: every lump at line 0's core ground away, none ever burned)
+      const atPort = line.cores.some((c) => Math.abs(nx - c.x) <= HOP + Li(2));
+      if (atPort && PW.boreBurn && PW.boreBurn(world, nx, ty)) {
+        stats.burned = (stats.burned || 0) + 1;
+      } else {
+        // The walk always heads for the NEAREST core, whichever way the shoving packet
+        // travels - two streams meeting over a lump once ping-ponged it round an
+        // equilibrium outside the burn mouth for ever (141 shoves, nothing burned).
+        // The stream's job is disposal: every shove moves the lump portward.
+        let home = null;
+        for (const c of line.cores) if (!home || Math.abs(nx - c.x) < Math.abs(nx - home.x)) home = c;
+        const dirL = home ? (Math.sign(home.x - nx) || dir) : dir;
+        // The walk follows the LANE, row by row - the bore eases toward every bed over
+        // its ramp, and a straight-row shove jammed lumps into the bend's casing where
+        // the grind quietly ate them short of the mouth (12 shoves, nothing burned).
+        const rowAt = (qx) => line.ys[Math.max(0, Math.min(line.ys.length - 1, qx - line.x0))] + LANES[lane].row;
+        let shifted = false;
+        for (let m = 1; m <= Li(10) && !shifted; m += 1) {
+          const qx = nx + dirL * m;
+          if (qx < line.x0 + 1 || qx > line.x1 - 1) break;
+          const qy = rowAt(qx);
+          const qid = mat[qy * W + qx] & ID_MASK;
+          if (qid === M.PIPE) break;   // jammed against true casing: nothing rolls
+          // (only along the lane itself: inside a bed's carry zone, or anywhere the row is not
+          // the line's own channel, the shove swapped the made ground under a building's
+          // footing sideways a cell at a time - seed 11's re-founded tower got its seams so)
+          if (throughAt(line, qx) || !(PW.getFlags(world, qx, qy) & FLAG.HOLLOW) || PW.getOwner(world, qx, qy) !== line.owner) break;
+          if (qid === M.AIR || PW.mat.phase[qid] <= PW.PHASE.GAS) {
+            for (let j = m - 1; j >= 0; j -= 1) {
+              const ax = nx + dirL * j, bx = nx + dirL * (j + 1);
+              PW.swapCells(world, rowAt(ax) * W + ax, rowAt(bx) * W + bx);
+            }
+            stats.pushed = (stats.pushed || 0) + m;
+            shifted = true;
+          }
+        }
+        if (!shifted) {
+          // Jammed against the line's own works INSIDE a core's approach, the lump has
+          // ARRIVED: the socket, the approach well's wall, the casing before the port
+          // are the core's works, and its energy takes the lump there. (PS's end-to-end
+          // catch, twice over: nothing ever stood on the exact port column - the
+          // approach well stood a cell or two short, and the grind ate every lump
+          // unburned.) Elsewhere a jam is ground down a cell a step, the way the
+          // mouth-choking debris goes (N38): a lane never walls itself shut.
+          const nearCore = line.cores.some((c) => Math.abs(nx - c.x) <= SPAN + RAMP);
+          if (nearCore && PW.boreBurn && PW.boreBurn(world, nx, ty)) {
+            stats.burned = (stats.burned || 0) + 1;
+          } else {
+            PW.set(world, nx, ty, M.AIR, { quiet: true, lay: true });
+            stats.ground = (stats.ground || 0) + 1;
+          }
+          return false;   // (the stream waits this step; the way is open next)
+        }
+      }
+      return true;
+    }
+    const looseId = (sid) => sid === M.DEBRIS || sid === M.RUBBLE || sid === M.SAND || sid === M.ASH
+      || sid === M.LOOSE_SOIL || sid === M.LOOSE_STONE;
+    // (item 15: under the wave the stream walks its lumps too - cargo in or beside a loose lump
+    // in its lane shoves it on, a few times a second; the wire conducts through the lump meanwhile)
+    function lumpWave() {
+      if (tick % 6) return;
+      PW.conduct.each(world, (i, kind) => {
+        const lane = LANE_OF[kind];
+        if (lane === undefined) return;
+        const x = i % W, y = (i - x) / W;
+        const line = lines.find((l) => x >= l.x0 && x <= l.x1 && rowOf(l, x, lane) === y);
+        if (!line) return;
+        for (const d of [0, -1, 1]) {
+          const nx = x + d;
+          if (nx < line.x0 || nx > line.x1 || line.broken[nx - line.x0] || throughAt(line, nx)) continue;
+          const ty = rowOf(line, nx, lane);
+          if (Math.abs(ty - y) > 1 || !looseId(mat[ty * W + nx] & ID_MASK)) continue;
+          walkLump(line, nx, ty, lane, d || 1);
+          return;
+        }
+      });
+    }
     function stepPacket(line, p) {
       if (p.stage === 0) {
         // Down (or up) the source riser into a free lane.
@@ -2459,64 +2543,7 @@
         // Everything else in a lane - water spilled at a cut, collapsed ground at a wound,
         // a fallen heart - is some other rule's business (the drain, the regrow, the rise),
         // and the stream rides past it as it always did.
-        if (loose) {
-          // (<= HOP + 2, not === HOP: the bed's socket juts a cell or two proud of the port
-          // column, and a lump rolled up against it must burn there, not grind - PS's
-          // end-to-end catch: every lump at line 0's core ground away, none ever burned)
-          const atPort = line.cores.some((c) => Math.abs(nx - c.x) <= HOP + Li(2));
-          if (atPort && PW.boreBurn && PW.boreBurn(world, nx, ty)) {
-            stats.burned = (stats.burned || 0) + 1;
-          } else {
-            // The walk always heads for the NEAREST core, whichever way the shoving packet
-            // travels - two streams meeting over a lump once ping-ponged it round an
-            // equilibrium outside the burn mouth for ever (141 shoves, nothing burned).
-            // The stream's job is disposal: every shove moves the lump portward.
-            let home = null;
-            for (const c of line.cores) if (!home || Math.abs(nx - c.x) < Math.abs(nx - home.x)) home = c;
-            const dirL = home ? (Math.sign(home.x - nx) || dir) : dir;
-            // The walk follows the LANE, row by row - the bore eases toward every bed over
-            // its ramp, and a straight-row shove jammed lumps into the bend's casing where
-            // the grind quietly ate them short of the mouth (12 shoves, nothing burned).
-            const rowAt = (qx) => line.ys[Math.max(0, Math.min(line.ys.length - 1, qx - line.x0))] + LANES[p.lane].row;
-            let shifted = false;
-            for (let m = 1; m <= Li(10) && !shifted; m += 1) {
-              const qx = nx + dirL * m;
-              if (qx < line.x0 + 1 || qx > line.x1 - 1) break;
-              const qy = rowAt(qx);
-              const qid = mat[qy * W + qx] & ID_MASK;
-              if (qid === M.PIPE) break;   // jammed against true casing: nothing rolls
-              // (only along the lane itself: inside a bed's carry zone, or anywhere the row is not
-              // the line's own channel, the shove swapped the made ground under a building's
-              // footing sideways a cell at a time - seed 11's re-founded tower got its seams so)
-              if (throughAt(line, qx) || !(PW.getFlags(world, qx, qy) & FLAG.HOLLOW) || PW.getOwner(world, qx, qy) !== line.owner) break;
-              if (qid === M.AIR || PW.mat.phase[qid] <= PW.PHASE.GAS) {
-                for (let j = m - 1; j >= 0; j -= 1) {
-                  const ax = nx + dirL * j, bx = nx + dirL * (j + 1);
-                  PW.swapCells(world, rowAt(ax) * W + ax, rowAt(bx) * W + bx);
-                }
-                stats.pushed = (stats.pushed || 0) + m;
-                shifted = true;
-              }
-            }
-            if (!shifted) {
-              // Jammed against the line's own works INSIDE a core's approach, the lump has
-              // ARRIVED: the socket, the approach well's wall, the casing before the port
-              // are the core's works, and its energy takes the lump there. (PS's end-to-end
-              // catch, twice over: nothing ever stood on the exact port column - the
-              // approach well stood a cell or two short, and the grind ate every lump
-              // unburned.) Elsewhere a jam is ground down a cell a step, the way the
-              // mouth-choking debris goes (N38): a lane never walls itself shut.
-              const nearCore = line.cores.some((c) => Math.abs(nx - c.x) <= SPAN + RAMP);
-              if (nearCore && PW.boreBurn && PW.boreBurn(world, nx, ty)) {
-                stats.burned = (stats.burned || 0) + 1;
-              } else {
-                PW.set(world, nx, ty, M.AIR, { quiet: true, lay: true });
-                stats.ground = (stats.ground || 0) + 1;
-              }
-              return false;   // (the stream waits this step; the way is open next)
-            }
-          }
-        }
+        if (loose && !walkLump(line, nx, ty, p.lane, dir)) return false;
         if (!free(line, nx, p.lane)) {
           // Two streams meet head-on in the one lane: the packets slip past each other. The
           // lookup is indexed per tick - searching the whole packet list for every blocked
@@ -2583,7 +2610,7 @@
       }
       // (item 15: under the wave the cargo is the substrate's - the wires stamped and wired before
       // the sources feed them, and no packet moves)
-      if (wave()) { flushStamps(); produce(dt); return; }
+      if (wave()) { flushStamps(); produce(dt); lumpWave(); return; }
       produce(dt);
       moveCargo(dt);
     }

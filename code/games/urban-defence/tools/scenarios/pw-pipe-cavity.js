@@ -96,7 +96,13 @@ pwApp.stepWorld(60);
 const broken = [...water.broken].filter(Boolean).length;
 check(broken > 0, `a blast cuts the carved bundle (${broken} columns)`);
 pwApp.stepWorld(60 * 2);
-check(pipes.stats.spilled > 0, `the cut spills the cargo in the span (${pipes.stats.spilled} spilled)`);
+if (PW.PIPE_WAVE && PW.conduct) {
+  // (item 15: under the wave the cut holds what it carries - only what the blast destroyed spills
+  // or is handed on - and every unit is accounted for: in = counted in + on the wires + spilled)
+  const s = PW.conduct.state(world).stats, spilt = Object.values(s.spilled || {}).reduce((a, v) => a + v, 0);
+  const owed = (s.injectedAmt ?? s.injected) - (s.arrivedAmt ?? s.arrived) - PW.conduct.inTransit(world) - spilt - (s.toWorld || 0);
+  check(Math.abs(owed) < 1e-6, `the cut holds the cargo in the span, nothing lost (${spilt} spilled, ${s.toWorld || 0} back to the world as water, ${s.handed} handed on, balance ${owed})`);
+} else check(pipes.stats.spilled > 0, `the cut spills the cargo in the span (${pipes.stats.spilled} spilled)`);
 await view('pc-break', cutX, cutY - sci(4), 7);
 for (let s = 0; s < 40 && [...water.broken].some(Boolean); s += 1) pwApp.stepWorld(60);
 check(![...water.broken].some(Boolean), `the broken ends regrow and the real tube closes (${pipes.stats.repaired} cells)`);
