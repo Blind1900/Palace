@@ -19,6 +19,7 @@
   // or a wall burns as long as it did, cell or cells; its smoke and ash go by its cells, k^2 fewer)
   const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
   const COND = PW.mat.conduct.map((c) => c / K);
+  const PIPE_INSULATED = 0.03;   // a supply line's casing's conductivity under PW.PIPE_WAVE (item 15: see step)
   // (a share a tick, k times less: the same at k = 1, bit for bit)
   const lessOften = (share, bits) => K === 1 ? (h) => (h & bits) < share * (bits + 1) : (h) => (h & 1023) < 1024 * share / K;
 
@@ -60,6 +61,19 @@
   // the lesser conductivity, or QUENCH)
   const KK = new Float32Array(64 * 64);
   for (let a = 0; a < 64; a += 1) for (let b = 0; b < 64; b += 1) KK[a * 64 + b] = quench(a, b) ? QUENCH / K : Math.min(COND[a], COND[b]);
+  // (M.PIPE's conductivity as PW.PIPE_WAVE has it - insulating or steel's - and its row and column of
+  // KK made again when that changes: see step)
+  let pipeInsulated = false;
+  function pipeConduct(on) {
+    if (on === pipeInsulated) return;
+    pipeInsulated = on;
+    const p = M.PIPE;
+    COND[p] = (on ? PIPE_INSULATED : PW.mat.conduct[p]) / K;
+    for (let b = 0; b < 64; b += 1) {
+      KK[p * 64 + b] = quench(p, b) ? QUENCH / K : Math.min(COND[p], COND[b]);
+      KK[b * 64 + p] = quench(b, p) ? QUENCH / K : Math.min(COND[b], COND[p]);
+    }
+  }
   const RISE = 0.3 / K;             // share of hot air's excess carried up per heat tick
   const DRIFT_MAX = 0.25 / K;       // ...and downwind, at most (the wind's own speed in cells/s goes over k already)
   const SMOKE_CHANCE = 0.3;         // per burning cell per heat tick
@@ -938,6 +952,10 @@
 
     function step(dtTicks = 1) {
       const started = performance.now();
+      // (item 15, the user's 2026-12-10: a wire is a line of conducting pixels inside heat-resistant
+      // ones - under PW.PIPE_WAVE a supply line's casing and jacket, M.PIPE, insulate: wood's 0.04 or
+      // less, PIPE_INSULATED; the heat goes along the bore's air inside it. Off, steel's 0.24, as before)
+      pipeConduct(!!PW.PIPE_WAVE);
       for (let k = 0; k < dtTicks; k += 1) {
         tick += 1;
         heatTick(tick % EVERY);

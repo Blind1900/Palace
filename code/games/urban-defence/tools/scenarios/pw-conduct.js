@@ -182,6 +182,52 @@ const Y = Math.max(20, Math.round(40 / K)), X = Math.round(W * 0.3);
   const line2 = `what it costs: three lanes ${L} cells long carrying ${C.inTransit(world, null, null, SIDE)} quanta, fed every tick, one cut and mended each 10 s - with the world's own (${theirs} of theirs in transit) - ${mean.toFixed(3)} ms a tick on average (${fillMean.toFixed(3)} of it filling fields), ${p95.toFixed(3)} at the 95th, ${world.conduct.stats.msMax.toFixed(2)} at most (${world.conduct.stats.fills} fields filled)`;
   if (K > 1) check(mean <= 0.5 && p95 <= 1, line2); else info(`${line2} - scale 1, told only`);
 }
+// 8. Heat (the user's rule: a wire is a line of conducting pixels inside heat-resistant ones): a bore
+// - air - in its casing and jacket of M.PIPE, in a block of rock, its end held hot 3 s. Under
+// PW.PIPE_WAVE the casing insulates: the rock beside it, near the hot end, stays cooler than with the
+// casing steel as before, and the heat goes further along the bore than into the rock beside it.
+{
+  const heat = pwApp.heat, x0 = X, y0 = Y + 60, L = 80, cy = y0 + 6;
+  const build = () => {
+    for (let y = y0; y <= y0 + 12; y += 1) for (let x = x0; x < x0 + L; x += 1) {
+      const row = y - y0, id = row === 6 ? M.AIR : row >= 4 && row <= 8 ? M.PIPE : M.STONE;
+      PW.set(world, x, y, id, { quiet: true });
+      PW.setHeat(world, x, y, PW.AMBIENT);
+    }
+  };
+  const run = (wave) => {
+    PW.PIPE_WAVE = wave;
+    build();
+    for (let t = 0; t < 60 * 20; t += 1) { heat.heatDisc(x0 + 2, cy, 2, 900); pwApp.stepWorld(1); }
+    const at = (x, y) => PW.heatAt(world, x, y);
+    return { lane: at(x0 + 10, cy), beside: at(x0 + 3, y0 + 2), rockAlong: at(x0 + 10, y0 + 2),
+      probe: [4, 6, 10, 16].map((d) => `${d}: bore ${at(x0 + d, cy).toFixed(0)} casing ${at(x0 + d, y0 + 4).toFixed(0)} rock ${at(x0 + d, y0 + 2).toFixed(0)}`).join('; ') };
+  };
+  const off = run(false), on = run(true);
+  info(`heat along a bore held at 900 at its end 20 s - steel casing: ${off.probe}; insulated: ${on.probe}`);
+  PW.PIPE_WAVE = true;
+  for (let y = y0; y <= y0 + 12; y += 1) for (let x = x0; x < x0 + L; x += 1) { PW.set(world, x, y, M.AIR, { quiet: true }); PW.setHeat(world, x, y, PW.AMBIENT); }
+  const A = PW.AMBIENT, rise = (v) => v - A;
+  check(rise(on.beside) < rise(off.beside) * 0.6 && rise(on.lane) > rise(on.rockAlong),
+    `heat: a bore's casing insulates under the conducting system - the rock beside it near the hot end ${on.beside.toFixed(0)} degrees against ${off.beside.toFixed(0)} with the casing steel; the heat goes along the bore (${on.lane.toFixed(0)} 10 cells on) further than into the rock beside it (${on.rockAlong.toFixed(0)})`);
+  // (and a fire against a casing: how long its outer cell takes to melt (1350), insulated against
+  // steel - told, the change logged: an insulating casing takes the heat in the slower)
+  const meltIn = (wave) => {
+    PW.PIPE_WAVE = wave;
+    build();
+    for (let t = 0; t < 60 * 30; t += 1) {
+      heat.heatDisc(x0 + 40, y0 + 2, 1, 1600);   // (the fire in the rock against the jacket: what it gives the casing goes through its face)
+      pwApp.stepWorld(1);
+      // (melted: run as slag, metal debris - not the cell made over by the world's own upkeep)
+      if ((PW.get(world, x0 + 40, y0 + 4) & 63) === M.DEBRIS) return (t + 1) / 60;
+    }
+    return -1;
+  };
+  const mOff = meltIn(false), mOn = meltIn(true);
+  for (let y = y0; y <= y0 + 12; y += 1) for (let x = x0; x < x0 + L; x += 1) { PW.set(world, x, y, M.AIR, { quiet: true }); PW.setHeat(world, x, y, PW.AMBIENT); }
+  info(`a fire at 1600 degrees against a casing melts its outer cell in ${mOff < 0 ? 'over 30' : mOff.toFixed(1)} s with the casing steel, ${mOn < 0 ? 'over 30' : mOn.toFixed(1)} s insulated`);
+  PW.PIPE_WAVE = true;
+}
 // (the world as it was - its own conductors left be)
 C.drop(world, 'bench');
 for (const off of offs) off();

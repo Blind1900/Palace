@@ -206,12 +206,19 @@ await view('roots-5-overview', sys.ox, sys.oy + sc(80), 2);
   // before, the lake the lower by them all))
   const drinking = farmSys && farmSys.tips.find((t) => t.grip), from = drinking && drinking.grip.lake ? drinking.grip.lake : lake;
   // (what it drinks goes to its side's stock whole - WGM's pick (b))
+  // (under PW.PIPE_WAVE - item 15 - what it drinks goes home through its root: the stock, and what is
+  // in the root or waiting to go in, together)
+  const onWay = () => {
+    let n = 0;
+    if (PW.PIPE_WAVE && PW.conduct) PW.conduct.each(world, (i, k, s, amount) => { if (k === 'water' && s === farm.faction && (world.mat[i] & 63) === M.ROOT) n += amount; });
+    return n + (farmSys && farmSys.owed ? farmSys.owed.reduce((a, b) => a + b, 0) : 0);
+  };
   const stockWater = () => ((world.stock || {})[farm.faction] || {}).water || 0;
-  const d1 = R.stats.metered || 0, w1 = lakeWater(from), s1 = stockWater();
+  const d1 = R.stats.metered || 0, w1 = lakeWater(from), s1 = stockWater() + onWay();
   for (let s = 0; s < 20 * 60; s += 1) pwLab.stepWorld(1);
-  const drunk = (R.stats.metered || 0) - d1, lost = w1 - lakeWater(from), tipsDrinking = farmSys ? farmSys.tips.filter((t) => t.grip).length || 1 : 1, stocked = stockWater() - s1;
+  const drunk = (R.stats.metered || 0) - d1, lost = w1 - lakeWater(from), tipsDrinking = farmSys ? farmSys.tips.filter((t) => t.grip).length || 1 : 1, stocked = stockWater() + onWay() - s1;
   check(drunk > 0 && drunk <= tipsDrinking * 20 / R.DRINK_TIME + 1 && lost === 0 && stocked >= drunk * K * K,
-    `it meters the lake through its bed: ${drunk} cells' worth in 20 s by ${tipsDrinking} tip(s) - no faster than ${(1 / R.DRINK_TIME).toFixed(2)} a tip - and the lake is not drawn down (${lost} cells the lower, ${w0} at first); its side's stock ${stocked} water the richer (${K * K} a cell)`);
+    `it meters the lake through its bed: ${drunk} cells' worth in 20 s by ${tipsDrinking} tip(s) - no faster than ${(1 / R.DRINK_TIME).toFixed(2)} a tip - and the lake is not drawn down (${lost} cells the lower, ${w0} at first); its side's stock ${stocked} water the richer (${K * K} a cell${PW.PIPE_WAVE ? ', with what is on its way home in its root' : ''})`);
   // (WGM's stepWells reads the roots for a farm with no well (71f977f): watered, its field is not dry -
   // pw-pipes' farmYield gives its SM again)
   check(farm.dry === false, `the farm's field while its roots drink is watered - WGM's stepWells reads them (b.dry ${farm.dry})`);
@@ -231,18 +238,19 @@ if (PW.conduct) {
   const inRoot = () => { let n = 0; PW.conduct.each(world, (i, k, s, amount) => { if (k === 'hm' && s === side && (world.mat[i] & 63) === M.ROOT) n += amount; }); return n; };
   const owed = () => (sys.owed || []).reduce((a, b) => a + b, 0);
   const spilled = () => ((world.conduct && world.conduct.stats.spilledBy[side]) || { hm: 0 }).hm + (R.stats.spilled || 0);
-  const took0 = R.stats.hm, in0 = R.stats.hmIn, sp0 = spilled(), t1 = world.tick;
+  // (what was on its way already - the wave on from the start, ?flags=PIPE_WAVE - counted from)
+  const took0 = R.stats.hm, in0 = R.stats.hmIn, sp0 = spilled(), held0 = inRoot(), wait0 = owed(), t1 = world.tick;
   let firstIn = -1, most = 0;
   for (let s = 0; s < 150 * 60 && (firstIn < 0 || world.tick - t1 < 60 * 60); s += 1) {
     pwLab.stepWorld(1);
     if (firstIn < 0 && R.stats.hmIn > in0) firstIn = (world.tick - t1) / 60;
     if (s % 60 === 0) most = Math.max(most, inRoot());
   }
-  const took = R.stats.hm - took0, arrived = R.stats.hmIn - in0, held = inRoot(), wait = owed(), lost = spilled() - sp0;
+  const took = R.stats.hm - took0, arrived = R.stats.hmIn - in0, held = inRoot() - held0, wait = owed() - wait0, lost = spilled() - sp0;
   const q = grip || sys.tips.find((t) => t.grip);
   if (q) await view('roots-7-carrying', q.x, q.y, 5);
   check(took > 0 && arrived > 0 && most > 0 && took === arrived + held + wait + lost,
-    `under the conducting system its HM goes home through the root: ${took} HM taken at its tips, the first in at the core after ${firstIn.toFixed(1)} s, ${arrived} in in all, ${held} in the root now (${most} at the most), ${wait} waiting to go in, ${lost} spilled - nothing gained or lost (${took} = ${arrived + held + wait + lost})`);
+    `under the conducting system its HM goes home through the root: ${took} HM taken at its tips, the first in at the core after ${firstIn.toFixed(1)} s, ${arrived} in in all, ${held >= 0 ? '+' : ''}${held} in the root since (${held0} at the start, ${most} at the most), ${wait >= 0 ? '+' : ''}${wait} waiting to go in, ${lost} spilled - nothing gained or lost (${took} = ${arrived + held + wait + lost})`);
   PW.PIPE_WAVE = wave0;
 }
 info(`stats ${JSON.stringify(R.stats)}`);
