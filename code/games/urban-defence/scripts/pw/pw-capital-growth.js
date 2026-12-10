@@ -3774,6 +3774,16 @@
     // capital's shaft, slowly, as the rest of its tunnel grows.
     const ADIT_STEP = Li(12), ADIT_H = Li(30), ADIT_MAX = Li(6000), ROOM_W = Li(80), ROOM_H = Li(44), SETTLE = 6, CORE_BUILD = 0.08;
     const front = (city) => (city.faction === 'right' ? -1 : 1);
+    // Under a neutral gun: within a standing neutral autocannon's sight, wherever it is mounted.
+    // (A town's guns are not all in its street - seed 3's neutral@12787, its street 12744..13119,
+    // had a turret out at 12643 that shelled a base's first man at the mouth 218 cells off, while
+    // the street said he was 320 off.)
+    function underNeutralGun(x) {
+      const reach = PW.units && PW.units.SIGHT && PW.units.SIGHT.turret ? PW.units.SIGHT.turret.reach : 0;
+      const T = PW.defence && PW.defence.TYPES;
+      return (world.defence || []).some((u) => !u.dead && u.side === 'neutral' && T && T[u.type] && T[u.type].kind === 'cannon'
+        && Math.abs(u.x - x) <= reach);
+    }
     function exitPlan(city, s) {
       const rel = world.layout && world.layout.relief;
       if (!rel) return null;
@@ -3811,7 +3821,8 @@
       // morning; the miners meanwhile pick the other flank when it drops enough.)
       const nearNeutralGuns = (ft) => (world.settlements || []).some((st) => st.side === 'neutral'
         && st.buildings && st.buildings.some((bb) => bb.type === 'military')
-        && ft.x >= st.streetLeft - Li(500) && ft.x <= st.streetRight + Li(500));
+        && ft.x >= st.streetLeft - Li(500) && ft.x <= st.streetRight + Li(500))
+        || underNeutralGun(ft.x);
       const bad = (ft) => overlaps(ft) || nearNeutralGuns(ft);
       const other = pick === f ? b : f;
       if (bad(pick) && !bad(other) && other.row - s.top >= Li(40)) pick = other;
@@ -4185,6 +4196,7 @@
       upgrade, topLevel,   // N116: a level bought by the city's side
       GROW_SECS,           // N122: how long a match's seed building takes to grow, by kind
       canDrop,             // N120/N112: would a seed take here - and the building that would stand
+      underNeutralGun,     // is x within a standing neutral autocannon's sight
       waitingSeeds: () => waitingSeeds,   // Q18: seeds dropped while debris moved, waiting to take root
       get manual() { return manual; }, set manual(v) { manual = !!v; },
       get factionFacing() { return factionFacing; }, set factionFacing(v) { factionFacing = !!v; } };

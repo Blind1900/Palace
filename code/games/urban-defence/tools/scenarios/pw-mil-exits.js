@@ -113,10 +113,13 @@ for (const c of cands) {
   const w2 = rec2 ? G.wayOut(m, rec2, 'trooper') : { ok: false };
   // (a way out that OPENS onto an armed neutral town is a shooting gallery, not a way out -
   // the user kept neutral guns live on passers-by, so the walk check there can never hold;
-  // the test takes its base on a mountain whose goal ground is free of them)
+  // the test takes its base on a mountain whose goal ground is free of them - a town's own street
+  // or any neutral autocannon's sight: seed 3's neutral@12787 had a turret at 12643, 100 cells
+  // out of its street, that shelled the man at the goal)
   const nearNeutralGuns = (gx) => (world.settlements || []).some((st) => st.side === 'neutral'
     && st.buildings && st.buildings.some((bb) => bb.type === 'military')
-    && gx >= st.streetLeft - sci(500) && gx <= st.streetRight + sci(500));
+    && gx >= st.streetLeft - sci(500) && gx <= st.streetRight + sci(500))
+    || !!(eng.underNeutralGun && eng.underNeutralGun(gx));
   if (w2.ok && !(w2.goal && nearNeutralGuns(w2.goal.x))) { base = cand; break; }
   tried.push(`massif ${c.mi} at ${c.x}: ${w2.ok ? 'way out opens onto neutral guns' : `no way out (${(cand.shaft && cand.shaft.exit && (cand.shaft.exit.why || 'walled or boxed')) || (cand.shaft && cand.shaft.why) || 'no exit planned'})`}`);
 }
