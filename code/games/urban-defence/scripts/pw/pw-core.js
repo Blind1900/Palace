@@ -1013,15 +1013,23 @@
   // their speeds as they were): a body's length today's over k * unit - PW.uc a float, PW.uci whole cells
   // never under 1. Their speeds, ranges and sight stay the world's (over k). At ?scale=1 1, the game as
   // it was; ?unit= sets it for a test.
+  // build - a building's drawing over this (the user's, 2026-12-10, item 10: buildings sized to the
+  // units, the detail going with the size): k * unit in whole cells, 3 at ?scale=2 - a storey 13 rows, a
+  // door 9, as a trooper's. Its sizes and reaches - a floor's span, a part's area, a room's - over it too,
+  // PW.bc a float, PW.bci whole cells never under 1. What a vehicle or the world's ground needs of it - a
+  // gate's, a hall's, a vault's - is drawn build / k larger and comes out the world's (WGM's keep list).
+  // At ?scale=1 1, the game as it was; ?build= sets it for a test.
   const DEFAULT_K = 2;
   {
     const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
     const asked = q ? Number(q.get('scale')) : 0, askedWorld = q ? Number(q.get('world')) : 0, askedMech = q ? Number(q.get('mech')) : 0, askedUnit = q ? Number(q.get('unit')) : 0;
+    const askedBuild = q ? Number(q.get('build')) : 0;
     const k = asked >= 1 ? asked : DEFAULT_K, WORLD = { 2: 3.5, 4: 5 }, MECH = { 2: 60 / 42, 4: 3.3 }, UNIT = { 2: 1.5 };
     const mech = k === 1 ? 1 : askedMech > 0 ? askedMech : MECH[k] || k * 3.3 / 4;
     const world = k === 1 ? 1 : askedWorld > 0 ? askedWorld : WORLD[k] || k * 5 / 4;
     const unit = askedUnit > 0 ? askedUnit : k === 1 ? 1 : UNIT[k] || 1;
-    PW.SCALE = Object.freeze({ k, mech, world, unit });
+    const build = askedBuild >= 1 ? Math.round(askedBuild) : k === 1 ? 1 : Math.max(k, Math.round(k * unit));
+    PW.SCALE = Object.freeze({ k, mech, world, unit, build });
     // (a ground's cohesion is a length - the cells it holds out over a void: k times fewer of the
     // bigger cells; 255, holding over any void, stays)
     if (k > 1) for (let id = 0; id < 64; id += 1) if (cohesion[id] < 255) cohesion[id] /= k;
@@ -1030,6 +1038,8 @@
     PW.mci = (n) => Math.max(1, Math.round(n / mech));
     PW.uc = (n) => n / (k * unit);
     PW.uci = (n) => Math.max(1, Math.round(n / (k * unit)));
+    PW.bc = (n) => n / build;
+    PW.bci = (n) => Math.max(1, Math.round(n / build));
   }
   PW.CHUNK_MASK = CHUNK_MASK;
   PW.CHUNK_CELLS = CHUNK_CELLS;
