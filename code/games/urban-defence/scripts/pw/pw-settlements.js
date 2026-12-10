@@ -22,10 +22,10 @@
   function basePlan(random) {
     const pick = (list) => list[Math.floor(random() * list.length)];
     return [
-      { type: 'farm', variant: pick(['silos', 'barn', 'homestead']), level: 2, rear: true, field: true },
+      // (item 10, the user's 2026-12-10: a farm is ONE building, the farmhouse-store, its fields round it)
+      { type: 'farm', variant: 'farmhouse', level: 2, rear: true, field: true },
       { type: 'core' },
       { type: 'population', variant: pick(PW.POPULATION_VARIANTS), level: 3 },
-      { type: 'farm', variant: 'greenhouse', level: 2 },
       { type: 'population', variant: pick(PW.POPULATION_VARIANTS), level: 2 },
       { type: 'population', variant: pick(PW.POPULATION_VARIANTS), level: 4, optional: true },
       { type: 'military', variant: pick(PW.MILITARY_VARIANTS), level: 3, front: true },
@@ -35,7 +35,7 @@
   function neutralPlan(random) {
     const pick = (list) => list[Math.floor(random() * list.length)];
     return [
-      { type: 'farm', variant: pick(['silos', 'barn', 'homestead']), level: 1, field: true },
+      { type: 'farm', variant: 'farmhouse', level: 1, field: true },
       { type: 'population', variant: pick(PW.POPULATION_VARIANTS), level: 1 },
       { type: 'military', variant: pick(PW.MILITARY_VARIANTS), level: 1 },
       { type: 'population', variant: pick(PW.POPULATION_VARIANTS), level: 1 },

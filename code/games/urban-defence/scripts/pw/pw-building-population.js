@@ -198,7 +198,8 @@
           K.back(c, lx - 2, y, rail); K.back(c, lx + 2, y, rail);
           if ((fRow - y) % 4 === 0) for (let x = lx - 1; x <= lx + 1; x += 1) K.back(c, x, y, rung);
         }
-        for (let x = lx - 3; x <= lx + 3; x += 1) {
+        // (item 10: the hatch a man climbs through - at least 3 cells at the build scale, PS's ask)
+        for (let x = lx - K.Vr(3); x <= lx + K.Vr(3); x += 1) {
           for (let row = 0; row < S.SLAB; row += 1) {
             const i = (upper + row) * c.width + x;
             if (c.role[i] === ROLE.SLAB) { c.mat[i] = M.PLATFORM; c.paint[i] = K.pack(tone(K.slabColor(style, row, x, upper + row), 0.86)); }

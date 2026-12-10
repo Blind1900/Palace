@@ -1520,7 +1520,7 @@
       let canvas = previewCanvas.get(key);
       if (!canvas) {
         const stub = { kind, style, faction: faction || null, level: 1, setting: null };
-        canvas = canvasFor(stub, { type, level: 1, ring: -1, side: 'right', variant: start ? 'core' : kind === 'capital' ? 'offset' : kind === 'farm' ? 'silos' : 'compound', seedN: 17 });
+        canvas = canvasFor(stub, { type, level: 1, ring: -1, side: 'right', variant: start ? 'core' : kind === 'capital' ? 'offset' : kind === 'farm' ? 'farmhouse' : 'compound', seedN: 17 });
         previewCanvas.set(key, canvas);
       }
       if (other) return { ok: true, note: `joins capital ${other.id}`, canvas: null };   // (a military seed merging into a capital)
@@ -1599,7 +1599,7 @@
       const start = kind === 'capital' && !!opts.start;
       const main = { type: start ? 'core' : kind === 'capital' ? 'population' : kind, level: 1, ring: -1, side: 'right',
         // (N95: a farm's first and main building is its storage silos)
-        bornLevel: 1, variant: start ? 'core' : kind === 'capital' ? 'offset' : kind === 'farm' ? 'silos' : 'compound',
+        bornLevel: 1, variant: start ? 'core' : kind === 'capital' ? 'offset' : kind === 'farm' ? 'farmhouse' : 'compound',
         seedN: seedN += 17, owner: allotOwner(), x };
       if (!placeLot(city, main, x)) {
         world.buildings.pop();
@@ -3456,7 +3456,7 @@
       city.level += 1;
       eraseLot(city.main);
       city.main.level = Math.min(7, city.level + 1);
-      city.main.variant = 'silos';   // N95 (the user's): a farm's main building is its silos, at every level
+      city.main.variant = 'farmhouse';   // (item 10, the user's: a farm's one building, at every level)
       city.main.canvas = null;
       if (!placeLot(city, city.main, city.main.x)) { city.main.level -= 1; city.main.canvas = null; placeLot(city, city.main, city.main.x); }
       city.capEdge = { left: city.main.placed.worksL - Li(2), right: city.main.placed.worksR + Li(2) };
@@ -3526,8 +3526,8 @@
       if (city.kind === 'farm') {
         if (city.actions % 5 === 4) {
           if (!manual && city.level < 7 && city.actions % 10 === 9 && pay(city, 'level')) return farmLevelUp(city);   // N69 cap; N4 paid; N116 by hand in a match
-          const s1 = city.actions % 2 ? 'left' : 'right';
-          return farmOutbuilding(city, s1) || farmOutbuilding(city, s1 === 'left' ? 'right' : 'left');
+          // (item 10, the user's 2026-12-10: no outbuildings - a farm is its one building and its fields)
+          return false;
         }
         const sides = city.actions % 2 ? ['left', 'right'] : ['right', 'left'];
         for (const s of sides) if (extendFields(city, s)) return true;

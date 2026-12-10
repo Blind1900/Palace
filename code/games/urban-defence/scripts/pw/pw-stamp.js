@@ -230,8 +230,7 @@
         ['population-offset', (style, f) => T.population({ style, level: 5, variant: 'offset', seed: seed + 3, facing: f })],
         ['population-crown', (style, f) => T.population({ style, level: 4, variant: 'crown', seed: seed + 5, facing: f })],
         ['military-fortress', (style, f) => T.military({ style, level: 4, variant: 'fortress', seed: seed + 7, facing: f })],
-        ['farm-silos', (style, f) => T.farm({ style, level: 5, variant: 'silos', seed: seed + 11, facing: f })],
-        ['farm-greenhouse', (style, f) => T.farm({ style, level: 3, variant: 'greenhouse', seed: seed + 13, facing: f })],
+        ['farm-farmhouse', (style, f) => T.farm({ style, level: 5, variant: 'farmhouse', seed: seed + 11, facing: f })],
         ['mine', (style, f) => T.mine({ style, facing: f, seed })],
       ];
       row(groundY, pairs.flatMap(([name, make]) => [1, -1].map((f) => ({ name: `${name}${f > 0 ? '' : '-mirrored'}`, make: (style) => make(style, f) }))));
