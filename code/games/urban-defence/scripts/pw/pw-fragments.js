@@ -639,7 +639,11 @@
       // Splinters fly from the break)
       const ks = cells.map((gi) => grid[gi] - 1);
       const [c, s] = cosSin(p);
-      if (spawn({ data: pick(data, ks), parent: p, inherit: true, flora: true, generation: p.generation + 1 })) stats.brokeOff = (stats.brokeOff || 0) + 1;
+      // (and lifted out of the ground at once, if it broke off where the plant lay in it - its cells,
+      // drawn where the plant's were as it struck, up to two rows in: item 10's seed 7, a twig of 10
+      // made 3 of its cells deep, till the next tick's unbury)
+      const twig = spawn({ data: pick(data, ks), parent: p, inherit: true, flora: true, generation: p.generation + 1 });
+      if (twig) { stats.brokeOff = (stats.brokeOff || 0) + 1; if (twig.mode === 'fly' && twig.grid) unbury(twig); }
       const [bx, by] = toWorld(p, c, s, p.points[k], p.points[k + 1]), [vx] = velocityAt(p, bx, by);
       for (let q = Math.min(6, 1 + (wood >> 3)); q > 0; q -= 1) {
         const j = ks[Math.floor(random() * Math.min(wood, ks.length))];

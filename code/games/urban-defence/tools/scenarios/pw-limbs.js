@@ -39,8 +39,14 @@ const partsOf = (p) => {
   return n;
 };
 const LIMBED = { conifer: 0, broadleaf: 1 };
-const standing = () => (world.flora || []).filter((t) => t.kind === 'tree' && !t.fallen && t.size > 90 && t.type !== 'deadTree')
-  .sort((a, b) => (LIMBED[a.type] ?? 2) - (LIMBED[b.type] ?? 2));
+// (a conifer, then a broadleaf, in turn, then the rest: the world's mix changes with it - item 10's
+// seed 7, its smaller towns, grew conifers enough to fill the five stands, and next to no limbs bent)
+const standing = () => {
+  const all = (world.flora || []).filter((t) => t.kind === 'tree' && !t.fallen && t.size > 90 && t.type !== 'deadTree');
+  const of = (ty) => all.filter((t) => t.type === ty), c = of('conifer'), b = of('broadleaf'), out = [];
+  for (let i = 0; i < Math.max(c.length, b.length); i += 1) { if (c[i]) out.push(c[i]); if (b[i]) out.push(b[i]); }
+  return out.concat(all.filter((t) => LIMBED[t.type] === undefined));
+};
 const stats0 = { ...fragments.stats };
 const felled = new Set(), bad = new Set();
 let pieces = 0, worst = 1, worstNote = '', shotTaken = false;
