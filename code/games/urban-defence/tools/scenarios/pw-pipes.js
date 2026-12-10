@@ -262,7 +262,10 @@ await view('pp-repaired', cutX, cutY - sci(6), 6);
 
 // 5. A seed dropped in the wild plants a core, and the bundle grows out to thread it.
 const coresBefore = water.cores.length, endBefore = water.x1;
-const planted = PW.seeds && PW.seeds.drop(world, water.x1 + sci(260), 'left');
+// (the first ground out past the line's end a seed takes - item 10's smaller towns end the line
+// elsewhere, and seed 3's +260 fell on a slope too steep for a seed)
+let planted = null;
+for (let d = 260; d <= 700 && !planted; d += 40) planted = PW.seeds && PW.seeds.drop(world, water.x1 + sci(d), 'left');
 pwApp.stepWorld(60 * 2);
 // (whole-ness is judged on the grown stretch: with the towns alive, the line is for ever
 // being cut and healed by re-seats somewhere else along it)

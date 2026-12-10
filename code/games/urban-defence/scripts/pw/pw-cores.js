@@ -861,7 +861,8 @@
       core.breach = tick;
       stats.breached = (stats.breached || 0) + 1;
       const c = coreSpan(core);
-      for (let y = c.top; y <= c.bottom; y += 1) for (let x = c.x0; x <= c.x1; x += 1) {
+      // (from a few rows over its lid: at the build scale the ball's crown can reduce into the grating's row)
+      for (let y = Math.max(1, c.top - Li(4)); y <= c.bottom; y += 1) for (let x = c.x0; x <= c.x1; x += 1) {
         if ((PW.get(world, x, y) & ID_MASK) === M.CORE && PW.getOwner(world, x, y) === b.id) PW.setOwner(world, x, y, 0);
       }
       const v = core.vault;
@@ -872,11 +873,22 @@
         PW.setOwner(world, x, y, 0);
         if (particles && F && (x + y) % 3 === 0) {
           const h = PW.hash2(x, y);
-          particles.spawn(x + 0.5, y - 0.5, (((h & 127) - 64) * 0.8) / SCALE_K, (-60 - (h >>> 7 & 63)) / SCALE_K, M.DEBRIS | 3 << 6, 0, F.LAND | F.DAMAGE, 5);
+          // (flung up and gone, not landing: the grating's pieces fell back into the open vault and lay
+          // between the core and the next round - item 10's keep-size vault, PS's pw-shots s11)
+          particles.spawn(x + 0.5, y - 0.5, (((h & 127) - 64) * 0.8) / SCALE_K, (-60 - (h >>> 7 & 63)) / SCALE_K, M.DEBRIS | 3 << 6, 0, F.DAMAGE, 5);
         }
       }
+      if (v) shedLoose(v);
       if (world.onDamage) world.onDamage(b.id);
       return true;
+    }
+    // (an open vault sheds what lies loose in it - the chips of the rounds that opened it and of
+    // those after, its own grating's and the building's: the core lies open to the next hit, the
+    // user's rule. At the build scale its cap sits under them, item 10 - PS's pw-shots s11)
+    function shedLoose(v) {
+      for (let y = Math.max(1, v.lid - Li(6)); y <= v.bottom; y += 1) for (let x = v.x0; x <= v.x1; x += 1) {
+        if (LOOSE[PW.get(world, x, y) & ID_MASK]) { PW.set(world, x, y, M.AIR, { quiet: true }); PW.setOwner(world, x, y, 0); }
+      }
     }
     // (sealed again: the core's cells the building's once more)
     function reseal(b, core) {
@@ -895,6 +907,7 @@
           const loss = vaultLoss(world, b, core);
           if (!core.breach && loss >= BREACH) breachCore(b, core);
           else if (core.breach && loss < BREACH / 2) reseal(b, core);
+          else if (core.breach && core.vault) shedLoose(core.vault);
         }
       }
     }

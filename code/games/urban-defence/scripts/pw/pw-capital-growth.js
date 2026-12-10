@@ -2228,6 +2228,9 @@
         if (city.blocked[lot.side] === 'edge') continue;   // pinned at the map's edge: no room to grow
         if (lot.placed && nearBlast(lot.placed.worksL, lot.placed.worksR)) continue;   // N60: never into a live collapse
         if (lot.placed && !calmSpan(lot.placed.worksL, lot.placed.worksR)) continue;   // Q18: nor while debris moves over it
+        // (nor while it, or any lot its re-seat would move, burns - the work gate's fire half: a tower
+        // re-seated mid-fire left its fire behind with its old canvas, PS's pw-fire s3)
+        if (PW.fire && PW.fire.burning && city.rings[lot.side].some((l) => l.ring >= lot.ring && l.owner && world.buildings[l.owner - 1] && PW.fire.burning(world.buildings[l.owner - 1]))) continue;
         if (stillBuilding(lot)) continue;   // N73: a tower finishes rising before it ages
         // (nor while it, or a lot its re-seat would move, is still coming down off its heap)
         // (nor while a building its re-seat would move is still going up: re-seated, a site starts

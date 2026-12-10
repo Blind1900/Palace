@@ -14,7 +14,10 @@ const fy = PW.settlementTools.fieldY;   // (a field follows the land: its row at
 // (the rescale: today's cells over k, whole cells)
 const K = (PW.SCALE && PW.SCALE.k) || 1;
 const sci = (n) => (K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / K)));
-check(farms.length >= 5 && farms.every((b) => b.lotField && b.lotField.columns > sci(20)), `every farm stands on its own field (${farms.map((b) => b.lotField ? b.lotField.columns : 0).join(', ')} columns)`);
+// (item 10, the user's 2026-12-10: a farm is ONE building - one a town, its fields round it; was >= 5,
+// two a town with the greenhouse)
+const towns = (world.settlements || []).length;
+check(farms.length >= towns && farms.every((b) => b.lotField && b.lotField.columns > sci(20)), `every farm stands on its own field (${farms.length} farms for ${towns} towns: ${farms.map((b) => b.lotField ? b.lotField.columns : 0).join(', ')} columns)`);
 // Fields and roads never share ground; no street runs under a farm.
 let overlap = 0, streetUnderFarm = 0;
 for (const b of farms) {
@@ -27,14 +30,19 @@ for (const b of farms) {
 check(overlap === 0, `fields and roads never share ground (${overlap} cells)`);
 check(streetUnderFarm === 0, `no street is paved under a farm (${streetUnderFarm} columns)`);
 // The farm building stands on its field and keeps it under its floor; no crop grows indoors.
-let under = 0, indoors = 0;
+let under = 0, indoors = 0, short = 0;
 for (const b of farms) {
-  for (let x = b.body.left + sci(6); x <= b.body.right - sci(6); x += 1) if (PW.getFlags(world, x, b.ground) & FLAG.FIELD) under += 1;
+  let u = 0;
+  for (let x = b.body.left + sci(6); x <= b.body.right - sci(6); x += 1) if (PW.getFlags(world, x, b.ground) & FLAG.FIELD) u += 1;
+  under += u;
+  void short;
   for (let y = b.body.top; y < b.ground; y += 1) for (let x = b.body.left; x <= b.body.right; x += 1) {
     if ((PW.getFlags(world, x, y) & FLAG.FLORA) && PW.getLayer(world, 'back', x, y)) indoors += 1;
   }
 }
-check(under > sci(100), `buildings standing on a field keep it under their floors (${under} columns)`);
+// (the old bar, 100 today's columns over the towns' five farms - 20 a farm - kept a farm at a time: one a
+// town now, item 10)
+check(under > sci(20) * farms.length, `buildings standing on a field keep it under their floors (${under} columns over ${farms.length} farms)`);
 check(indoors === 0, `no crop grows inside a building (${indoors} cells)`);
 // The crop looks like the references: tall stalks once grown, golden tassels.
 for (const b of farms) for (const f of fieldsOf(b)) { f.growth = 0.9; PW.settlementTools.drawCrop(world, f); }
