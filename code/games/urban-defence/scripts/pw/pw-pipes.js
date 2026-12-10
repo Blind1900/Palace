@@ -522,9 +522,15 @@
     // keeps the lanes solid even with the cavity on: a riser pierces the surface and the
     // machines - carved open it would drain the pump's own lake into the line for real.
     // (the bore's mark off a cell, and with it the lane field a wire's cell carries - item 15)
+    // (item 15: a lane cell taken up with cargo in it leaves the unit an orphan, re-homed onto the
+    // run's new lane cell once the re-lay is stamped - see rehome)
+    const orphans = [];
     function unhollow(x, y) {
       PW.setFlag(world, x, y, FLAG.HOLLOW, false);
-      if (PW.setLane && PW.laneAt(world, x, y)) PW.setLane(world, x, y, 0);
+      const v = PW.setLane ? PW.laneAt(world, x, y) : 0;
+      if (!v) return;
+      PW.setLane(world, x, y, 0);
+      if (wave()) orphans.push(y * W + x, v - 1);
     }
     function layCell(line, x, y, color, row, solid, through) {
       if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return false;
@@ -1990,8 +1996,7 @@
         const t = ease(Math.min(1, Math.min(k - a, bk - k) / RAMP));
         const ny = Math.round(old + (fresh[j] - old) * t);
         if (ny === old) continue;
-        // (take up the old pipe in this column, then lay it on the new row - its cargo carried across)
-        carryColumn(line, line.x0 + k, old, ny);
+        // (take up the old pipe in this column, then lay it on the new row)
         for (let r = -1; r <= BORE; r += 1) {
           const yy = old + r, xx = line.x0 + k;
           takeUp(line, xx, yy);
@@ -2056,7 +2061,6 @@
           const target = rowAt(Math.max(X0, Math.min(X1, x)));
           const ny = Math.round(old + (target - old) * t);
           if (ny === old) continue;
-          carryColumn(line, x, old, ny);
           for (let r = -1; r <= BORE; r += 1) {
             takeUp(line, x, old + r);
             if (r >= 0 && r < BORE) PW.setLayer(world, 'pipe', x, old + r, 0);
@@ -2201,12 +2205,17 @@
     function rewire(line) {
       if (!wave()) return;
       const C = PW.conduct, key = line.owner;
+      // (the old junctions' cargo is re-homed if its cell is gone from the new set - a riser laid
+      // again, a bed moved by a splice)
+      for (const [i, lane] of line.juncCells || []) orphans.push(i, lane);
+      const keep = line.juncCells = [];
       C.drop(world, key);
       for (const core of line.cores) {
         if (!throughAt(line, core.x)) continue;
         for (let lane = 0; lane < LANES.length; lane += 1) {
           const res = KIND[lane], cells = portCells(line, core, lane);
           C.junction(world, cells, [res], key);
+          for (const i of cells) keep.push([i, lane]);
           if (core.taps[res] === 'in') for (const i of cells) C.sink(world, i, res, arrive, key);
         }
       }
@@ -2214,6 +2223,7 @@
         for (const lane of riserLanes(r)) {
           const path = riserPath(line, r, lane);
           C.junction(world, path, [KIND[lane]], key);
+          for (const i of path) keep.push([i, lane]);
           if (r.flow === 'in') C.sink(world, path[0], KIND[lane], arrive, key);
         }
       }
@@ -2240,16 +2250,28 @@
       }
       return -1;
     }
-    // A column re-laid on another row takes its cargo with it: each lane's old cell to its new one,
-    // moved once the new cells are stamped (the substrate hands a unit on only two cells - a re-lay
-    // that moves the bore storeys spilled what it carried, PS's 10-min s7 count).
-    function carryColumn(line, x, oldY, newY) {
-      if (!wave() || !PW.conduct.move) return;
-      const q = line.carryQ || (line.carryQ = []);
-      for (const lane of LANES) q.push(cellIx(x, oldY + lane.row), cellIx(x, newY + lane.row));
-    }
     // A source's next unit: into the wire under the wave, as a packet otherwise.
     const feed = (line, resource, source) => (wave() ? injectAt(line, resource, source) : spawnAt(line, resource, source));
+    // A re-lay's orphans, each moved to its lane's cell on the new run - its own column, else one
+    // or two over (the substrate hands a unit on only two cells: a splice moving the bore 7-30 rows,
+    // or a fitting laid again, spilled what it carried - PS's 10-min s7 count). An empty cell or
+    // one with nowhere to go is left to the substrate's own hand-off.
+    function rehome() {
+      if (!PW.conduct.move) { orphans.length = 0; return; }
+      for (let j = 0; j < orphans.length; j += 2) {
+        const from = orphans[j], lane = orphans[j + 1], x = from % W;
+        if (PW.conduct.conducts(world, from, KIND[lane])) continue;   // (still a wire: nothing to carry)
+        const line = lines.find((l) => x >= l.x0 && x <= l.x1);
+        if (!line) continue;
+        for (let a = 0; a <= 16; a += 1) {
+          const d = a & 1 ? -((a + 1) >> 1) : a >> 1;   // (0, -1, 1, -2, 2 ... out to 8: a busy stream fills the nearest)
+          const tx = x + d;
+          if (tx < line.x0 || tx > line.x1) continue;
+          if (PW.conduct.move(world, from, cellIx(tx, rowOf(line, tx, lane)))) break;
+        }
+      }
+      orphans.length = 0;
+    }
     function flushStamps() {
       for (const line of lines) {
         if (line.rewireQ) { line.rewireQ = false; rewire(line); }
@@ -2257,8 +2279,8 @@
         const [k0, k1] = line.stampQ;
         line.stampQ = null;
         stampLanes(line, k0, k1);
-        if (line.carryQ) { const q = line.carryQ; line.carryQ = null; for (let j = 0; j < q.length; j += 2) PW.conduct.move(world, q[j], q[j + 1]); }
       }
+      if (orphans.length) rehome();
     }
     // Where packets of `resource` may be delivered.
     function destinations(line, resource) {
