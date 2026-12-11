@@ -469,7 +469,7 @@
     world.clearing = world.colorAt = world.conduct = world.cores = world.craterSize = world.craterX = world.decoHits = world.defence = undefined;
     world.defenceIssues = world.districts = world.effects = world.emitBubble = world.explosionPhase = world.fallZones = world.fireByOwner = undefined;
     world.flora = world.floraDirty = world.floraFooting = world.floraIndex = world.floraLost = world.floraUnveiling = undefined;
-    world.floraYoung = world.fogSide = world.fragments = world.gallery = world.genTimings = world.grenades = world.growth = undefined;
+    world.floraYoung = world.fogSide = world.fragments = world.gallery = world.genTimings = world.grenades = world.growers = world.growth = undefined;
     world.heatSystem = world.hits = world.hmDelivered = world.hmStores = world.jets = world.labBlasts = world.layout = undefined;
     world.lifeGame = world.madeGround = world.massifBottom = world.mechs = world.minePlans = world.miningClaims = undefined;
     world.miningOps = world.miningTrips = world.mountState = world.mountUnits = world.mounts = world.mountsAt = undefined;

@@ -1,0 +1,138 @@
+'use strict';
+// One growth (the user's, 2026-12-11: "pipes and roots merged as one thing"; "make sure buildings are
+// built in the same way roots grow, since they grow out of the top of cores") - PS's driver. Whatever
+// grows is a GROWER, and the driver grows it a step at a time, finds what of it is lost, takes back
+// what no longer joins its node and has it grow again - never knowing what it grows. A tendril (a
+// root, pw-roots) is the first; the trunk (WGM's router) and buildings (item 13) plug in the same way.
+//
+// A grower (what it gives the driver):
+//   kind, side, rate          - cells a second its fronts share (a core's roots: GROW)
+//   alive()                   - its node lives (its building's core; WGM's nodeLive when it comes)
+//   growing(front)            - a front still growing (not done, not gripping)
+//   fronts()                  - where it grows from now (a tendril's tips; a trunk's ends; a building's
+//                               blueprint cursor); each { x, y, ... } of its own
+//   steer(front)              - the next step { x, y }, or null (a front done, gripping, turned)
+//   stamp(step)               - lay it: its cost in growth (the ground), 0 refused
+//   onStep(front, step, cost) - the front moved on;  refused(front, step) - that way closed to it
+//   ok(i)                     - step i still stands (a tendril: its bore whole)
+//   unstamp(i, why)           - take step i up (why: 'lost', 'died') (a tendril: bore first, then casing; the conductor told)
+//   rooted()                  - its steps that join its node now: [i...], or null while it may not be
+//                               judged (a tendril's core moved and its link not yet grown back)
+//   origin()                  - its node's place [x, y]: what dies back goes nearest it first
+//   onCut(reached)            - what is no longer reached was let go (its fronts there done)
+//   onNodeDead()              - its node gone, once (a tendril: its takers dropped, what it owed spilled)
+//   repair()                  - grow again where it may (a tendril: a tip from the nearest joined step)
+//   work(dt), settle()        - its own work after growing (a tendril's grip, drill, drink and carrying),
+//                               and after the look (a farm watered)
+// The driver keeps, on the grower: steps (a Set of cells), dying (in order), dyingSet, budget, and
+// gives it gate(x, y, tick, front) - the work gate, asked once a tick a front.
+(function () {
+  const PW = window.PW;
+  const sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
+  const CHECK = 60;             // ticks between looks at what of a grower still joins its node
+  const DIE = sci(6);           // steps of a cut-off part taken back a tick (as many metres a second)
+  // (the work gate on a front at (x, y): the front and GATE_AHEAD every way it may grow, GATE_OVER over
+  // it - the user's, 2026-12-08: nothing grows while debris moves there)
+  const GATE_AHEAD = sc(48), GATE_OVER = sc(160);
+  const DIRS = [[0, 1], [1, 1], [-1, 1], [1, 0], [-1, 0], [0, -1], [1, -1], [-1, -1]];
+
+  function createGrowers(world) {
+    const W = world.width;
+    const list = [];
+    const stats = { growers: 0, steps: 0, stamped: 0, refused: 0, lost: 0, cuts: 0, died: 0, gated: 0 };
+    function add(g) {
+      g.steps = g.steps || new Set();
+      g.dying = g.dying || [];
+      g.dyingSet = g.dyingSet || new Set();
+      g.budget = g.budget || 0;
+      g.lastCheck = world.tick || 0;
+      g.gate = gateOpen;
+      list.push(g);
+      return g;
+    }
+    function remove(g) { const at = list.indexOf(g); if (at >= 0) list.splice(at, 1); }
+    function gateOpen(x, y, tick, t) {
+      if (!PW.workGate) return true;
+      if (t && t.gateAt === tick) return t.wait !== 'debris';
+      const open = PW.workGate(world, { x0: Math.floor(x - GATE_AHEAD), y0: Math.floor(y - GATE_OVER), x1: Math.ceil(x + GATE_AHEAD), y1: Math.ceil(y + GATE_AHEAD) }).open;
+      if (t) { t.gateAt = tick; t.wait = open ? '' : 'debris'; if (!open) stats.gated += 1; }
+      return open;
+    }
+    // (its budget this tick, shared by its fronts round and round - not a front with debris moving over
+    // it or in its way)
+    function grow(g, dt, tick) {
+      g.budget = Math.min(g.budget + g.rate * dt, g.rate);
+      const fronts = g.fronts().filter((f) => gateOpen(f.x, f.y, tick, f));
+      let spent = true;
+      while (g.budget >= 1 && fronts.length && spent) {
+        spent = false;
+        for (const f of fronts) {
+          if (g.budget < 1 || !g.growing(f)) continue;
+          const s = g.steer(f);
+          if (!s) continue;
+          const c = g.stamp(s);
+          if (!c) { g.refused(f, s); stats.refused += 1; continue; }
+          g.onStep(f, s, c);
+          stats.stamped += 1;
+          g.budget -= c; spent = true;
+        }
+      }
+    }
+    // What still joins its node: its steps looked over, those lost taken up; a flood from what joins the
+    // node through the rest - what it does not reach is let go, and dies back nearest the node first
+    function check(g) {
+      for (const i of g.steps) if (!g.ok(i)) { g.steps.delete(i); g.unstamp(i, 'lost'); stats.lost += 1; }
+      const start = g.rooted();
+      if (!start) return;
+      const reached = new Set(start);
+      const queue = start.slice();
+      for (let q = 0; q < queue.length; q += 1) {
+        const i = queue[q];
+        for (const [dx, dy] of DIRS) { const j = i + dy * W + dx; if (g.steps.has(j) && !reached.has(j)) { reached.add(j); queue.push(j); } }
+      }
+      if (reached.size === g.steps.size) return;
+      const cut = [];
+      for (const i of g.steps) if (!reached.has(i)) cut.push(i);
+      letGo(g, cut);
+      stats.cuts += 1;
+      g.onCut(reached);
+    }
+    function letGo(g, cells) {
+      const [ox, oy] = g.origin();
+      cells.sort((a, b) => Math.hypot(a % W - ox, ((a / W) | 0) - oy) - Math.hypot(b % W - ox, ((b / W) | 0) - oy));
+      for (const i of cells) { g.steps.delete(i); g.dying.push(i); g.dyingSet.add(i); }
+    }
+    function dieBack(g) {
+      for (let k = 0; k < DIE && g.dying.length; k += 1) {
+        const i = g.dying.shift();
+        g.dyingSet.delete(i);
+        g.unstamp(i, 'died');
+        stats.died += 1;
+      }
+    }
+    function step(dt) {
+      const tick = world.tick || 0;
+      let steps = 0;
+      for (const g of list) {
+        if (!g.alive()) {
+          // (its node gone: all of it dies back, nearest the node first)
+          if (g.steps.size) letGo(g, [...g.steps]);
+          if (!g.dead) { g.dead = true; g.onNodeDead(); }
+          dieBack(g);
+          continue;
+        }
+        grow(g, dt, tick);
+        if (g.work) g.work(dt);
+        if (tick - g.lastCheck >= CHECK) { g.lastCheck = tick; check(g); g.repair(); }
+        if (g.settle) g.settle();
+        dieBack(g);
+        steps += g.steps.size;
+      }
+      stats.growers = list.length; stats.steps = steps;
+    }
+    const api = { add, remove, step, gateOpen, stats, list };
+    world.growers = api;
+    return api;
+  }
+  PW.growers = { create: (world) => world.growers || createGrowers(world), CHECK, DIE };
+})();

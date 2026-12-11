@@ -388,11 +388,51 @@
         start(sys);
       }
     }
+    // (a tendril - a system made under PW.CONDUIT - is grown by the growers' driver, pw-grower: its tips
+    // the fronts, its bores the steps, its core's place its node's; what is its own - where it goes,
+    // its grip, its drinking and carrying, its look - it gives the driver)
+    function asGrower(sys) {
+      sys.grower = PW.growers.create(world).add({
+        kind: 'tendril', side: sys.side, rate: GROW, steps: sys.cells, dying: sys.dying, dyingSet: sys.dyingSet,
+        alive: () => !fallen(sys),
+        fronts: () => sys.tips.filter((t) => !t.done && !t.grip),
+        growing: (t) => !t.done && !t.grip,
+        steer: (t) => steerTip(sys, t),
+        stamp: (s) => lay(sys, s.x, s.y),
+        onStep: (t, s) => advanceTip(sys, t, s),
+        refused: (t, s) => refuseTip(sys, t, s),
+        ok: (i) => !boreLost(sys, i),
+        unstamp: (i, why) => { if (cellSys.get(i) === sys) cellSys.delete(i); unlay(sys, i); stats[why === 'died' ? 'died' : 'lost'] += 1; },
+        rooted: () => rootedOf(sys, world.tick || 0),
+        origin: () => [sys.ox, sys.oy],
+        onCut: (reached) => cutTips(sys, reached),
+        onNodeDead: () => nodeGone(sys),
+        repair: () => sprout(sys),
+        work: (dt) => {
+          for (const tip of sys.tips) if (tip.grip && !tip.done) harvest(sys, tip, dt);
+          if (wave()) { takers(sys); putIn(sys); }
+          sys.tips = sys.tips.filter((t) => !t.done || t.grip);
+        },
+        settle: () => {
+          if (sys.kind === 'water') sys.watered = sys.tips.some((t) => t.grip && !t.done);
+          if ((world.tick || 0) % LIFE_EVERY === 0) life(sys);
+        },
+      });
+    }
+    // (its home gone: its tips with it, its takers dropped - what it carries waits in it and is handed on
+    // or spills as it dies back; what it had not put in yet, spilled now)
+    function nodeGone(sys) {
+      sys.watered = false;
+      for (const t of sys.tips) { release(t); t.done = true; }
+      if (sys.key && PW.conduct) { PW.conduct.drop(world, sys.key); sys.key = null; sys.sinkSig = ''; }
+      for (const a of sys.owed) stats.spilled += a;
+      sys.owed.length = 0;
+    }
     // (a new system: its first cell and its first tip, down its neck - a tendril's run made, its first
     // bore the first cell under its origin its ring may close round)
     function start(sys) {
       systems.push(sys);
-      if (conduitOn()) { runFor(sys); for (let k = 0; k < DOWN && !boreOK(sys, sys.ox, sys.oy); k += 1) sys.oy += 1; }
+      if (conduitOn()) { runFor(sys); asGrower(sys); for (let k = 0; k < DOWN && !boreOK(sys, sys.ox, sys.oy); k += 1) sys.oy += 1; }
       lay(sys, sys.ox, sys.oy);
       const tip = newTip(sys, sys.ox, sys.oy, null);
       tip.neck = NECK;
@@ -419,30 +459,36 @@
     // One step of a growing tip: down its neck first, then to its body's ore - the way that comes
     // nearest, the way it was going on a tie; held up (STUCK steps no nearer), it feels its way round
     // what is in its way, never back over its own path; GIVE_UP steps without nearing, it stops.
-    // Returns the step's cost, or 0 if it could not move.
+    // Returns the step's cost, or 0 if it could not move. (Its parts - where it goes, and how the tip
+    // moves on - apart, for the growers' driver: see pw-grower)
     function grow(sys, tip) {
+      const s = steerTip(sys, tip);
+      if (!s) return 0;
+      const c = lay(sys, s.x, s.y);
+      if (!c) { refuseTip(sys, tip, s); return 0; }
+      advanceTip(sys, tip, s);
+      return c;
+    }
+    // (where it goes next - null: nowhere this time, its target or its grip changed)
+    function steerTip(sys, tip) {
       if (tip.neck > 0) {
         const y = tip.y + 1;
-        if (!stepOK(sys, tip.x, y)) { tip.neck = 0; return 0; }
-        const c = lay(sys, tip.x, y);
-        if (!c) { tip.neck = 0; return 0; }
-        tip.y = y; tip.neck -= 1;
-        if (tip.neck === 0) { tip.target = aimFor(sys, tip.x, tip.y); if (!tip.target) tip.done = true; else tip.best = Math.hypot(tip.target.x - tip.x, tip.target.y - tip.y); }
-        return c;
+        if (!stepOK(sys, tip.x, y)) { tip.neck = 0; return null; }
+        return { x: tip.x, y, neck: true };
       }
       // (a link: back to its roots from the core's new place - joined once it lies beside them)
       if (tip.link) {
         for (let dy = -NEAR; dy <= NEAR; dy += 1) for (let dx = -NEAR; dx <= NEAR; dx += 1) {
           const i = (tip.y + dy) * W + tip.x + dx;
-          if (sys.cells.has(i) && Math.hypot(i % W - tip.target.x, ((i / W) | 0) - tip.target.y) > 0 && !tip.own.has(i)) { tip.done = true; return 0; }
+          if (sys.cells.has(i) && Math.hypot(i % W - tip.target.x, ((i / W) | 0) - tip.target.y) > 0 && !tip.own.has(i)) { tip.done = true; return null; }
         }
       }
       const n = tip.target;
-      if (!tip.link && (!n || leftOf(n) <= 0)) { tip.target = aimFor(sys, tip.x, tip.y); if (!tip.target) { tip.done = true; return 0; } tip.best = Math.hypot(tip.target.x - tip.x, tip.target.y - tip.y); tip.since = 0; return 0; }
+      if (!tip.link && (!n || leftOf(n) <= 0)) { tip.target = aimFor(sys, tip.x, tip.y); if (!tip.target) { tip.done = true; return null; } tip.best = Math.hypot(tip.target.x - tip.x, tip.target.y - tip.y); tip.since = 0; return null; }
       // (near enough its ore - or its lake's water: it grips the body, if the body has room for another tip)
       if (!tip.link && inReach(sys, n, tip.x, tip.y)) {
-        if ((grips.get(n) || 0) < gripMax(n)) { tip.grip = n; grips.set(n, (grips.get(n) || 0) + 1); tip.timer = 0; return 0; }
-        tip.target = null; return 0;
+        if ((grips.get(n) || 0) < gripMax(n)) { tip.grip = n; grips.set(n, (grips.get(n) || 0) + 1); tip.timer = 0; return null; }
+        tip.target = null; return null;
       }
       let tx = n.x, ty = n.y;
       // (a water tip: down to WATER_RUN under the ground where it is, and on at that depth to under its
@@ -463,17 +509,25 @@
       }
       // (boxed in - its own way back the only way: the cells it walked are a dead end, and the next tip
       // sprouts elsewhere - see sprout)
-      if (bd === Infinity) { tip.done = true; const dead = sys.dead || (sys.dead = new Set()); dead.add(tip.y0 * W + tip.x0); for (const i of tip.visited) dead.add(i); return 0; }
-      const c = lay(sys, bx, by);
-      // (a tendril's step refused - the conduit would not lay its bore there: that way closed to it)
-      if (!c) { tip.visited.add(by * W + bx); tip.since += 1; return 0; }
+      if (bd === Infinity) { tip.done = true; const dead = sys.dead || (sys.dead = new Set()); dead.add(tip.y0 * W + tip.x0); for (const i of tip.visited) dead.add(i); return null; }
+      return { x: bx, y: by, tx, ty };
+    }
+    // (its step refused - the conduit would not lay its bore there: that way closed to it)
+    function refuseTip(sys, tip, s) { if (s.neck) tip.neck = 0; else { tip.visited.add(s.y * W + s.x); tip.since += 1; } }
+    // (the tip moved on to its step)
+    function advanceTip(sys, tip, s) {
+      if (s.neck) {
+        tip.y = s.y; tip.neck -= 1;
+        if (tip.neck === 0) { tip.target = aimFor(sys, tip.x, tip.y); if (!tip.target) tip.done = true; else tip.best = Math.hypot(tip.target.x - tip.x, tip.target.y - tip.y); }
+        return;
+      }
+      const bx = s.x, by = s.y, tx = s.tx, ty = s.ty;
       if (tip.link) for (let dy = -HALF; dy <= HALF; dy += 1) for (let dx = -HALF; dx <= HALF; dx += 1) tip.own.add((by + dy) * W + bx + dx);
       tip.visited.add(by * W + bx);
       tip.x = bx; tip.y = by; tip.steps += 1; stats.steps += 1;
       const d = Math.hypot(tx - bx, ty - by);
       if (d < tip.best - 0.5) { tip.best = d; tip.since = 0; } else tip.since += 1;
       if (tip.since > GIVE_UP) tip.done = true;
-      return c;
     }
     // A gripping tip harvests: every DRILL_TIME the ore cell of its body nearest it is taken - the root
     // grows into it, closing over the hole, and its HM goes home to the core.
@@ -582,29 +636,10 @@
     // dies back, nearest the cut first. Its tips go with it.
     function check(sys, tick) {
       const size0 = sys.cells.size;
-      // (a tendril's bores lost taken up - what is left of each step, and the conductor mended there)
-      if (sys.run) { for (const i of sys.cells) if (boreLost(sys, i)) { sys.cells.delete(i); cellSys.delete(i); unlay(sys, i); stats.lost += 1; } }
-      else for (const i of sys.cells) if ((mat[i] & ID_MASK) !== M.ROOT) { sys.cells.delete(i); cellSys.delete(i); }
-      if (!sys.run && sys.cells.size !== size0 && wave()) PW.conduct.dirty(world, conductKind(sys));
-      const o = originOfSys(sys);
-      if (o) { sys.ox = o[0]; sys.oy = o[1]; }
-      // (what joins the core: its root cells near the core's place, ANCHOR at most - the core
-      // re-seated away from them, a link grows from it back to the nearest, and till it joins -
-      // RELINK at most - nothing is cut off)
-      const start = [];
-      let near = null, nd = Infinity;
-      for (const i of sys.cells) {
-        const d = Math.hypot(i % W - sys.ox, ((i / W) | 0) - sys.oy);
-        if (d <= ANCHOR) start.push(i);
-        if (d < nd) { nd = d; near = i; }
-      }
-      if (!start.length && sys.cells.size) {
-        if (sys.linkSince < 0) {
-          sys.linkSince = tick;
-          if (o) { lay(sys, sys.ox, sys.oy); const tip = newTip(sys, sys.ox, sys.oy, { x: near % W, y: (near / W) | 0 }); tip.link = true; stats.relinks += 1; }
-        }
-        if (tick - sys.linkSince < RELINK) return;
-      } else sys.linkSince = -1;
+      for (const i of sys.cells) if ((mat[i] & ID_MASK) !== M.ROOT) { sys.cells.delete(i); cellSys.delete(i); }
+      if (sys.cells.size !== size0 && wave()) PW.conduct.dirty(world, conductKind(sys));
+      const start = rootedOf(sys, tick);
+      if (!start) return;
       const reached = new Set();
       const queue = start.slice();
       for (const i of start) reached.add(i);
@@ -618,7 +653,33 @@
       // (nearest the core first: the cut end dies back towards the tip)
       cut.sort((a, b) => Math.hypot(a % W - sys.ox, ((a / W) | 0) - sys.oy) - Math.hypot(b % W - sys.ox, ((b / W) | 0) - sys.oy));
       for (const i of cut) { sys.cells.delete(i); sys.dying.push(i); sys.dyingSet.add(i); }
-      if (wave() && !sys.run) PW.conduct.dirty(world, conductKind(sys));
+      if (wave()) PW.conduct.dirty(world, conductKind(sys));
+      cutTips(sys, reached);
+    }
+    // (what joins the core: its root cells near the core's place, ANCHOR at most - the core
+    // re-seated away from them, a link grows from it back to the nearest, and till it joins -
+    // RELINK at most - nothing is cut off: null)
+    function rootedOf(sys, tick) {
+      const o = originOfSys(sys);
+      if (o) { sys.ox = o[0]; sys.oy = o[1]; }
+      const start = [];
+      let near = null, nd = Infinity;
+      for (const i of sys.cells) {
+        const d = Math.hypot(i % W - sys.ox, ((i / W) | 0) - sys.oy);
+        if (d <= ANCHOR) start.push(i);
+        if (d < nd) { nd = d; near = i; }
+      }
+      if (!start.length && sys.cells.size) {
+        if (sys.linkSince < 0) {
+          sys.linkSince = tick;
+          if (o) { lay(sys, sys.ox, sys.oy); const tip = newTip(sys, sys.ox, sys.oy, { x: near % W, y: (near / W) | 0 }); tip.link = true; stats.relinks += 1; }
+        }
+        if (tick - sys.linkSince < RELINK) return null;
+      } else sys.linkSince = -1;
+      return start;
+    }
+    // (cut off: its tips not reached go with what was let go)
+    function cutTips(sys, reached) {
       stats.cuts += 1;
       for (const tip of sys.tips) {
         if (tip.done) continue;
@@ -631,9 +692,6 @@
         const i = sys.dying.shift();
         sys.dyingSet.delete(i);
         if (cellSys.get(i) === sys) cellSys.delete(i);
-        // (a tendril dies a step at a time: its bore first - what is in it handed on or spilled - then
-        // filled, then its casing; a bore already lost taken up as it is)
-        if (sys.run) { unlay(sys, i); stats.died += 1; continue; }
         if ((mat[i] & ID_MASK) !== M.ROOT) continue;
         PW.set(world, i % W, (i / W) | 0, M.LOOSE_STONE, { quiet: true });
         sys.life.delete(i);
@@ -714,6 +772,8 @@
       if (tick % 30 === 0) { adopt(); adoptFarms(); }
       let cells = 0, tips = 0, gripping = 0, farms = 0, watered = 0;
       for (const sys of systems) {
+        // (a tendril: the growers' driver grows it - stepped below; counted with the rest after)
+        if (sys.grower) continue;
         if (fallen(sys)) {
           sys.watered = false;
           if (sys.cells.size) { for (const i of sys.cells) { sys.dying.push(i); sys.dyingSet.add(i); } sys.cells.clear(); for (const t of sys.tips) { release(t); t.done = true; } }
@@ -749,6 +809,16 @@
         dieBack(sys);
         if (tick % LIFE_EVERY === 0) life(sys);
         cells += sys.cells.size; tips += sys.tips.length; gripping += sys.tips.filter((t) => t.grip).length;
+      }
+      // (the growers' driver stepped here while the tendrils are its only growers - the trunk and the
+      // buildings join it at the lifecycle merge, the app stepping it then)
+      if (world.growers) {
+        world.growers.step(dt);
+        for (const sys of systems) {
+          if (!sys.grower || fallen(sys)) continue;
+          if (sys.kind === 'water') { farms += 1; if (sys.watered) watered += 1; }
+          cells += sys.cells.size; tips += sys.tips.length; gripping += sys.tips.filter((t) => t.grip).length;
+        }
       }
       if (tick % LIFE_EVERY === 0) gen += 1;
       stats.systems = systems.length; stats.cells = cells; stats.tips = tips; stats.gripping = gripping; stats.farms = farms; stats.watered = watered;
