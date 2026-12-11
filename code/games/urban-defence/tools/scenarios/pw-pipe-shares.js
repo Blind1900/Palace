@@ -42,12 +42,21 @@ let cutX = Math.round((near.x + far[0].x) / 2);
 while (line.risers.some((r) => Math.abs(cutX - r.x) <= sci(12) + 10) || line.cores.some((c) => Math.abs(cutX - c.x) <= sci(30))) cutX += Math.sign(far[0].x - pump.x) * sci(4);
 const rate = (n) => { const w0 = water('left'); secs(n); return (water('left') - w0) / n; };
 const before = rate(40);
+// (the cut held open while it is measured: no ore for the mend till then - the roots' ore pays for it
+// in seconds otherwise)
+const hm0 = world.stock.left.hm;
+const starve = () => { world.stock.left.hm = 0; for (const l of P.lines) if (l.side === 'left') l.fuel = 0; };
+starve();
 const cutY = line.ys[cutX - line.x0] + (P.BORE >> 1);
 pwApp.explode(cutX, cutY, sci(12), 1);
 pwApp.explode(cutX, cutY + sci(7), sci(12), 1);
 pwApp.stepWorld(10);
+starve();
 const cut = [...line.broken].some(Boolean);
-const during = rate(40);
+const w1 = water('left');
+for (let t = 0; t < 40; t += 1) { starve(); pwApp.stepWorld(60); }
+const during = (water('left') - w1) / 40;
+world.stock.left.hm = hm0 + 500;
 check(cut && during < before * 0.85, `a cut past the first taker costs water income (${before.toFixed(1)}/s before, ${during.toFixed(1)}/s while cut at ${cutX})`);
 for (let s = 0; s < 60 && [...line.broken].some(Boolean); s += 1) secs(1);
 check(![...line.broken].some(Boolean), `the cut is mended (${P.stats.repaired} cells)`);

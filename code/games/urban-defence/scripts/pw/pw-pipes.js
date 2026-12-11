@@ -1563,6 +1563,10 @@
       if (!line.broken[k]) return;
       line.broken[k] = 0;
       line.brokenCount -= 1;
+      // (item 22: under the wave a healed column is laid again as bore - the growing end's stamped
+      // verticals could stand across the lanes where the ends met, solid casing the packets never
+      // noticed and the wire stops at: seed 7's mended cut took 1.2 water a second of 8)
+      if (wave() && !throughAt(line, line.x0 + k)) layColumn(line, line.x0 + k);
       queueStamp(line, k, k);
       if (!line.brokenCount && line.hurt) {
         // (the fittings kept off the break while it was open are laid across the whole healed
@@ -2271,6 +2275,18 @@
           C.junction(world, cells, [res], key);
           for (const i of cells) keep.push([i, lane]);
           if (core.taps[res] === 'in') for (const i of cells) C.sink(world, i, res, arrive, key, shareOf(line, res, `c${core.building || core.x}`, weightOf(core.building, core.type), cells));
+        }
+      }
+      // (cores whose beds overlap - a building with several cores, or neighbours close together - are
+      // one node: each one's right port linked to the next one's left. Their bed hops overlapped and
+      // never met, and a full core of them could not pass the cargo on - PS's find, seed 7's #4)
+      const thru = line.cores.filter((c) => throughAt(line, c.x)).sort((a, b) => a.x - b.x);
+      for (let j = 0; j + 1 < thru.length; j += 1) {
+        if (thru[j + 1].x - thru[j].x > 2 * HOP) continue;
+        for (let lane = 0; lane < LANES.length; lane += 1) {
+          const pair = [portCells(line, thru[j], lane)[1], portCells(line, thru[j + 1], lane)[0]];
+          C.junction(world, pair, [KIND[lane]], key);
+          for (const i of pair) keep.push([i, lane]);
         }
       }
       for (const r of line.risers) {
