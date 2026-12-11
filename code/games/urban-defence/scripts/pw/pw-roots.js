@@ -454,14 +454,16 @@
       const tip = newTip(sys, sx, sy, null);
       tip.neck = NECK;
     }
-    // (the user's, 12-11: roots and pipes FUNCTION as one whole, like a real root - a capital's ore tendril
-    // branches off its side's trunk at a TEE, WGM's pipes.tee: the fitting every branch of the pipes has,
-    // its mouth opened under the trunk, the tendril's first step laid under it - bore to bore; its ore into
-    // the trunk's HM lane as a pump's water goes, no junction of its own at the core, no takers of its own.
-    // No line near: its start under the core and its takers there, as before. -1: none)
+    // (the user's, 12-11: roots and pipes FUNCTION as one whole, like a real root - a capital's ore tendril,
+    // and a dry farm's water tendril, branches off its side's trunk at a TEE, WGM's pipes.tee: the fitting
+    // every branch of the pipes has, its mouth opened under the trunk, the tendril's first step laid under
+    // it - bore to bore; what it carries into the trunk's lane of its kind as a pump's water goes, no
+    // junction of its own at the core, no takers of its own. No line near: its start under the core and its
+    // takers there, as before. -1: none)
     function teeFor(sys) {
-      if (sys.kind !== 'ore' || !world.pipes || !world.pipes.tee || !sys.city || !sys.city.main) return -1;
-      const t = world.pipes.tee(sys.side, sys.ox, 'hm', sys.city.main.owner);
+      const building = sys.kind === 'ore' ? sys.city && sys.city.main && sys.city.main.owner : sys.farm && sys.farm.id;
+      if (!building || !world.pipes || !world.pipes.tee) return -1;
+      const t = world.pipes.tee(sys.side, sys.ox, conductKind(sys), building);
       return t && t.cell >= 0 ? t.cell : -1;
     }
     // (the farms with no water in reach - WGM's stepWells found none: no lake by it, no aquifer under it
