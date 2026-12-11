@@ -22,6 +22,7 @@ const SUITES = [
   { name: 'pw-pipe-flow', params: 'det=1' },       // N81: bends swept, no level change blocks the flow
   { name: 'pw-pipe-shares', params: 'det=1' },     // item 22: every taker takes its share, the rest runs on; a cut costs income
   { name: 'pw-conduit', params: 'det=1' },         // one conduit: a tendril's stamp - bore, casing ring, ore as casing, cut, die-back
+  { name: 'pw-conduit-flow', params: 'det=1' },    // one conduit works as one whole: root ore, SM and water through the same cells by one rule, a tendril joined by a tee
   { name: 'pw-pipe-lanes', params: 'det=1' },      // N83/N84: every lane unbroken end to end; the casing's jacket
   { name: 'pw-refound', params: 'det=1' },         // N86/N87: 50 clear, down at the rise's pace, the bed re-laid at the surface
   { name: 'pw-heap-rebuild', params: 'det=1' },    // N100: no work till the wreck rests; the heap eaten two to one, the tower down with it

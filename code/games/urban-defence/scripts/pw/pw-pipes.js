@@ -2118,6 +2118,33 @@
       refreshLanes(line);   // N162: its resource's lane opens to where it is taken
       return true;
     }
+    // One conduit (the user's, 12-11: roots and pipes FUNCTION as one whole): a tendril branches off its
+    // side's trunk at a TEE - the same fitting every branch of the pipes has (a riser off the trunk's lane of
+    // its kind, joined as a junction like a pump's or a hopper's), never a link of its own at a core. The
+    // tendril's first step is laid at the returned cell, under the riser's mouth; its cargo goes into the
+    // trunk the way a pump's water does. { cell, riser } or null (no line near).
+    function tee(side, x, resource = 'hm', building = 0, drop = Li(10)) {
+      const line = lineNear(side, x);
+      if (!line) return null;
+      const cx = Math.max(line.x0 + Li(8), Math.min(line.x1 - Li(8), x));
+      const y = line.ys[cx - line.x0] + BORE + drop;
+      if (!attach({ side, riser: { x: cx, y }, id: `tee-${building}-${resource}-${cx}`, kind: 'tee', resource, building })) return null;
+      const r = line.risers[line.risers.length - 1];
+      const lane = LANE_OF[resource];
+      // (the riser's mouth opened through its cap: its lane runs one cell on, out of the casing, and the
+      // tendril's first step is laid under that - bore to bore, the conduit one continuous thing)
+      const cxl = r.x - HALF + LANES[lane].row, my = r.y1 + 1;
+      PW.set(world, cxl, my, M.AIR, { quiet: true, lay: true });
+      PW.setOwner(world, cxl, my, line.owner);
+      PW.setFlag(world, cxl, my, FLAG.HOLLOW);
+      PW.setLane(world, cxl, my, lane + 1);
+      PW.setLayer(world, 'back', cxl, my, rgb(LANES[lane].channel));
+      PW.setLayer(world, 'paint', cxl, my, 0);
+      r.y1 = my; r.occ = new Uint8Array(r.y1 - r.y0 + 1);
+      line.rewireQ = true;
+      const mouth = my * W + cxl;
+      return { cell: mouth + W, riser: r, line, mouth };
+    }
     // N136: a farm's well - the same pipe stood on end, down from the side's line to an underground
     // lake's roof, a pump riser: water comes up it at the lake pump's rate (metered: no cell moves).
     function attachWell(side, x, y, building) {
@@ -2881,7 +2908,7 @@
       }
     }
 
-    const api = { build, step, draw, attach, attachWell, carry, receive, connectCore, releaseBuilding, releaseSeedCore, notifyDamage, heal, openEnds, unite, lines, stats, flowing, lineFor, lineNear, contour, relayAlong, BORE, BED, LANES, TAPS, portOf };
+    const api = { build, step, draw, attach, attachWell, carry, receive, connectCore, releaseBuilding, releaseSeedCore, notifyDamage, heal, openEnds, unite, lines, stats, flowing, lineFor, lineNear, contour, relayAlong, BORE, BED, LANES, TAPS, portOf, tee };
     return api;
   }
 
