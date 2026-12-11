@@ -91,7 +91,8 @@
     // (kept as a cell's system as it is laid; let go as it is found no longer root, or dies back)
     const cellSys = new Map();
     const kindOfCell = (i) => { const sys = cellSys.get(i); return sys && (sys.cells.has(i) || sys.dyingSet.has(i)) ? sys.kind : null; };
-    if (PW.conduct) {
+    // (under PW.CONDUIT a tendril's bores are lanes - the pipes' own test carries them; no root is laid)
+    if (PW.conduct && !(PW.CONDUIT && PW.conduit)) {
       PW.conduct.kindTest('hm', (w, i) => w === world && (w.mat[i] & ID_MASK) === M.ROOT && kindOfCell(i) === 'ore');
       PW.conduct.kindTest('water', (w, i) => w === world && (w.mat[i] & ID_MASK) === M.ROOT && kindOfCell(i) === 'water');
     }
@@ -207,12 +208,11 @@
       const cost = sys.under.get(i) ?? costOf(x, y);
       const ring = [];
       for (const [dx, dy] of DIRS) { const j = i + dy * W + dx; if (!sys.under.has(j) && PW.getOwner(world, x + dx, y + dy) === 0) ring.push(j, costOf(x + dx, y + dy)); }
-      if (!PW.conduit.stampStep(world, sys.run, x, y)) return 0;
+      if (!PW.conduit.stampStep(world, sys.run, x, y).cost) return 0;
       for (let k = 0; k < ring.length; k += 2) if ((mat[ring[k]] & ID_MASK) === M.PIPE) sys.under.set(ring[k], ring[k + 1]);
       sys.under.delete(i);
       sys.cells.add(i);
       cellSys.set(i, sys);
-      if (wave()) PW.conduct.grew(world, [i], conductKind(sys));
       return cost;
     }
     // (a bore lost - blown away, filled, its lane gone: WGM's cutStep; and a step taken up - its bore's
@@ -223,11 +223,14 @@
       const k = sys.run.stepAt.get(i);
       if (k === undefined) return;
       const x = i % W, y = (i / W) | 0;
-      if (PW.laneAt(world, x, y) === PW.conduit.KINDS.indexOf(sys.run.kind) + 1) PW.setLane(world, x, y, 0);
+      // (a bore lost but its lane left - its cell filled, not its own any more: the lane off here, and the
+      // conductor told, as removeStep tells it of what it takes)
+      const lane = PW.laneAt(world, x, y) === PW.conduit.KINDS.indexOf(sys.run.kind) + 1;
+      if (lane) PW.setLane(world, x, y, 0);
       const gone = PW.conduit.removeStep(world, sys.run, k);
       sys.body.delete(i);
       for (const c of gone) sys.under.delete(c);
-      if (wave()) PW.conduct.dirty(world, conductKind(sys), gone.includes(i) ? gone : [i, ...gone]);
+      if (lane && !gone.includes(i) && wave()) PW.conduct.dirty(world, conductKind(sys), [i]);
     }
     function runFor(sys) {
       if (!sys.run) { sys.run = PW.conduit.run({ kind: conductKind(sys), side: sys.side, width: 1 }); sys.body = new Set(); sys.under = new Map(); }
