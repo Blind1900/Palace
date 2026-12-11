@@ -49,4 +49,18 @@ check(sm.trunk > 10 && got('sm') > 0 && wa.trunk > 10 && got('water') > 0, `the 
 const own = C.state(world).juncBy;
 const tendrilKeys = [...own.keys()].filter((k) => k === run.owner || k === String(run.owner));
 check(tendrilKeys.length === 0, `no link of the tendril's own: it joins the trunk only by the tee (${tendrilKeys.length} own junctions)`);
+// 4. one die-back rule, trunks too (the user's, 12-11): a line whose every node is gone - its town all
+// ruins - dies back, column by column, taken up
+if (PW.CONDUIT) {
+  const dead = P.lines.filter((l) => l !== line).sort((p, q) => (p.x1 - p.x0) - (q.x1 - q.x0))[0];
+  if (dead) {
+    const ids = new Set([...dead.cores.map((c) => c.building), ...dead.risers.map((r) => r.building)].filter(Boolean));
+    for (const id of ids) { const b = world.buildings[id - 1]; if (b) { b.ruined = true; b.decayed = true; } }
+    const n0 = dead.ys.length;
+    for (let t3 = 0; t3 < 60 * 30; t3 += 1) pwApp.stepWorld(1);
+    let gone = 0; for (let k = 0; k < dead.ys.length; k += 1) if (dead.broken[k]) gone += 1;
+    const live = [...ids].filter((id) => PW.conduit.nodeLive(world, id)).length;
+    check(gone > n0 * 0.5, `a line whose every node is a ruin dies back (#${dead.id}: ${gone} of ${n0} columns taken up in 30 s; ${live} of ${ids.size} nodes live)`);
+  }
+}
 return { checks };

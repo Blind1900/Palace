@@ -1570,6 +1570,9 @@
     }
     function clearBroken(line, k) {
       if (!line.broken[k]) return;
+      // (one conduit: a column that died back - cut off from every live node - stays dead, sleeve and all,
+      // till it is grown again from a joined side; the watch reading its sleeve whole does not revive it)
+      if (line.deadX && line.deadX.has(line.x0 + k)) return;
       line.broken[k] = 0;
       line.brokenCount -= 1;
       // (item 22: under the wave a healed column is laid again as bore - the growing end's stamped
@@ -1810,6 +1813,103 @@
           k = k1;
         }
       }
+    }
+    // ---- One conduit, step 4: the TRUNK as a grower on PS's driver (PW.growers, behind PW.CONDUIT) ----
+    // The user's rules (12-11): one growth for every conduit; whatever joins no live core of its side dies
+    // back, trunks too. A line's steps are its columns (a step cell keyed by the column alone - row 1 - so
+    // a re-lay moving the bore does not move its step); a step stands while its column is not broken (the
+    // line's own watch). Its nodes are the live buildings it threads - cores, and risers with a building
+    // (an outpost, a lake pump's orb) - by PW.conduit.nodeLive. A stretch joined to none dies back, column
+    // by column, taken up; a gap's end grows on only from a side that is joined (the old regrowth's settle
+    // delay, work gate and HM, unchanged). Off, regrow() mends as ever.
+    const stepOf = (x) => W + x, colOf = (i) => i - W;
+    const trunkOn = () => wave() && PW.CONDUIT && PW.growers && PW.conduit && PW.conduit.nodeLive;
+    function trunkNodes(line) {
+      const xs = [];
+      for (const c of line.cores) if (c.building && PW.conduit.nodeLive(world, c.building)) xs.push(c.x);
+      for (const r of line.risers) if (r.building && PW.conduit.nodeLive(world, r.building)) xs.push(r.x);
+      return xs;
+    }
+    function trunkGrower(line) {
+      const g = {
+        kind: 'trunk', side: line.side, line,
+        get rate() { return Math.max(1, this._fronts ? this._fronts.length : 1) * 60 / GROW_EVERY; },
+        alive: () => lines.includes(line) && trunkNodes(line).length > 0,
+        // (the ends of each gap whose side still joins a live node - a settled, calm gap; the reach of
+        // the old regrowth: the hurt span)
+        fronts() {
+          const out = [];
+          if (!line.brokenCount) { g._fronts = out; return out; }
+          const joined = g._joined || new Set();
+          for (let k = 0; k < line.broken.length; k += 1) {
+            if (!line.broken[k]) continue;
+            let k1 = k;
+            while (k1 + 1 < line.broken.length && line.broken[k1 + 1]) k1 += 1;
+            const settled = tick - Math.max(line.brokenAt[k], line.brokenAt[k1]) >= REGROW_DELAY;
+            if (settled && gapCalm(line, k, k1)) {
+              if (k > 0 && joined.has(stepOf(line.x0 + k - 1))) out.push({ x: line.x0 + k, y: line.ys[k], k, dir: 1 });
+              if (k1 + 1 < line.broken.length && joined.has(stepOf(line.x0 + k1 + 1))) out.push({ x: line.x0 + k1, y: line.ys[k1], k: k1, dir: -1 });
+            } else if (settled) line.waiting = 'debris';
+            k = k1;
+          }
+          g._fronts = out;
+          return out;
+        },
+        growing: (f) => f.k >= 0 && f.k < line.broken.length && !!line.broken[f.k],
+        steer: (f) => ({ x: line.x0 + f.k, y: 1, k: f.k, dir: f.dir }),
+        // (laid as the old regrowth lays an end - paid for coin by coin from the cut's fuel, else the stock)
+        stamp(st) {
+          if ((line.fuel || 0) < REPAIR_HM_PER_CELL) {
+            const stock = world.stock && world.stock[line.side];
+            if (stock && stock.hm >= 1) { const draw = Math.min(8, Math.floor(stock.hm / 40) + 1, stock.hm); stock.hm -= draw; line.fuel = (line.fuel || 0) + draw; }
+          }
+          if ((line.fuel || 0) < REPAIR_HM_PER_CELL) return 0;
+          line.fuel -= REPAIR_HM_PER_CELL;
+          line.waiting = null;
+          if (line.deadX) line.deadX.delete(line.x0 + st.k);
+          growEnd(line, st.k, st.dir);
+          if (intactAt(line, line.x0 + st.k)) clearBroken(line, st.k);
+          return 1;
+        },
+        onStep(f, st) { if (!line.broken[st.k]) { g.steps.add(stepOf(line.x0 + st.k)); f.k = st.k + st.dir; } },
+        refused() {},
+        ok: (i) => { const k = colOf(i) - line.x0; return k >= 0 && k < line.broken.length && !line.broken[k]; },
+        // (died: the column taken up - cut off from every live node; it may grow again from a joined side)
+        unstamp(i, why) {
+          const k = colOf(i) - line.x0;
+          if (k < 0 || k >= line.ys.length || why !== 'died') return;
+          const x = line.x0 + k, y = line.ys[k];
+          for (let r = -1; r <= BORE; r += 1) { takeUp(line, x, y + r); PW.setLayer(world, 'pipe', x, y + r, 0); }
+          markBroken(line, k);
+          (line.deadX || (line.deadX = new Set())).add(x);
+          queueStamp(line, k, k);
+        },
+        // (what joins a node now: the columns at live nodes; and the steps kept to the line's span -
+        // a column laid or re-laid whole joins them, one broken or gone leaves)
+        rooted() {
+          for (let k = 0; k < line.ys.length; k += 1) {
+            const i = stepOf(line.x0 + k);
+            if (line.broken[k]) g.steps.delete(i); else if (!g.dyingSet.has(i)) g.steps.add(i);
+          }
+          for (const i of [...g.steps]) { const k = colOf(i) - line.x0; if (k < 0 || k >= line.ys.length) g.steps.delete(i); }
+          g._cut = false;
+          const start = [];
+          for (const x of trunkNodes(line)) { const i = stepOf(Math.round(x)); if (g.steps.has(i)) start.push(i); }
+          return start;
+        },
+        origin: () => { const xs = trunkNodes(line); return [xs.length ? xs[0] : line.x0, 1]; },
+        onCut(reached) { g._cut = true; g._joined = reached; },
+        onNodeDead() {},
+        // (no cut at the look: every standing column joins - the ends of every gap may grow)
+        repair() { if (!g._cut) g._joined = new Set(g.steps); },
+      };
+      return g;
+    }
+    // (each line has its grower while the conduit is on; an absorbed or dropped line's goes with it)
+    function syncTrunks() {
+      const G = PW.growers.create(world);
+      for (const line of lines) if (!line.grower) { line.grower = G.add(trunkGrower(line)); line.grower.rooted(); line.grower._joined = new Set(line.grower.steps); }
+      for (const g of [...G.list]) if (g.kind === 'trunk' && !lines.includes(g.line)) G.remove(g);
     }
     // A core grown after the world was made - a dropped seed, a new building - joins its side's
     // bundle: the line grows out to it if it must, or the span around it is taken up and re-laid
@@ -2792,7 +2892,8 @@
       tick += 1;
       runHeals();   // (N3: released beds' spans close before the watch looks)
       if (dirtyPending || tick % 30 === 0) check();
-      if (stats.broken) regrow();
+      if (trunkOn()) syncTrunks();
+      else if (stats.broken) regrow();
       for (const line of lines) {
         if (line.tidy && tick >= line.tidy.at) { sweepAround(line, line.tidy.k0, line.tidy.k1); line.tidy = null; }
       }
