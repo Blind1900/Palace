@@ -73,7 +73,7 @@
     const CLEAR_RT = (PW.roadTunnels && PW.roadTunnels.CLEAR) || sci(96);
     const systems = [];              // one a capital (ore) or a dry farm (water): its core, its cells, its tips
     const grips = new Map();         // ore body or lake -> tips gripping it
-    const stats = { systems: 0, cells: 0, tips: 0, gripping: 0, harvested: 0, hm: 0, died: 0, cuts: 0, regrown: 0, waiting: 0, relinks: 0, steps: 0, farms: 0, watered: 0, drunk: 0, metered: 0, water: 0, gated: 0, hmIn: 0, waterIn: 0, spilled: 0 };
+    const stats = { systems: 0, cells: 0, tips: 0, gripping: 0, harvested: 0, hm: 0, died: 0, cuts: 0, regrown: 0, waiting: 0, relinks: 0, steps: 0, farms: 0, watered: 0, drunk: 0, metered: 0, water: 0, gated: 0, hmIn: 0, waterIn: 0, spilled: 0, put: 0 };
     let gen = 0;
     // Item 15 (the user's, 2026-12-10: roots, pipes and highways one system, run by conductivity):
     // under PW.PIPE_WAVE a root is a conductor - an ore root's cells carry HM, a water root's water -
@@ -104,19 +104,38 @@
     }
     // (the core's place: its root cells within ANCHOR of it - what joins the core, as check reads it -
     // looked at again each CHECK, and its takers laid again when they changed)
+    // (item 22, the user's 2026-12-11 - every core a node of the wires: an ore root's own end joined to
+    // its capital's HM port, WGM's portOf - the capital's stores intake, a taker with its share, and
+    // what is over it on down the HM lane to the military's. The root cell nearest the core's place
+    // joined to it, again as the root or the core moves. No port - no line threaded yet, none on the
+    // page - its own takers, as before)
+    function portFor(sys) {
+      if (sys.kind !== 'ore' || !sys.city || !sys.city.main || !world.pipes || !world.pipes.portOf) return -1;
+      // (asked by the building's id: a line's risers and cores keep their building's id, not its record)
+      return world.pipes.portOf(sys.city.main.owner, 'hm');
+    }
     function takers(sys) {
       const tick = world.tick || 0;
       if (sys.sinkIn === world.conduct && tick - (sys.takersAt ?? -Infinity) < CHECK) return;
       sys.takersAt = tick;
       const near = [];
-      for (const i of sys.cells) if (Math.hypot(i % W - sys.ox, ((i / W) | 0) - sys.oy) <= ANCHOR) near.push(i);
-      const sig = `${sys.oy * W + sys.ox}:${near.length}`;
+      let end = -1, endD = Infinity;
+      for (const i of sys.cells) {
+        const d = Math.hypot(i % W - sys.ox, ((i / W) | 0) - sys.oy);
+        if (d > ANCHOR) continue;
+        near.push(i);
+        if (d < endD || (d === endD && i < end)) { endD = d; end = i; }
+      }
+      const port = end >= 0 ? portFor(sys) : -1;
+      const sig = port >= 0 ? `port:${end}:${port}` : `${sys.oy * W + sys.ox}:${near.length}`;
       if (sys.sinkSig === sig && sys.sinkIn === world.conduct) return;
       if (sys.sinkIn !== world.conduct) sys.key = null;   // (the world's conductors made anew - a lab's reset)
       sys.sinkIn = PW.conduct.state(world);
       if (sys.key) PW.conduct.drop(world, sys.key); else sys.key = `root:${rootKeys += 1}`;
       sys.sinkSig = sig;
+      sys.port = port;
       const kind = conductKind(sys);
+      if (port >= 0) { PW.conduct.junction(world, [end, port], kind, sys.key); return; }
       for (const i of near) PW.conduct.sink(world, i, kind, (w, side, kd, c, amount) => credit(sys, kd, side, amount), sys.key);
     }
     // (what its tips took, into the root at a gripping tip - or, none gripping now, where it last took)
@@ -128,7 +147,7 @@
       for (const c of at) {
         for (let k = -1; k < DIRS.length && sys.owed.length; k += 1) {
           const i = k < 0 ? c : c + DIRS[k][1] * W + DIRS[k][0];
-          if (sys.cells.has(i) && PW.conduct.inject(world, i, kind, sys.side, sys.owed[0])) sys.owed.shift();
+          if (sys.cells.has(i) && PW.conduct.inject(world, i, kind, sys.side, sys.owed[0])) { stats.put += sys.owed[0]; sys.owed.shift(); }
         }
       }
     }

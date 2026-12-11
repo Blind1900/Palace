@@ -234,23 +234,26 @@ await view('roots-5-overview', sys.ox, sys.oy + sc(80), 2);
 if (PW.conduct) {
   const wave0 = PW.PIPE_WAVE;
   PW.PIPE_WAVE = true;
+  // (item 22: its end joined to the capital's HM port where there is one - WGM's line, its stores
+  // intake taking it there and the rest on down the lane - else taken at its own core's place: in
+  // either way what it took goes into the root, and its side has HM come in)
   const side = sys.side;
   const inRoot = () => { let n = 0; PW.conduct.each(world, (i, k, s, amount) => { if (k === 'hm' && s === side && (world.mat[i] & 63) === M.ROOT) n += amount; }); return n; };
   const owed = () => (sys.owed || []).reduce((a, b) => a + b, 0);
-  const spilled = () => ((world.conduct && world.conduct.stats.spilledBy[side]) || { hm: 0 }).hm + (R.stats.spilled || 0);
+  const cameIn = () => (((world.conduct && world.conduct.stats.arrivedBy) || {})[side] || { hm: 0 }).hm;
   // (what was on its way already - the wave on from the start, ?flags=PIPE_WAVE - counted from)
-  const took0 = R.stats.hm, in0 = R.stats.hmIn, sp0 = spilled(), held0 = inRoot(), wait0 = owed(), t1 = world.tick;
+  const took0 = R.stats.hm, put0 = R.stats.put, in0 = cameIn(), wait0 = owed(), t1 = world.tick;
   let firstIn = -1, most = 0;
   for (let s = 0; s < 150 * 60 && (firstIn < 0 || world.tick - t1 < 60 * 60); s += 1) {
     pwLab.stepWorld(1);
-    if (firstIn < 0 && R.stats.hmIn > in0) firstIn = (world.tick - t1) / 60;
+    if (firstIn < 0 && cameIn() > in0) firstIn = (world.tick - t1) / 60;
     if (s % 60 === 0) most = Math.max(most, inRoot());
   }
-  const took = R.stats.hm - took0, arrived = R.stats.hmIn - in0, held = inRoot() - held0, wait = owed() - wait0, lost = spilled() - sp0;
+  const took = R.stats.hm - took0, put = R.stats.put - put0, arrived = cameIn() - in0, wait = owed() - wait0;
   const q = grip || sys.tips.find((t) => t.grip);
   if (q) await view('roots-7-carrying', q.x, q.y, 5);
-  check(took > 0 && arrived > 0 && most > 0 && took === arrived + held + wait + lost,
-    `under the conducting system its HM goes home through the root: ${took} HM taken at its tips, the first in at the core after ${firstIn.toFixed(1)} s, ${arrived} in in all, ${held >= 0 ? '+' : ''}${held} in the root since (${held0} at the start, ${most} at the most), ${wait >= 0 ? '+' : ''}${wait} waiting to go in, ${lost} spilled - nothing gained or lost (${took} = ${arrived + held + wait + lost})`);
+  check(took > 0 && arrived > 0 && most > 0 && took === put + wait,
+    `under the conducting system its HM goes home through the root${sys.port >= 0 ? ', its end joined to the capital\'s HM port' : ', taken at its core'}: ${took} HM taken at its tips = ${put} put into the root + ${wait >= 0 ? '+' : ''}${wait} waiting to go in; ${most} in the root at the most; its side's HM in from the wires ${arrived}, the first after ${firstIn.toFixed(1)} s`);
   PW.PIPE_WAVE = wave0;
 }
 info(`stats ${JSON.stringify(R.stats)}`);

@@ -1611,6 +1611,7 @@
             s.stats.arrived += 1;
             const side = s.side[q], amount = s.amt[q];
             s.stats.arrivedAmt = (s.stats.arrivedAmt || 0) + amount;
+            { const by = s.stats.arrivedBy || (s.stats.arrivedBy = {}), b = by[side] || (by[side] = { hm: 0, sm: 0, water: 0 }); b[CONDUCT_KINDS[k]] += amount; }
             removeQ(s, q);
             if (e.g) took(world, s, e.g, amount, tick);
             try { e.onArrive(world, side, CONDUCT_KINDS[k], here, amount); } catch (err) { conductThrew += 1; s.stats.threw = conductThrew; }
