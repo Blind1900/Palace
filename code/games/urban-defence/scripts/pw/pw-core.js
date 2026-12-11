@@ -466,7 +466,7 @@
     // turn the world into a slow dictionary.)
     world.air = world.bankTakeUp = world.barricades = world.bendTick = world.bends = world.blastLog = world.boreBits = world.bores = undefined;
     world.bridgeWorks = world.buildSpeed = world.buildings = world.bunkers = world.capitalGrowth = world.caveBases = undefined;
-    world.clearing = world.colorAt = world.conduct = world.cores =world.craterSize = world.craterX = world.decoHits = world.defence = undefined;
+    world.clearing = world.colorAt = world.conduct = world.cores = world.craterSize = world.craterX = world.decoHits = world.defence = undefined;
     world.defenceIssues = world.districts = world.effects = world.emitBubble = world.explosionPhase = world.fallZones = world.fireByOwner = undefined;
     world.flora = world.floraDirty = world.floraFooting = world.floraIndex = world.floraLost = world.floraUnveiling = undefined;
     world.floraYoung = world.fogSide = world.fragments = world.gallery = world.genTimings = world.grenades = world.growth = undefined;
@@ -1195,6 +1195,7 @@
       c[(y & TM) << TS | x & TM] = (this.gen << 16) | low;
     }
     set(i, d) { if (!this.has(i)) this.size += 1; this.put(i, Math.min(NOT - 1, d + 1)); }
+    unset(i) { if (this.has(i)) this.size -= 1; this.put(i, 0); }
     no(i) { this.put(i, NOT); }
     // (made over for a new fill: its number the next - every cell of an old fill reads as none)
     renew(gen) { this.gen = gen; this.size = 0; }
@@ -1209,10 +1210,11 @@
       s = world.conduct = {
         n: 0, cell: new Int32Array(1024), kind: new Uint8Array(1024), side: [], acc: new Float32Array(1024), dist: new Float64Array(1024), seen: new Int32Array(1024), amt: new Float64Array(1024),
         occ: new Map(), junc: new Map(), juncBy: new Map(), sinks: new Map(), job: [null, null, null], again: [false, false, false],
+        groups: new Map(), pools: new Map(),
         field: [0, 1, 2].map(() => new TileField(world)), spare: [0, 1, 2].map(() => new TileField(world)), fieldGen: 0,
         reached: [new Map(), new Map(), new Map()],
         // (toWorld: water spilled as a cell of water - the world's water now, counted there)
-        stats: { injected: 0, arrived: 0, moved: 0, handed: 0, held: 0, choked: 0, fills: 0, ms: 0, msMax: 0, spilled: { hm: 0, sm: 0, water: 0 }, spilledBy: {}, toWorld: 0, threw: 0 },
+        stats: { injected: 0, arrived: 0, moved: 0, handed: 0, held: 0, choked: 0, fills: 0, ms: 0, msMax: 0, spilled: { hm: 0, sm: 0, water: 0 }, spilledBy: {}, toWorld: 0, threw: 0, rounds: 0, switches: 0 },
       };
       for (let k = 0; k < 3; k += 1) s.again[k] = true;
     }
@@ -1230,16 +1232,16 @@
   // (a cell's neighbours: its eight - a lane's one-row grade step joins its cells corner to corner,
   // WGM's enforceGrade - and a junction's next and last in its list)
   const nbr = new Int32Array(16);
-  function neighbours(world, s, i) {
+  function neighbours(world, s, i, out = nbr) {
     const W = world.width, x = i % W, last = world.mat.length;
     let n = 0;
     const l = x > 0, r = x < W - 1, u = i >= W, d = i + W < last;
-    if (l) nbr[n++] = i - 1;
-    if (r) nbr[n++] = i + 1;
-    if (u) { nbr[n++] = i - W; if (l) nbr[n++] = i - W - 1; if (r) nbr[n++] = i - W + 1; }
-    if (d) { nbr[n++] = i + W; if (l) nbr[n++] = i + W - 1; if (r) nbr[n++] = i + W + 1; }
+    if (l) out[n++] = i - 1;
+    if (r) out[n++] = i + 1;
+    if (u) { out[n++] = i - W; if (l) out[n++] = i - W - 1; if (r) out[n++] = i - W + 1; }
+    if (d) { out[n++] = i + W; if (l) out[n++] = i + W - 1; if (r) out[n++] = i + W + 1; }
     const j = s.junc.size ? s.junc.get(i) : undefined;
-    if (j) for (const t of j.links) if (n < 16) nbr[n++] = t;
+    if (j) for (const t of j.links) if (n < 16) out[n++] = t;
     return n;
   }
   function kindTest(kind, fn) {
@@ -1270,13 +1272,136 @@
   }
   // A taker at cell i of `kind`: onArrive(world, side, kind, i) as a quantum reaches it. (A handle to
   // take it away; or drop its key.)
-  function sink(world, i, kind, onArrive, key = '') {
+  // Item 22 (the user's, 2026-12-10: each taker takes only its share, the rest passes on, so a cut
+  // matters along the whole line): opts { group, share, pool, every } - the takers of a group (a core's
+  // two ports, one) take `share` of cargo (by amount) a round, then are no takers till the round starts
+  // again; a pool's round starts again as soon as every group of it has its share (an intact line: each
+  // taker its share in turn, nothing held back), or after `every` seconds whatever (a cut line: what is
+  // past the cut never fills - the takers before it a share an `every`, the sources held back). A
+  // group's count outlives its takers dropped and laid again (a line rewired); one with none left goes
+  // at its pool's next round. Without opts, a taker as before - always taking.
+  function sink(world, i, kind, onArrive, key = '', opts) {
     const s = conductState(world), k = kindIndex(kind), list = s.sinks.get(i) || [];
-    const entry = { k, onArrive, key };
+    const entry = { k, onArrive, key, g: opts && opts.group != null ? groupFor(s, k, opts, world.tick || 0) : null };
+    if (entry.g) { entry.g.refs += 1; entry.g.cells.add(i); }
     list.push(entry);
     s.sinks.set(i, list);
     s.again[k] = true;
-    return () => { const l = s.sinks.get(i); if (!l) return; const at = l.indexOf(entry); if (at >= 0) l.splice(at, 1); if (!l.length) s.sinks.delete(i); s.again[k] = true; };
+    return () => { const l = s.sinks.get(i); if (!l) return; const at = l.indexOf(entry); if (at >= 0) { l.splice(at, 1); unref(entry, i); } if (!l.length) s.sinks.delete(i); s.again[k] = true; };
+  }
+  const unref = (e, i) => { if (e.g) { e.g.refs -= 1; e.g.cells.delete(i); } };
+  const ROUND_EVERY = 20;     // s: a pool's round starts again after this at most, its groups not saying
+  function groupFor(s, k, opts, tick) {
+    const gk = `${k}:${opts.group}`, pk = `${k}:${opts.pool ?? opts.group}`;
+    let p = s.pools.get(pk);
+    if (!p) { p = { k, name: opts.pool ?? opts.group, groups: new Set(), startedAt: tick, rounds: 0, every: ROUND_EVERY }; s.pools.set(pk, p); }
+    let g = s.groups.get(gk);
+    if (!g) { g = { k, name: opts.group, share: Infinity, taken: 0, on: true, refs: 0, pool: p, cells: new Set() }; s.groups.set(gk, g); }
+    if (g.pool !== p) { g.pool.groups.delete(g); g.pool = p; }
+    p.groups.add(g);
+    if (opts.share > 0) g.share = opts.share;
+    if (opts.every > 0) p.every = opts.every;
+    return g;
+  }
+  // (a pool's round begun again: every group of it taking from nothing - their takers in the field
+  // again at once; those with no takers left gone)
+  function reopen(world, s, p, tick) {
+    const back = [];
+    for (const g of p.groups) {
+      if (g.refs <= 0) { p.groups.delete(g); s.groups.delete(`${g.k}:${g.name}`); continue; }
+      if (!g.on) for (const i of g.cells) back.push(i);
+      g.taken = 0; g.on = true;
+    }
+    p.rounds += 1; p.startedAt = tick; s.stats.rounds += 1;
+    if (back.length) fieldMore(world, s, p.k, back);
+  }
+  // (a group's cargo taken: full, it stops taking - its takers out of the field at once - and its pool,
+  // every group of it full, begins again)
+  function took(world, s, g, amount, tick) {
+    g.taken += amount;
+    if (g.taken < g.share || !g.on) return;
+    g.on = false; s.stats.switches += 1;
+    for (const o of g.pool.groups) if (o.on && o.refs > 0) { fieldLess(world, s, g.k, [...g.cells]); return; }
+    reopen(world, s, g.pool, tick);
+  }
+  // (each second: a pool whose round has gone on `every` seconds begins again)
+  function roundsStep(world, s, tick) {
+    if (s.pools.size && tick % 60 === 0) for (const p of s.pools.values()) if (tick - p.startedAt >= p.every * 60) reopen(world, s, p, tick);
+  }
+  // A kind's field mended where its takers changed, not filled again - a group gone full, its cells no
+  // takers; a round begun again, takers again: only the cells whose way led to them are worked (a
+  // line's taker: the lane up to its neighbours' halfway, and what fed it). Past FIELD_LOCAL cells, or
+  // with a fill of the kind under way, the kind is filled again as well.
+  const FIELD_LOCAL = 20000;
+  const nbA = new Int32Array(16);
+  const refreshAt = (s, f, i) => { const q = s.occ.get(i); if (q !== undefined) { const d = f.get(i); s.dist[q] = d === undefined ? Infinity : d; } };
+  // (takers gone: every cell whose steps ran up from them - and up from those, a step a cell - let go;
+  // then given its steps again from what is left, nearest first. A cell not let go keeps a way down to
+  // a taker still there: had any of its ways gone, it would have been let go)
+  function fieldLess(world, s, k, cells) {
+    if (s.job[k]) s.again[k] = true;
+    const f = s.field[k], gone = new Set(), stack = [];
+    for (const i of cells) if (f.get(i) === 0 && !sinkOf(s, i, k)) { f.unset(i); gone.add(i); stack.push(i, 0); }
+    while (stack.length) {
+      const dc = stack.pop(), c = stack.pop(), n = neighbours(world, s, c, nbA);
+      for (let t = 0; t < n; t += 1) {
+        const m = nbA[t];
+        if (f.get(m) !== dc + 1) continue;
+        f.unset(m); gone.add(m); stack.push(m, dc + 1);
+      }
+      if (gone.size > FIELD_LOCAL) { s.again[k] = true; break; }
+    }
+    const buckets = new Map();
+    let lo = Infinity, hi = -1;
+    const put = (d, i) => { let b = buckets.get(d); if (!b) buckets.set(d, (b = [])); b.push(i); if (d < lo) lo = d; if (d > hi) hi = d; };
+    for (const c of gone) {
+      let best = Infinity;
+      const n = neighbours(world, s, c, nbA);
+      for (let t = 0; t < n; t += 1) { const d = f.get(nbA[t]); if (d !== undefined && d + 1 < best) best = d + 1; }
+      if (best < Infinity) put(best, c);
+    }
+    for (let d = lo; d <= hi; d += 1) {
+      const b = buckets.get(d);
+      if (!b) continue;
+      for (const c of b) {
+        if (f.get(c) !== undefined) continue;
+        f.set(c, d);
+        const n = neighbours(world, s, c, nbA);
+        for (let t = 0; t < n; t += 1) { const m = nbA[t]; if (gone.has(m) && f.get(m) === undefined) put(d + 1, m); }
+      }
+    }
+    for (const c of gone) refreshAt(s, f, c);
+    s.stats.local = (s.stats.local || 0) + gone.size;
+  }
+  // (takers back: their steps spread out from them over every cell they come nearer)
+  function fieldMore(world, s, k, cells) {
+    if (s.job[k]) s.again[k] = true;
+    const f = s.field[k], queue = [];
+    for (const i of cells) if (sinkOf(s, i, k) && f.get(i) !== 0) { f.set(i, 0); queue.push(i); refreshAt(s, f, i); }
+    for (let h = 0; h < queue.length; h += 1) {
+      const c = queue[h], d = f.get(c) + 1, n = neighbours(world, s, c, nbA);
+      for (let t = 0; t < n; t += 1) {
+        const m = nbA[t], dm = f.get(m);
+        if (dm === undefined) {
+          if (f.seen(m)) continue;
+          if (!conducts(world, s, m, k)) { f.no(m); continue; }
+        } else if (dm <= d) continue;
+        f.set(m, d); queue.push(m); refreshAt(s, f, m);
+      }
+      if (queue.length > FIELD_LOCAL) { s.again[k] = true; break; }
+    }
+    s.stats.local = (s.stats.local || 0) + queue.length;
+  }
+  function groupInfo(world, kind, name) {
+    const s = world.conduct, g = s && s.groups.get(`${kindIndex(kind)}:${name}`);
+    return g ? { share: g.share, taken: g.taken, on: g.on, refs: g.refs, pool: g.pool.name } : null;
+  }
+  function poolInfo(world, kind, name) {
+    const s = world.conduct, p = s && s.pools.get(`${kindIndex(kind)}:${name}`);
+    if (!p) return null;
+    let full = 0;
+    for (const g of p.groups) if (!g.on) full += 1;
+    return { groups: p.groups.size, full, rounds: p.rounds, startedAt: p.startedAt, every: p.every };
   }
   // (every junction and taker under the key gone - the junctions' cells made again from the rest)
   function drop(world, key) {
@@ -1292,13 +1417,14 @@
     for (const [i, l] of s.sinks) {
       const kept = l.filter((e) => e.key !== key);
       if (kept.length === l.length) continue;
-      for (const e of l) if (e.key === key) mask |= 1 << e.k;
+      for (const e of l) if (e.key === key) { mask |= 1 << e.k; unref(e, i); }
       if (kept.length) s.sinks.set(i, kept); else s.sinks.delete(i);
     }
     // (the fields of the kinds it held filled again - only theirs)
     for (let k = 0; k < 3; k += 1) if (mask & (1 << k)) s.again[k] = true;
   }
-  const sinkOf = (s, i, k) => { const l = s.sinks.get(i); if (!l) return null; for (const e of l) if (e.k === k) return e; return null; };
+  // (a taker of the kind at cell i, taking now - a group's while it has not its share)
+  const sinkOf = (s, i, k) => { const l = s.sinks.get(i); if (!l) return null; for (const e of l) if (e.k === k && (!e.g || e.g.on)) return e; return null; };
   // (the conductors changed - cut, mended: the fields filled again - of the kinds given, or all)
   function dirty(world, kinds) {
     const s = conductState(world);
@@ -1420,7 +1546,7 @@
         if (s.fieldGen > 0x7ffe) { for (const f of [...s.field, ...s.spare]) { f.clear(); f.renew(0); } s.fieldGen = 1; for (let q = 0; q < 3; q += 1) if (q !== k) s.again[q] = true; }
         const dist = s.spare[k], queue = [];
         dist.renew(s.fieldGen);
-        for (const [i, l] of s.sinks) if (l.some((e) => e.k === k) && !dist.has(i)) { dist.set(i, 0); queue.push(i); }
+        for (const i of s.sinks.keys()) if (sinkOf(s, i, k) && !dist.has(i)) { dist.set(i, 0); queue.push(i); }
         s.job[k] = { dist, queue, head: 0 };
       }
       const job = s.job[k];
@@ -1453,6 +1579,7 @@
     const s = world.conduct;
     if (!s) return;
     const t0 = performance.now(), tick = world.tick || 0, K = (PW.SCALE && PW.SCALE.k) || 1;
+    roundsStep(world, s, tick);
     fieldStep(world, s);
     s.stats.fillMs = performance.now() - t0;
     if (s.n) {
@@ -1485,6 +1612,7 @@
             const side = s.side[q], amount = s.amt[q];
             s.stats.arrivedAmt = (s.stats.arrivedAmt || 0) + amount;
             removeQ(s, q);
+            if (e.g) took(world, s, e.g, amount, tick);
             try { e.onArrive(world, side, CONDUCT_KINDS[k], here, amount); } catch (err) { conductThrew += 1; s.stats.threw = conductThrew; }
             q = -1;
             break;
@@ -1555,6 +1683,7 @@
   PW.conduct = {
     KINDS: CONDUCT_KINDS, get SPEED() { return CONDUCT_SPEED.map((v) => v / ((PW.SCALE && PW.SCALE.k) || 1)); }, MAX: CONDUCT_MAX,
     kindTest, junction, sink, drop, inject, dirty, grew, step: conductStep, inTransit, front, each: eachQuantum, distAt, settled, move: moveQuantum,
+    group: groupInfo, pool: poolInfo, ROUND_EVERY,
     conducts: (world, i, kind) => conducts(world, conductState(world), i, kindIndex(kind)),
     state: conductState,
   };

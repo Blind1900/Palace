@@ -173,6 +173,50 @@ const Y = Math.max(20, Math.round(40 / K)), X = Math.round(W * 0.3);
   let amt = 0; C.each(world, (i, k, side, amount) => { if (i === at(X + 3, y + 12) && side === SIDE) amt = amount; });
   check(okMove && !toRock && !toTaken && found !== null && amt === 5 && whole(), `move carries a cell's cargo to a free conducting cell 12 rows off, its amount kept (${okMove}, ${amt}), and not into a cell that does not conduct (${toRock}) nor one taken (${toTaken}); nothing gained or lost (${whole()})`);
 }
+// 6c. Item 22 (the user's, 2026-12-10: each taker takes only its share, the rest passes on): three
+// takers along a line, a group each in one pool, a share of 10 a round. An intact line: each takes
+// its share in turn, the rounds following one another, the line carrying as fast as it does with no
+// shares; a cut past the first: it fills and the round stalls, those past the cut take nothing, the
+// source is refused, and the first takes a share more each `every`; mended, the rounds go on.
+{
+  const kind = 'sm', y = Y + 80, L = 300, every = 6, share = 10;
+  line(kind, X, X + L - 1, y);
+  const at3 = [X + 100, X + 200, X + L - 1];
+  at3.forEach((x, j) => C.sink(world, at(x, y), kind, taker(`share${j}`), 'test', { group: `t${j}`, share, pool: 'line', every }));
+  settle();
+  const got = (j) => arrivals.filter((a) => a.key === `share${j}`).length;
+  const feed = (n) => { let refused = 0; for (let t = 0; t < n; t += 1) { if (!inj(at(X, y), kind)) refused += 1; pwApp.stepWorld(1); } return refused; };
+  feed(60 * 25);
+  const g0 = [0, 1, 2].map(got), r0 = C.pool(world, kind, 'line').rounds;
+  feed(60 * 20);
+  const g1 = [0, 1, 2].map((j) => got(j) - g0[j]), r1 = C.pool(world, kind, 'line').rounds - r0, rate = (g1[0] + g1[1] + g1[2]) / 20;
+  const even = Math.max(...g1) - Math.min(...g1) <= share;
+  check(g1.every((n) => n > 0) && even && r1 >= 3 && rate >= SP[1] * 0.85,
+    `shares (item 22): three takers along a line, ${share} a round each - an intact line gives each its share in turn (${g1.join(', ')} in 20 s), ${r1} rounds, carrying ${rate.toFixed(1)} a second against the lane's ${SP[1].toFixed(1)}`);
+  // (cut between the first taker and the second: what was past the cut then is taken there as the
+  // rounds open - it walks home - then nothing more)
+  const cut = at(X + 150, y);
+  sets[kind].delete(cut); C.dirty(world, kind);
+  // (the one on the cut cell itself handed on to either side of it - counted as past it)
+  let stranded = 0; mine((i, k) => { if (k === kind && ((i / W) | 0) === y && i % W >= X + 150) stranded += 1; });
+  const s0 = [1, 2].map(got);
+  feed(60 * every * 3);
+  const drained = got(1) - s0[0] + got(2) - s0[1];
+  const c0 = [0, 1, 2].map(got);
+  const refused = feed(60 * every * 3);
+  const c1 = [0, 1, 2].map((j) => got(j) - c0[j]);
+  // (what was past the cut taken a share a round by each taker there - as long as it lasts; nothing
+  // new comes through the cut)
+  const past = drained + c1[1] + c1[2];
+  check(past <= stranded && c1[0] > 0 && c1[0] <= share * 4 && refused > 60 * every * 3 * 0.8 && whole(),
+    `a cut past the first: those past it take only what was past the cut then (${past} of ${stranded} in ${every * 6} s: ${drained}, then ${c1[1] + c1[2]}), the first a share or so an ${every} s round (${c1[0]} in ${every * 3} s), the source refused (${refused} of ${60 * every * 3} ticks); nothing gained or lost (${whole()})`);
+  sets[kind].add(cut); C.dirty(world, kind);
+  feed(60 * 25);
+  const m0 = [0, 1, 2].map(got);
+  feed(60 * 10);
+  const m1 = [0, 1, 2].map((j) => got(j) - m0[j]);
+  check(m1.every((n) => n > 0) && whole(), `mended, every taker takes again (${m1.join(', ')} in 10 s); nothing gained or lost (${whole()})`);
+}
 // 7. What it costs - the plan's budget: the world's own lines and roots carrying under PW.PIPE_WAVE,
 // a lane of a line with cargo in it cut and mended every 10 s, at most half a millisecond a tick on
 // average. (With no lines of the world's carrying - pw-pipes' side not in - three lanes of its own
@@ -213,6 +257,10 @@ const Y = Math.max(20, Math.round(40 / K)), X = Math.round(W * 0.3);
 // PW.PIPE_WAVE the casing insulates: the rock beside it, near the hot end, stays cooler than with the
 // casing steel as before, and the heat goes further along the bore than into the rock beside it.
 {
+  // (the block held where it is built, up in the sky: the ground's settling let be the while - a block
+  // left hanging there came down in the second run, seed 7, 2026-12-11, and the casing with it)
+  const stab = pwApp.stability, stabStep = stab && stab.step;
+  if (stab) stab.step = () => {};
   const heat = pwApp.heat, x0 = X, y0 = Y + 60, L = 80, cy = y0 + 6;
   const build = () => {
     for (let y = y0; y <= y0 + 12; y += 1) for (let x = x0; x < x0 + L; x += 1) {
@@ -253,6 +301,7 @@ const Y = Math.max(20, Math.round(40 / K)), X = Math.round(W * 0.3);
   for (let y = y0; y <= y0 + 12; y += 1) for (let x = x0; x < x0 + L; x += 1) { PW.set(world, x, y, M.AIR, { quiet: true }); PW.setHeat(world, x, y, PW.AMBIENT); }
   info(`a fire at 1600 degrees against a casing melts its outer cell in ${mOff < 0 ? 'over 30' : mOff.toFixed(1)} s with the casing steel, ${mOn < 0 ? 'over 30' : mOn.toFixed(1)} s insulated`);
   PW.PIPE_WAVE = true;
+  if (stab) stab.step = stabStep;
 }
 // (the world as it was - its own conductors left be)
 C.drop(world, 'bench');
