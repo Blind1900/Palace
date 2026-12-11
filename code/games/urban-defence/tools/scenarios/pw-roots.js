@@ -255,7 +255,7 @@ if (PW.conduct) {
   const q = grip || sys.tips.find((t) => t.grip);
   if (q) await view('roots-7-carrying', q.x, q.y, 5);
   check(took > 0 && arrived > 0 && most > 0 && took === put + wait,
-    `under the conducting system its HM goes home through the root${sys.port >= 0 ? ', its end joined to the capital\'s HM port' : ', taken at its core'}: ${took} HM taken at its tips = ${put} put into the root + ${wait >= 0 ? '+' : ''}${wait} waiting to go in; ${most} in the root at the most; its side's HM in from the wires ${arrived}, the first after ${firstIn.toFixed(1)} s`);
+    `under the conducting system its HM goes home through the root${sys.tee !== undefined ? ', branching off its trunk at a tee' : sys.port >= 0 ? ', its end joined to the capital\'s HM port' : ', taken at its core'}: ${took} HM taken at its tips = ${put} put into the root + ${wait >= 0 ? '+' : ''}${wait} waiting to go in; ${most} in the root at the most; its side's HM in from the wires ${arrived}, the first after ${firstIn.toFixed(1)} s`);
   PW.PIPE_WAVE = wave0;
 }
 info(`stats ${JSON.stringify(R.stats)}`);

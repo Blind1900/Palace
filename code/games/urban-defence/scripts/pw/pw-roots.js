@@ -406,14 +406,14 @@
         refused: (t, s) => refuseTip(sys, t, s),
         ok: (i) => !boreLost(sys, i),
         unstamp: (i, why) => { if (cellSys.get(i) === sys) cellSys.delete(i); unlay(sys, i); stats[why === 'died' ? 'died' : 'lost'] += 1; },
-        rooted: () => rootedOf(sys, world.tick || 0),
+        rooted: () => (sys.tee !== undefined ? teeRooted(sys) : rootedOf(sys, world.tick || 0)),
         origin: () => [sys.ox, sys.oy],
         onCut: (reached) => cutTips(sys, reached),
         onNodeDead: () => nodeGone(sys),
         repair: () => sprout(sys),
         work: (dt) => {
           for (const tip of sys.tips) if (tip.grip && !tip.done) harvest(sys, tip, dt);
-          if (wave()) { takers(sys); putIn(sys); }
+          if (wave()) { if (sys.tee === undefined) takers(sys); putIn(sys); }
           sys.tips = sys.tips.filter((t) => !t.done || t.grip);
         },
         settle: () => {
@@ -421,6 +421,13 @@
           if ((world.tick || 0) % LIFE_EVERY === 0) life(sys);
         },
       });
+    }
+    // (a teed tendril joins its node through its tee: the tee step, while it stands - its core's place read
+    // again as the core moves; the tee lost, all of it let go, and the next sprout asks for a tee again)
+    function teeRooted(sys) {
+      const o = originOfSys(sys);
+      if (o) { sys.ox = o[0]; sys.oy = o[1]; }
+      return sys.cells.has(sys.tee) ? [sys.tee] : [];
     }
     // (its home gone: its tips with it, its takers dropped - what it carries waits in it and is handed on
     // or spills as it dies back; what it had not put in yet, spilled now)
@@ -435,10 +442,27 @@
     // bore the first cell under its origin its ring may close round)
     function start(sys) {
       systems.push(sys);
-      if (conduitOn()) { runFor(sys); asGrower(sys); for (let k = 0; k < DOWN && !boreOK(sys, sys.ox, sys.oy); k += 1) sys.oy += 1; }
-      lay(sys, sys.ox, sys.oy);
-      const tip = newTip(sys, sys.ox, sys.oy, null);
+      let sx = sys.ox, sy = sys.oy;
+      if (conduitOn()) {
+        runFor(sys); asGrower(sys);
+        const tee = teeFor(sys);
+        // (its first step under the tee's mouth - refused there, its start under the core as before)
+        if (tee >= 0 && stampAt(sys, tee % W, (tee / W) | 0)) { sys.tee = tee; sx = tee % W; sy = (tee / W) | 0; }
+        else { for (let k = 0; k < DOWN && !boreOK(sys, sys.ox, sys.oy); k += 1) sys.oy += 1; sx = sys.ox; sy = sys.oy; }
+      }
+      if (sys.tee === undefined) lay(sys, sx, sy);
+      const tip = newTip(sys, sx, sy, null);
       tip.neck = NECK;
+    }
+    // (the user's, 12-11: roots and pipes FUNCTION as one whole, like a real root - a capital's ore tendril
+    // branches off its side's trunk at a TEE, WGM's pipes.tee: the fitting every branch of the pipes has,
+    // its mouth opened under the trunk, the tendril's first step laid under it - bore to bore; its ore into
+    // the trunk's HM lane as a pump's water goes, no junction of its own at the core, no takers of its own.
+    // No line near: its start under the core and its takers there, as before. -1: none)
+    function teeFor(sys) {
+      if (sys.kind !== 'ore' || !world.pipes || !world.pipes.tee || !sys.city || !sys.city.main) return -1;
+      const t = world.pipes.tee(sys.side, sys.ox, 'hm', sys.city.main.owner);
+      return t && t.cell >= 0 ? t.cell : -1;
     }
     // (the farms with no water in reach - WGM's stepWells found none: no lake by it, no aquifer under it
     // - one system of water roots each, from under its core)
@@ -720,7 +744,14 @@
       if (live.length >= want) return;
       if (live.some((t) => t.neck > 0)) return;
       let from = null, bd = Infinity, target = null;
-      if (!sys.cells.size) { from = [sys.ox, sys.oy]; target = aimFor(sys, sys.ox, sys.oy); }
+      const fresh = !sys.cells.size;
+      if (!sys.cells.size && sys.tee !== undefined) {
+        // (a teed tendril with nothing left: a tee again, its first step laid there)
+        const tee = teeFor(sys);
+        if (tee >= 0 && stampAt(sys, tee % W, (tee / W) | 0)) { sys.tee = tee; from = [tee % W, (tee / W) | 0]; }
+        else { sys.tee = undefined; from = [sys.ox, sys.oy]; }
+        target = aimFor(sys, from[0], from[1]);
+      } else if (!sys.cells.size) { from = [sys.ox, sys.oy]; target = aimFor(sys, sys.ox, sys.oy); }
       else {
         // (the best body for the whole of it: from the core's place, then its nearest root cell)
         target = aimFor(sys, sys.ox, sys.oy + FAR);
@@ -737,8 +768,8 @@
       // (nor mended - a new tip from the cut - while debris moves over the place: see gateOpen)
       if (!gateOpen(from[0], from[1], world.tick || 0, null)) { stats.gated += 1; return; }
       const tip = newTip(sys, from[0], from[1], target);
-      if (!sys.cells.size) tip.neck = NECK;
-      stats.regrown += sys.cells.size ? 1 : 0;
+      if (fresh) tip.neck = NECK;
+      stats.regrown += fresh ? 0 : 1;
     }
     // The casing's Life: the root cells with open ground (not root) beside them, B3/S23 among
     // themselves - drawn white over the black metal, crawling along it; seeded where it dies out.
