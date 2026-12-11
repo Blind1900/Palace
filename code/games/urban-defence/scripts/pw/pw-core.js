@@ -1330,16 +1330,16 @@
   }
   // A kind's field mended where its takers changed, not filled again - a group gone full, its cells no
   // takers; a round begun again, takers again: only the cells whose way led to them are worked (a
-  // line's taker: the lane up to its neighbours' halfway, and what fed it). Past FIELD_LOCAL cells, or
-  // with a fill of the kind under way, the kind is filled again as well.
-  const FIELD_LOCAL = 20000;
+  // line's taker: the lane up to its neighbours' halfway, and what fed it). Past FIELD_LOCAL cells the
+  // kind is filled again as well; a fill under way is mended to the takers as they are when it is done
+  // (see reconcile).
+  const FIELD_LOCAL = 4000;   // (cells a mend works in a tick, at most - about a millisecond; past it, a fill, budgeted)
   const nbA = new Int32Array(16);
   const refreshAt = (s, f, i) => { const q = s.occ.get(i); if (q !== undefined) { const d = f.get(i); s.dist[q] = d === undefined ? Infinity : d; } };
   // (takers gone: every cell whose steps ran up from them - and up from those, a step a cell - let go;
   // then given its steps again from what is left, nearest first. A cell not let go keeps a way down to
   // a taker still there: had any of its ways gone, it would have been let go)
   function fieldLess(world, s, k, cells) {
-    if (s.job[k]) s.again[k] = true;
     const f = s.field[k], gone = new Set(), stack = [];
     for (const i of cells) if (f.get(i) === 0 && !sinkOf(s, i, k)) { f.unset(i); gone.add(i); stack.push(i, 0); }
     while (stack.length) {
@@ -1373,9 +1373,23 @@
     for (const c of gone) refreshAt(s, f, c);
     s.stats.local = (s.stats.local || 0) + gone.size;
   }
+  // (a fill done: its takers as they are now, not as they were when it began - those gone full since
+  // let go, those opened again since spread out from)
+  function reconcile(world, s, k) {
+    const f = s.field[k], off = [], on = [];
+    for (const [i, l] of s.sinks) {
+      let any = false, active = false;
+      for (const e of l) if (e.k === k) { any = true; if (!e.g || e.g.on) active = true; }
+      if (!any) continue;
+      const d = f.get(i);
+      if (active && d !== 0) on.push(i); else if (!active && d === 0) off.push(i);
+    }
+    if (off.length) fieldLess(world, s, k, off);
+    // (takers laid since it began - a fill to come takes them in, a millisecond's mend not spent on them)
+    if (on.length && !s.again[k]) fieldMore(world, s, k, on);
+  }
   // (takers back: their steps spread out from them over every cell they come nearer)
   function fieldMore(world, s, k, cells) {
-    if (s.job[k]) s.again[k] = true;
     const f = s.field[k], queue = [];
     for (const i of cells) if (sinkOf(s, i, k) && f.get(i) !== 0) { f.set(i, 0); queue.push(i); refreshAt(s, f, i); }
     for (let h = 0; h < queue.length; h += 1) {
@@ -1571,6 +1585,9 @@
         s.spare[k] = s.field[k];
         s.field[k] = job.dist; s.job[k] = null; s.stats.fills += 1;
         for (let q = 0; q < s.n; q += 1) if (s.kind[q] === k) { const d = job.dist.get(s.cell[q]); s.dist[q] = d === undefined ? Infinity : d; }
+        // (the groups gone full or opened again while it was filled - WGM's find: the fill took its
+        // takers as they were when it began - mended into it at once)
+        reconcile(world, s, k);
       }
     }
   }
