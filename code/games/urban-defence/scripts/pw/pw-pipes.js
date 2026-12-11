@@ -189,7 +189,38 @@
           else if (p.dst && p.dst.riser === r) p.dst = null;
         }
         line.risers[i] = layRiser(line, { x: r.fedFrom ?? r.x, y: r.anchorY, flow: r.flow, kind: r.kind, resource: r.resource, building: r.building, op: r.op, main: r.main });
+        // (its fittings laid again over the columns the old one's take-up re-laid)
+        if (dropOldRiser(line, r, line.risers[i])) line.risers[i] = layRiser(line, { x: r.fedFrom ?? r.x, y: r.anchorY, flow: r.flow, kind: r.kind, resource: r.resource, building: r.building, op: r.op, main: r.main });
       }
+    }
+    // (a riser laid again in another column - shifted clear of a fitting before and straight down now,
+    // or the other way - leaves its old body and its old FEEDER behind: they are taken up, and the run's
+    // columns they crossed laid again, so no stale casing walls a lane. s7 at minute 9 with the tees on:
+    // the lake pump's riser came back from 1702 to its own column 1521, and its old feeder, left lying
+    // across the re-routed trunk, shut the water lane at 1527-1528 - the left side's water was cut for
+    // good, 146 in minutes 10-20 against ~4400)
+    function dropOldRiser(line, old, now) {
+      if (!old || (now && now.x === old.x && now.fedFrom === old.fedFrom)) return 0;
+      const feederAt = (q, x, y) => q.fedFrom !== undefined && x >= Math.min(q.fedFrom, q.x) - HALF - 1 && x <= Math.max(q.fedFrom, q.x) + HALF + 1 && Math.abs(y - q.anchorY) <= HALF + 1;
+      // (the old one's reach: its body, flanges, T-piece and valve hardware, and its feeder)
+      const inBox = (q, x, y) => (Math.abs(x - q.x) <= 8 && y >= Math.min(q.tTop ?? q.y0, q.y0) - 2 && y <= Math.max(q.tBot ?? q.y1, q.y1) + 2) || feederAt(q, x, y);
+      // (what stands of the others: their bodies and flanges only, and their feeders - their hardware in
+      // the run's band is laid again with them)
+      const body = (q, x, y) => (Math.abs(x - q.x) <= HALF + 1 && y >= q.y0 - 1 && y <= q.y1 + 1) || (Math.abs(x - q.x) <= 4 && (y === q.y0 - 1 || y === q.y1 + 1)) || feederAt(q, x, y);
+      const keep = (x, y) => line.risers.some((q) => q && q !== old && body(q, x, y));
+      const cols = new Set();
+      const x0 = Math.min(old.x - 8, old.fedFrom ?? old.x), x1 = Math.max(old.x + 8, old.fedFrom ?? old.x);
+      const y0 = Math.min(old.tTop ?? old.y0, old.y0, old.anchorY - HALF - 1) - 2, y1 = Math.max(old.tBot ?? old.y1, old.y1, old.anchorY + HALF + 1) + 2;
+      for (let x = Math.max(1, x0 - HALF - 1); x <= Math.min(W - 2, x1 + HALF + 1); x += 1) {
+        for (let y = Math.max(1, y0); y <= Math.min(H - 2, y1); y += 1) {
+          if (!inBox(old, x, y) || keep(x, y)) continue;
+          if (takeUp(line, x, y)) { PW.setLayer(world, 'pipe', x, y, 0); if (x >= line.x0 && x <= line.x1) cols.add(x); }
+        }
+      }
+      // (the run's own columns among them laid again - bore, lanes and jacket - and their lanes stamped)
+      for (const x of cols) layColumn(line, x);
+      if (cols.size) { const ks = [...cols].map((x) => x - line.x0); layWells(line, Math.max(1, Math.min(...ks) - FIT), Math.min(line.ys.length - 1, Math.max(...ks) + FIT)); }
+      return cols.size;
     }
     // N81: the LAW, enforced on any stretch a lay, merge or re-thread touched - after it,
     // neighbouring columns differ by at most one cell outside a registered well. The
