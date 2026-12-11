@@ -2203,11 +2203,15 @@
     // A core's port cell for a lane, either side of its bed.
     const portCells = (line, core, lane) => ports(core).map((px) => cellIx(px, rowOf(line, px, lane)));
     // Cargo counted in where it arrives - the side's stock, as the packets' deliver().
-    const takerAt = new Map();   // (a taking cell -> its taker's name, for the per-taker count - item 22)
+    const takerAt = new Map(), lineOf = new Map();   // (a taking cell -> its taker's name, for the per-taker count - item 22)
     function arrive(w, side, kind, i, amount = 1) {
       stats.delivered[kind] = (stats.delivered[kind] || 0) + amount;
       const who = takerAt.get(i);
-      if (who) { const t = stats.byTaker || (stats.byTaker = {}); t[who] = (t[who] || 0) + amount; }
+      if (who) {
+        const t = stats.byTaker || (stats.byTaker = {}); t[who] = (t[who] || 0) + amount;
+        const line = lineOf.get(who.slice(0, who.indexOf(':')));
+        if (line) { const fl = line.flowIn || (line.flowIn = { hm: 0, sm: 0, water: 0 }); fl[kind] += amount; }
+      }
       const stock = world.stock || (world.stock = {});
       const own = stock[side] || (stock[side] = { sm: 0, hm: 0, water: 0 });
       own[kind] = (own[kind] || 0) + amount;
@@ -2223,7 +2227,9 @@
     PW.SHARE = PW.SHARE || {
       every: 20,                                               // (s: a stalled round restarts after this)
       weight: { storey: 0.5, population: 1, military: 1.5, farm: 1, intake: 2, other: 1 },
-      minRound: 8,                                             // (units: the smallest round a pool takes)
+      minRound: { hm: 240, sm: 8, water: 8 },                  // (the smallest round a pool takes, in cargo - a root's ore
+                                                               // comes 4-12 to a unit, a lane's one)
+      ahead: 2,                                                // (a round is this many times the inflow it measured)
       backlog: 20,                                             // (units a core may hold back to feed in)
     };
     function weightOf(id, type) {
@@ -2242,11 +2248,37 @@
       if (res === 'hm' && PW.roots && PW.roots.rate) s += PW.roots.rate(world, line.side) || 0;
       return s;
     }
+    // (a pool's round: twice what came in over the last round's time, or the sources' nominal rate till
+    // that is known - the near takers can take the whole supply even while the far ones, minutes
+    // down a long line, are still waiting for theirs; a measured round follows the roots' ore too)
+    function roundOf(line, res) {
+      const r = line.round && line.round[res];
+      return Math.max(PW.SHARE.minRound[res], r || supplyOf(line, res) * PW.SHARE.every * PW.SHARE.ahead);
+    }
+    // (each round's time, the measured inflow re-sizes a line's rounds - re-wired when one moved by a
+    // fifth or more)
+    function measureRounds() {
+      const T = Math.round(PW.SHARE.every * 60);
+      if (tick % T) return;
+      for (const line of lines) {
+        const fl = line.flowIn || { hm: 0, sm: 0, water: 0 };
+        const r = line.round || (line.round = {});
+        let moved = false;
+        for (const res of KIND) {
+          const want = Math.max(PW.SHARE.minRound[res], Math.round(fl[res] * PW.SHARE.ahead), Math.round(supplyOf(line, res) * PW.SHARE.every));
+          const was = r[res] || roundOf(line, res);
+          if (Math.abs(want - was) > was * 0.2) { r[res] = want; moved = true; }
+        }
+        line.flowIn = { hm: 0, sm: 0, water: 0 };
+        if (moved) line.rewireQ = true;
+      }
+    }
     function shareOf(line, res, name, w, cells) {
       for (const i of cells || []) takerAt.set(i, `${line.owner}:${name}:${res}`);
+      lineOf.set(String(line.owner), line);
       if (!line.shareW) line.shareW = {};
       const sum = line.shareW[res] || 1;
-      const round = Math.max(PW.SHARE.minRound, supplyOf(line, res) * PW.SHARE.every);
+      const round = roundOf(line, res);
       return { group: `${line.owner}:${name}`, pool: `${line.owner}`, share: Math.max(1, Math.round(round * w / sum)), every: PW.SHARE.every };
     }
     // (the pool's total weight, per kind, read before the takers are registered)
@@ -2720,7 +2752,7 @@
       }
       // (item 15: under the wave the cargo is the substrate's - the wires stamped and wired before
       // the sources feed them, and no packet moves)
-      if (wave()) { flushStamps(); produce(dt); lumpWave(); return; }
+      if (wave()) { measureRounds(); flushStamps(); produce(dt); lumpWave(); return; }
       produce(dt);
       moveCargo(dt);
     }
