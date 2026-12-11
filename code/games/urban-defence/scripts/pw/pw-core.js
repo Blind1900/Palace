@@ -1208,7 +1208,7 @@
     let s = world.conduct;
     if (!s) {
       s = world.conduct = {
-        n: 0, cell: new Int32Array(1024), kind: new Uint8Array(1024), side: [], acc: new Float32Array(1024), dist: new Float64Array(1024), seen: new Int32Array(1024), amt: new Float64Array(1024),
+        n: 0, cell: new Int32Array(1024), kind: new Uint8Array(1024), side: [], acc: new Float32Array(1024), dist: new Float64Array(1024), seen: new Int32Array(1024), amt: new Float64Array(1024), prev: new Int32Array(1024).fill(-1),
         occ: new Map(), junc: new Map(), juncBy: new Map(), sinks: new Map(), job: [null, null, null], again: [false, false, false],
         groups: new Map(), pools: new Map(),
         field: [0, 1, 2].map(() => new TileField(world)), spare: [0, 1, 2].map(() => new TileField(world)), fieldGen: 0,
@@ -1296,13 +1296,22 @@
     let p = s.pools.get(pk);
     if (!p) { p = { k, name: opts.pool ?? opts.group, groups: new Set(), startedAt: tick, rounds: 0, every: ROUND_EVERY }; s.pools.set(pk, p); }
     let g = s.groups.get(gk);
-    if (!g) { g = { k, name: opts.group, share: Infinity, taken: 0, on: true, refs: 0, pool: p, cells: new Set() }; s.groups.set(gk, g); }
+    if (!g) { g = { k, name: opts.group, share: Infinity, taken: 0, on: true, refs: 0, pool: p, cells: new Set(), credit: Infinity }; s.groups.set(gk, g); }
     if (g.pool !== p) { g.pool.groups.delete(g); g.pool = p; }
     p.groups.add(g);
-    if (opts.share > 0) g.share = opts.share;
+    if (opts.share > 0) { g.share = opts.share; g.credit = Math.min(g.credit, g.share); }
     if (opts.every > 0) p.every = opts.every;
     return g;
   }
+  // The user's choice 3, 2026-12-11 (item 22): a RATE a taker, not rounds - each group earns its share
+  // over its pool's `every`, a little at a time, into a credit held to one share; it takes while it has
+  // credit, stops at none, and takes again once it has earned back RATE_ON of a share (a few seconds:
+  // its switches - its field's mends - few). Nobody waits for anybody: a far outpost banks credit while
+  // its cargo travels, and the takers near the sources are never held shut by it; a cut line's takers
+  // before the cut take only their own rates, what was for those past it backed up at the sources.
+  // PW.SHARE_ROUNDS (flags=SHARE_ROUNDS) keeps the rounds, to compare.
+  const RATE_ON = 0.25, RATE_EVERY = 6;   // (of a share; ticks between the credits' earning)
+  const rateMode = () => !PW.SHARE_ROUNDS;
   // (a pool's round begun again: every group of it taking from nothing - their takers in the field
   // again at once; those with no takers left gone)
   function reopen(world, s, p, tick) {
@@ -1319,14 +1328,37 @@
   // every group of it full, begins again)
   function took(world, s, g, amount, tick) {
     g.taken += amount;
+    if (rateMode()) {
+      g.credit -= amount;
+      if (g.credit <= 0 && g.on) { g.on = false; s.stats.switches += 1; fieldLess(world, s, g.k, [...g.cells]); }
+      return;
+    }
     if (g.taken < g.share || !g.on) return;
     g.on = false; s.stats.switches += 1;
     for (const o of g.pool.groups) if (o.on && o.refs > 0) { fieldLess(world, s, g.k, [...g.cells]); return; }
     reopen(world, s, g.pool, tick);
   }
-  // (each second: a pool whose round has gone on `every` seconds begins again)
+  // (each second: a pool whose round has gone on `every` seconds begins again - or, by rate, every
+  // RATE_EVERY ticks each group earns its credit, and one stopped with RATE_ON of a share takes again;
+  // a group with no takers left goes)
   function roundsStep(world, s, tick) {
-    if (s.pools.size && tick % 60 === 0) for (const p of s.pools.values()) if (tick - p.startedAt >= p.every * 60) reopen(world, s, p, tick);
+    if (!s.groups.size) return;
+    if (rateMode()) {
+      if (tick % RATE_EVERY !== 0) return;
+      let back = null;
+      for (const [gk, g] of s.groups) {
+        if (g.refs <= 0) { g.pool.groups.delete(g); s.groups.delete(gk); continue; }
+        if (g.share === Infinity) continue;
+        g.credit = Math.min(g.share, g.credit + g.share / g.pool.every * RATE_EVERY / 60);
+        if (!g.on && g.credit >= g.share * RATE_ON) {
+          g.on = true;
+          (back || (back = [[], [], []]))[g.k].push(...g.cells);
+        }
+      }
+      if (back) for (let k = 0; k < 3; k += 1) if (back[k].length) fieldMore(world, s, k, back[k]);
+      return;
+    }
+    if (tick % 60 === 0) for (const p of s.pools.values()) if (tick - p.startedAt >= p.every * 60) reopen(world, s, p, tick);
   }
   // A kind's field mended where its takers changed, not filled again - a group gone full, its cells no
   // takers; a round begun again, takers again: only the cells whose way led to them are worked (a
@@ -1408,7 +1440,7 @@
   }
   function groupInfo(world, kind, name) {
     const s = world.conduct, g = s && s.groups.get(`${kindIndex(kind)}:${name}`);
-    return g ? { share: g.share, taken: g.taken, on: g.on, refs: g.refs, pool: g.pool.name } : null;
+    return g ? { share: g.share, taken: g.taken, on: g.on, refs: g.refs, pool: g.pool.name, credit: g.credit } : null;
   }
   function poolInfo(world, kind, name) {
     const s = world.conduct, p = s && s.pools.get(`${kindIndex(kind)}:${name}`);
@@ -1465,7 +1497,7 @@
   function grow(s) {
     const cap = s.cell.length * 2;
     const g = (A, T) => { const b = new T(cap); b.set(A); return b; };
-    s.cell = g(s.cell, Int32Array); s.kind = g(s.kind, Uint8Array); s.acc = g(s.acc, Float32Array); s.dist = g(s.dist, Float64Array); s.seen = g(s.seen, Int32Array); s.amt = g(s.amt, Float64Array);
+    s.cell = g(s.cell, Int32Array); s.kind = g(s.kind, Uint8Array); s.acc = g(s.acc, Float32Array); s.dist = g(s.dist, Float64Array); s.seen = g(s.seen, Int32Array); s.amt = g(s.amt, Float64Array); s.prev = g(s.prev, Int32Array);
   }
   function reach(s, k, i, tick) { s.reached[k].set(i, tick); }
   // (a quantum of `amount` - a lane's packet's 1; a root's, the ore cell it took: see pw-roots)
@@ -1475,7 +1507,7 @@
     if (s.occ.has(i) || !conducts(world, s, i, k)) return false;
     if (s.n >= s.cell.length) grow(s);
     const q = s.n++;
-    s.cell[q] = i; s.kind[q] = k; s.side[q] = side; s.acc[q] = 0; s.seen[q] = world.tick || 0; s.amt[q] = amount;
+    s.cell[q] = i; s.kind[q] = k; s.side[q] = side; s.acc[q] = 0; s.seen[q] = world.tick || 0; s.amt[q] = amount; s.prev[q] = -1;
     const d = s.field[k].get(i);
     s.dist[q] = d === undefined ? Infinity : d;
     s.occ.set(i, q);
@@ -1487,13 +1519,14 @@
     s.occ.delete(s.cell[q]);
     const last = --s.n;
     if (q !== last) {
-      s.cell[q] = s.cell[last]; s.kind[q] = s.kind[last]; s.side[q] = s.side[last]; s.acc[q] = s.acc[last]; s.dist[q] = s.dist[last]; s.seen[q] = s.seen[last]; s.amt[q] = s.amt[last];
+      s.cell[q] = s.cell[last]; s.kind[q] = s.kind[last]; s.side[q] = s.side[last]; s.acc[q] = s.acc[last]; s.dist[q] = s.dist[last]; s.seen[q] = s.seen[last]; s.amt[q] = s.amt[last]; s.prev[q] = s.prev[last];
       s.occ.set(s.cell[q], q);
     }
     s.side.length = s.n;
   }
   function moveQ(s, q, to, tick) {
     s.occ.delete(s.cell[q]);
+    s.prev[q] = s.cell[q];
     s.cell[q] = to;
     s.occ.set(to, q);
     const d = s.field[s.kind[q]].get(to);
@@ -1637,19 +1670,26 @@
           }
           // (the best of its free neighbours by the field - nearest a taker, ties by hash - asked whether it
           // still conducts only when chosen: a cell blown away since the field was filled is passed over)
-          const n = neighbours(world, s, here), dHere = s.dist[q], field = s.field[k];
+          // (it keeps on its way (item 22, the rate a taker): where the field would turn it back the way it
+          // came - a taker behind it taking again, the field mended - it goes on to the next it may, a
+          // step up the field if need be, so what has passed a taker is not drawn back to it but runs on
+          // to those further; only at the end of its way, nothing on to go to, does it turn)
+          const n = neighbours(world, s, here), dHere = s.dist[q], field = s.field[k], prev = s.prev[q];
           let best = -1, bestD = dHere;
           for (let pass = 0; pass < 3; pass += 1) {
             best = -1; bestD = dHere;
-            let bestH = 0;
+            let bestH = 0, fwd = -1, fwdD = Infinity, fwdH = 0, back = false;
             for (let t = 0; t < n; t += 1) {
               const j = nbr[t];
               if (j < 0) continue;
               const d = field.get(j);
-              if (d === undefined || d >= dHere || d > bestD || s.occ.has(j)) continue;
+              if (d === undefined || s.occ.has(j)) continue;
               const h = hash3(j, tick, 0x5c);
-              if (best < 0 || d < bestD || h < bestH) { best = j; bestD = d; bestH = h; }
+              if (j === prev) { if (d < dHere) back = true; continue; }
+              if (d < dHere && (best < 0 || d < bestD || (d === bestD && h < bestH))) { best = j; bestD = d; bestH = h; }
+              if (d < fwdD || (d === fwdD && h < fwdH)) { fwd = j; fwdD = d; fwdH = h; }
             }
+            if (best < 0 && back) { best = fwd >= 0 ? fwd : prev; bestD = fwd >= 0 ? fwdD : field.get(prev); }
             // (a taker's own cell takes it whatever it is made of - a core's place, a riser's mouth)
             if (best < 0 || sinkOf(s, best, k) || conducts(world, s, best, k)) break;
             for (let t = 0; t < n; t += 1) if (nbr[t] === best) nbr[t] = -1;
@@ -1694,6 +1734,7 @@
     const k = s.kind[q];
     if (!sinkOf(s, to, k) && !conducts(world, s, to, k)) return false;
     moveQ(s, q, to, world.tick || 0);
+    s.prev[q] = -1;
     return true;
   }
   function distAt(world, i, kind) { const s = world.conduct; if (!s) return undefined; return s.field[kindIndex(kind)].get(i); }
@@ -1701,7 +1742,7 @@
   PW.conduct = {
     KINDS: CONDUCT_KINDS, get SPEED() { return CONDUCT_SPEED.map((v) => v / ((PW.SCALE && PW.SCALE.k) || 1)); }, MAX: CONDUCT_MAX,
     kindTest, junction, sink, drop, inject, dirty, grew, step: conductStep, inTransit, front, each: eachQuantum, distAt, settled, move: moveQuantum,
-    group: groupInfo, pool: poolInfo, ROUND_EVERY,
+    group: groupInfo, pool: poolInfo, ROUND_EVERY, RATE_ON, get mode() { return rateMode() ? 'rate' : 'rounds'; },
     conducts: (world, i, kind) => conducts(world, conductState(world), i, kindIndex(kind)),
     state: conductState,
   };

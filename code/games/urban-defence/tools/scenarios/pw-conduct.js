@@ -173,11 +173,47 @@ const Y = Math.max(20, Math.round(40 / K)), X = Math.round(W * 0.3);
   let amt = 0; C.each(world, (i, k, side, amount) => { if (i === at(X + 3, y + 12) && side === SIDE) amt = amount; });
   check(okMove && !toRock && !toTaken && found !== null && amt === 5 && whole(), `move carries a cell's cargo to a free conducting cell 12 rows off, its amount kept (${okMove}, ${amt}), and not into a cell that does not conduct (${toRock}) nor one taken (${toTaken}); nothing gained or lost (${whole()})`);
 }
-// 6c. Item 22 (the user's, 2026-12-10: each taker takes only its share, the rest passes on): three
-// takers along a line, a group each in one pool, a share of 10 a round. An intact line: each takes
-// its share in turn, the rounds following one another, the line carrying as fast as it does with no
-// shares; a cut past the first: it fills and the round stalls, those past the cut take nothing, the
-// source is refused, and the first takes a share more each `every`; mended, the rounds go on.
+// 6d. Item 22 as the user chose it (3, 2026-12-11): a RATE a taker. Three takers along a line, each
+// earning a share of 20 over 6 s; the source putting in a little under what they earn together. An
+// intact line: every taker fed, the far one too, the source never held back for long, all that went
+// in coming out; a cut past the first: it takes only its rate, those past the cut only what was past
+// it then, the source refused; mended, every taker takes again.
+{
+  const kind = 'sm', y = Y + 90, L = 300, every = 6, share = 20, rate = share / every;
+  line(kind, X, X + L - 1, y);
+  [X + 100, X + 200, X + L - 1].forEach((x, j) => C.sink(world, at(x, y), kind, taker(`rate${j}`), 'test', { group: `r${j}`, share, pool: 'rateline', every }));
+  settle();
+  const got = (j) => arrivals.filter((a) => a.key === `rate${j}`).length;
+  // (one put in every 7 ticks - 8.6 a second against the takers' 10 together)
+  const feed = (n, gap = 7) => { let refused = 0, tried = 0; for (let t = 0; t < n; t += 1) { if (t % gap === 0) { tried += 1; if (!inj(at(X, y), kind)) refused += 1; } pwApp.stepWorld(1); } return { refused, tried }; };
+  // (a minute in: the line full, the near takers' banked shares - a taker starts with one - spent)
+  feed(60 * 60);
+  const g0 = [0, 1, 2].map(got), sw0 = world.conduct.stats.switches;
+  const f1 = feed(60 * 20);
+  const g1 = [0, 1, 2].map((j) => got(j) - g0[j]), out = (g1[0] + g1[1] + g1[2]) / 20, sw = world.conduct.stats.switches - sw0;
+  check(C.mode === 'rate' && g1.every((n) => n > 0) && g1[2] >= 10 && f1.refused <= f1.tried * 0.05 && out >= (60 / 7) * 0.9,
+    `shares by rate (item 22, the user's 3): three takers, ${share} each over ${every} s - an intact line feeds every one (${g1.join(', ')} in 20 s, the far one too), the source held back ${f1.refused} of ${f1.tried} times, ${out.toFixed(1)} a second coming out of ${(60 / 7).toFixed(1)} put in; ${sw} switches`);
+  const cut = at(X + 150, y);
+  sets[kind].delete(cut); C.dirty(world, kind);
+  let stranded = 0; mine((i, k) => { if (k === kind && ((i / W) | 0) === y && i % W >= X + 150) stranded += 1; });
+  const c0 = [0, 1, 2].map(got);
+  const fc = feed(60 * 18, 1);
+  const c1 = [0, 1, 2].map((j) => got(j) - c0[j]);
+  check(c1[1] + c1[2] <= stranded && c1[0] <= rate * 18 + share && c1[0] >= rate * 18 * 0.7 && fc.refused > fc.tried * 0.5 && whole(),
+    `cut past the first: it takes only its rate (${c1[0]} in 18 s, ${(rate * 18).toFixed(0)} earned), those past it only what was past the cut then (${c1[1] + c1[2]} of ${stranded}), the source refused (${fc.refused} of ${fc.tried}); nothing gained or lost (${whole()})`);
+  sets[kind].add(cut); C.dirty(world, kind);
+  feed(60 * 20);
+  const m0 = [0, 1, 2].map(got);
+  feed(60 * 10);
+  const m1 = [0, 1, 2].map((j) => got(j) - m0[j]);
+  check(m1.every((n) => n > 0) && whole(), `mended, every taker takes again (${m1.join(', ')} in 10 s); nothing gained or lost (${whole()})`);
+}
+// 6c. The rounds (PW.SHARE_ROUNDS, kept to compare): three takers along a line, a group each in one
+// pool, a share of 10 a round. An intact line: each takes its share in turn, the rounds following one
+// another, the line carrying as fast as it does with no shares; a cut past the first: it fills and
+// the round stalls, those past the cut take nothing, the source is refused, and the first takes a
+// share more each `every`; mended, the rounds go on.
+PW.SHARE_ROUNDS = true;
 {
   const kind = 'sm', y = Y + 80, L = 300, every = 6, share = 10;
   line(kind, X, X + L - 1, y);
@@ -217,6 +253,7 @@ const Y = Math.max(20, Math.round(40 / K)), X = Math.round(W * 0.3);
   const m1 = [0, 1, 2].map((j) => got(j) - m0[j]);
   check(m1.every((n) => n > 0) && whole(), `mended, every taker takes again (${m1.join(', ')} in 10 s); nothing gained or lost (${whole()})`);
 }
+PW.SHARE_ROUNDS = false;
 // 7. What it costs - the plan's budget: the world's own lines and roots carrying under PW.PIPE_WAVE,
 // a lane of a line with cargo in it cut and mended every 10 s, at most half a millisecond a tick on
 // average. (With no lines of the world's carrying - pw-pipes' side not in - three lanes of its own
