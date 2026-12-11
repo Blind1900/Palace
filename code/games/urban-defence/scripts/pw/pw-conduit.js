@@ -172,15 +172,16 @@
     return c;
   }
   // unstamp(world, bore, width) -> cells taken: the bore first (its lane off), then its casing
-  function unstamp(world, bore) {
-    const r = ownerOf(world, bore);
+  // ( given, the step is found in it even when its bore has lost its owner - overwritten, blown)
+  function unstamp(world, bore, run) {
+    const r = run || ownerOf(world, bore);
     if (!r) return [];
     const k = r.stepAt.get(bore);
     return k === undefined ? [] : removeStep(world, r, k);
   }
   // boreOK(world, i): the one step's cut test - its bore still open bore of its run, its lane on
-  function boreOK(world, i) {
-    const r = ownerOf(world, i);
+  function boreOK(world, i, run) {
+    const r = run || ownerOf(world, i);
     if (!r) return false;
     const k = r.stepAt.get(i);
     return k !== undefined && !cutStep(world, r, k);
