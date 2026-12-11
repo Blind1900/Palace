@@ -206,5 +206,15 @@
     }
     return gone;
   }
-  PW.conduit = { run, stampStep, cutStep, removeStep, ownerOf, stamp, unstamp, boreOK, yieldCells, isRunOwner, OWNER_BASE, KINDS };
+  // nodeLive(world, buildingId): is this building a live node of the conduit network - a node is a
+  // BUILDING (the user's 12-11: only live cores of its own side; one core per building to come). Today:
+  // true while any of its cores lives, by the win rule's own test (PW.game.livingCore); when buildings
+  // have one core, only what is inside here changes.
+  function nodeLive(world, id) {
+    const b = id ? (world.buildings || [])[id - 1] : null;
+    if (!b || b.ruined) return false;
+    if (PW.game && PW.game.livingCore) return PW.game.livingCore(b, world);
+    return (b.cores || []).some((c) => !c.dead && !c.lost) && !b.decayed && !b.cutOff;
+  }
+  PW.conduit = { run, stampStep, cutStep, removeStep, ownerOf, stamp, unstamp, boreOK, yieldCells, isRunOwner, nodeLive, OWNER_BASE, KINDS };
 })();
