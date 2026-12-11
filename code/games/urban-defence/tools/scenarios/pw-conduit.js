@@ -33,7 +33,7 @@ for (let k = 0; k < 10; k += 1) path.push([px + k, py]);              // straigh
 for (let k = 1; k <= 8; k += 1) path.push([px + 9 + k, py + k]);      // diagonal down
 for (let k = 1; k <= 8; k += 1) path.push([px + 17, py + 8 + k]);     // straight down
 let cost = 0, laid = 0;
-for (const [x, y] of path) { const c = C.stampStep(world, r, x, y); cost += c; if (c > 0) laid += 1; }
+for (const [x, y] of path) { const c = C.stampStep(world, r, x, y).cost; cost += c; if (c > 0) laid += 1; }
 check(laid === path.length, `every step laid (${laid} of ${path.length}, ground cost ${cost.toFixed(1)})`);
 let conducts = 0, open = 0;
 for (const i of r.steps) { if (PW.conduct.conducts(world, i, 'hm')) conducts += 1; if (PW.mat.open[PW.get(world, i % W, (i / W) | 0) & 63]) open += 1; }

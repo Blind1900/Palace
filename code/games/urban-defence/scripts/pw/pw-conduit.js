@@ -11,7 +11,7 @@
 //
 // API (agreed with PS, board/ITEM-CONDUIT-REVIEW-ps.md):
 //   PW.conduit.run({ kind, side, width }) -> a run { id, owner, kind, side, width, steps: [] }
-//   PW.conduit.stampStep(world, run, x, y, ok?) -> the ground cost of the step (its bore cell's), or 0
+//   PW.conduit.stampStep(world, run, x, y, ok?) -> { cost, cells }: the ground cost of the step (its bore cell's, 0
 //       when the bore cannot be laid there; `ok(x, y)` may refuse a cell (the grower's own keep-outs)
 //   PW.conduit.cutStep(world, run, k) -> true when step k's bore is lost (not open bore of the run any
 //       more, or its LANE gone) - a ring breach alone is no cut (PS: as hard to cut as a root today)
@@ -52,6 +52,16 @@
     if (PW.getFlags(world, x, y) & (FLAG.TUNNEL | FLAG.ROAD | FLAG.HOLLOW)) return false;
     return !!(PW.mat.terrain[id] || PW.mat.open[id] || id === M.ROOT);
   }
+  // (a cell the casing ring may take: anything but what is owned, ore (its own casing), bedrock, a core,
+  // a tunnel's or a road's clearance, a bore - air and water included: the ring seals)
+  function ringable(world, x, y) {
+    if (x < 2 || y < 2 || x >= world.width - 2 || y >= world.height - 2) return false;
+    if (PW.getOwner(world, x, y)) return false;
+    const id = PW.get(world, x, y) & ID_MASK;
+    if (id === M.ORE || id === M.CORE || id === M.BEDROCK) return false;
+    if (PW.getFlags(world, x, y) & (FLAG.TUNNEL | FLAG.ROAD | FLAG.HOLLOW)) return false;
+    return !!(PW.mat.terrain[id] || PW.mat.open[id] || id === M.WATER || id === M.ROOT);
+  }
   // (the ground cost of a cell - stone harder than soil, as the roots' own costOf)
   const costOf = (world, x, y) => {
     const id = PW.get(world, x, y) & ID_MASK;
@@ -59,9 +69,9 @@
   };
   function stampStep(world, r, x, y, ok) {
     const W = world.width, i = y * W + x;
-    if (r.stepAt.has(i)) return 1;
+    if (r.stepAt.has(i)) return { cost: 1, cells: [] };
     const own = PW.getOwner(world, x, y) === r.owner;   // (its own casing: the bore takes it over)
-    if ((!own && !free(world, x, y)) || (ok && !ok(x, y))) return 0;
+    if ((!own && !free(world, x, y)) || (ok && !ok(x, y))) return { cost: 0, cells: [] };
     const cost = costOf(world, x, y);
     // the bore: open, HOLLOW, the cargo's kind in its LANE field, the lane's colour behind it
     PW.set(world, x, y, M.AIR, { quiet: true, lay: true });
@@ -73,6 +83,7 @@
     PW.setLayer(world, 'deco', x, y, 0);
     r.stepAt.set(i, r.steps.length);
     r.steps.push(i);
+    const cells = [i];
     // the casing ring - all eight round it, every step, so a diagonal step closes too (two runs never
     // meet corner to corner); ore stands as its own casing (a root grips the body, never wastes it)
     for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
@@ -81,15 +92,20 @@
       if (r.stepAt.has(j)) continue;
       const o = PW.getOwner(world, cx, cy);
       if (o === r.owner) continue;   // (already its casing)
-      if (!free(world, cx, cy)) continue;
+      if (!ringable(world, cx, cy)) continue;
       const id = PW.get(world, cx, cy) & ID_MASK;
-      if (id === M.ORE) continue;
+      // (the ring seals air and water too - a tendril across a cave is closed, nothing runs into its
+      // bore; the water it takes is set free, not lost)
+      if (id === M.WATER && world.particles) world.particles.spawn(cx + 0.5, cy + 0.5, 0, -15, M.WATER, 0, PW.PARTICLE.WATER, 6);
       PW.set(world, cx, cy, M.PIPE, { quiet: true, lay: true });
+      cells.push(j);
       PW.setOwner(world, cx, cy, r.owner);
       const edge = dy < 0 || dx < 0;
       PW.setLayer(world, 'paint', cx, cy, rgb(edge ? JACKET : CASING[(cx * 3 + cy) % 3]));
     }
-    return cost;
+    // (the substrate told at once - the new bore's steps to the taker - so no caller can forget)
+    if (PW.conduct && PW.conduct.grew && PW.PIPE_WAVE) PW.conduct.grew(world, [i], r.kind);
+    return { cost, cells };
   }
   function cutStep(world, r, k) {
     const i = r.steps[k];
@@ -126,6 +142,7 @@
       if ((PW.get(world, cx, cy) & ID_MASK) === M.PIPE) PW.set(world, cx, cy, M.LOOSE_STONE, { quiet: true });
       out.push(cy * W + cx);
     }
+    if (out.length && PW.conduct && PW.conduct.dirty && PW.PIPE_WAVE) PW.conduct.dirty(world, [r.kind], out);
     return out;
   }
   // ---- PS's API (board/ITEM-CONDUIT-REVIEW-ps.md §G): the stamp by cell, for the shared grower ----
@@ -136,14 +153,11 @@
   const shared = new Map();
   const runFor = (o) => o.run || shared.get(`${o.side}:${o.kind}`) || (() => { const r = run({ kind: o.kind, side: o.side, width: o.width || 1 }); shared.set(`${o.side}:${o.kind}`, r); return r; })();
   function stamp(world, o, { keep } = {}) {
-    const r = runFor(o), W = world.width, before = r.steps.length;
+    const r = runFor(o), W = world.width;
     const ok = keep ? (x, y) => !keep(y * W + x) : null;
-    const cells = [];
-    const mark = (x, y) => { for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) cells.push((y + dy) * W + x + dx); };
-    const cost = stampStepKeep(world, r, o.x, o.y, ok, keep);
-    if (!cost) return { bore: -1, cells: [], cost: 0, run: r };
-    if (r.steps.length > before) mark(o.x, o.y);
-    return { bore: o.y * W + o.x, cells, cost, run: r };
+    const res = stampStepKeep(world, r, o.x, o.y, ok, keep);
+    if (!res.cost) return { bore: -1, cells: [], cost: 0, run: r };
+    return { bore: o.y * W + o.x, cells: res.cells, cost: res.cost, run: r };
   }
   // (the stamp with `keep` honoured for the casing too - a kept cell is never made casing)
   function stampStepKeep(world, r, x, y, ok, keep) {
