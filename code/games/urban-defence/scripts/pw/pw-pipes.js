@@ -2290,7 +2290,9 @@
     // For PS's roots: where a building's root joins its line for `resource` - the capital's main core
     // is the stores intake riser (its mouth takes every lane: a sink, so the root's cargo is counted
     // in there); any other building, the port of its core on the line. -1 with no line threaded yet.
+    // (`building` is the building's id - risers and cores keep the id; a record is taken too)
     function portOf(building, resource = 'hm') {
+      if (building && typeof building === 'object') building = building.id;
       const lane = LANE_OF[resource];
       for (const line of lines) {
         const r = line.risers.find((q) => q.building === building && q.flow === 'in');
