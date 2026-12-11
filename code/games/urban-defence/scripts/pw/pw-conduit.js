@@ -128,5 +128,48 @@
     }
     return out;
   }
-  PW.conduit = { run, stampStep, cutStep, removeStep, ownerOf, OWNER_BASE, KINDS };
+  // ---- PS's API (board/ITEM-CONDUIT-REVIEW-ps.md §G): the stamp by cell, for the shared grower ----
+  // stamp(world, { x, y, dir, width, kind, side, run }, { keep }) -> { bore, cells, cost } (bore -1 when
+  // refused). Without `run` a run per side and kind is used. `keep(i)` marks cells never overwritten
+  // (standing ore of a body - as casing); `cost` is the bore cell's ground only. Width 1 is the tendril;
+  // the trunk's three-lane width stays pw-pipes' columns until the lifecycle merge (step 4).
+  const shared = new Map();
+  const runFor = (o) => o.run || shared.get(`${o.side}:${o.kind}`) || (() => { const r = run({ kind: o.kind, side: o.side, width: o.width || 1 }); shared.set(`${o.side}:${o.kind}`, r); return r; })();
+  function stamp(world, o, { keep } = {}) {
+    const r = runFor(o), W = world.width, before = r.steps.length;
+    const ok = keep ? (x, y) => !keep(y * W + x) : null;
+    const cells = [];
+    const mark = (x, y) => { for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) cells.push((y + dy) * W + x + dx); };
+    const cost = stampStepKeep(world, r, o.x, o.y, ok, keep);
+    if (!cost) return { bore: -1, cells: [], cost: 0, run: r };
+    if (r.steps.length > before) mark(o.x, o.y);
+    return { bore: o.y * W + o.x, cells, cost, run: r };
+  }
+  // (the stamp with `keep` honoured for the casing too - a kept cell is never made casing)
+  function stampStepKeep(world, r, x, y, ok, keep) {
+    if (!keep) return stampStep(world, r, x, y, ok);
+    const W = world.width, saved = [];
+    for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
+      const j = (y + dy) * W + x + dx;
+      if ((dx || dy) && keep(j)) saved.push([x + dx, y + dy, PW.get(world, x + dx, y + dy), PW.getOwner(world, x + dx, y + dy), PW.getLayer(world, 'paint', x + dx, y + dy)]);
+    }
+    const c = stampStep(world, r, x, y, ok);
+    for (const [sx, sy, v, o, p] of saved) { PW.set(world, sx, sy, v, { quiet: true, lay: true }); PW.setOwner(world, sx, sy, o); PW.setLayer(world, 'paint', sx, sy, p); }
+    return c;
+  }
+  // unstamp(world, bore, width) -> cells taken: the bore first (its lane off), then its casing
+  function unstamp(world, bore) {
+    const r = ownerOf(world, bore);
+    if (!r) return [];
+    const k = r.stepAt.get(bore);
+    return k === undefined ? [] : removeStep(world, r, k);
+  }
+  // boreOK(world, i): the one step's cut test - its bore still open bore of its run, its lane on
+  function boreOK(world, i) {
+    const r = ownerOf(world, i);
+    if (!r) return false;
+    const k = r.stepAt.get(i);
+    return k !== undefined && !cutStep(world, r, k);
+  }
+  PW.conduit = { run, stampStep, cutStep, removeStep, ownerOf, stamp, unstamp, boreOK, OWNER_BASE, KINDS };
 })();

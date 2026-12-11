@@ -63,4 +63,15 @@ for (let k = 0; k < n; k += 1) taken += C.removeStep(world, r, k).length;
 let left = 0;
 for (let y = py - 4; y <= py + 20; y += 1) for (let x = px - 4; x <= px + 22; x += 1) if (PW.getOwner(world, x, y) === r.owner || PW.laneAt(world, x, y)) left += 1;
 check(left === 0 && taken > n, `died back whole: no cell of it left (${left}), ${taken} cells taken, the bores filled`);
+// 5. PS's API: stamp / boreOK / unstamp by cell, keep() honoured for the casing
+{
+  const kx = px + 2, ky = py + 4;
+  PW.set(world, kx + 1, ky, M.STONE);
+  const keepCell = ky * W + kx + 1;
+  const s1 = C.stamp(world, { x: kx, y: ky, dir: 0, width: 1, kind: 'hm', side: 'left' }, { keep: (j) => j === keepCell });
+  check(s1.bore === ky * W + kx && s1.cost > 0 && C.boreOK(world, s1.bore), `stamp lays a bore (${s1.bore}, cost ${s1.cost}) and boreOK reads it whole`);
+  check((PW.get(world, kx + 1, ky) & 63) === M.STONE && PW.getOwner(world, kx + 1, ky) !== s1.run.owner, `a kept cell is never made casing (${PW.mat.names[PW.get(world, kx + 1, ky) & 63]})`);
+  const gone = C.unstamp(world, s1.bore);
+  check(gone.length > 0 && !C.boreOK(world, s1.bore) && !PW.laneAt(world, kx, ky), `unstamp takes it back, bore first (${gone.length} cells)`);
+}
 return { checks };
