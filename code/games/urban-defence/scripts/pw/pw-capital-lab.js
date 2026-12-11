@@ -235,6 +235,8 @@
       if (cores) cores.step();
       // (repair and the pipeline ride the lab's speed, in step with the growth clock)
       if (repair) repair.step(DT * speed);
+      // (the growers' driver - PS's pw-grower: the tendrils and the trunks, at the lab's speed, before the pipes)
+      if (world.growers) world.growers.step(DT * speed);
       if (pipes) pipes.step(DT * speed);
       // N103: the lab's buildings' turrets on their bases (silent: the lab has no match)
       if (PW.mounts) PW.mounts.step(world, { armed: false });

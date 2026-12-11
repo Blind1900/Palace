@@ -462,9 +462,14 @@
     // takers there, as before. -1: none)
     function teeFor(sys) {
       const building = sys.kind === 'ore' ? sys.city && sys.city.main && sys.city.main.owner : sys.farm && sys.farm.id;
-      if (!building || !world.pipes || !world.pipes.tee) return -1;
+      // (behind PW.CONDUIT_TEE till WGM's tee opens its cap and frees its cell: a tee asked for and not used
+      // stands on the trunk as a riser of its own)
+      if (!PW.CONDUIT_TEE || !building || !world.pipes || !world.pipes.tee) return -1;
       const t = world.pipes.tee(sys.side, sys.ox, conductKind(sys), building);
-      return t && t.cell >= 0 ? t.cell : -1;
+      if (!t || !(t.cell >= 0)) return -1;
+      // (its mouth joined to the riser's lane over it - else the cargo would have no way on: no tee)
+      const lane = PW.conduit.KINDS.indexOf(conductKind(sys)) + 1, m = t.mouth ?? t.cell - W;
+      return PW.laneAt(world, m % W, ((m / W) | 0) - 1) === lane ? t.cell : -1;
     }
     // (the farms with no water in reach - WGM's stepWells found none: no lake by it, no aquifer under it
     // - one system of water roots each, from under its core)
@@ -846,10 +851,8 @@
         if (tick % LIFE_EVERY === 0) life(sys);
         cells += sys.cells.size; tips += sys.tips.length; gripping += sys.tips.filter((t) => t.grip).length;
       }
-      // (the growers' driver stepped here while the tendrils are its only growers - the trunk and the
-      // buildings join it at the lifecycle merge, the app stepping it then)
+      // (the tendrils - grown by the growers' driver, the app stepping it - counted with the rest)
       if (world.growers) {
-        world.growers.step(dt);
         for (const sys of systems) {
           if (!sys.grower || fallen(sys)) continue;
           if (sys.kind === 'water') { farms += 1; if (sys.watered) watered += 1; }

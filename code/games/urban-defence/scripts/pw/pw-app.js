@@ -739,6 +739,9 @@
       if (PW.mining) PW.mining.step(world, DT);
       // (the roots - PS's, behind ?roots=1 until they stand on their own)
       if (PW.roots && PW.ROOTS) PW.roots.step(world, DT);
+      // (the growers' driver - PS's pw-grower: the tendrils and the trunks grown and taken back, once a
+      // tick, before the pipes)
+      if (world.growers) world.growers.step(DT);
       if (pipes) pipes.step();
       // (N115: the test's build speed - the crews, the growth and the workings' clock, not the physics)
       const build = world.buildSpeed || 1;
