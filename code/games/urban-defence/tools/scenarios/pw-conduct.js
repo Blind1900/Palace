@@ -8,7 +8,8 @@
 //    and all of it arrives;
 // 3. a junction's hop joins two conductors that do not touch;
 // 4. two takers: a quantum goes to the nearer;
-// 5. a cut holds what is behind it, a mend lets it on - nothing gained or lost all the while;
+// 5. a cut holds what is behind it, a mend lets it on - nothing gained or lost all the while; told by
+//    their cells, mended where they are - the field a fill would give;
 // 6. a cell gone under a quantum hands it to a conducting neighbour, or spills it (water as water);
 // 7. what it costs: three long lanes carrying - with the world's own - cut and mended, at most half a
 //    millisecond a tick on average.
@@ -131,6 +132,33 @@ const Y = Math.max(20, Math.round(40 / K)), X = Math.round(W * 0.3);
   feed(60 * 30);
   const after = count() - mid - stopped;
   check(before > 0 && stopped === 0 && behind > 60 && after > 0 && whileOk, `a cut holds what is behind it - ${behind} quanta waiting there, none arriving in 10 s (${stopped}) - and a mend lets them on (${after} arrived in 30 s; ${before} before the cut); nothing gained or lost all the while (${whileOk})`);
+}
+// 5b. A cut and a mend told by their cells (dirty with the cells - a line's lanes stamped again): the
+// field mended where they are, not filled again, is the field a fill gives - a line with a way round
+// its middle, cut on the straight (what is behind the cut goes round) and mended.
+{
+  const kind = 'sm', y = Y + 40, L = 160, X5 = X + 400, cut = at(X5 + 80, y);
+  line(kind, X5, X5 + L - 1, y); line(kind, X5 + 40, X5 + 120, y + 3);
+  for (let r = 1; r <= 2; r += 1) { sets[kind].add(at(X5 + 40, y + r)); sets[kind].add(at(X5 + 120, y + r)); }
+  C.sink(world, at(X5 + L - 1, y), kind, () => {}, 'test');
+  C.dirty(world, kind);
+  settle();
+  const mine5 = [...sets[kind]].filter((i) => Math.abs(((i / W) | 0) - y) <= 3 && i % W >= X5 && i % W < X5 + L);
+  const snap = () => mine5.map((i) => C.distAt(world, i, kind));
+  const same = (a, b) => a.filter((d, j) => d === b[j]).length;
+  const mendBy = (fn) => {
+    settle();
+    const s = world.conduct.stats, f0 = s.fills, l0 = s.local || 0;
+    fn();
+    const local = (s.local || 0) - l0, filled = s.fills - f0, mended = snap();
+    C.dirty(world, kind); settle();
+    return { mended, local, filled, fill: snap() };
+  };
+  const a = mendBy(() => { sets[kind].delete(cut); C.dirty(world, kind, [cut]); });
+  const round = C.distAt(world, at(X5 + 60, y), kind);
+  const b = mendBy(() => { sets[kind].add(cut); C.dirty(world, kind, [cut]); });
+  check(a.filled === 0 && a.local > 0 && same(a.mended, a.fill) === mine5.length && round === 141 && b.filled === 0 && b.local > 0 && same(b.mended, b.fill) === mine5.length,
+    `a cut and a mend told by their cells: mended where they are (cut ${a.local} cells worked, mend ${b.local}; fills ${a.filled}, ${b.filled}) - the same field as a fill gives (cut ${same(a.mended, a.fill)}, mend ${same(b.mended, b.fill)} of ${mine5.length} cells); behind the cut, the way round (${round} steps from 20 short of the middle, 141 round against 99 straight)`);
 }
 // 6. A cell gone under a quantum: handed on, or spilled.
 {
@@ -259,9 +287,10 @@ PW.SHARE_ROUNDS = true;
 PW.SHARE_ROUNDS = rounds0;
 check(C.mode === (rounds0 ? 'rounds' : 'rate'), `the rounds are the game's: the share rule as the page has it - ${C.mode} (flags=SHARE_ROUNDS:0, the rate)`);
 // 7. What it costs - the plan's budget: the world's own lines and roots carrying under PW.PIPE_WAVE,
-// a lane of a line with cargo in it cut and mended every 10 s, at most half a millisecond a tick on
-// average. (With no lines of the world's carrying - pw-pipes' side not in - three lanes of its own
-// 6000 cells long, fed every tick, stand in for them.)
+// a lane of a line with cargo in it cut and mended every 10 s (told by its cell, as a line's stamp
+// tells them - 5b), at most half a millisecond a tick on average. (With no lines of the world's
+// carrying - pw-pipes' side not in - three lanes of its own 6000 cells long, fed every tick, stand
+// in for them.)
 {
   C.drop(world, 'test');
   for (const k of ['hm', 'sm', 'water']) sets[k].clear();
@@ -277,10 +306,10 @@ check(C.mode === (rounds0 ? 'rounds' : 'rate'), `the rounds are the game's: the 
   for (let t = 0; t < 60 * 40; t += 1) {
     if (own) ['hm', 'sm', 'water'].forEach((k, j) => inj(at(x0, ys[j]), k));
     if (t > 0 && t % 600 === 0) {
-      if (own) { const j = (t / 600) % 3, k = ['hm', 'sm', 'water'][j]; sets[k].delete(at(x0 + (L >> 1), ys[j])); C.dirty(world, k); } else { PW.setLane(world, lx, ly, 0); C.dirty(world, laneKind); }
+      if (own) { const j = (t / 600) % 3, k = ['hm', 'sm', 'water'][j]; sets[k].delete(at(x0 + (L >> 1), ys[j])); C.dirty(world, k, [at(x0 + (L >> 1), ys[j])]); } else { PW.setLane(world, lx, ly, 0); C.dirty(world, laneKind, [lane]); }
     }
     if (t % 600 === 300) {
-      if (own) { for (let j = 0; j < 3; j += 1) sets[['hm', 'sm', 'water'][j]].add(at(x0 + (L >> 1), ys[j])); C.dirty(world); } else { PW.setLane(world, lx, ly, lv); C.dirty(world, laneKind); }
+      if (own) { for (let j = 0; j < 3; j += 1) { const k = ['hm', 'sm', 'water'][j]; sets[k].add(at(x0 + (L >> 1), ys[j])); C.dirty(world, k, [at(x0 + (L >> 1), ys[j])]); } } else { PW.setLane(world, lx, ly, lv); C.dirty(world, laneKind, [lane]); }
     }
     pwApp.stepWorld(1);
     if (t >= 600) { times.push(world.conduct.stats.ms); fills.push(world.conduct.stats.fillMs || 0); }
@@ -302,7 +331,27 @@ check(C.mode === (rounds0 ? 'rounds' : 'rate'), `the rounds are the game's: the 
   // left hanging there came down in the second run, seed 7, 2026-12-11, and the casing with it)
   const stab = pwApp.stability, stabStep = stab && stab.step;
   if (stab) stab.step = () => {};
-  const heat = pwApp.heat, x0 = X, y0 = Y + 60, L = 80, cy = y0 + 6;
+  // (and the towns held still: its rock up in the sky is ground to them - seed 11 at WGM's item 22
+  // head laid a plate, a road and a core on it, 20 s into its first run)
+  const held = [world.repair, world.growth, world.capitalGrowth].filter((q) => q && q.step).map((q) => [q, q.step]);
+  for (const [q] of held) q.step = () => {};
+  // (its site: open sky, nothing of the world's within 12 cells of it and the ground well under it -
+  // the first place along from X: seed 11's X stood a building and a road up to its rows, at WGM's
+  // item 22 head, and the block was built into them)
+  const L = 80, PAD = 12;
+  const openAt = (x, y) => (PW.get(world, x, y) & 63) === M.AIR;
+  let x0 = -1, y0 = Y + 60;
+  for (let xs = X; x0 < 0 && xs + L + PAD < W - 1; xs += 40) {
+    let ok = true;
+    for (let x = xs - PAD; ok && x < xs + L + PAD; x += 1) {
+      if (world.groundTop[x] < y0 + 12 + 60) { ok = false; break; }
+      for (let y = y0 - PAD; y <= y0 + 12 + PAD; y += 1) if (!openAt(x, y)) { ok = false; break; }
+    }
+    if (ok) x0 = xs;
+  }
+  check(x0 >= 0, `a site for the heat check in open sky (at ${x0},${y0})`);
+  if (x0 >= 0) {
+  const heat = pwApp.heat, cy = y0 + 6;
   const build = () => {
     for (let y = y0; y <= y0 + 12; y += 1) for (let x = x0; x < x0 + L; x += 1) {
       const row = y - y0, id = row === 6 ? M.AIR : row >= 4 && row <= 8 ? M.PIPE : M.STONE;
@@ -342,7 +391,9 @@ check(C.mode === (rounds0 ? 'rounds' : 'rate'), `the rounds are the game's: the 
   for (let y = y0; y <= y0 + 12; y += 1) for (let x = x0; x < x0 + L; x += 1) { PW.set(world, x, y, M.AIR, { quiet: true }); PW.setHeat(world, x, y, PW.AMBIENT); }
   info(`a fire at 1600 degrees against a casing melts its outer cell in ${mOff < 0 ? 'over 30' : mOff.toFixed(1)} s with the casing steel, ${mOn < 0 ? 'over 30' : mOn.toFixed(1)} s insulated`);
   PW.PIPE_WAVE = true;
+  }
   if (stab) stab.step = stabStep;
+  for (const [q, step] of held) q.step = step;
 }
 // (the world as it was - its own conductors left be)
 C.drop(world, 'bench');

@@ -1208,9 +1208,9 @@
     let s = world.conduct;
     if (!s) {
       s = world.conduct = {
-        n: 0, cell: new Int32Array(1024), kind: new Uint8Array(1024), side: [], acc: new Float32Array(1024), dist: new Float64Array(1024), seen: new Int32Array(1024), amt: new Float64Array(1024), prev: new Int32Array(1024).fill(-1),
+        n: 0, cell: new Int32Array(1024), kind: new Uint8Array(1024), side: [], acc: new Float32Array(1024), dist: new Float64Array(1024), seen: new Int32Array(1024), amt: new Float64Array(1024), prev: new Int32Array(1024).fill(-1), wv: new Int32Array(1024).fill(-1), w: new Int32Array(4096).fill(-1), fieldVer: 0,
         occ: new Map(), junc: new Map(), juncBy: new Map(), sinks: new Map(), job: [null, null, null], again: [false, false, false],
-        groups: new Map(), pools: new Map(),
+        groups: new Map(), pools: new Map(), pending: new Map(),
         field: [0, 1, 2].map(() => new TileField(world)), spare: [0, 1, 2].map(() => new TileField(world)), fieldGen: 0,
         reached: [new Map(), new Map(), new Map()],
         // (toWorld: water spilled as a cell of water - the world's water now, counted there)
@@ -1268,7 +1268,38 @@
     list.push({ cells: Array.from(cells), mask });
     s.juncBy.set(key, list);
     addJunction(s, cells, mask);
-    for (let k = 0; k < 3; k += 1) if (mask & (1 << k)) s.again[k] = true;
+    s.fieldVer += 1;
+    if (!s.pending.has(key)) for (let k = 0; k < 3; k += 1) if (mask & (1 << k)) s.again[k] = true;
+  }
+  // (a key dropped and laid again - WGM's rewire, every line a few times a minute - weighed against
+  // what it was at the step: the same, nothing to do; takers gone or come, the field mended where
+  // they are; its junctions changed, its kinds filled again. Dropped and laid again in a tick, a
+  // line no longer fills its kinds' fields over the whole world each time)
+  function keyNow(s, key) {
+    const sinks = new Map();
+    for (const [i, l] of s.sinks) for (const e of l) if (e.key === key) sinks.set(i, (sinks.get(i) || 0) | (1 << e.k));
+    const j = s.juncBy.get(key);
+    let mask = 0;
+    if (j) for (const c of j) mask |= c.mask;
+    return { sinks, junc: j ? JSON.stringify(j) : '', mask };
+  }
+  function settleKeys(world, s) {
+    if (!s.pending.size) return;
+    const touched = [new Set(), new Set(), new Set()];
+    for (const [key, was] of s.pending) {
+      const now = keyNow(s, key);
+      if (now.junc !== was.junc) for (let k = 0; k < 3; k += 1) if ((now.mask | was.mask) & (1 << k)) s.again[k] = true;
+      for (const l of [was.sinks, now.sinks]) for (const [i, m] of l) for (let k = 0; k < 3; k += 1) if (m & (1 << k)) touched[k].add(i);
+    }
+    s.pending.clear();
+    // (each cell the keys had or have a taker at: taking now and not in the field, mended in; in it and
+    // taking no more, let go - as reconcile; the same as before, nothing)
+    for (let k = 0; k < 3; k += 1) {
+      const f = s.field[k], less = [], more = [];
+      for (const i of touched[k]) { const on = !!sinkOf(s, i, k), d = f.get(i); if (on && d !== 0) more.push(i); else if (!on && d === 0) less.push(i); }
+      if (less.length) fieldLess(world, s, k, less);
+      if (more.length && !s.again[k]) fieldMore(world, s, k, more);
+    }
   }
   // A taker at cell i of `kind`: onArrive(world, side, kind, i) as a quantum reaches it. (A handle to
   // take it away; or drop its key.)
@@ -1286,8 +1317,9 @@
     if (entry.g) { entry.g.refs += 1; entry.g.cells.add(i); }
     list.push(entry);
     s.sinks.set(i, list);
-    s.again[k] = true;
-    return () => { const l = s.sinks.get(i); if (!l) return; const at = l.indexOf(entry); if (at >= 0) { l.splice(at, 1); unref(entry, i); } if (!l.length) s.sinks.delete(i); s.again[k] = true; };
+    s.fieldVer += 1;
+    if (!s.pending.has(key)) s.again[k] = true;
+    return () => { const l = s.sinks.get(i); if (!l) return; const at = l.indexOf(entry); if (at >= 0) { l.splice(at, 1); unref(entry, i); } if (!l.length) s.sinks.delete(i); s.again[k] = true; s.fieldVer += 1; };
   }
   const unref = (e, i) => { if (e.g) { e.g.refs -= 1; e.g.cells.delete(i); } };
   const ROUND_EVERY = 20;     // s: a pool's round starts again after this at most, its groups not saying
@@ -1372,8 +1404,12 @@
   // (takers gone: every cell whose steps ran up from them - and up from those, a step a cell - let go;
   // then given its steps again from what is left, nearest first. A cell not let go keeps a way down to
   // a taker still there: had any of its ways gone, it would have been let go)
-  function fieldLess(world, s, k, cells) {
+  // (cut: cells that conduct no more - let go with every cell whose steps ran up from them, the cut
+  // cells themselves given none again)
+  function fieldLess(world, s, k, cells, cut = null) {
+    s.fieldVer += 1;
     const f = s.field[k], gone = new Set(), stack = [];
+    if (cut) for (const i of cut) { const d = f.get(i); if (d === undefined || d === 0) continue; f.unset(i); gone.add(i); stack.push(i, d); }
     for (const i of cells) if (f.get(i) === 0 && !sinkOf(s, i, k)) { f.unset(i); gone.add(i); stack.push(i, 0); }
     while (stack.length) {
       const dc = stack.pop(), c = stack.pop(), n = neighbours(world, s, c, nbA);
@@ -1387,6 +1423,7 @@
     const buckets = new Map();
     let lo = Infinity, hi = -1;
     const put = (d, i) => { let b = buckets.get(d); if (!b) buckets.set(d, (b = [])); b.push(i); if (d < lo) lo = d; if (d > hi) hi = d; };
+    if (cut) for (const i of cut) gone.delete(i);
     for (const c of gone) {
       let best = Infinity;
       const n = neighbours(world, s, c, nbA);
@@ -1403,6 +1440,7 @@
         for (let t = 0; t < n; t += 1) { const m = nbA[t]; if (gone.has(m) && f.get(m) === undefined) put(d + 1, m); }
       }
     }
+    if (cut) for (const i of cut) { gone.add(i); refreshAt(s, f, i); }
     for (const c of gone) refreshAt(s, f, c);
     s.stats.local = (s.stats.local || 0) + gone.size;
   }
@@ -1421,10 +1459,23 @@
     // (takers laid since it began - a fill to come takes them in, a millisecond's mend not spent on them)
     if (on.length && !s.again[k]) fieldMore(world, s, k, on);
   }
-  // (takers back: their steps spread out from them over every cell they come nearer)
-  function fieldMore(world, s, k, cells) {
+  // (takers back: their steps spread out from them over every cell they come nearer. grown: cells that
+  // conduct now - each its steps from its neighbours', spread the same way)
+  function fieldMore(world, s, k, cells, grown = null) {
+    s.fieldVer += 1;
     const f = s.field[k], queue = [];
     for (const i of cells) if (sinkOf(s, i, k) && f.get(i) !== 0) { f.set(i, 0); queue.push(i); refreshAt(s, f, i); }
+    if (grown) {
+      // (looked at before and found no conductor: looked at again)
+      for (const i of grown) if (!f.has(i)) f.unset(i);
+      for (const i of grown) {
+        if (f.has(i) || !conducts(world, s, i, k)) continue;
+        let best = Infinity;
+        const n = neighbours(world, s, i, nbA);
+        for (let t = 0; t < n; t += 1) { const d = f.get(nbA[t]); if (d !== undefined && d + 1 < best) best = d + 1; }
+        if (best < Infinity) { f.set(i, best); queue.push(i); refreshAt(s, f, i); }
+      }
+    }
     for (let h = 0; h < queue.length; h += 1) {
       const c = queue[h], d = f.get(c) + 1, n = neighbours(world, s, c, nbA);
       for (let t = 0; t < n; t += 1) {
@@ -1453,10 +1504,11 @@
   // (every junction and taker under the key gone - the junctions' cells made again from the rest)
   function drop(world, key) {
     const s = conductState(world);
-    let mask = 0;
+    // (what it was, kept till the step weighs what it is laid again as - see settleKeys)
+    if (!s.pending.has(key)) s.pending.set(key, keyNow(s, key));
+    s.fieldVer += 1;
     const gone = s.juncBy.get(key);
     if (gone) {
-      for (const c of gone) mask |= c.mask;
       s.juncBy.delete(key);
       s.junc.clear();
       for (const list of s.juncBy.values()) for (const c of list) addJunction(s, c.cells, c.mask);
@@ -1464,25 +1516,37 @@
     for (const [i, l] of s.sinks) {
       const kept = l.filter((e) => e.key !== key);
       if (kept.length === l.length) continue;
-      for (const e of l) if (e.key === key) { mask |= 1 << e.k; unref(e, i); }
+      for (const e of l) if (e.key === key) unref(e, i);
       if (kept.length) s.sinks.set(i, kept); else s.sinks.delete(i);
     }
-    // (the fields of the kinds it held filled again - only theirs)
-    for (let k = 0; k < 3; k += 1) if (mask & (1 << k)) s.again[k] = true;
   }
   // (a taker of the kind at cell i, taking now - a group's while it has not its share)
   const sinkOf = (s, i, k) => { const l = s.sinks.get(i); if (!l) return null; for (const e of l) if (e.k === k && (!e.g || e.g.on)) return e; return null; };
-  // (the conductors changed - cut, mended: the fields filled again - of the kinds given, or all)
-  function dirty(world, kinds) {
+  // (the conductors changed - cut, mended: the fields filled again - of the kinds given, or all. Given
+  // the cells that changed, mended where they are instead (item 22 - a line's lanes stamped again, a
+  // few cells, filled the three fields over the whole world: a third of the step, WGM's lines full):
+  // those that conduct no more let go, with whatever ran up from them; those that conduct now given
+  // their steps and spread from. A fill under way or to come: filled again, as before)
+  function dirty(world, kinds, cells) {
     const s = conductState(world);
-    if (kinds == null) { for (let k = 0; k < 3; k += 1) s.again[k] = true; return; }
-    for (const kd of [].concat(kinds)) { const k = kindIndex(kd); if (k >= 0) s.again[k] = true; }
+    for (let k = 0; k < 3; k += 1) {
+      if (kinds != null && ![].concat(kinds).some((kd) => kindIndex(kd) === k)) continue;
+      if (!cells || s.job[k] || s.again[k]) { s.again[k] = true; continue; }
+      const f = s.field[k], cut = [], grown = [];
+      for (const i of cells) {
+        const on = !!sinkOf(s, i, k) || conducts(world, s, i, k);
+        if (f.has(i)) { if (!on) cut.push(i); } else if (on) grown.push(i);
+      }
+      if (cut.length) fieldLess(world, s, k, [], cut);
+      if (grown.length && !s.again[k]) fieldMore(world, s, k, [], grown);
+    }
   }
   // (cells grown on to a conductor of the kind - a root's tip laying on: their steps from the field's
   // at once, not the field filled again; it being filled, it finds them itself)
   function grew(world, cells, kind) {
     const s = conductState(world), k = kindIndex(kind);
     if (s.job[k] || s.again[k] || !cells.length) return;
+    s.fieldVer += 1;
     const f = s.field[k];
     for (let round = 0, changed = true; changed && round < 4; round += 1) {
       changed = false;
@@ -1498,7 +1562,8 @@
   function grow(s) {
     const cap = s.cell.length * 2;
     const g = (A, T) => { const b = new T(cap); b.set(A); return b; };
-    s.cell = g(s.cell, Int32Array); s.kind = g(s.kind, Uint8Array); s.acc = g(s.acc, Float32Array); s.dist = g(s.dist, Float64Array); s.seen = g(s.seen, Int32Array); s.amt = g(s.amt, Float64Array); s.prev = g(s.prev, Int32Array);
+    s.cell = g(s.cell, Int32Array); s.kind = g(s.kind, Uint8Array); s.acc = g(s.acc, Float32Array); s.dist = g(s.dist, Float64Array); s.seen = g(s.seen, Int32Array); s.amt = g(s.amt, Float64Array); s.prev = g(s.prev, Int32Array); s.wv = g(s.wv, Int32Array);
+    { const w = new Int32Array(cap * 4).fill(-1); w.set(s.w); s.w = w; }
   }
   function reach(s, k, i, tick) { s.reached[k].set(i, tick); }
   // (a quantum of `amount` - a lane's packet's 1; a root's, the ore cell it took: see pw-roots)
@@ -1508,7 +1573,7 @@
     if (s.occ.has(i) || !conducts(world, s, i, k)) return false;
     if (s.n >= s.cell.length) grow(s);
     const q = s.n++;
-    s.cell[q] = i; s.kind[q] = k; s.side[q] = side; s.acc[q] = 0; s.seen[q] = world.tick || 0; s.amt[q] = amount; s.prev[q] = -1;
+    s.cell[q] = i; s.kind[q] = k; s.side[q] = side; s.acc[q] = 0; s.seen[q] = world.tick || 0; s.amt[q] = amount; s.prev[q] = -1; s.wv[q] = -1;
     const d = s.field[k].get(i);
     s.dist[q] = d === undefined ? Infinity : d;
     s.occ.set(i, q);
@@ -1520,7 +1585,7 @@
     s.occ.delete(s.cell[q]);
     const last = --s.n;
     if (q !== last) {
-      s.cell[q] = s.cell[last]; s.kind[q] = s.kind[last]; s.side[q] = s.side[last]; s.acc[q] = s.acc[last]; s.dist[q] = s.dist[last]; s.seen[q] = s.seen[last]; s.amt[q] = s.amt[last]; s.prev[q] = s.prev[last];
+      s.cell[q] = s.cell[last]; s.kind[q] = s.kind[last]; s.side[q] = s.side[last]; s.acc[q] = s.acc[last]; s.dist[q] = s.dist[last]; s.seen[q] = s.seen[last]; s.amt[q] = s.amt[last]; s.prev[q] = s.prev[last]; s.wv[q] = s.wv[last]; s.w.copyWithin(q * 4, last * 4, last * 4 + 4);
       s.occ.set(s.cell[q], q);
     }
     s.side.length = s.n;
@@ -1528,6 +1593,7 @@
   function moveQ(s, q, to, tick) {
     s.occ.delete(s.cell[q]);
     s.prev[q] = s.cell[q];
+    s.wv[q] = -1;
     s.cell[q] = to;
     s.occ.set(to, q);
     const d = s.field[s.kind[q]].get(to);
@@ -1617,7 +1683,7 @@
       }
       if (job.head >= job.queue.length) {
         s.spare[k] = s.field[k];
-        s.field[k] = job.dist; s.job[k] = null; s.stats.fills += 1;
+        s.field[k] = job.dist; s.job[k] = null; s.stats.fills += 1; s.fieldVer += 1;
         for (let q = 0; q < s.n; q += 1) if (s.kind[q] === k) { const d = job.dist.get(s.cell[q]); s.dist[q] = d === undefined ? Infinity : d; }
         // (the groups gone full or opened again while it was filled - WGM's find: the fill took its
         // takers as they were when it began - mended into it at once)
@@ -1625,11 +1691,13 @@
       }
     }
   }
-  let order = new Int32Array(1024), dueD = new Float64Array(1024), dueC = new Int32Array(1024);
+  let order = new Int32Array(1024), dueD = new Float64Array(1024);
+  const CELL_SPAN = 2 ** 26;   // (a world's cells, more than: the sort's key its steps times this, plus its cell - exact below 2^53; none, last)
   function conductStep(world, dt) {
     const s = world.conduct;
     if (!s) return;
     const t0 = performance.now(), tick = world.tick || 0, K = (PW.SCALE && PW.SCALE.k) || 1;
+    settleKeys(world, s);
     roundsStep(world, s, tick);
     fieldStep(world, s);
     s.stats.fillMs = performance.now() - t0;
@@ -1642,18 +1710,32 @@
         if (s.acc[q] >= 1) order[m++] = q;
         else if (tick - s.seen[q] >= HELD_LOOK) order[m++] = q;   // (its cell looked at now and then)
       }
-      if (dueD.length < m) { dueD = new Float64Array(order.length); dueC = new Int32Array(order.length); }
-      const idx = new Array(m);
-      for (let t = 0; t < m; t += 1) { const q = order[t]; dueD[t] = s.dist[q]; dueC[t] = s.cell[q]; idx[t] = t; }
-      idx.sort((a, b) => (dueD[a] - dueD[b]) || (dueC[a] - dueC[b]));
-      const due = idx.map((t) => dueC[t]);
-      for (const at of due) {
+      // (one number a quantum - its steps, then its cell - sorted as numbers, natively, not by a
+      // comparing function: the same order)
+      if (dueD.length < m) dueD = new Float64Array(order.length);
+      for (let t = 0; t < m; t += 1) { const q = order[t], d = s.dist[q]; dueD[t] = (d < CELL_SPAN ? d : CELL_SPAN) * CELL_SPAN + s.cell[q]; }
+      const due = dueD.subarray(0, m).sort();
+      for (let u = 0; u < m; u += 1) {
+        const at = due[u] % CELL_SPAN;
         let q = s.occ.get(at);
         if (q === undefined) continue;
         const k = s.kind[q];
         // (its own cell asked whether it still conducts now and then - held, or one move in eight - a
         // cell blown away under it found within half a second)
         if ((s.acc[q] < 1 || ((at + tick) & 7) === 0) && !conducts(world, s, at, k)) { if (!handOff(world, s, q, tick)) continue; q = s.occ.get(s.cell[q]) ?? q; }
+        // (held last time, and since then neither the field, the takers nor the junctions changed and
+        // none of the cells it waits on is free: held again, as looking it over would find - not looked over)
+        if (s.wv[q] === s.fieldVer) {
+          const b = q * 4;
+          let free = false;
+          for (let v = 0; v < 4; v += 1) { const c = s.w[b + v]; if (c < 0) break; if (!s.occ.has(c)) { free = true; break; } }
+          if (!free) {
+            s.seen[q] = tick;
+            if (s.acc[q] >= 1) { s.acc[q] = 1; s.stats.held += 1; s.stats.waited = (s.stats.waited || 0) + 1; }
+            continue;
+          }
+        }
+        s.wv[q] = -1;
         s.seen[q] = tick;
         while (s.acc[q] >= 1) {
           const here = s.cell[q], e = sinkOf(s, here, k);
@@ -1676,27 +1758,43 @@
           // step up the field if need be, so what has passed a taker is not drawn back to it but runs on
           // to those further; only at the end of its way, nothing on to go to, does it turn)
           const n = neighbours(world, s, here), dHere = s.dist[q], field = s.field[k], prev = s.prev[q];
-          let best = -1, bestD = dHere;
+          let best = -1, bestD = dHere, cut = false;
           for (let pass = 0; pass < 3; pass += 1) {
             best = -1; bestD = dHere;
-            let bestH = 0, fwd = -1, fwdD = Infinity, fwdH = 0, back = false;
+            // (ties by hash, worked out only for a tie)
+            let bestH = -1, fwd = -1, fwdD = Infinity, fwdH = -1, back = false;
             for (let t = 0; t < n; t += 1) {
               const j = nbr[t];
               if (j < 0) continue;
               const d = field.get(j);
               if (d === undefined || s.occ.has(j)) continue;
-              const h = hash3(j, tick, 0x5c);
               if (j === prev) { if (d < dHere) back = true; continue; }
-              if (d < dHere && (best < 0 || d < bestD || (d === bestD && h < bestH))) { best = j; bestD = d; bestH = h; }
-              if (d < fwdD || (d === fwdD && h < fwdH)) { fwd = j; fwdD = d; fwdH = h; }
+              if (d < dHere) {
+                if (best < 0 || d < bestD) { best = j; bestD = d; bestH = -1; }
+                else if (d === bestD) { if (bestH < 0) bestH = hash3(best, tick, 0x5c); const h = hash3(j, tick, 0x5c); if (h < bestH) { best = j; bestH = h; } }
+              }
+              if (fwd < 0 || d < fwdD) { fwd = j; fwdD = d; fwdH = -1; }
+              else if (d === fwdD) { if (fwdH < 0) fwdH = hash3(fwd, tick, 0x5c); const h = hash3(j, tick, 0x5c); if (h < fwdH) { fwd = j; fwdH = h; } }
             }
             if (best < 0 && back) { best = fwd >= 0 ? fwd : prev; bestD = fwd >= 0 ? fwdD : field.get(prev); }
             // (a taker's own cell takes it whatever it is made of - a core's place, a riser's mouth)
             if (best < 0 || sinkOf(s, best, k) || conducts(world, s, best, k)) break;
             for (let t = 0; t < n; t += 1) if (nbr[t] === best) nbr[t] = -1;
-            best = -1;
+            best = -1; cut = true;
           }
-          if (best < 0) { s.acc[q] = Math.min(s.acc[q], 1); s.stats.held += 1; break; }
+          // (held: what it waits on kept - its neighbours nearer a taker than it, every one taken (the way
+          // back among them: free, it turns), none passed over as no conductor - so it is not looked over
+          // again till one is free or the field, the takers or the junctions change: a stalled lane of
+          // thousands looked over every tick was the most of the step, WGM's lines full. Four at most)
+          if (best < 0) {
+            s.acc[q] = Math.min(s.acc[q], 1); s.stats.held += 1;
+            const b = q * 4;
+            let c = 0;
+            if (!cut) for (let t = 0; t < n && c <= 4; t += 1) { const j = nbr[t], d = field.get(j); if (d !== undefined && d < dHere) { if (c < 4) s.w[b + c] = j; c += 1; } }
+            if (cut || c > 4) s.wv[q] = -1;
+            else { if (c < 4) s.w[b + c] = -1; s.wv[q] = s.fieldVer; }
+            break;
+          }
           moveQ(s, q, best, tick);
           s.acc[q] -= 1;
           s.stats.moved += 1;
