@@ -2229,7 +2229,10 @@
       weight: { storey: 0.5, population: 1, military: 1.5, farm: 1, intake: 2, other: 1 },
       minRound: { hm: 240, sm: 8, water: 8 },                  // (the smallest round a pool takes, in cargo - a root's ore
                                                                // comes 4-12 to a unit, a lane's one)
-      ahead: 2,                                                // (a round is this many times the inflow it measured)
+      ahead: 1,                                                // (a round is this many rounds' time of the supply - over 1
+                                                               // the takers short of a cut soak it all up and the cut costs nothing)
+      measure: false,                                          // (re-size the rounds from the inflow measured - off: a cut
+                                                               // shrinks what comes in, and the rounds with it)
       backlog: 20,                                             // (units a core may hold back to feed in)
     };
     function weightOf(id, type) {
@@ -2259,7 +2262,7 @@
     // fifth or more)
     function measureRounds() {
       const T = Math.round(PW.SHARE.every * 60);
-      if (tick % T) return;
+      if (!PW.SHARE.measure || tick % T) return;
       for (const line of lines) {
         const fl = line.flowIn || { hm: 0, sm: 0, water: 0 };
         const r = line.round || (line.round = {});
