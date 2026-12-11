@@ -2201,6 +2201,49 @@
       const own = stock[side] || (stock[side] = { sm: 0, hm: 0, water: 0 });
       own[kind] = (own[kind] || 0) + amount;
     }
+    // ---- Item 22: every taker takes its share, the rest passes on (the user's rule b, 12-10) ----------
+    // A line's takers of one kind are one POOL; each taker (a core's two ports, an intake's mouth) one
+    // GROUP with a SHARE. A group with its share stops taking and the cargo runs on to the next; when
+    // every group of the pool has its share the round starts again (PS's rounds - the line's end gets
+    // its share as surely as its head). A cut stalls the round: the groups past it never fill, the
+    // sources back up, and what they could not put in is lost - a cut costs the side its income.
+    // The shares are in proportion to the takers' weights; a round is about EVERY seconds of the
+    // line's supply. Every number here is the user's to tune.
+    PW.SHARE = PW.SHARE || {
+      every: 20,                                               // (s: a stalled round restarts after this)
+      weight: { storey: 0.5, population: 1, military: 1.5, farm: 1, intake: 2, other: 1 },
+      minRound: 8,                                             // (units: the smallest round a pool takes)
+      backlog: 20,                                             // (units a core may hold back to feed in)
+    };
+    function weightOf(id, type) {
+      const W8 = PW.SHARE.weight, b = id ? (world.buildings || [])[id - 1] : null;
+      const t = (b && b.type) || type;
+      if (t === 'population') return W8.population + W8.storey * (((b && b.canvas && b.canvas.meta && b.canvas.meta.storeys) || 2) - 2);
+      return W8[t] ?? W8.other;
+    }
+    // (the line's supply of a kind, cells a second as the sources feed it: a farm's SM, a pump's water,
+    // a hopper's ore - and what the roots hand in at the line's cores)
+    function supplyOf(line, res) {
+      const lane = LANES[LANE_OF[res]];
+      let s = 0;
+      for (const c of line.cores) if (c.taps[res] === 'out' && lane.every) s += 1 / lane.every;
+      for (const r of line.risers) if (r.flow === 'out' && r.resource === res) s += r.kind === 'pump' ? 1 / LANES[LANE_OF.water].every : 15;   // (a hopper feeds a unit every 4 ticks)
+      if (res === 'hm' && PW.roots && PW.roots.rate) s += PW.roots.rate(world, line.side) || 0;
+      return s;
+    }
+    function shareOf(line, res, name, w) {
+      if (!line.shareW) line.shareW = {};
+      const sum = line.shareW[res] || 1;
+      const round = Math.max(PW.SHARE.minRound, supplyOf(line, res) * PW.SHARE.every);
+      return { group: `${line.owner}:${name}`, pool: `${line.owner}`, share: Math.max(1, Math.round(round * w / sum)), every: PW.SHARE.every };
+    }
+    // (the pool's total weight, per kind, read before the takers are registered)
+    function sumWeights(line) {
+      const sum = { hm: 0, sm: 0, water: 0 };
+      for (const core of line.cores) if (throughAt(line, core.x)) for (const res of KIND) if (core.taps[res] === 'in') sum[res] += weightOf(core.building, core.type);
+      for (const r of line.risers) if (r.flow === 'in') for (const res of KIND) sum[res] += r.main ? PW.SHARE.weight.intake : weightOf(r.building, 'military');
+      line.shareW = sum;
+    }
     // A line's junctions and taking ends, laid afresh (keyed by its owner: one drop clears the old set).
     function rewire(line) {
       if (!wave()) return;
@@ -2210,13 +2253,14 @@
       for (const [i, lane] of line.juncCells || []) orphans.push(i, lane);
       const keep = line.juncCells = [];
       C.drop(world, key);
+      sumWeights(line);
       for (const core of line.cores) {
         if (!throughAt(line, core.x)) continue;
         for (let lane = 0; lane < LANES.length; lane += 1) {
           const res = KIND[lane], cells = portCells(line, core, lane);
           C.junction(world, cells, [res], key);
           for (const i of cells) keep.push([i, lane]);
-          if (core.taps[res] === 'in') for (const i of cells) C.sink(world, i, res, arrive, key);
+          if (core.taps[res] === 'in') for (const i of cells) C.sink(world, i, res, arrive, key, shareOf(line, res, `c${core.building || core.x}`, weightOf(core.building, core.type)));
         }
       }
       for (const r of line.risers) {
@@ -2224,7 +2268,7 @@
           const path = riserPath(line, r, lane);
           C.junction(world, path, [KIND[lane]], key);
           for (const i of path) keep.push([i, lane]);
-          if (r.flow === 'in') C.sink(world, path[0], KIND[lane], arrive, key);
+          if (r.flow === 'in') C.sink(world, path[0], KIND[lane], arrive, key, shareOf(line, KIND[lane], `r${r.building || r.x}`, r.main ? PW.SHARE.weight.intake : weightOf(r.building, 'military')));
         }
       }
     }
@@ -2370,7 +2414,7 @@
         const core = line.cores.find((c) => c.building === building);
         if (core) {
           const p = core.pending || (core.pending = { hm: 0, sm: 0, water: 0 });
-          p[resource] += value;
+          p[resource] = Math.min(p[resource] + value, PW.SHARE.backlog);   // (item 22: held back past a cut, the rest is lost)
           return true;
         }
       }
