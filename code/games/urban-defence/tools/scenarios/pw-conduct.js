@@ -173,11 +173,14 @@ const Y = Math.max(20, Math.round(40 / K)), X = Math.round(W * 0.3);
   let amt = 0; C.each(world, (i, k, side, amount) => { if (i === at(X + 3, y + 12) && side === SIDE) amt = amount; });
   check(okMove && !toRock && !toTaken && found !== null && amt === 5 && whole(), `move carries a cell's cargo to a free conducting cell 12 rows off, its amount kept (${okMove}, ${amt}), and not into a cell that does not conduct (${toRock}) nor one taken (${toTaken}); nothing gained or lost (${whole()})`);
 }
-// 6d. Item 22 as the user chose it (3, 2026-12-11): a RATE a taker. Three takers along a line, each
-// earning a share of 20 over 6 s; the source putting in a little under what they earn together. An
-// intact line: every taker fed, the far one too, the source never held back for long, all that went
-// in coming out; a cut past the first: it takes only its rate, those past the cut only what was past
-// it then, the source refused; mended, every taker takes again.
+// 6d. The rate a taker, kept behind the switch (flags=SHARE_ROUNDS:0 - the rounds are the game's, the
+// user's choice 2026-12-11). Three takers along a line, each earning a share of 20 over 6 s; the
+// source putting in a little under what they earn together. An intact line: every taker fed, the far
+// one too, the source never held back for long, all that went in coming out; a cut past the first:
+// it takes only its rate, those past the cut only what was past it then, the source refused; mended,
+// every taker takes again.
+const rounds0 = PW.SHARE_ROUNDS;
+PW.SHARE_ROUNDS = false;
 {
   const kind = 'sm', y = Y + 90, L = 300, every = 6, share = 20, rate = share / every;
   line(kind, X, X + L - 1, y);
@@ -192,7 +195,7 @@ const Y = Math.max(20, Math.round(40 / K)), X = Math.round(W * 0.3);
   const f1 = feed(60 * 20);
   const g1 = [0, 1, 2].map((j) => got(j) - g0[j]), out = (g1[0] + g1[1] + g1[2]) / 20, sw = world.conduct.stats.switches - sw0;
   check(C.mode === 'rate' && g1.every((n) => n > 0) && g1[2] >= 10 && f1.refused <= f1.tried * 0.05 && out >= (60 / 7) * 0.9,
-    `shares by rate (item 22, the user's 3): three takers, ${share} each over ${every} s - an intact line feeds every one (${g1.join(', ')} in 20 s, the far one too), the source held back ${f1.refused} of ${f1.tried} times, ${out.toFixed(1)} a second coming out of ${(60 / 7).toFixed(1)} put in; ${sw} switches`);
+    `shares by rate (behind the switch): three takers, ${share} each over ${every} s - an intact line feeds every one (${g1.join(', ')} in 20 s, the far one too), the source held back ${f1.refused} of ${f1.tried} times, ${out.toFixed(1)} a second coming out of ${(60 / 7).toFixed(1)} put in; ${sw} switches`);
   const cut = at(X + 150, y);
   sets[kind].delete(cut); C.dirty(world, kind);
   let stranded = 0; mine((i, k) => { if (k === kind && ((i / W) | 0) === y && i % W >= X + 150) stranded += 1; });
@@ -208,7 +211,7 @@ const Y = Math.max(20, Math.round(40 / K)), X = Math.round(W * 0.3);
   const m1 = [0, 1, 2].map((j) => got(j) - m0[j]);
   check(m1.every((n) => n > 0) && whole(), `mended, every taker takes again (${m1.join(', ')} in 10 s); nothing gained or lost (${whole()})`);
 }
-// 6c. The rounds (PW.SHARE_ROUNDS, kept to compare): three takers along a line, a group each in one
+// 6c. The rounds (PW.SHARE_ROUNDS - the game's): three takers along a line, a group each in one
 // pool, a share of 10 a round. An intact line: each takes its share in turn, the rounds following one
 // another, the line carrying as fast as it does with no shares; a cut past the first: it fills and
 // the round stalls, those past the cut take nothing, the source is refused, and the first takes a
@@ -253,7 +256,8 @@ PW.SHARE_ROUNDS = true;
   const m1 = [0, 1, 2].map((j) => got(j) - m0[j]);
   check(m1.every((n) => n > 0) && whole(), `mended, every taker takes again (${m1.join(', ')} in 10 s); nothing gained or lost (${whole()})`);
 }
-PW.SHARE_ROUNDS = false;
+PW.SHARE_ROUNDS = rounds0;
+check(C.mode === (rounds0 ? 'rounds' : 'rate'), `the rounds are the game's: the share rule as the page has it - ${C.mode} (flags=SHARE_ROUNDS:0, the rate)`);
 // 7. What it costs - the plan's budget: the world's own lines and roots carrying under PW.PIPE_WAVE,
 // a lane of a line with cargo in it cut and mended every 10 s, at most half a millisecond a tick on
 // average. (With no lines of the world's carrying - pw-pipes' side not in - three lanes of its own

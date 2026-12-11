@@ -1303,14 +1303,15 @@
     if (opts.every > 0) p.every = opts.every;
     return g;
   }
-  // The user's choice 3, 2026-12-11 (item 22): a RATE a taker, not rounds - each group earns its share
-  // over its pool's `every`, a little at a time, into a credit held to one share; it takes while it has
-  // credit, stops at none, and takes again once it has earned back RATE_ON of a share (a few seconds:
-  // its switches - its field's mends - few). Nobody waits for anybody: a far outpost banks credit while
-  // its cargo travels, and the takers near the sources are never held shut by it; a cut line's takers
-  // before the cut take only their own rates, what was for those past it backed up at the sources.
-  // PW.SHARE_ROUNDS (flags=SHARE_ROUNDS) keeps the rounds, to compare.
+  // The ROUNDS are the game's (the user's choice, 2026-12-11, after both were measured: rounds 20 s,
+  // the supplies income 13-22% under item 15's against 25-30% by rate). Kept behind the switch, to
+  // compare - flags=SHARE_ROUNDS:0 - a RATE a taker: each group earns its share over its pool's `every`,
+  // a little at a time, into a credit held to one share; it takes while it has credit, stops at none,
+  // and takes again once it has earned back RATE_ON of a share. Nobody waits for anybody, but its rates
+  // do not follow the supply as rounds do (a round opens as soon as all are served): what the rates
+  // together fall short of it backs up at the sources.
   const RATE_ON = 0.25, RATE_EVERY = 6;   // (of a share; ticks between the credits' earning)
+  if (PW.SHARE_ROUNDS === undefined) PW.SHARE_ROUNDS = true;
   const rateMode = () => !PW.SHARE_ROUNDS;
   // (a pool's round begun again: every group of it taking from nothing - their takers in the field
   // again at once; those with no takers left gone)
