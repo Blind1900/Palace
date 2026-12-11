@@ -532,15 +532,14 @@
       PW.setLane(world, x, y, 0);
       if (wave()) orphans.push(y * W + x, v - 1);
     }
-    // (one conduit: a trunk laid through a tendril wins - the tendril's cells there given up first, as a
-    // line laid through a root always did; see PW.conduit.yieldCells)
-    function yieldAt(x, y) {
-      if (!PW.conduit || !PW.conduit.isRunOwner(PW.getOwner(world, x, y))) return;
-      PW.conduit.yieldCells(world, [y * W + x]);
-    }
+    // (one conduit: a line never lays through a tendril - the tendril keeps its cell and the line leaves it,
+    // as a line has always left a root's (M.ROOT is not terrain); PS's s3 trace: yielding them made a churn
+    // loop - every re-lay cut the tendrils grown back into its bed. PW.conduit.yieldCells stays for a
+    // deliberate case.)
+    const runCell = (x, y) => !!(PW.conduit && PW.conduit.isRunOwner(PW.getOwner(world, x, y)));
     function layCell(line, x, y, color, row, solid, through) {
       if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return false;
-      yieldAt(x, y);
+      if (runCell(x, y)) return false;
       // The bore is hollow (N17F): its inside rows are marked - bookkeeping for the line's own
       // take-up and repair; what the physics sees is the carve itself, its lanes open air (see
       // PW.PIPE_CAVITY above).
@@ -651,7 +650,6 @@
     // The trench around the bundle: a sand bed above and below (ink-dark where a tendril wraps).
     function bedCell(x, y, color) {
       if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return;
-      yieldAt(x, y);
       const id = mat[y * W + x] & ID_MASK;
       if (!terrain[id] || id === M.ORE || id === M.BEDROCK || PW.getOwner(world, x, y) || isTunnel(x, y)) return;
       PW.set(world, x, y, M.FILL, { quiet: true, lay: true });
@@ -663,7 +661,7 @@
     // real over a bare cleft, as the fittings' bore is (N83).
     function jacketCell(line, x, y, color, through) {
       if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return false;
-      yieldAt(x, y);
+      if (runCell(x, y)) return false;
       const id = mat[y * W + x] & ID_MASK;
       const own = PW.getOwner(world, x, y) === line.owner;
       if (id === M.PIPE) {
