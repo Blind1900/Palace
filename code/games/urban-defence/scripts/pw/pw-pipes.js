@@ -123,6 +123,7 @@
     // wiped during this call) instead of being left for the crews - on an adopted town's long
     // line the churn outran the starved crews and the breaks froze (the adoption-era pool).
     let pendingHeals = [];
+    const teePin = new Map();   // (a tee's op id -> the column it stands in, for good)
     function releaseBuilding(side, building) {
       removeSpans(building);
       // (N75: a side may hold several lines until they merge - the release walks them all,
@@ -138,8 +139,11 @@
         // N81: the building's risers go WITH its cores - a pit riser left standing is a
         // plugged ghost mouth every later packet jams behind. Cargo climbing the dead
         // shaft spills into the works; cargo bound for it in-lane re-routes next step.
+        // (a TEE stays: it is the conduit's own fitting, not the building's - a level-up lets the building
+        // go and seats it again, and its tendril must not lose the trunk meanwhile; the building dead,
+        // its tendril dies back by the growers' rule and the tee carries nothing)
         const dead = [];
-        line.risers = line.risers.filter((r) => { if (r.building === building) { dead.push(r); return false; } return true; });
+        line.risers = line.risers.filter((r) => { if (r.building === building && r.kind !== 'tee') { dead.push(r); return false; } return true; });
         if (dead.length) {
           for (const p of line.packets) {
             if (p.done || !p.dst || !dead.includes(p.dst.riser)) continue;
@@ -808,7 +812,16 @@
       }
     }
     function layRiser(line, anchor) {
-      if (anchor.kind !== 'core') {
+      // (a tee keeps the column it was first laid in - its tendril's first step is under its mouth there,
+      // so a re-lay never walks it off sideways, nor feeds it from the side)
+      const pin = anchor.kind === 'tee' ? teePin.get(anchor.op) : undefined;
+      if (pin !== undefined) anchor = { ...anchor, x: pin, fedFrom: undefined };
+      else if (anchor.kind === 'tee') {
+        let xt = teeClear(line, anchor.x, anchor);
+        for (const t of world.roadTunnels || []) if (xt >= t.a - 2 && xt <= t.b + 2) { xt = (xt - t.a < t.b - xt) ? t.a - 4 : t.b + 4; break; }
+        teePin.set(anchor.op, xt);
+        anchor = { ...anchor, x: xt };
+      } else if (anchor.kind !== 'core') {
         let xt = teeClear(line, anchor.x, anchor);
         // (no riser down a road tunnel's bore: on seed 11 the one column a tower's riser
         // wanted was the b mouth itself - the through-line lays under the bed, but a riser
@@ -821,6 +834,9 @@
         if (xt !== anchor.x) { layFeeder(line, anchor.x, xt, anchor.y, anchor.flow === 'out' ? anchor.resource : null); anchor = { ...anchor, x: xt, fedFrom: anchor.x }; }
       }
       const lineY = line.ys[Math.max(0, Math.min(line.ys.length - 1, anchor.x - line.x0))];
+      // (a tee hangs UNDER the trunk, its drop read at the column it stands in - shifted clear of a
+      // fitting, or the line laid deeper since, it is never turned round into a riser from above)
+      if (anchor.kind === 'tee' && anchor.y < lineY + BORE + Li(3)) anchor = { ...anchor, y: lineY + BORE - 1 + (anchor.drop || Li(10)) };
       const yA = Math.min(anchor.y, lineY), yB = Math.max(anchor.y, lineY + BORE - 1);
       // N83: the run's own band (jacket to jacket) passes straight through the tee - laid over
       // it, the solid riser walled every lane of the trunk for seven columns. The riser stops
@@ -923,9 +939,33 @@
           if (wroteAny && world.stability && world.stability.disturb) world.stability.disturb(Math.max(2, eL.x), Math.max(2, by0), Math.min(W - 3, eR.x), Math.min(world.height - 3, by1));
         }
       }
-      return { x: anchor.x, y0: yA, y1: yB, anchorY: anchor.y, flow: anchor.flow, kind: anchor.kind, resource: anchor.resource, main: anchor.main,
+      const riser = { x: anchor.x, y0: yA, y1: yB, anchorY: anchor.y, flow: anchor.flow, kind: anchor.kind, resource: anchor.resource, main: anchor.main,
         tTop: lineY - 9, tBot: lineY + BORE + 9,   // (the T-piece and valve hardware live in this band)
         building: anchor.building, op: anchor.op, fedFrom: anchor.fedFrom, occ: new Uint8Array(yB - yA + 1), timer: 0, pending: 0 };
+      if (anchor.kind === 'tee') openMouth(line, riser);
+      return riser;
+    }
+    // (a tee's mouth - the one conduit: its lane's column opened on through the riser's end, the cap and
+    // flange and any casing of the line's own under it, as far as the first cell that is not the line's;
+    // the riser ends there and its junction runs on to it. Here, so every re-lay of the riser - a moved
+    // line, a heal - opens it again; the cell under it is the tendril's first step, bore to bore)
+    function openMouth(line, r) {
+      const lane = LANE_OF[r.resource];
+      if (lane === undefined) return;
+      const cx = r.x - HALF + LANES[lane].row;
+      for (let y = r.y1, n = 0; n < Li(12) && y < H - 3; y += 1, n += 1) {
+        if (y > r.y1 && PW.getOwner(world, cx, y) !== line.owner) break;
+        PW.set(world, cx, y, M.AIR, { quiet: true, lay: true });
+        PW.setOwner(world, cx, y, line.owner);
+        PW.setFlag(world, cx, y, FLAG.HOLLOW);
+        PW.setLane(world, cx, y, lane + 1);
+        PW.setLayer(world, 'back', cx, y, rgb(LANES[lane].channel));
+        PW.setLayer(world, 'paint', cx, y, 0);
+        r.y1 = y;
+      }
+      r.occ = new Uint8Array(r.y1 - r.y0 + 1);
+      r.mouth = r.y1 * W + cx;
+      line.rewireQ = true;
     }
     // The run's underground ends are closed with a bolted blind flange, its outer face domed -
     // a cap the eye reads as BUILT shut, not as the pipe cut off mid-ground (N37).
@@ -2212,7 +2252,7 @@
         snapToCores(fresh, x0, line.cores);
         extendTo(line, x0, x1, (c) => fresh[c - x0]);
       }
-      line.risers.push(layRiser(line, { x, y: op.riser.y, flow: 'out', kind: op.kind || 'mining', resource: op.resource || 'hm', op: op.id, building: op.building || 0 }));
+      line.risers.push(layRiser(line, { x, y: op.riser.y, flow: 'out', kind: op.kind || 'mining', resource: op.resource || 'hm', op: op.id, building: op.building || 0, drop: op.drop }));
       for (const side of grow) capEnd(line, side);
       refreshLanes(line);   // N162: its resource's lane opens to where it is taken
       return true;
@@ -2226,23 +2266,17 @@
       const line = lineNear(side, x);
       if (!line) return null;
       const cx = Math.max(line.x0 + Li(8), Math.min(line.x1 - Li(8), x));
-      const y = line.ys[cx - line.x0] + BORE + drop;
-      if (!attach({ side, riser: { x: cx, y }, id: `tee-${building}-${resource}-${cx}`, kind: 'tee', resource, building })) return null;
-      const r = line.risers[line.risers.length - 1];
-      const lane = LANE_OF[resource];
-      // (the riser's mouth opened through its cap: its lane runs one cell on, out of the casing, and the
-      // tendril's first step is laid under that - bore to bore, the conduit one continuous thing)
-      const cxl = r.x - HALF + LANES[lane].row, my = r.y1 + 1;
-      PW.set(world, cxl, my, M.AIR, { quiet: true, lay: true });
-      PW.setOwner(world, cxl, my, line.owner);
-      PW.setFlag(world, cxl, my, FLAG.HOLLOW);
-      PW.setLane(world, cxl, my, lane + 1);
-      PW.setLayer(world, 'back', cxl, my, rgb(LANES[lane].channel));
-      PW.setLayer(world, 'paint', cxl, my, 0);
-      r.y1 = my; r.occ = new Uint8Array(r.y1 - r.y0 + 1);
-      line.rewireQ = true;
-      const mouth = my * W + cxl;
-      return { cell: mouth + W, riser: r, line, mouth };
+      const y = line.ys[cx - line.x0] + BORE + drop, id = `tee-${building}-${resource}-${cx}`;
+      // (one tee a building and kind at a place: asked again - a tendril sprouting anew - the same one)
+      let r = line.risers.find((q) => q.kind === 'tee' && q.op === id);
+      if (!r) {
+        if (!attach({ side, riser: { x: cx, y }, id, kind: 'tee', resource, building, drop })) return null;
+        r = line.risers[line.risers.length - 1];
+      }
+      // (its mouth is opened by layRiser - openMouth - through the cap and casing; the tendril's first
+      // step is laid under it, bore to bore, the conduit one continuous thing)
+      if (r.mouth === undefined) return null;
+      return { cell: r.mouth + W, riser: r, line, mouth: r.mouth };
     }
     // N136: a farm's well - the same pipe stood on end, down from the side's line to an underground
     // lake's roof, a pump riser: water comes up it at the lake pump's rate (metered: no cell moves).

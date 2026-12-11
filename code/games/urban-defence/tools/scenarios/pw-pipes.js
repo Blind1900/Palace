@@ -147,8 +147,8 @@ check(notches <= runs * 0.01, `the bundle runs in smooth curves (${notches} notc
 const stocked = () => ['left', 'right'].every((side) => { const st = (world.stock || {})[side] || {}; return st.water > 0 && st.sm > 0 && st.hm > 0; });
 for (let t = 0; t < 12 && !stocked(); t += 1) pwApp.stepWorld(60 * 5);
 // (retired: the mines are gone and nothing feeds HM until the roots land - ore is asked for only
-// while a source stands on some line)
-const hmSource = pipes.lines.some((l) => l.cores.some((c) => c.taps && c.taps.hm === 'out') || l.risers.some((r) => r && r.flow !== 'in' && r.resource === 'hm'));
+// while a source stands on some line; a tee is no source of its own - its ore is the tendril's, the roots')
+const hmSource = pipes.lines.some((l) => l.cores.some((c) => c.taps && c.taps.hm === 'out') || l.risers.some((r) => r && r.flow !== 'in' && r.resource === 'hm' && r.kind !== 'tee'));
 for (const side of ['left', 'right']) {
   const stock = (world.stock || {})[side] || {};
   check(stock.water > 0 && stock.sm > 0 && (!hmSource || stock.hm > 0), `${side}: water, SM${hmSource ? ' and ore' : ''} arrive through the bundle (${JSON.stringify(stock)}${hmSource ? '' : '; ore awaits the roots'})`);
