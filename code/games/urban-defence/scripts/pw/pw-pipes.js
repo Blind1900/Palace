@@ -2234,7 +2234,7 @@
                                                                // comes 4-12 to a unit, a lane's one)
       ahead: 1,                                                // (a round is this many rounds' time of the supply - over 1
                                                                // the takers short of a cut soak it all up and the cut costs nothing)
-      smValue: 1.2,                                            // (BALANCE: a delivered SM unit's worth in the purse - the user's, 12-11)
+      smValue: 1.14,                                           // (BALANCE: a delivered SM unit's worth in the purse - the user's, 12-11)
       farm: 1,                                                 // (a farm's SM under the share rule - the user's rebalance, 12-11)
       measure: false,                                          // (re-size the rounds from the inflow measured - off: a cut
                                                                // shrinks what comes in, and the rounds with it)
