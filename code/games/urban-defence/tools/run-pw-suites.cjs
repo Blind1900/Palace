@@ -20,6 +20,7 @@ const SUITES = [
   { name: 'pw-slopes', params: 'gallery=slopes' }, { name: 'pw-mirror', params: 'gallery=mirror' }, { name: 'pw-pipe-cavity', params: 'det=1' }, { name: 'pw-tank', params: 'det=1' }, { name: 'pw-bore', params: 'det=1' }, { name: 'pw-core-life', params: 'det=1' }, { name: 'pw-shots', params: 'det=1' }, { name: 'pw-troops', params: 'det=1' }, { name: 'pw-jets', params: 'det=1' }, { name: 'pw-defence', params: 'det=1' }, { name: 'pw-mechs', params: 'det=1' },
   // pw-core-attached (N80) joins once the underbody-ownership slice closes its six catalogued cuts
   { name: 'pw-pipe-flow', params: 'det=1' },       // N81: bends swept, no level change blocks the flow
+  { name: 'pw-pipe-shares', params: 'det=1' },     // item 22: every taker takes its share, the rest runs on; a cut costs income
   { name: 'pw-pipe-lanes', params: 'det=1' },      // N83/N84: every lane unbroken end to end; the casing's jacket
   { name: 'pw-refound', params: 'det=1' },         // N86/N87: 50 clear, down at the rise's pace, the bed re-laid at the surface
   { name: 'pw-heap-rebuild', params: 'det=1' },    // N100: no work till the wreck rests; the heap eaten two to one, the tower down with it

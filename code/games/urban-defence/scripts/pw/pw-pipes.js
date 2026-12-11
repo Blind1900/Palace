@@ -2195,8 +2195,11 @@
     // A core's port cell for a lane, either side of its bed.
     const portCells = (line, core, lane) => ports(core).map((px) => cellIx(px, rowOf(line, px, lane)));
     // Cargo counted in where it arrives - the side's stock, as the packets' deliver().
+    const takerAt = new Map();   // (a taking cell -> its taker's name, for the per-taker count - item 22)
     function arrive(w, side, kind, i, amount = 1) {
       stats.delivered[kind] = (stats.delivered[kind] || 0) + amount;
+      const who = takerAt.get(i);
+      if (who) { const t = stats.byTaker || (stats.byTaker = {}); t[who] = (t[who] || 0) + amount; }
       const stock = world.stock || (world.stock = {});
       const own = stock[side] || (stock[side] = { sm: 0, hm: 0, water: 0 });
       own[kind] = (own[kind] || 0) + amount;
@@ -2231,7 +2234,8 @@
       if (res === 'hm' && PW.roots && PW.roots.rate) s += PW.roots.rate(world, line.side) || 0;
       return s;
     }
-    function shareOf(line, res, name, w) {
+    function shareOf(line, res, name, w, cells) {
+      for (const i of cells || []) takerAt.set(i, `${line.owner}:${name}:${res}`);
       if (!line.shareW) line.shareW = {};
       const sum = line.shareW[res] || 1;
       const round = Math.max(PW.SHARE.minRound, supplyOf(line, res) * PW.SHARE.every);
@@ -2260,7 +2264,7 @@
           const res = KIND[lane], cells = portCells(line, core, lane);
           C.junction(world, cells, [res], key);
           for (const i of cells) keep.push([i, lane]);
-          if (core.taps[res] === 'in') for (const i of cells) C.sink(world, i, res, arrive, key, shareOf(line, res, `c${core.building || core.x}`, weightOf(core.building, core.type)));
+          if (core.taps[res] === 'in') for (const i of cells) C.sink(world, i, res, arrive, key, shareOf(line, res, `c${core.building || core.x}`, weightOf(core.building, core.type), cells));
         }
       }
       for (const r of line.risers) {
@@ -2268,7 +2272,7 @@
           const path = riserPath(line, r, lane);
           C.junction(world, path, [KIND[lane]], key);
           for (const i of path) keep.push([i, lane]);
-          if (r.flow === 'in') C.sink(world, path[0], KIND[lane], arrive, key, shareOf(line, KIND[lane], `r${r.building || r.x}`, r.main ? PW.SHARE.weight.intake : weightOf(r.building, 'military')));
+          if (r.flow === 'in') C.sink(world, path[0], KIND[lane], arrive, key, shareOf(line, KIND[lane], `r${r.building || r.x}`, r.main ? PW.SHARE.weight.intake : weightOf(r.building, 'military'), [path[0]]));
         }
       }
     }

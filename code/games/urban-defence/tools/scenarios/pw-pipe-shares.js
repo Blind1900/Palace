@@ -1,0 +1,53 @@
+// Item 22 (the user's rule b, 2026-12-10/11): every taker on a line takes only its SHARE and the rest
+// passes on - so the cargo runs the whole line, and a cut costs the side what it stops reaching.
+//  1. SPREAD: over two rounds, every water taker on a carrying line gets water (under item 15's
+//     nearest-taker routing only the first took any).
+//  2. CUT: the trunk cut between the pump and its far takers stalls the round - the side's water
+//     income falls while it is open; mended, it comes back; what was held back is not refunded.
+// --page=pixel-world.html --params=det=1&seed=N
+const { world } = pwApp;
+const checks = [];
+const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
+const K = (PW.SCALE && PW.SCALE.k) || 1;
+const sci = (n) => (K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / K)));
+const P = world.pipes, S = PW.SHARE;
+check(!!(PW.PIPE_WAVE && S), `the share rule is on (wave ${!!PW.PIPE_WAVE}, PW.SHARE ${!!S})`);
+if (!(PW.PIPE_WAVE && S)) return { checks };
+if (PW.RETIRED) for (const s of ['left', 'right', 'neutral']) { if (world.stock && world.stock[s]) world.stock[s].hm = (world.stock[s].hm || 0) + 500; }
+const secs = (n) => { for (let t = 0; t < n; t += 1) pwApp.stepWorld(60); };
+const water = (side) => ((world.stock || {})[side] || {}).water || 0;
+secs(30);
+
+// 1. Spread: the left line's water takers (in-tap cores and in-risers), each counted where it takes
+const line = P.lines.find((l) => l.side === 'left' && l.risers.some((r) => r.kind === 'pump'));
+check(!!line, `a line with a pump stands (${line ? `#${line.id} ${line.x0}..${line.x1}` : 'none'})`);
+if (!line) return { checks };
+const takers = [...line.cores.filter((c) => c.taps.water === 'in').map((c) => `${line.owner}:c${c.building || c.x}:water`),
+  ...line.risers.filter((r) => r.flow === 'in').map((r) => `${line.owner}:r${r.building || r.x}:water`)];
+const got0 = { ...(P.stats.byTaker || {}) };
+secs(Math.round(S.every * 2.5));
+const got = takers.map((t) => ((P.stats.byTaker || {})[t] || 0) - (got0[t] || 0));
+const fed = got.filter((n) => n > 0).length;
+check(takers.length >= 2 && fed === takers.length, `the water runs the whole line: ${fed} of ${takers.length} takers got some in ${Math.round(S.every * 2.5)} s (${got.join(', ')})`);
+
+// 2. Cut: between the pump and the farthest water taker beyond the nearest
+const pump = line.risers.find((r) => r.kind === 'pump');
+const far = line.cores.filter((c) => c.taps.water === 'in').sort((a, b) => Math.abs(b.x - pump.x) - Math.abs(a.x - pump.x));
+const near = far[far.length - 1];
+let cutX = Math.round((near.x + far[0].x) / 2);
+while (line.risers.some((r) => Math.abs(cutX - r.x) <= sci(12) + 10) || line.cores.some((c) => Math.abs(cutX - c.x) <= sci(30))) cutX += Math.sign(far[0].x - pump.x) * sci(4);
+const rate = (n) => { const w0 = water('left'); secs(n); return (water('left') - w0) / n; };
+const before = rate(40);
+const cutY = line.ys[cutX - line.x0] + (P.BORE >> 1);
+pwApp.explode(cutX, cutY, sci(12), 1);
+pwApp.explode(cutX, cutY + sci(7), sci(12), 1);
+pwApp.stepWorld(10);
+const cut = [...line.broken].some(Boolean);
+const during = rate(40);
+check(cut && during < before * 0.85, `a cut past the first taker costs water income (${before.toFixed(1)}/s before, ${during.toFixed(1)}/s while cut at ${cutX})`);
+for (let s = 0; s < 60 && [...line.broken].some(Boolean); s += 1) secs(1);
+check(![...line.broken].some(Boolean), `the cut is mended (${P.stats.repaired} cells)`);
+secs(S.every);
+const after = rate(40);
+check(after > during * 1.1 && after > before * 0.8, `mended, the income comes back (${after.toFixed(1)}/s)`);
+return { checks };
