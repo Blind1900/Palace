@@ -1,0 +1,132 @@
+'use strict';
+// One conduit (the user's, 2026-12-11: "pipes and roots MERGED as ONE THING, not two designs").
+// The supply trunk is the conduit's thick end; a root - a TENDRIL now - its thin, branching, ore-seeking
+// end, built the same way: a conducting core cell (the bore: open, HOLLOW, its LANE field the cargo's
+// kind, the lane's colour behind it) inside a ring of the pipe's own casing. Same material, same
+// conductor, same look; one lane, not three.
+//
+// A RUN is an ordered list of bore cells (8-connected steps) and a width - what a tendril is. The
+// trunk keeps its columns (pw-pipes) for now; the stamp here is the shared cross-section the growth
+// (PS's pw-growth / pw-roots) lays a step at a time. Behind PW.CONDUIT until the flip.
+//
+// API (agreed with PS, board/ITEM-CONDUIT-REVIEW-ps.md):
+//   PW.conduit.run({ kind, side, width }) -> a run { id, owner, kind, side, width, steps: [] }
+//   PW.conduit.stampStep(world, run, x, y, ok?) -> the ground cost of the step (its bore cell's), or 0
+//       when the bore cannot be laid there; `ok(x, y)` may refuse a cell (the grower's own keep-outs)
+//   PW.conduit.cutStep(world, run, k) -> true when step k's bore is lost (not open bore of the run any
+//       more, or its LANE gone) - a ring breach alone is no cut (PS: as hard to cut as a root today)
+//   PW.conduit.removeStep(world, run, k) -> the cells taken (for PW.conduct.dirty) - die-back order:
+//       the bore first (its LANE off, so the substrate hands its cargo on or spills it; filled with
+//       loose stone, no 1-cell tunnel left), then the casing no other live bore of the run touches
+//   PW.conduit.ownerOf(i) -> the run a cell belongs to, or null
+(() => {
+  const PW = window.PW;
+  const { M, FLAG } = PW;
+  const ID_MASK = 63;
+  const OWNER_BASE = 63000;   // (owners are 16-bit: lines 60000+, runs 63000+ - every system reads 60000+ as
+                              // the conduit's; buildings under 50000)
+  const KINDS = ['hm', 'sm', 'water'];
+  // (the pipe's own palette - pw-pipes' casing and lanes - so a tendril reads as the pipe's thin end)
+  const CASING = [[52, 58, 68], [74, 92, 106], [48, 54, 66]];
+  const JACKET = [140, 160, 174];
+  const LANE = { hm: [[84, 52, 148], [127, 71, 167]], sm: [[38, 136, 70], [58, 170, 96]], water: [[30, 128, 168], [52, 160, 200]] };
+  const rgb = (c) => PW.abgr(c[0] | 0, c[1] | 0, c[2] | 0);
+  if (PW.CONDUIT === undefined) PW.CONDUIT = false;
+  let seq = 0;
+  const byOwner = new Map();
+  function run({ kind = 'hm', side = null, width = 1 } = {}) {
+    seq += 1;
+    const r = { id: seq, owner: OWNER_BASE + seq, kind, side, width, steps: [], stepAt: new Map() };
+    byOwner.set(r.owner, r);
+    return r;
+  }
+  const ownerOf = (world, i) => byOwner.get(PW.getOwner(world, i % world.width, (i / world.width) | 0)) || null;
+  // (a cell the conduit may take: open ground or open space under the ground line - never a building's,
+  // a line's or another run's, never water, never a tunnel or road)
+  function free(world, x, y) {
+    if (x < 2 || y < 2 || x >= world.width - 2 || y >= world.height - 2) return false;
+    const o = PW.getOwner(world, x, y);
+    if (o) return false;
+    const id = PW.get(world, x, y) & ID_MASK;
+    if (id === M.WATER || id === M.CORE || id === M.BEDROCK) return false;
+    if (PW.getFlags(world, x, y) & (FLAG.TUNNEL | FLAG.ROAD | FLAG.HOLLOW)) return false;
+    return !!(PW.mat.terrain[id] || PW.mat.open[id] || id === M.ROOT);
+  }
+  // (the ground cost of a cell - stone harder than soil, as the roots' own costOf)
+  const costOf = (world, x, y) => {
+    const id = PW.get(world, x, y) & ID_MASK;
+    return id === M.STONE || id === M.GRAVEL || id === M.ORE ? 2.5 : 1;
+  };
+  function stampStep(world, r, x, y, ok) {
+    const W = world.width, i = y * W + x;
+    if (r.stepAt.has(i)) return 1;
+    const own = PW.getOwner(world, x, y) === r.owner;   // (its own casing: the bore takes it over)
+    if ((!own && !free(world, x, y)) || (ok && !ok(x, y))) return 0;
+    const cost = costOf(world, x, y);
+    // the bore: open, HOLLOW, the cargo's kind in its LANE field, the lane's colour behind it
+    PW.set(world, x, y, M.AIR, { quiet: true, lay: true });
+    PW.setOwner(world, x, y, r.owner);
+    PW.setFlag(world, x, y, FLAG.HOLLOW);
+    PW.setLane(world, x, y, KINDS.indexOf(r.kind) + 1);
+    PW.setLayer(world, 'back', x, y, rgb(LANE[r.kind][(x + y) & 1]));
+    PW.setLayer(world, 'paint', x, y, 0);
+    PW.setLayer(world, 'deco', x, y, 0);
+    r.stepAt.set(i, r.steps.length);
+    r.steps.push(i);
+    // the casing ring - all eight round it, every step, so a diagonal step closes too (two runs never
+    // meet corner to corner); ore stands as its own casing (a root grips the body, never wastes it)
+    for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
+      if (!dx && !dy) continue;
+      const cx = x + dx, cy = y + dy, j = cy * W + cx;
+      if (r.stepAt.has(j)) continue;
+      const o = PW.getOwner(world, cx, cy);
+      if (o === r.owner) continue;   // (already its casing)
+      if (!free(world, cx, cy)) continue;
+      const id = PW.get(world, cx, cy) & ID_MASK;
+      if (id === M.ORE) continue;
+      PW.set(world, cx, cy, M.PIPE, { quiet: true, lay: true });
+      PW.setOwner(world, cx, cy, r.owner);
+      const edge = dy < 0 || dx < 0;
+      PW.setLayer(world, 'paint', cx, cy, rgb(edge ? JACKET : CASING[(cx * 3 + cy) % 3]));
+    }
+    return cost;
+  }
+  function cutStep(world, r, k) {
+    const i = r.steps[k];
+    if (i === undefined || i < 0) return true;
+    const x = i % world.width, y = (i / world.width) | 0;
+    const id = PW.get(world, x, y) & ID_MASK;
+    return !PW.mat.open[id] || PW.getOwner(world, x, y) !== r.owner || PW.laneAt(world, x, y) !== KINDS.indexOf(r.kind) + 1;
+  }
+  function removeStep(world, r, k) {
+    const W = world.width, i = r.steps[k];
+    if (i === undefined || i < 0) return [];
+    const x = i % W, y = (i / W) | 0, out = [];
+    // the bore first: its LANE off - the substrate hands what it holds on, or spills it - then filled
+    if (PW.getOwner(world, x, y) === r.owner) {
+      PW.setLane(world, x, y, 0);
+      PW.setFlag(world, x, y, FLAG.HOLLOW, false);
+      PW.setLayer(world, 'back', x, y, 0);
+      PW.setOwner(world, x, y, 0);
+      if (PW.mat.open[PW.get(world, x, y) & ID_MASK]) PW.set(world, x, y, M.LOOSE_STONE, { quiet: true });
+      out.push(i);
+    }
+    r.stepAt.delete(i);
+    r.steps[k] = -1;
+    // then the casing no other live bore of the run touches
+    for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
+      if (!dx && !dy) continue;
+      const cx = x + dx, cy = y + dy;
+      if (PW.getOwner(world, cx, cy) !== r.owner || r.stepAt.has(cy * W + cx)) continue;
+      let held = false;
+      for (let ey = -1; ey <= 1 && !held; ey += 1) for (let ex = -1; ex <= 1 && !held; ex += 1) if (r.stepAt.has((cy + ey) * W + cx + ex)) held = true;
+      if (held) continue;
+      PW.setOwner(world, cx, cy, 0);
+      PW.setLayer(world, 'paint', cx, cy, 0);
+      if ((PW.get(world, cx, cy) & ID_MASK) === M.PIPE) PW.set(world, cx, cy, M.LOOSE_STONE, { quiet: true });
+      out.push(cy * W + cx);
+    }
+    return out;
+  }
+  PW.conduit = { run, stampStep, cutStep, removeStep, ownerOf, OWNER_BASE, KINDS };
+})();
