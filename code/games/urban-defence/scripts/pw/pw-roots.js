@@ -73,7 +73,7 @@
     const CLEAR_RT = (PW.roadTunnels && PW.roadTunnels.CLEAR) || sci(96);
     const systems = [];              // one a capital (ore) or a dry farm (water): its core, its cells, its tips
     const grips = new Map();         // ore body or lake -> tips gripping it
-    const stats = { systems: 0, cells: 0, tips: 0, gripping: 0, harvested: 0, hm: 0, died: 0, cuts: 0, regrown: 0, waiting: 0, relinks: 0, steps: 0, farms: 0, watered: 0, drunk: 0, metered: 0, water: 0, gated: 0, hmIn: 0, waterIn: 0, spilled: 0, put: 0 };
+    const stats = { systems: 0, cells: 0, tips: 0, gripping: 0, harvested: 0, hm: 0, died: 0, cuts: 0, regrown: 0, waiting: 0, relinks: 0, steps: 0, farms: 0, watered: 0, drunk: 0, metered: 0, water: 0, gated: 0, hmIn: 0, waterIn: 0, spilled: 0, put: 0, lost: 0 };
     let gen = 0;
     // Item 15 (the user's, 2026-12-10: roots, pipes and highways one system, run by conductivity):
     // under PW.PIPE_WAVE a root is a conductor - an ore root's cells carry HM, a water root's water -
@@ -162,21 +162,85 @@
       const f = PW.getFlags(world, x, y);
       if (f & (PW.FLAG.TUNNEL | (PW.FLAG.HOLLOW || 0))) return false;
       // (nor into a road tunnel's clearance - a root there would wall the army's way: WGM's)
+      if (inRoadClear(x, y)) return false;
+      return y >= world.groundTop[x] + COVER;
+    };
+    const inRoadClear = (x, y) => {
       for (const rt of world.roadTunnels || []) {
         if (x < rt.a || x > rt.b || !rt.floorAt) continue;
         const fl = rt.floorAt(x);
-        if (y >= fl - CLEAR_RT && y <= fl + NEAR) return false;
+        if (y >= fl - CLEAR_RT && y <= fl + NEAR) return true;
       }
-      return y >= world.groundTop[x] + COVER;
+      return false;
     };
     const costOf = (x, y) => (hardness[mat[y * W + x] & ID_MASK] >= HARD ? HARD_COST : 1);
+    // One conduit (the user's, 2026-12-11: "pipes and roots merged as one thing, not two separate
+    // designs" - PW.CONDUIT, WGM's pw-conduit): a root is a tendril, the conduit's thin end - a bore of
+    // its kind's lane in a ring of the pipe's casing, laid a step at a time by WGM's stampStep where the
+    // root laid M.ROOT. Its steering, its grip and its dying back are the root's; its cells
+    // (sys.cells) are its bores. Read as a system is made: a system keeps what it was made as.
+    const conduitOn = () => !!(PW.CONDUIT && PW.conduit && PW.conduit.stampStep);
+    const FLAG_HOLLOW = PW.FLAG.HOLLOW || 0;
+    // (a tendril's bore keeps a cell clear of what its ring may not close over - a tunnel, another
+    // bore (two lanes of a kind corner to corner would be one), water (it would run into the bore), a
+    // road tunnel's clearance - and its ring's top row COVER under the ground; ore beside it is its
+    // casing there)
+    const ringOK = (sys, x, y) => {
+      for (const [dx, dy] of DIRS) {
+        const xx = x + dx, yy = y + dy, j = yy * W + xx;
+        if (sys.cells.has(j)) continue;
+        if (PW.getFlags(world, xx, yy) & (PW.FLAG.TUNNEL | FLAG_HOLLOW)) return false;
+        if ((mat[j] & ID_MASK) === M.WATER || inRoadClear(xx, yy)) return false;
+        if (yy < world.groundTop[xx] + COVER) return false;
+      }
+      return true;
+    };
+    // (a cell of its own casing - the ring laid round its last step, where its next step goes)
+    const ownCasing = (sys, x, y) => (mat[y * W + x] & ID_MASK) === M.PIPE && PW.getOwner(world, x, y) === sys.run.owner && !sys.cells.has(y * W + x);
+    const boreOK = (sys, x, y) => (growable(x, y) || ownCasing(sys, x, y)) && ringOK(sys, x, y);
+    // (a tendril's step: its bore - and the ring round it - laid, and the conductor told. Its cost the
+    // ground the bore took, as a root's - the ground under its own casing as it was before the ring
+    // took it, remembered as the ring is laid: a tendril is as slow through stone as a root. 0: refused)
+    function stampAt(sys, x, y) {
+      const i = y * W + x;
+      if (sys.cells.has(i)) return 1;
+      const cost = sys.under.get(i) ?? costOf(x, y);
+      const ring = [];
+      for (const [dx, dy] of DIRS) { const j = i + dy * W + dx; if (!sys.under.has(j) && PW.getOwner(world, x + dx, y + dy) === 0) ring.push(j, costOf(x + dx, y + dy)); }
+      if (!PW.conduit.stampStep(world, sys.run, x, y)) return 0;
+      for (let k = 0; k < ring.length; k += 2) if ((mat[ring[k]] & ID_MASK) === M.PIPE) sys.under.set(ring[k], ring[k + 1]);
+      sys.under.delete(i);
+      sys.cells.add(i);
+      cellSys.set(i, sys);
+      if (wave()) PW.conduct.grew(world, [i], conductKind(sys));
+      return cost;
+    }
+    // (a bore lost - blown away, filled, its lane gone: WGM's cutStep; and a step taken up - its bore's
+    // lane off (the conductor hands what is in it on, or spills it), the bore filled, the casing no
+    // other bore of it holds: removeStep - the conductor mended where they were)
+    const boreLost = (sys, i) => { const k = sys.run.stepAt.get(i); return k === undefined || PW.conduit.cutStep(world, sys.run, k); };
+    function unlay(sys, i) {
+      const k = sys.run.stepAt.get(i);
+      if (k === undefined) return;
+      const x = i % W, y = (i / W) | 0;
+      if (PW.laneAt(world, x, y) === PW.conduit.KINDS.indexOf(sys.run.kind) + 1) PW.setLane(world, x, y, 0);
+      const gone = PW.conduit.removeStep(world, sys.run, k);
+      sys.body.delete(i);
+      for (const c of gone) sys.under.delete(c);
+      if (wave()) PW.conduct.dirty(world, conductKind(sys), gone.includes(i) ? gone : [i, ...gone]);
+    }
+    function runFor(sys) {
+      if (!sys.run) { sys.run = PW.conduit.run({ kind: conductKind(sys), side: sys.side, width: 1 }); sys.body = new Set(); sys.under = new Map(); }
+      return sys.run;
+    }
     // (where a tip may step: ground it may take, or its own root - a root is laid three across about
     // its tip, so the cells round the tip are root already. What a step costs is the ground it lays
     // anew: see lay)
-    const stepOK = (sys, x, y) => growable(x, y) || sys.cells.has(y * W + x);
+    const stepOK = (sys, x, y) => (sys.run ? boreOK(sys, x, y) : growable(x, y)) || sys.cells.has(y * W + x);
     // (lay the root's cells: three across, about the centre cell - HALF either side - only into ground it
     // may take. Its cost: the hardest ground it took - a cell's growth if it took none)
     function lay(sys, cx, cy) {
+      if (sys.run) return boreOK(sys, cx, cy) || sys.cells.has(cy * W + cx) ? stampAt(sys, cx, cy) : 0;
       let cost = 1;
       const laid = wave() ? [] : null;
       for (let dy = -HALF; dy <= HALF; dy += 1) for (let dx = -HALF; dx <= HALF; dx += 1) {
@@ -321,11 +385,17 @@
         if (!o) continue;
         const [ox, oy] = o;
         const sys = { kind: 'ore', city, side: city.faction || 'neutral', ox, oy, cells: new Set(), tips: [], budget: 0, dying: [], dyingSet: new Set(), owed: [], life: new Map(), lastCheck: world.tick || 0, linkSince: -1 };
-        systems.push(sys);
-        lay(sys, ox, oy);
-        const tip = newTip(sys, ox, oy, null);
-        tip.neck = NECK;
+        start(sys);
       }
+    }
+    // (a new system: its first cell and its first tip, down its neck - a tendril's run made, its first
+    // bore the first cell under its origin its ring may close round)
+    function start(sys) {
+      systems.push(sys);
+      if (conduitOn()) { runFor(sys); for (let k = 0; k < DOWN && !boreOK(sys, sys.ox, sys.oy); k += 1) sys.oy += 1; }
+      lay(sys, sys.ox, sys.oy);
+      const tip = newTip(sys, sys.ox, sys.oy, null);
+      tip.neck = NECK;
     }
     // (the farms with no water in reach - WGM's stepWells found none: no lake by it, no aquifer under it
     // - one system of water roots each, from under its core)
@@ -340,10 +410,7 @@
         if (!o) continue;
         const [ox, oy] = o;
         const sys = { kind: 'water', farm: b, city: null, side: b.faction ?? b.side ?? 'neutral', ox, oy, cells: new Set(), tips: [], budget: 0, dying: [], dyingSet: new Set(), owed: [], life: new Map(), lastCheck: world.tick || 0, linkSince: -1, watered: false };
-        systems.push(sys);
-        lay(sys, ox, oy);
-        const tip = newTip(sys, ox, oy, null);
-        tip.neck = NECK;
+        start(sys);
       }
     }
     // (a system's home gone: its capital fallen; its farm ruined, taken down or no longer the map's)
@@ -357,7 +424,9 @@
       if (tip.neck > 0) {
         const y = tip.y + 1;
         if (!stepOK(sys, tip.x, y)) { tip.neck = 0; return 0; }
-        const c = lay(sys, tip.x, y); tip.y = y; tip.neck -= 1;
+        const c = lay(sys, tip.x, y);
+        if (!c) { tip.neck = 0; return 0; }
+        tip.y = y; tip.neck -= 1;
         if (tip.neck === 0) { tip.target = aimFor(sys, tip.x, tip.y); if (!tip.target) tip.done = true; else tip.best = Math.hypot(tip.target.x - tip.x, tip.target.y - tip.y); }
         return c;
       }
@@ -396,6 +465,8 @@
       // sprouts elsewhere - see sprout)
       if (bd === Infinity) { tip.done = true; const dead = sys.dead || (sys.dead = new Set()); dead.add(tip.y0 * W + tip.x0); for (const i of tip.visited) dead.add(i); return 0; }
       const c = lay(sys, bx, by);
+      // (a tendril's step refused - the conduit would not lay its bore there: that way closed to it)
+      if (!c) { tip.visited.add(by * W + bx); tip.since += 1; return 0; }
       if (tip.link) for (let dy = -HALF; dy <= HALF; dy += 1) for (let dx = -HALF; dx <= HALF; dx += 1) tip.own.add((by + dy) * W + bx + dx);
       tip.visited.add(by * W + bx);
       tip.x = bx; tip.y = by; tip.steps += 1; stats.steps += 1;
@@ -416,7 +487,32 @@
         tip.timer -= DRILL_TIME;
         const at = oreNear(n, tip.x, tip.y, REACH + 1);
         if (!at) { release(tip); if (leftOf(n) > 0) tip.since = 0; else tip.target = null; return; }
-        const [x, y] = at, m = mat[y * W + x];
+        let [x, y] = at;
+        if (sys.run) {
+          // (a tendril: a bore a step from its tip to the ore - the first ore cell on the way the one it
+          // takes this time, a cell of ore a DRILL_TIME as the root took; the ore about its bores left
+          // standing, its casing there. Its way barred, it lets go)
+          const n2 = Math.max(Math.abs(x - tip.x), Math.abs(y - tip.y));
+          let barred = false;
+          for (let k = 1; k < n2; k += 1) {
+            const bx = Math.round(tip.x + (x - tip.x) * k / n2), by = Math.round(tip.y + (y - tip.y) * k / n2);
+            if ((mat[by * W + bx] & ID_MASK) === M.ORE) { x = bx; y = by; break; }
+            if (!stepOK(sys, bx, by)) { barred = true; break; }
+            if (!stampAt(sys, bx, by)) { barred = true; break; }
+          }
+          if (barred) { release(tip); tip.target = null; return; }
+          const m = mat[y * W + x];
+          if (!stampAt(sys, x, y)) { release(tip); tip.target = null; return; }
+          sys.body.add(y * W + x);
+          sys.lastAt = y * W + x;
+          n.rootLeft = Math.max(0, leftOf(n) - 1);
+          tip.x = x; tip.y = y;
+          deliver(sys, HM_PER[(m >> 6) & 3] || 1);
+          stats.harvested += 1;
+          if (n.rootLeft <= 0) { release(tip); tip.target = null; return; }
+          continue;
+        }
+        const m = mat[y * W + x];
         const laid = wave() ? [] : null;
         // (the root closes over the ground between it and the ore it takes, so what it took stays joined)
         for (let k = 1, n2 = Math.max(Math.abs(x - tip.x), Math.abs(y - tip.y)); k < n2; k += 1) {
@@ -486,8 +582,10 @@
     // dies back, nearest the cut first. Its tips go with it.
     function check(sys, tick) {
       const size0 = sys.cells.size;
-      for (const i of sys.cells) if ((mat[i] & ID_MASK) !== M.ROOT) { sys.cells.delete(i); cellSys.delete(i); }
-      if (sys.cells.size !== size0 && wave()) PW.conduct.dirty(world, conductKind(sys));
+      // (a tendril's bores lost taken up - what is left of each step, and the conductor mended there)
+      if (sys.run) { for (const i of sys.cells) if (boreLost(sys, i)) { sys.cells.delete(i); cellSys.delete(i); unlay(sys, i); stats.lost += 1; } }
+      else for (const i of sys.cells) if ((mat[i] & ID_MASK) !== M.ROOT) { sys.cells.delete(i); cellSys.delete(i); }
+      if (!sys.run && sys.cells.size !== size0 && wave()) PW.conduct.dirty(world, conductKind(sys));
       const o = originOfSys(sys);
       if (o) { sys.ox = o[0]; sys.oy = o[1]; }
       // (what joins the core: its root cells near the core's place, ANCHOR at most - the core
@@ -520,7 +618,7 @@
       // (nearest the core first: the cut end dies back towards the tip)
       cut.sort((a, b) => Math.hypot(a % W - sys.ox, ((a / W) | 0) - sys.oy) - Math.hypot(b % W - sys.ox, ((b / W) | 0) - sys.oy));
       for (const i of cut) { sys.cells.delete(i); sys.dying.push(i); sys.dyingSet.add(i); }
-      if (wave()) PW.conduct.dirty(world, conductKind(sys));
+      if (wave() && !sys.run) PW.conduct.dirty(world, conductKind(sys));
       stats.cuts += 1;
       for (const tip of sys.tips) {
         if (tip.done) continue;
@@ -533,6 +631,9 @@
         const i = sys.dying.shift();
         sys.dyingSet.delete(i);
         if (cellSys.get(i) === sys) cellSys.delete(i);
+        // (a tendril dies a step at a time: its bore first - what is in it handed on or spilled - then
+        // filled, then its casing; a bore already lost taken up as it is)
+        if (sys.run) { unlay(sys, i); stats.died += 1; continue; }
         if ((mat[i] & ID_MASK) !== M.ROOT) continue;
         PW.set(world, i % W, (i / W) | 0, M.LOOSE_STONE, { quiet: true });
         sys.life.delete(i);
@@ -582,7 +683,17 @@
     // themselves - drawn white over the black metal, crawling along it; seeded where it dies out.
     function life(sys) {
       const casing = [];
-      for (const i of sys.cells) {
+      // (a tendril's: the casing of its bores in the ore it took - where it wraps the body - the rest
+      // of it the pipe's own look)
+      if (sys.run) {
+        const seen = new Set();
+        for (const b of sys.body) for (const [dx, dy] of DIRS) {
+          const i = b + dy * W + dx;
+          if (seen.has(i)) continue;
+          seen.add(i);
+          if ((mat[i] & ID_MASK) === M.PIPE && PW.getOwner(world, i % W, (i / W) | 0) === sys.run.owner) casing.push(i);
+        }
+      } else for (const i of sys.cells) {
         if ((mat[i - 1] & ID_MASK) !== M.ROOT || (mat[i + 1] & ID_MASK) !== M.ROOT || (mat[i - W] & ID_MASK) !== M.ROOT || (mat[i + W] & ID_MASK) !== M.ROOT) casing.push(i);
       }
       const isCasing = new Set(casing), next = new Map();
@@ -690,12 +801,14 @@
     // necks' foot; the ore they go down to is WGM's to read, layout.nodes)
     function band(x) {
       const xc = Math.max(0, Math.min(W - 1, Math.round(x)));
-      let deep = world.groundTop[xc] + WATER_RUN + HALF + 1;
+      // (a tendril's ring a row under its bore)
+      const half = HALF + (conduitOn() ? 1 : 0);
+      let deep = world.groundTop[xc] + WATER_RUN + half + 1;
       const G = world.capitalGrowth;
       for (const city of (G && G.cities) || []) {
         if (city.fallen || city.kind !== 'capital') continue;
         const o = originOf(city);
-        if (o && Math.abs(o[0] - xc) <= SENSE) deep = Math.max(deep, o[1] + NECK + HALF + 1);
+        if (o && Math.abs(o[0] - xc) <= SENSE) deep = Math.max(deep, o[1] + NECK + half + 1);
       }
       return deep;
     }

@@ -17,6 +17,8 @@ const R = world.roots || (PW.createRoots ? PW.createRoots(world) : null), M = PW
 const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
 check(!!(R && PW.ROOTS), `the roots are on (?roots=1): ${R ? 'pw-roots made' : 'no pw-roots'}`);
 if (!R || !PW.ROOTS) return { checks, shots };
+// (a cell of a root - or, under PW.CONDUIT, a tendril's bore: its system's cells, or dying)
+const rootCell = (i) => (world.mat[i] & 63) === M.ROOT || R.systems.some((q) => q.cells.has(i) || q.dyingSet.has(i));
 
 // 1. A capital on the flattest stretch, grown till its main stands.
 let at = sci(1200), spread = 1e9;
@@ -210,7 +212,7 @@ await view('roots-5-overview', sys.ox, sys.oy + sc(80), 2);
   // in the root or waiting to go in, together)
   const onWay = () => {
     let n = 0;
-    if (PW.PIPE_WAVE && PW.conduct) PW.conduct.each(world, (i, k, s, amount) => { if (k === 'water' && s === farm.faction && (world.mat[i] & 63) === M.ROOT) n += amount; });
+    if (PW.PIPE_WAVE && PW.conduct) PW.conduct.each(world, (i, k, s, amount) => { if (k === 'water' && s === farm.faction && rootCell(i)) n += amount; });
     return n + (farmSys && farmSys.owed ? farmSys.owed.reduce((a, b) => a + b, 0) : 0);
   };
   const stockWater = () => ((world.stock || {})[farm.faction] || {}).water || 0;
@@ -238,7 +240,7 @@ if (PW.conduct) {
   // intake taking it there and the rest on down the lane - else taken at its own core's place: in
   // either way what it took goes into the root, and its side has HM come in)
   const side = sys.side;
-  const inRoot = () => { let n = 0; PW.conduct.each(world, (i, k, s, amount) => { if (k === 'hm' && s === side && (world.mat[i] & 63) === M.ROOT) n += amount; }); return n; };
+  const inRoot = () => { let n = 0; PW.conduct.each(world, (i, k, s, amount) => { if (k === 'hm' && s === side && rootCell(i)) n += amount; }); return n; };
   const owed = () => (sys.owed || []).reduce((a, b) => a + b, 0);
   const cameIn = () => (((world.conduct && world.conduct.stats.arrivedBy) || {})[side] || { hm: 0 }).hm;
   // (what was on its way already - the wave on from the start, ?flags=PIPE_WAVE - counted from)
