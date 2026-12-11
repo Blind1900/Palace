@@ -2231,6 +2231,7 @@
                                                                // comes 4-12 to a unit, a lane's one)
       ahead: 1,                                                // (a round is this many rounds' time of the supply - over 1
                                                                // the takers short of a cut soak it all up and the cut costs nothing)
+      farm: 1,                                                 // (a farm's SM under the share rule - the user's rebalance, 12-11)
       measure: false,                                          // (re-size the rounds from the inflow measured - off: a cut
                                                                // shrinks what comes in, and the rounds with it)
       backlog: 20,                                             // (units a core may hold back to feed in)
@@ -2432,7 +2433,9 @@
         for (const core of line.cores) {
           for (const [resource, flow] of Object.entries(core.taps)) {
             if (flow !== 'out' || !LANES[LANE_OF[resource]].every) continue;
-            const rate = core.type === 'farm' && resource === 'sm' ? farmYield(core.building) : 1;
+            // (item 22, the user's choice 3: under the share rule a farm yields more - its sharing costs a
+            // long line's SM while the near takers wait for the far ones; PW.SHARE.farm makes it good)
+            const rate = core.type === 'farm' && resource === 'sm' ? farmYield(core.building) * (wave() ? PW.SHARE.farm : 1) : 1;
             if (rate <= 0) continue;
             core.timer += dt * rate;
             if (core.timer >= LANES[LANE_OF[resource]].every && feed(line, resource, { core })) core.timer = 0;
