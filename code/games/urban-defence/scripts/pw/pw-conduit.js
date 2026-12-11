@@ -185,5 +185,25 @@
     const k = r.stepAt.get(i);
     return k !== undefined && !cutStep(world, r, k);
   }
-  PW.conduit = { run, stampStep, cutStep, removeStep, ownerOf, stamp, unstamp, boreOK, OWNER_BASE, KINDS };
+  // yieldCells(world, cells): a trunk laid (or laid again) through a tendril - the trunk is the town's and
+  // wins, as a line laid through a root always did: each bore of a tendril in the way is taken up as
+  // its step (lane off - its cargo handed on or spilled), each casing cell released; the tendril's
+  // grower sees the cut (cutStep) and dies back or grows round. The cells are reported to the substrate.
+  const isRunOwner = (o) => o >= OWNER_BASE && o < 65536;
+  function yieldCells(world, cells) {
+    const W = world.width, gone = new Map();
+    for (const i of cells) {
+      const x = i % W, y = (i / W) | 0, o = PW.getOwner(world, x, y);
+      if (!isRunOwner(o)) continue;
+      const r = byOwner.get(o);
+      if (!r) { PW.setOwner(world, x, y, 0); continue; }
+      const k = r.stepAt.get(i);
+      if (k !== undefined) { for (const j of removeStep(world, r, k)) { const l = gone.get(r.kind) || []; l.push(j); gone.set(r.kind, l); } continue; }
+      PW.setOwner(world, x, y, 0);
+      PW.setLayer(world, 'paint', x, y, 0);
+      const l = gone.get(r.kind) || []; l.push(i); gone.set(r.kind, l);
+    }
+    return gone;
+  }
+  PW.conduit = { run, stampStep, cutStep, removeStep, ownerOf, stamp, unstamp, boreOK, yieldCells, isRunOwner, OWNER_BASE, KINDS };
 })();
