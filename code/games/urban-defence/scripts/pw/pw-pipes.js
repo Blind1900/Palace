@@ -2243,9 +2243,11 @@
     }
     // (the pool's total weight, per kind, read before the takers are registered)
     function sumWeights(line) {
-      const sum = { hm: 0, sm: 0, water: 0 };
-      for (const core of line.cores) if (throughAt(line, core.x)) for (const res of KIND) if (core.taps[res] === 'in') sum[res] += weightOf(core.building, core.type);
-      for (const r of line.risers) if (r.flow === 'in') for (const res of KIND) sum[res] += r.main ? PW.SHARE.weight.intake : weightOf(r.building, 'military');
+      // (a group counted once - a building with several cores on the line is one taker, one share)
+      const sum = { hm: 0, sm: 0, water: 0 }, seen = new Set();
+      const add = (res, name, w) => { if (seen.has(res + name)) return; seen.add(res + name); sum[res] += w; };
+      for (const core of line.cores) if (throughAt(line, core.x)) for (const res of KIND) if (core.taps[res] === 'in') add(res, `c${core.building || core.x}`, weightOf(core.building, core.type));
+      for (const r of line.risers) if (r.flow === 'in') for (const res of KIND) add(res, `r${r.building || r.x}`, r.main ? PW.SHARE.weight.intake : weightOf(r.building, 'military'));
       line.shareW = sum;
     }
     // A line's junctions and taking ends, laid afresh (keyed by its owner: one drop clears the old set).

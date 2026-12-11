@@ -22,13 +22,17 @@ secs(30);
 const line = P.lines.find((l) => l.side === 'left' && l.risers.some((r) => r.kind === 'pump'));
 check(!!line, `a line with a pump stands (${line ? `#${line.id} ${line.x0}..${line.x1}` : 'none'})`);
 if (!line) return { checks };
-const takers = [...line.cores.filter((c) => c.taps.water === 'in').map((c) => `${line.owner}:c${c.building || c.x}:water`),
-  ...line.risers.filter((r) => r.flow === 'in').map((r) => `${line.owner}:r${r.building || r.x}:water`)];
+// (the takers the water can reach in the window - a far outpost's intake 6000 cells down the line is
+// minutes away at the lane's speed; one name per building, however many cores it has on the line)
+const pumpX = line.risers.find((r) => r.kind === 'pump').x, WIN = Math.round(S.every * 2.5);
+const reach = (PW.conduct.SPEED[2] || 20) * WIN * 0.8;   // (the lane's speed over most of the window)
+const takers = [...new Set([...line.cores.filter((c) => c.taps.water === 'in' && Math.abs(c.x - pumpX) < reach).map((c) => `${line.owner}:c${c.building || c.x}:water`),
+  ...line.risers.filter((r) => r.flow === 'in' && Math.abs(r.x - pumpX) < reach).map((r) => `${line.owner}:r${r.building || r.x}:water`)])];
 const got0 = { ...(P.stats.byTaker || {}) };
-secs(Math.round(S.every * 2.5));
+secs(WIN);
 const got = takers.map((t) => ((P.stats.byTaker || {})[t] || 0) - (got0[t] || 0));
 const fed = got.filter((n) => n > 0).length;
-check(takers.length >= 2 && fed === takers.length, `the water runs the whole line: ${fed} of ${takers.length} takers got some in ${Math.round(S.every * 2.5)} s (${got.join(', ')})`);
+check(takers.length >= 2 && fed === takers.length, `the water runs the whole line: ${fed} of ${takers.length} takers within ${Math.round(reach)} cells of the pump got some in ${WIN} s (${got.join(', ')})`);
 
 // 2. Cut: between the pump and the farthest water taker beyond the nearest
 const pump = line.risers.find((r) => r.kind === 'pump');
