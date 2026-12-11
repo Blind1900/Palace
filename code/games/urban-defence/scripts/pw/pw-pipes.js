@@ -2214,7 +2214,10 @@
       }
       const stock = world.stock || (world.stock = {});
       const own = stock[side] || (stock[side] = { sm: 0, hm: 0, water: 0 });
-      own[kind] = (own[kind] || 0) + amount;
+      // (a BALANCE SETTING, the user's choice 12-11, not physics: under the share rule each unit of SM a
+      // building takes counts as PW.SHARE.smValue in its side's purse - it makes good the SM the farms
+      // lose while the line shares it out; the cargo itself is one unit, as ever)
+      own[kind] = (own[kind] || 0) + amount * (kind === 'sm' ? PW.SHARE.smValue : 1);
     }
     // ---- Item 22: every taker takes its share, the rest passes on (the user's rule b, 12-10) ----------
     // A line's takers of one kind are one POOL; each taker (a core's two ports, an intake's mouth) one
@@ -2231,6 +2234,7 @@
                                                                // comes 4-12 to a unit, a lane's one)
       ahead: 1,                                                // (a round is this many rounds' time of the supply - over 1
                                                                // the takers short of a cut soak it all up and the cut costs nothing)
+      smValue: 1.2,                                            // (BALANCE: a delivered SM unit's worth in the purse - the user's, 12-11)
       farm: 1,                                                 // (a farm's SM under the share rule - the user's rebalance, 12-11)
       measure: false,                                          // (re-size the rounds from the inflow measured - off: a cut
                                                                // shrinks what comes in, and the rounds with it)
