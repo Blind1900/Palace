@@ -462,10 +462,17 @@
     // takers there, as before. -1: none)
     function teeFor(sys) {
       const building = sys.kind === 'ore' ? sys.city && sys.city.main && sys.city.main.owner : sys.farm && sys.farm.id;
-      // (behind PW.CONDUIT_TEE till WGM's tee opens its cap and frees its cell: a tee asked for and not used
-      // stands on the trunk as a riser of its own)
+      // (behind PW.CONDUIT_TEE, off: with the tees the water the lines deliver fell by a fifth to a third on s7
+      // and s11, minutes 10-20 - WGM's to look at; flags=CONDUIT_TEE:1 to try them)
       if (!PW.CONDUIT_TEE || !building || !world.pipes || !world.pipes.tee) return -1;
-      const t = world.pipes.tee(sys.side, sys.ox, conductKind(sys), building);
+      // (its riser down to the root's own start - under the building's vault and footings: a tee under a
+      // shallow trunk left the tendril in the pocket between the bundle and the vault, fenced in by the
+      // footings for good - s11's neutral capital, 1080 cells and every one a dead end)
+      const line = world.pipes.lineNear && world.pipes.lineNear(sys.side, sys.ox);
+      if (!line || !line.ys) return -1;
+      const cx = Math.max(line.x0 + sci(8), Math.min(line.x1 - sci(8), sys.ox));
+      const drop = Math.max(sci(10), sys.oy - (line.ys[cx - line.x0] + world.pipes.BORE) - 1);
+      const t = world.pipes.tee(sys.side, sys.ox, conductKind(sys), building, drop);
       if (!t || !(t.cell >= 0)) return -1;
       // (its mouth joined to the riser's lane over it - else the cargo would have no way on: no tee)
       const lane = PW.conduit.KINDS.indexOf(conductKind(sys)) + 1, m = t.mouth ?? t.cell - W;
