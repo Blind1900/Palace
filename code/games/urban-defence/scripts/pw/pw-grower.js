@@ -21,6 +21,7 @@
 //   origin()                  - its node's place [x, y]: what dies back goes nearest it first
 //   onCut(reached)            - what is no longer reached was let go (its fronts there done)
 //   onNodeDead()              - its node gone, once (a tendril: its takers dropped, what it owed spilled)
+//   decay?()                  - its node gone, once, in place of dying back (a building: its ruin)
 //   repair()                  - grow again where it may (a tendril: a tip from the nearest joined step)
 //   work(dt), settle()        - its own work after growing (a tendril's grip, drill, drink and carrying),
 //                               and after the look (a farm watered)
@@ -115,7 +116,9 @@
       let steps = 0;
       for (const g of list) {
         if (!g.alive()) {
-          // (its node gone: all of it dies back, nearest the node first)
+          // (its node gone: a grower with a decay of its own - a building, today's ruin (item 13) - has
+          // it, once; the rest dies back, nearest the node first)
+          if (g.decay) { if (!g.dead) { g.dead = true; g.decay(); } continue; }
           if (g.steps.size) letGo(g, [...g.steps]);
           if (!g.dead) { g.dead = true; g.onNodeDead(); }
           dieBack(g);
