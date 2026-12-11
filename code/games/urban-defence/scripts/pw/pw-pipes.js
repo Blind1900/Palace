@@ -1961,6 +1961,7 @@
       stats.cores += 0;   // (the cores only changed hands)
       stats.merged = (stats.merged || 0) + 1;
       if (wave()) PW.conduct.drop(world, M.owner);   // (item 15: the absorbed line's ends go with it)
+      if (wave() && M.marked) { const cells = []; for (const set of M.marked.values()) for (const i of set) { const x = i % W, y = (i / W) | 0; if (PW.laneAt(world, x, y)) { PW.setLane(world, x, y, 0); cells.push(i); } } if (cells.length) PW.conduct.dirty(world, KIND, cells); M.marked = null; }
       refreshLanes(line, true);   // (N162: the fused line's lanes laid afresh over its whole length)
     }
     // N75: the city engine says two same-side cities have MET - every line of the side
@@ -2275,13 +2276,13 @@
     const wave = () => !!(PW.PIPE_WAVE && PW.conduct && PW.setLane);
     const cellIx = (x, y) => y * W + x;
     // (a lane cell's own field - set over open, unbroken lane, cleared everywhere else it was)
-    let laneChanged = false;   // (a stamp that changed no cell leaves the fields be - item 22: a refill on
+    let laneChanged = false, laneCells = [];   // (a stamp that changed no cell leaves the fields be - item 22: a refill on
                                // every growth re-lay kept the substrate's fills from ever finishing)
     function laneCell(x, y, v) {
       if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return;
       const was = PW.laneAt(world, x, y);
-      if (!v) { if (was) { PW.setLane(world, x, y, 0); laneChanged = true; } return; }
-      if (was !== v && (PW.getFlags(world, x, y) & FLAG.HOLLOW)) { PW.setLane(world, x, y, v); laneChanged = true; }
+      if (!v) { if (was) { PW.setLane(world, x, y, 0); laneChanged = true; laneCells.push(y * W + x); } return; }
+      if (was !== v && (PW.getFlags(world, x, y) & FLAG.HOLLOW)) { PW.setLane(world, x, y, v); laneChanged = true; laneCells.push(y * W + x); }
     }
     // (a SHUT lane - past the last of its sources and takers - still conducts, as it was always open
     // bore to the packets: no taker lies beyond it, so nothing is drawn in, and cargo caught in a span
@@ -2292,6 +2293,11 @@
       k0 = Math.max(0, k0); k1 = Math.min(line.ys.length - 1, k1);
       if (k1 < k0) return;
       const fitted = (x, y) => [...(line.wells || []), ...(line.joints || [])].some((w) => w.cells && x >= w.xa && x <= w.xb && w.cells.has(y * W + x));
+      // (each column's marked lane cells are kept: a column laid again elsewhere - a re-route, a splice -
+      // or built over leaves cells it no longer lays; their marks are taken off, so what they held is
+      // handed on or spilled, never an island waiting for ever - PS's s7 trace: 6036 HM held so)
+      const marked = line.marked || (line.marked = new Map()), now = new Map();
+      const mark = (x, y, v) => { laneCell(x, y, v); if (v && PW.laneAt(world, x, y) === v) { let m = now.get(x); if (!m) now.set(x, (m = new Set())); m.add(y * W + x); } };
       let y0 = Infinity, y1 = -Infinity;
       for (let k = k0; k <= k1; k += 1) {
         const x = line.x0 + k, y = line.ys[k];
@@ -2300,7 +2306,7 @@
         for (let lane = 0; lane < LANES.length; lane += 1) {
           const ly = y + LANES[lane].row;
           if (fitted(x, ly)) continue;
-          laneCell(x, ly, dead ? 0 : lane + 1);
+          mark(x, ly, dead ? 0 : lane + 1);
         }
       }
       for (const w of [...(line.wells || []), ...(line.joints || [])]) {
@@ -2311,12 +2317,17 @@
           const x = key % W, y = (key - x) / W, k = x - line.x0;
           if (k < k0 || k > k1) continue;
           const lane = LANE_AT[idx];
-          laneCell(x, y, line.broken[k] ? 0 : lane + 1);
+          mark(x, y, line.broken[k] ? 0 : lane + 1);
           y0 = Math.min(y0, y); y1 = Math.max(y1, y);
         }
       }
-      if (laneChanged) PW.conduct.dirty(world, KIND);   // (the lane kinds only - a root's field is left be)
-      laneChanged = false;
+      for (let k = k0; k <= k1; k += 1) {
+        const x = line.x0 + k, keep = now.get(x), old = marked.get(x);
+        if (old) for (const i of old) if (!keep || !keep.has(i)) { const cy = (i / W) | 0; if (PW.laneAt(world, x, cy)) { PW.setLane(world, x, cy, 0); laneChanged = true; laneCells.push(i); } }
+        if (keep) marked.set(x, keep); else marked.delete(x);
+      }
+      if (laneChanged) PW.conduct.dirty(world, KIND, laneCells.slice());   // (the lane kinds only, round the cells changed)
+      laneChanged = false; laneCells = [];
     }
     // (a line's re-stamp waits for the step: every re-lay, cut and heal of a tick in one pass)
     function queueStamp(line, k0, k1) {
