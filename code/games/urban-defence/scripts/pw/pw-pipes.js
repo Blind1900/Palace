@@ -811,14 +811,19 @@
         jacketCell(line, x, y - HALF + BORE, pipeColor(BORE, x));
       }
     }
+    // (a tee's column: clear of the cores' and the other risers' (teeClear), never down a road tunnel's bore)
+    function teeColumn(line, x, anchor) {
+      let xt = teeClear(line, x, anchor);
+      for (const t of world.roadTunnels || []) if (xt >= t.a - 2 && xt <= t.b + 2) { xt = (xt - t.a < t.b - xt) ? t.a - 4 : t.b + 4; break; }
+      return xt;
+    }
     function layRiser(line, anchor) {
       // (a tee keeps the column it was first laid in - its tendril's first step is under its mouth there,
       // so a re-lay never walks it off sideways, nor feeds it from the side)
       const pin = anchor.kind === 'tee' ? teePin.get(anchor.op) : undefined;
       if (pin !== undefined) anchor = { ...anchor, x: pin, fedFrom: undefined };
       else if (anchor.kind === 'tee') {
-        let xt = teeClear(line, anchor.x, anchor);
-        for (const t of world.roadTunnels || []) if (xt >= t.a - 2 && xt <= t.b + 2) { xt = (xt - t.a < t.b - xt) ? t.a - 4 : t.b + 4; break; }
+        const xt = teeColumn(line, anchor.x, anchor);
         teePin.set(anchor.op, xt);
         anchor = { ...anchor, x: xt };
       } else if (anchor.kind !== 'core') {
@@ -2269,6 +2274,7 @@
       const y = line.ys[cx - line.x0] + BORE + drop, id = `tee-${building}-${resource}-${cx}`;
       // (one tee a building and kind at a place: asked again - a tendril sprouting anew - the same one)
       let r = line.risers.find((q) => q.kind === 'tee' && q.op === id);
+      if (!r && !teeRoom(line, teeColumn(line, cx, { kind: 'tee', resource, building }), resource, drop)) return null;
       if (!r) {
         if (!attach({ side, riser: { x: cx, y }, id, kind: 'tee', resource, building, drop })) return null;
         r = line.risers[line.risers.length - 1];
@@ -2277,6 +2283,24 @@
       // step is laid under it, bore to bore, the conduit one continuous thing)
       if (r.mouth === undefined) return null;
       return { cell: r.mouth + W, riser: r, line, mouth: r.mouth };
+    }
+    // (room under a tee for its tendril to grow: no other line or run in the ground under its mouth, and no
+    // building in the first rows - s7's neutral towns sit over the left and right trunks: their tees' tendrils,
+    // boxed between their own trunk and the other side's, grew a few hundred cells into dead ends and never
+    // reached ore, where the start under the core, below the other trunk, always did. No room: no tee - the
+    // tendril starts under its core as before)
+    function teeRoom(line, xt, resource, drop) {
+      const cx = xt - HALF + LANES[LANE_OF[resource]].row;
+      const y0 = line.ys[Math.max(0, Math.min(line.ys.length - 1, xt - line.x0))] + BORE + drop + 1;
+      for (let y = y0; y < Math.min(H - 3, y0 + Li(60)); y += 1) {
+        for (let x = cx - 2; x <= cx + 2; x += 1) {
+          const o = PW.getOwner(world, x, y);
+          if (!o || o === line.owner) continue;
+          if (o >= 60000 && !(PW.conduit && PW.conduit.isRunOwner(o) && y > y0 + Li(4))) return false;
+          if (o < 60000 && y < y0 + Li(12)) return false;
+        }
+      }
+      return true;
     }
     // N136: a farm's well - the same pipe stood on end, down from the side's line to an underground
     // lake's roof, a pump riser: water comes up it at the lake pump's rate (metered: no cell moves).
