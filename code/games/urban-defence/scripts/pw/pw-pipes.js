@@ -2135,10 +2135,13 @@
     const wave = () => !!(PW.PIPE_WAVE && PW.conduct && PW.setLane);
     const cellIx = (x, y) => y * W + x;
     // (a lane cell's own field - set over open, unbroken lane, cleared everywhere else it was)
+    let laneChanged = false;   // (a stamp that changed no cell leaves the fields be - item 22: a refill on
+                               // every growth re-lay kept the substrate's fills from ever finishing)
     function laneCell(x, y, v) {
       if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return;
-      if (!v) { if (PW.laneAt(world, x, y)) PW.setLane(world, x, y, 0); return; }
-      if (PW.getFlags(world, x, y) & FLAG.HOLLOW) PW.setLane(world, x, y, v);
+      const was = PW.laneAt(world, x, y);
+      if (!v) { if (was) { PW.setLane(world, x, y, 0); laneChanged = true; } return; }
+      if (was !== v && (PW.getFlags(world, x, y) & FLAG.HOLLOW)) { PW.setLane(world, x, y, v); laneChanged = true; }
     }
     // (a SHUT lane - past the last of its sources and takers - still conducts, as it was always open
     // bore to the packets: no taker lies beyond it, so nothing is drawn in, and cargo caught in a span
@@ -2172,7 +2175,8 @@
           y0 = Math.min(y0, y); y1 = Math.max(y1, y);
         }
       }
-      PW.conduct.dirty(world, KIND);   // (the lane kinds only - a root's field is left be)
+      if (laneChanged) PW.conduct.dirty(world, KIND);   // (the lane kinds only - a root's field is left be)
+      laneChanged = false;
     }
     // (a line's re-stamp waits for the step: every re-lay, cut and heal of a tick in one pass)
     function queueStamp(line, k0, k1) {
