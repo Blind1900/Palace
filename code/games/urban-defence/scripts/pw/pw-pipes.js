@@ -2633,6 +2633,7 @@
     // conduction, seen the whole way. Behind PW.TAP (default on; TAP:0 lays nothing and the
     // old junction stays). A building with no clean route gets NO rootPort - the fallback.
     const taps = new Map();   // building id -> { cells: [i...], soil: [i...], port: {x,y} }
+    const tapWhy = new Map();   // (diagnostics: why a building has no tap)
     function clearTap(id) {
       const t = taps.get(id);
       if (!t) return;
@@ -2641,15 +2642,28 @@
       if (b && b.rootPort) delete b.rootPort;
       taps.delete(id);
     }
-    function layTapFor(line, r, b) {
-      const core = b.cores.find((c) => c.vault && (c.kind === 'main' || c.tier === 'main')) || b.cores.find((c) => c.vault);
-      if (!core) return false;
-      const v = core.vault;
-      const half = Math.max(2, Math.round((v.x1 - v.x0) / 2));
-      const bedRow = v.bottom - Math.max(2, half - 1);           // (the socket row: the bed's connectors)
+    function layTapFor(line, b, join) {
+      const r = { x: join % W, y: (join / W) | 0 };   // (the join: the building's own hm port cell - portOf)
+      // The core NEAREST THE PORT: a spread-core building registers several cores on the
+      // line and portOf answers beside one of them - a tap built at another core ran 30-40
+      // columns sideways and crossed the neighbours' buried cells (s7 #15: core 12757, port
+      // 12716). The CAPITAL BUNKER's core is the ORB (no vault): its pit floor is the
+      // crossing row and its radius the half.
+      const cands = (b.cores || []).filter((c) => c.vault || c.orb);
+      if (!cands.length) { tapWhy.set(b.id, 'no vaulted or orb core'); return false; }
+      const core = cands.sort((a, q) => Math.abs(a.x - r.x) - Math.abs(q.x - r.x))[0];
+      let half, bedRow;
+      if (core.vault) {
+        const v = core.vault;
+        half = Math.max(2, Math.round((v.x1 - v.x0) / 2));
+        bedRow = v.bottom - Math.max(2, half - 1);               // (the socket row: the bed's connectors)
+      } else {
+        half = Math.max(3, Math.round(core.radius || Li(10)));
+        bedRow = Math.round(core.y + half + Li(4));              // (under the orb, its pit's floor)
+      }
       const off = half + 2;
       const xL = core.x - off, xR = core.x + off;
-      if (xL < 3 || xR > W - 4) return false;
+      if (xL < 3 || xR > W - 4) { tapWhy.set(b.id, 'map edge'); return false; }
       // P: down from the bed at xL to the first groundable row - natural, unowned, no pipe
       let gy = -1;
       for (let y = bedRow + 1; y < Math.min(H - 3, bedRow + Li(90)); y += 1) {
@@ -2658,26 +2672,28 @@
         if (PW.getOwner(world, xL, y) || id === M.PIPE || (PW.getFlags(world, xL, y) & FLAG.HOLLOW)) continue;
         if (PW.mat.terrain[id] && PW.mat.phase[id] === PW.PHASE.SOLID) { gy = y; break; }
       }
-      if (gy < 0) return false;
+      if (gy < 0) { tapWhy.set(b.id, 'no groundable row under the bed'); return false; }
       const P = { x: xL, y: gy - 1 };
-      // the riser's hm lane column, joined at the cell nearest the bed row
-      const cx = r.x - HALF + LANES[0].row;
-      const yJoin = Math.max(Math.min(bedRow, r.y1 - 1), r.y0 + 1);
-      // the route, strictly 4-connected: up at xL, across the socket row, up/down at xR, over to the riser
+      // the route, strictly 4-connected: up at xL, across the socket row, then to the port -
+      // the building's own hm port cell (portOf: its in-riser's lane, or its core port on a
+      // through line), vertical then horizontal
       const route = [];
       for (let y = P.y; y >= bedRow; y -= 1) route.push([xL, y]);
       for (let x = xL + 1; x <= xR; x += 1) route.push([x, bedRow]);
-      const dy = yJoin > bedRow ? 1 : -1;
-      for (let y = bedRow + dy; dy > 0 ? y <= yJoin : y >= yJoin; y += dy) route.push([xR, y]);
-      const dx = cx > xR ? 1 : -1;
-      for (let x = xR + dx; dx > 0 ? x <= cx : x >= cx; x += dx) route.push([x, yJoin]);
+      const dy = r.y > bedRow ? 1 : -1;
+      for (let y = bedRow + dy; dy > 0 ? y <= r.y : y >= r.y; y += dy) route.push([xR, y]);
+      const dx = r.x > xR ? 1 : r.x < xR ? -1 : 0;
+      if (dx) for (let x = xR + dx; dx > 0 ? x <= r.x : x >= r.x; x += dx) route.push([x, r.y]);
       // feasibility first: never through water, another building, a tunnel or a road
       for (const [x, y] of route) {
         const o = PW.getOwner(world, x, y);
-        if (o && o < 60000 && o !== b.id) return false;
+        if (o && o < 60000 && o !== b.id) { tapWhy.set(b.id, 'route crosses building #' + o + ' at ' + x + ',' + y); return false; }
         const id = mat[y * W + x] & ID_MASK;
         if (id === M.WATER) return false;
-        if (PW.getFlags(world, x, y) & (FLAG.TUNNEL | FLAG.ROAD)) return false;
+        // (TUNNEL only: a core port on a through line sits in the trunk's band UNDER THE
+        // STREET, so the join always crosses ROAD-flagged rows - the tap slips beneath the
+        // road exactly as the trunk does; refusing ROAD refused every through-line capital)
+        if (PW.getFlags(world, x, y) & FLAG.TUNNEL) { tapWhy.set(b.id, 'tunnel at ' + x + ',' + y); return false; }
       }
       const Q = { quiet: true, lay: true };
       const cells = [], soil = [];
@@ -2710,21 +2726,51 @@
       for (const i of cells) laneCell(i % W, (i / W) | 0, 1);   // (the hm lane, value lane+1)
       PW.conduct.dirty(world, KIND, cells.slice());
       b.rootPort = P;
-      taps.set(b.id, { cells, soil, port: P });
+      taps.set(b.id, { cells, soil, port: P, join });
       return true;
     }
     function tapsStep() {
       if (PW.TAP === false) return;
+      // THE TAP BELONGS TO THE CITY MAINS - the buildings whose roots go home through it
+      // (PS's tapFor reads city.main's record): every building holding a CORE on a line or
+      // an in-riser of its own, with a vaulted core. The join is the building's own hm
+      // port cell, portOf - its in-riser's lane or its core port on a through line.
+      const seen2 = new Set();
       for (const line of lines) {
-        for (const r of line.risers) {
-          if (!r || r.flow !== 'in' || !r.building) continue;
-          const b = (world.buildings || [])[r.building - 1];
+        const ids = new Set();
+        for (const c of line.cores) if (c.building) ids.add(c.building);
+        for (const r of line.risers) if (r && r.flow === 'in' && r.building) ids.add(r.building);
+        for (const id of ids) {
+          if (seen2.has(id)) continue;
+          seen2.add(id);
+          const b = (world.buildings || [])[id - 1];
           if (!b || !b.cores || b.plate) continue;
-          if (b.ruined || b.dismantled || b.takenUp) { if (taps.has(r.building)) clearTap(r.building); continue; }
-          const t = taps.get(r.building);
-          if (t && b.rootPort && PW.laneAt(world, t.port.x, t.port.y)) continue;   // (standing and live)
-          if (t) clearTap(r.building);
-          layTapFor(line, r, b);
+          if (b.ruined || b.dismantled || b.takenUp) { if (taps.has(id)) clearTap(id); continue; }
+          const join = portOf(id, 'hm');
+          if (join < 0) { if (taps.has(id)) clearTap(id); continue; }
+          const t = taps.get(id);
+          if (t) {
+            // A STANDING tap is kept, never re-dug: a full relay each time its lane blinked
+            // dug a new channel beside the old owned one, deeper every pass - P drifted down
+            // under a sea of dead pipe (the s7 dump at #26). Re-MARK the same cells instead;
+            // a relay happens only when the join truly moved columns.
+            if (Math.abs((join % W) - (t.join % W)) > 2) { clearTap(id); }
+            else {
+              if (!b.rootPort) b.rootPort = t.port;
+              let dirty = false;
+              for (const i of t.cells) {
+                const x = i % W, y = (i / W) | 0;
+                if ((mat[i] & ID_MASK) !== M.PIPE && !PW.laneAt(world, x, y)) {
+                  PW.set(world, x, y, M.PIPE, { quiet: true, lay: true });
+                  PW.setFlag(world, x, y, FLAG.HOLLOW, true);
+                }
+                if (!PW.laneAt(world, x, y)) { laneCell(x, y, 1); dirty = true; }
+              }
+              if (dirty) PW.conduct.dirty(world, KIND, t.cells.slice());
+              continue;
+            }
+          }
+          layTapFor(line, b, join);
         }
       }
     }
@@ -3168,7 +3214,7 @@
     function step(dt = 1 / 60) {
       tick += 1;
       runHeals();   // (N3: released beds' spans close before the watch looks)
-      if (tick % 300 === 120) tapsStep();   // (the user's 12-12 item 1: every capital-kind main keeps its TAP - laid, re-laid after a riser moves, cleared with the building)
+      if (tick % 120 === 60) tapsStep();   // (the user's 12-12 item 1: every main keeps its TAP - laid once, RE-MARKED every two seconds against the lines' own take-up boxes blinking it, re-laid only when its join moves, cleared with its building)
       if (dirtyPending || tick % 30 === 0) check();
       if (trunkOn()) syncTrunks();
       else if (stats.broken) regrow();
@@ -3287,7 +3333,7 @@
       }
     }
 
-    const api = { build, step, draw, attach, attachWell, carry, receive, connectCore, releaseBuilding, releaseSeedCore, notifyDamage, heal, openEnds, unite, lines, stats, flowing, lineFor, lineNear, contour, relayAlong, BORE, BED, LANES, TAPS, portOf, tee };
+    const api = { build, step, draw, attach, attachWell, carry, receive, connectCore, releaseBuilding, releaseSeedCore, notifyDamage, heal, openEnds, unite, lines, stats, tapWhy, flowing, lineFor, lineNear, contour, relayAlong, BORE, BED, LANES, TAPS, portOf, tee };
     return api;
   }
 
