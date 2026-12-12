@@ -45,8 +45,9 @@
   // near) fades the rest: a part of it no cargo has gone through for FADE_IDLE - no live front, no tip
   // gripping, nothing held in it, nothing it serves near it - is taken back from its far end towards its
   // node, FADE_RATE cells a second, each cell given back to the ground (its unstamp, why 'faded'). What a
-  // kept step hangs on stands: the way from it to the node. Its node's own cell - the one nearest it -
-  // stands always: what grows again grows from it. Behind PW.ROOT_DECAY.
+  // kept step hangs on stands: the way from it to the node. What joins it to its node - its start, a
+  // tendril's root cells by its core, where its takers are - stands always: what grows again grows from
+  // it, and its takers are never moved. Behind PW.ROOT_DECAY.
   const FADE_IDLE = 150 * 60;   // ticks a part stands unused before it fades (WGM's plan, the recommended answer)
   const FADE_RATE = sc(4);      // cells a second it fades back at - slow, to be seen (2 a second at the game's k2)
   const fadeOn = () => PW.ROOT_DECAY === true;
@@ -115,20 +116,18 @@
       if (g.kept && fadeOn()) fade(g, start);
     }
     // What of it has gone unused FADE_IDLE, at its far ends: the next FADE_RATE a second of it to fade,
-    // g.fading. (Its steps from its node's cell - the start nearest the node - breadth first: each
+    // g.fading. (Its steps from its start - what joins its node, kept - breadth first: each
     // step's distance and the step it hangs on; what is kept, and the way to it, stands; the rest is
     // timed from when it was first found standing unused, g.idleSince)
     function fade(g, start) {
-      const tick = world.tick || 0, [ox, oy] = g.origin();
-      let root = -1, rd = Infinity;
-      for (const i of start) { const d = Math.hypot(i % W - ox, ((i / W) | 0) - oy); if (d < rd || (d === rd && i < root)) { rd = d; root = i; } }
-      if (root < 0 || !g.steps.has(root)) return;
-      const dist = new Map([[root, 0]]), up = new Map(), order = [root];
+      const tick = world.tick || 0;
+      const order = start.filter((i) => g.steps.has(i));
+      if (!order.length) return;
+      const dist = new Map(order.map((i) => [i, 0])), up = new Map(), keep = new Set(order);
       for (let q = 0; q < order.length; q += 1) {
         const i = order[q], d = dist.get(i) + 1;
         for (const [dx, dy] of DIRS) { const j = i + dy * W + dx; if (g.steps.has(j) && !dist.has(j)) { dist.set(j, d); up.set(j, i); order.push(j); } }
       }
-      const keep = new Set([root]);
       const hold = (i) => { while (i !== undefined && !keep.has(i)) { keep.add(i); i = up.get(i); } };
       for (const i of g.kept()) if (dist.has(i)) hold(i);
       const since = g.idleSince || (g.idleSince = new Map());
@@ -170,7 +169,10 @@
         if (fronts.some((f) => Math.abs(f.x - x) <= 1 && Math.abs(f.y - y) <= 1)) continue;
         g.steps.delete(i);
         if (g.idleSince) g.idleSince.delete(i);
-        g.unstamp(i, 'faded');
+        // (a far end of its conductor's field: taken out of it, a fill of the field on its way or not - see
+        // PW.conduct's dirty)
+        if (PW.conduct && PW.conduct.fading && world.conduct) PW.conduct.fading(world, () => g.unstamp(i, 'faded'));
+        else g.unstamp(i, 'faded');
         stats.faded += 1;
         g.fadeBudget -= 1;
       }

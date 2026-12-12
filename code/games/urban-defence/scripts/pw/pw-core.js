@@ -1264,7 +1264,7 @@
       s = world.conduct = {
         n: 0, cell: new Int32Array(1024), kind: new Uint8Array(1024), side: [], acc: new Float32Array(1024), dist: new Float64Array(1024), seen: new Int32Array(1024), amt: new Float64Array(1024), prev: new Int32Array(1024).fill(-1), wv: new Int32Array(1024).fill(-1), w: new Int32Array(4096).fill(-1), fieldVer: 0,
         occ: new Map(), junc: new Map(), juncBy: new Map(), sinks: new Map(), job: [null, null, null], again: [false, false, false],
-        groups: new Map(), pools: new Map(), pending: new Map(),
+        groups: new Map(), pools: new Map(), pending: new Map(), fadeCut: false,
         field: [0, 1, 2].map(() => new TileField(world)), spare: [0, 1, 2].map(() => new TileField(world)), fieldGen: 0,
         reached: [new Map(), new Map(), new Map()],
         // (toWorld: water spilled as a cell of water - the world's water now, counted there)
@@ -1585,6 +1585,12 @@
     const s = conductState(world);
     for (let k = 0; k < 3; k += 1) {
       if (kinds != null && ![].concat(kinds).some((kd) => kindIndex(kd) === k)) continue;
+      // (an unused root fading - see fading: its far end taken, a fill of its kind on its way. Only the
+      // far end of the field - no step of what conducts goes on through it - it is taken out of the field
+      // in use at once and the fill goes on: no step of the rest went by it, and the fill finds it gone.
+      // Filled again for each, a fading root's kind was filled over and over, the fills of the kinds after
+      // it starved of their budget: three seeds' income, SM -26% and water -49%, back to +3% and +2.5%)
+      if (s.fadeCut === true && cells && (s.job[k] || s.again[k]) && farEnds(world, s, k, cells)) continue;
       if (!cells || s.job[k] || s.again[k]) { s.again[k] = true; continue; }
       const f = s.field[k], cut = [], grown = [];
       for (const i of cells) {
@@ -1594,6 +1600,29 @@
       if (cut.length) fieldLess(world, s, k, [], cut);
       if (grown.length && !s.again[k]) fieldMore(world, s, k, [], grown);
     }
+  }
+  // (cells of kind k's field gone that no step of what still conducts goes on through - each its far end:
+  // none of its neighbours that conduct further from the takers - taken out of the field in use; false,
+  // and nothing taken, if one is not, or a cell came to conduct)
+  function farEnds(world, s, k, cells) {
+    const f = s.field[k], cut = [];
+    for (const i of cells) {
+      const on = !!sinkOf(s, i, k) || conducts(world, s, i, k);
+      if (!f.has(i)) { if (on) return false; continue; }
+      if (on) continue;
+      const d = f.get(i), n = neighbours(world, s, i, nbA);
+      for (let t = 0; t < n; t += 1) { const j = nbA[t], dj = f.get(j); if (dj !== undefined && dj > d && conducts(world, s, j, k)) return false; }
+      cut.push(i);
+    }
+    if (cut.length) fieldLess(world, s, k, [], cut);
+    return true;
+  }
+  // (an unused root's cells fading - pw-grower's fade: what fn takes up is a far end of its field - see
+  // dirty)
+  function fading(world, fn) {
+    const s = conductState(world);
+    s.fadeCut = true;
+    try { return fn(); } finally { s.fadeCut = false; }
   }
   // (cells grown on to a conductor of the kind - a root's tip laying on: their steps from the field's
   // at once, not the field filled again; it being filled, it finds them itself)
@@ -1897,6 +1926,7 @@
     kindTest, junction, sink, drop, inject, dirty, grew, step: conductStep, inTransit, front, each: eachQuantum, distAt, settled, move: moveQuantum,
     group: groupInfo, pool: poolInfo, ROUND_EVERY, RATE_ON, get mode() { return rateMode() ? 'rate' : 'rounds'; },
     conducts: (world, i, kind) => conducts(world, conductState(world), i, kindIndex(kind)),
+    fading,
     state: conductState,
   };
   // Item 15's flip (the user's go, 2026-12-10): cargo is conducted along the wires by default - the

@@ -49,8 +49,10 @@ for (const n of (world.layout && world.layout.nodes) || []) if (n !== nB) n.root
 const used0 = new Set(); for (const t of sys.tips) if (!t.done) for (const i of way(t)) used0.add(i);
 for (const t of sys.tips) if (t !== B) { t.grip = null; t.done = true; }
 const byB = (i) => nB.box && i % W >= nB.box.x0 - NEARB && i % W <= nB.box.x1 + NEARB && ((i / W) | 0) >= nB.box.y0 - NEARB && ((i / W) | 0) <= nB.box.y1 + NEARB;
-const wayA = way(A), wayB = way(B), only = [...sys.cells].filter((i) => !wayB.has(i) && !byB(i) && i !== root);
-const onlyA = [...wayA].filter((i) => !wayB.has(i) && !byB(i));
+// (and what joins it to its core - its root cells by the core, where its takers are - stands always)
+const ANCH = PW.sc ? PW.sc(80) : 80, byCore = (i) => Math.hypot(i % W - ox, ((i / W) | 0) - oy) <= ANCH;
+const wayA = way(A), wayB = way(B), only = [...sys.cells].filter((i) => !wayB.has(i) && !byB(i) && !byCore(i));
+const onlyA = [...wayA].filter((i) => !wayB.has(i) && !byB(i) && !byCore(i));
 const t0 = world.tick, faded0 = world.growers.stats.faded;
 // 3. (nothing fades before FADE_IDLE: stepped to just short of it)
 pwApp.stepWorld(FADE_IDLE - 60 * 5);
