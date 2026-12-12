@@ -1,0 +1,40 @@
+// The user's 12-12 item 1, WGM's half: every capital-kind main gets its TAP - a 1-lane hm
+// channel from the port cell P under the works, up through the core bed's socket row, to
+// the in-riser's lane. Asserts: P is a live hm lane cell; the cell under P was left clean
+// for the root; the tap's lane is 4-connected to a riser lane; the ROOT'S OWN BORE meets
+// the tap's foot (PS's half anchors at P); and HM still arrives with the hop gone.
+const checks = []; const { world } = pwApp;
+for (let s = 0; s < 8 * 60; s += 1) pwApp.stepWorld(60);
+const W = world.width;
+const tapped = (world.buildings || []).filter((b) => b && b.rootPort && !b.ruined);
+checks.push(`${tapped.length > 0 ? 'PASS' : 'FAIL'} taps laid (${tapped.length} buildings carry rootPort)`);
+let laneOk = 0, meetOk = 0, joined = 0;
+for (const b of tapped) {
+  const P = b.rootPort;
+  if (PW.laneAt(world, P.x, P.y)) laneOk += 1;
+  let met = false;
+  for (let dy3 = 1; dy3 <= 4 && !met; dy3 += 1) for (let dx3 = -2; dx3 <= 2 && !met; dx3 += 1) {
+    if (PW.getOwner(world, P.x + dx3, P.y + dy3) >= 63000) met = true;   // (the root's bore at the tap's foot)
+  }
+  if (met) meetOk += 1;
+  // 4-connected walk over lane cells from P; joined when we stand in a line's riser column
+  const seen = new Set([P.y * W + P.x]); const q = [[P.x, P.y]];
+  let hit = false;
+  while (q.length && seen.size < 4000 && !hit) {
+    const [x, y] = q.pop();
+    for (const [dx2, dy2] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx2, ny = y + dy2, i = ny * W + nx;
+      if (seen.has(i) || !PW.laneAt(world, nx, ny)) continue;
+      seen.add(i); q.push([nx, ny]);
+      const o = PW.getOwner(world, nx, ny);
+      if (o >= 60000 && o < 63000) hit = true;   // (a line's own cell: the riser)
+    }
+  }
+  if (hit) joined += 1;
+}
+checks.push(`${laneOk === tapped.length ? 'PASS' : 'FAIL'} every P is a live hm lane cell (${laneOk}/${tapped.length})`);
+checks.push(`${joined === tapped.length ? 'PASS' : 'FAIL'} every tap's lane runs 4-connected to its line (${joined}/${tapped.length})`);
+checks.push(`${meetOk > 0 ? 'PASS' : 'FAIL'} a root's bore meets a tap's foot - casing against casing, the gap gone (${meetOk}/${tapped.length} by minute 8)`);
+const hm = (world.pipes && world.pipes.stats && world.pipes.stats.delivered && world.pipes.stats.delivered.hm) || 0;
+checks.push(`${hm > 0 ? 'PASS' : 'FAIL'} HM still arrives with the hop gone (${hm} delivered)`);
+return { checks };

@@ -48,6 +48,7 @@ const SUITES = [
   { name: 'pw-layer-rules', params: 'det=1&flags=BACK_GRID:1' },   // the user's 12-12 layer rules per type: defences front, military/pop/farmhouse back, crops middle
   { name: 'pw-cores-group', params: 'det=1' },   // one core per building (PS): a core as tough as its old group - scaled rounds/grenades, noBreach death blasts
   { name: 'pw-roots-tap', params: 'det=1' },   // the user's 12-12 item 1 (PS half): with b.rootPort the root's origin meets the tap's foot and the junction hop is dropped
+  { name: 'pw-tap', params: 'det=1' },   // the user's 12-12 item 1 (WGM half): the TAP laid through the bed's sockets - P a live lane cell, 4-connected to the line, the root's casing meeting it
   // (pw-collapse studies the wreck itself: its beds stay where they were - N87's re-founding
   // packs the heap into the new footing, and pw-refound tests that)
   { name: 'pw-fire', alone: true, params: 'det=1' }, { name: 'pw-collapse', alone: true, params: 'det=1&flags=REFOUND_BEDS:0' },
