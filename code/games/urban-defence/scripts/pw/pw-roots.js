@@ -112,6 +112,15 @@
     // what is over it on down the HM lane to the military's. The root cell nearest the core's place
     // joined to it, again as the root or the core moves. No port - no line threaded yet, none on the
     // page - its own takers, as before)
+    // (a building's tap, laid: its root port P - b.rootPort, WGM's - where the cell under it is ground a
+    // root may take or its own root already; null if it has none)
+    function tapOf(rec) {
+      const p = rec && rec.rootPort;
+      if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return null;
+      return p;
+    }
+    // (its capital's main's tap, for an ore root: its ore goes home through it, cell by cell - no hop)
+    const tapFor = (sys) => (sys.kind === 'ore' && sys.city && sys.city.main && world.buildings ? tapOf(world.buildings[sys.city.main.owner - 1]) : null);
     function portFor(sys) {
       if (sys.kind !== 'ore' || !sys.city || !sys.city.main || !world.pipes || !world.pipes.portOf) return -1;
       // (asked by the building's id: a line's risers and cores keep their building's id, not its record)
@@ -121,6 +130,19 @@
       const tick = world.tick || 0;
       if (sys.sinkIn === world.conduct && tick - (sys.takersAt ?? -Infinity) < CHECK) return;
       sys.takersAt = tick;
+      // (its capital's main has a tap: its root meets the tap's bore, and the field runs from the trunk's
+      // takers down the in-riser and the tap into it - no junction, no takers of its own: the ore goes
+      // home by plain conduction, into one side of the core's bed and out the other)
+      const tap = tapFor(sys);
+      if (tap) {
+        const sig = `tap:${tap.x},${tap.y}`;
+        if (sys.sinkSig === sig && sys.sinkIn === world.conduct) return;
+        if (sys.sinkIn !== world.conduct) sys.key = null;
+        sys.sinkIn = PW.conduct.state(world);
+        if (sys.key) { PW.conduct.drop(world, sys.key); sys.key = null; }
+        sys.sinkSig = sig; sys.port = -1;
+        return;
+      }
       const near = [];
       let end = -1, endD = Infinity;
       for (const i of sys.cells) {
@@ -374,6 +396,13 @@
     // (under a building: its core's, or - a farm with none recorded - its body's middle)
     function originUnder(rec) {
       if (!rec || rec.underConstruction) return null;
+      // (the user's, 12-12: no gap between a core and its root, the cargo seen going in one side of the
+      // node and out the other. A building with a TAP - WGM's: a one-lane HM conduit of its own from its
+      // root port P, up through its footings and its core's bed, into its main's in-riser - roots from
+      // under P: the root's bore meets the tap's, and what it carries goes home through the tap cell by
+      // cell. With none, below its lines and footings as before - see takers)
+      const tap = tapOf(rec);
+      if (tap) return [tap.x, tap.y + 1];
       const core = rec.cores && rec.cores.length ? rec.cores.find((k) => k.vault) || rec.cores[0] : null;
       if (!core && !rec.body) return null;
       const ox = Math.round(core ? (core.vault ? (core.vault.x0 + core.vault.x1) / 2 : core.x) : (rec.body.left + rec.body.right) / 2);
