@@ -1071,7 +1071,12 @@
       if (lx < 0 || ly < 0 || lx >= c.width || ly >= c.height) continue;
       const m = c.mat[ly * c.width + lx] & ID_MASK;
       if (!m || m === M.CORE) continue;
-      if (PW.getOwner(world, x, y) === b.id && (PW.get(world, x, y) & ID_MASK) === m) have += 1;
+      const wm = PW.get(world, x, y) & ID_MASK;
+      // (the TAP'S CHANNEL through the bed - the building's own 1-lane hm conduit, 12-12 -
+      // is the building's own works, not a breach: a tapped core read 7-14% gone before
+      // any shot and opened in 2 rounds, PS's s7 count)
+      const standing = wm === m || (wm === M.PIPE && PW.laneAt && PW.laneAt(world, x, y));
+      if (PW.getOwner(world, x, y) === b.id && standing) have += 1;
     }
     return 1 - have / total;
   }

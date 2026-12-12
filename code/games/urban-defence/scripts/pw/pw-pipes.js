@@ -2638,6 +2638,7 @@
       const t = taps.get(id);
       if (!t) return;
       for (const i of t.cells) laneCell(i % W, (i / W) | 0, 0);
+      if (t.key && PW.conduct && PW.conduct.drop) PW.conduct.drop(world, t.key);
       const b = (world.buildings || [])[id - 1];
       if (b && b.rootPort) delete b.rootPort;
       taps.delete(id);
@@ -2664,15 +2665,26 @@
       const off = half + 2;
       const xL = core.x - off, xR = core.x + off;
       if (xL < 3 || xR > W - 4) { tapWhy.set(b.id, 'map edge'); return false; }
-      // P: down from the bed at xL to the first groundable row - natural, unowned, no pipe
+      // P: down from the bed at xL to the first groundable row - natural, unowned, no pipe -
+      // and UNDER THE BUNDLE: a pocket of ground with a line within reach below it fences
+      // the root in for good (originUnder's own rule), so any such pocket is passed over
+      // and P lands below the deepest line in the column.
       let gy = -1;
-      for (let y = bedRow + 1; y < Math.min(H - 3, bedRow + Li(90)); y += 1) {
+      const FENCE = Li(24);
+      for (let y = bedRow + 1; y < Math.min(H - 3, bedRow + Li(120)); y += 1) {
         const id = mat[y * W + xL] & ID_MASK;
         if (id === M.WATER) return false;
         if (PW.getOwner(world, xL, y) || id === M.PIPE || (PW.getFlags(world, xL, y) & FLAG.HOLLOW)) continue;
-        if (PW.mat.terrain[id] && PW.mat.phase[id] === PW.PHASE.SOLID) { gy = y; break; }
+        if (!(PW.mat.terrain[id] && PW.mat.phase[id] === PW.PHASE.SOLID)) continue;
+        let fenced = -1;
+        for (let yy = y + 1; yy <= Math.min(H - 3, y + FENCE); yy += 1) {
+          const mid = mat[yy * W + xL] & ID_MASK;
+          if (mid === M.PIPE || PW.getOwner(world, xL, yy) >= 60000) fenced = yy;
+        }
+        if (fenced >= 0) { y = fenced; continue; }   // (jump past the bundle, search on below it)
+        gy = y; break;
       }
-      if (gy < 0) { tapWhy.set(b.id, 'no groundable row under the bed'); return false; }
+      if (gy < 0) { tapWhy.set(b.id, 'no groundable row under the bed and the bundle'); return false; }
       const P = { x: xL, y: gy - 1 };
       // the route, strictly 4-connected: up at xL, across the socket row, then to the port -
       // the building's own hm port cell (portOf: its in-riser's lane, or its core port on a
@@ -2696,21 +2708,36 @@
         if (PW.getFlags(world, x, y) & FLAG.TUNNEL) { tapWhy.set(b.id, 'tunnel at ' + x + ',' + y); return false; }
       }
       const Q = { quiet: true, lay: true };
-      const cells = [], soil = [];
+      // a TENDRIL on the route yields its cells first, as a trunk laid through one does -
+      // cells kept at 63000+ walled the tap's own lane (PS's trace, s11)
+      if (PW.conduit && PW.conduit.yieldCells) PW.conduit.yieldCells(world, route.map(([x, y]) => y * W + x));
+      const cells = [], soil = [], spans = [];
+      let run = null, lastMade = -1;
       const ring = rgb(CASING), ringLit = rgb(CASING_LIT), chanCol = rgb(tone(LANES[0].channel, 0.9));
       for (const [x, y] of route) {
-        const before = mat[y * W + x] & ID_MASK;
+        const i = y * W + x;
+        const before = mat[i] & ID_MASK;
         const natural = !PW.getOwner(world, x, y) && PW.mat.terrain[before];
-        if (PW.laneAt(world, x, y)) { cells.push(y * W + x); continue; }   // (the riser's own lane: the join)
+        if (PW.laneAt(world, x, y)) {
+          // A CROSSED LANE KEEPS ITS KIND - re-laning a trunk's SM or water cell to HM cut
+          // those lanes dead (PS's trace: 78 cells re-kinded in 40 s). The crossing becomes
+          // a JUNCTION span instead: from the last tap cell to the crossed cells, read as
+          // hm by the conductor while the cells keep their own lane.
+          if (!run) { run = lastMade >= 0 ? [lastMade] : []; }
+          run.push(i);
+          continue;
+        }
+        if (run) { spans.push(run.concat(i)); run = null; }
         PW.set(world, x, y, M.PIPE, Q);
         PW.setFlag(world, x, y, FLAG.HOLLOW, true);
         if (!PW.getOwner(world, x, y)) PW.setOwner(world, x, y, b.id);
         PW.setLayer(world, 'paint', x, y, chanCol);
-        cells.push(y * W + x);
+        cells.push(i);
+        lastMade = i;
         // the visible jacket, only where the channel crosses open ground: the casing the
         // root's own casing meets at P
         if (natural) {
-          soil.push(y * W + x);
+          soil.push(i);
           // (side jackets only: a cap cell under P would be an OWNED cell at the root's
           // doorstep - originUnder pushes below owned cells, and the gap would come back)
           for (const [ox, oy] of [[-1, 0], [1, 0]]) {
@@ -2723,10 +2750,13 @@
           }
         }
       }
-      for (const i of cells) laneCell(i % W, (i / W) | 0, 1);   // (the hm lane, value lane+1)
+      if (run && run.length) spans.push(run);
+      for (const i of cells) laneCell(i % W, (i / W) | 0, 1);   // (the hm lane, value lane+1 - MADE cells only)
+      const key = 'tap:' + b.id;
+      for (const sp of spans) if (sp.length > 1) PW.conduct.junction(world, sp, ['hm'], key);
       PW.conduct.dirty(world, KIND, cells.slice());
       b.rootPort = P;
-      taps.set(b.id, { cells, soil, port: P, join });
+      taps.set(b.id, { cells, soil, spans, key, port: P, join, sinkIn: PW.conduct.state(world) });
       return true;
     }
     function tapsStep() {
@@ -2767,6 +2797,11 @@
                 if (!PW.laneAt(world, x, y)) { laneCell(x, y, 1); dirty = true; }
               }
               if (dirty) PW.conduct.dirty(world, KIND, t.cells.slice());
+              // (the conductor renewed: the crossing junctions are its state's - laid again)
+              if (t.sinkIn !== PW.conduct.state(world)) {
+                t.sinkIn = PW.conduct.state(world);
+                for (const sp of t.spans || []) if (sp.length > 1) PW.conduct.junction(world, sp, ['hm'], t.key);
+              }
               continue;
             }
           }

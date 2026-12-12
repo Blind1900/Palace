@@ -15,8 +15,8 @@ for (const b of tapped) {
   const isCapital = (b.cores || []).some((c) => (c.vault || c.orb) && (c.kind === 'main' || c.tier === 'main'));
   if (isCapital) eligible += 1;
   let met = false;
-  for (let dy3 = 1; dy3 <= 4 && !met; dy3 += 1) for (let dx3 = -2; dx3 <= 2 && !met; dx3 += 1) {
-    if (PW.getOwner(world, P.x + dx3, P.y + dy3) >= 63000) met = true;   // (the root's bore at the tap's foot)
+  for (const [dx3, dy3] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+    if (PW.getOwner(world, P.x + dx3, P.y + dy3) >= 63000 && PW.laneAt(world, P.x + dx3, P.y + dy3)) { met = true; break; }   // (a root BORE among P's 8 neighbours - what the conductor joins, PS's rule)
   }
   if (met && isCapital) meetOk += 1;
   // 4-connected walk over lane cells from P; joined when we stand in a line's riser column
