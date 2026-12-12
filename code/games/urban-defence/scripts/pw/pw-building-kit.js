@@ -766,9 +766,9 @@
   // its foot and the roof VENT over its head. The same cyan emitter and call-light language in every
   // style (the mockup's rule: the shaft changes with the style, the cues never do). Drawn only when
   // the three-layers flag is on; the canvas records c.spine for the stamp and the ducts.
-  function spine(c, style, cx, yTop, ground) {
+  function spine(c, style, cx, yTop, ground, hw) {
     const P = STYLES[style];
-    const HW = 12;                                  // half-width of the interior, drawn cells (8 world at k2)
+    const HW = hw || 12;                            // half-width of the interior, drawn cells (narrow for a mast)
     const x0 = cx - HW, x1 = cx + HW - 1;
     const CYAN = [120, 226, 248], CYAN_DK = [58, 111, 128], SHAFT_BACK = {
       asian: [46, 28, 22], gothic: [52, 48, 44], modern: [30, 42, 54],
@@ -814,8 +814,11 @@
       const fy = ground - k * S.FLOOR;
       back(c, x0 - 3, fy - 9, [255, 85, 68]); back(c, x1 + 3, fy - 9, [255, 85, 68]);
     }
-    c.spine = { x0, x1, yTop: yTop - 6, yBottom: ground - 1, emitterY: ey };
-    return c.spine;
+    // (a building's FIRST spine is c.spine; any further - a mast's over a wing's - joins c.ducts,
+    // the stamp registers them all)
+    const spec = { x0, x1, yTop: yTop - 6, yBottom: ground - 1, emitterY: ey };
+    if (!c.spine) c.spine = spec; else (c.ducts = c.ducts || []).push(spec);
+    return spec;
   }
   function corePillars(c, style) {
     const s = STYLES[style] || STYLES.modern;

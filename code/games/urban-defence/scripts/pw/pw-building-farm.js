@@ -76,7 +76,7 @@
     c.doors.push({ x: X(0), side: -facing, top: ground - S.DOOR_H, bottom: ground - 1 });
     // the way up: a ladder through a hatch in every slab, at the back wall
     const lx = S.WALL + 14;
-    for (let k = 0; k < storeys - 1; k += 1) {
+    if (!PW.BACK_GRID) for (let k = 0; k < storeys - 1; k += 1) {   // (no ladders under the flag: the lift only)
       const fRow = floorRow(k), upper = floorRow(k + 1);
       const [x] = xs(lx, lx);
       for (let y = upper; y < fRow; y += 1) { K.back(c, x - 2, y, tone(P.ornament, 0.62)); K.back(c, x + 2, y, tone(P.ornament, 0.62)); if ((fRow - y) % 4 === 0) for (let xx = x - 1; xx <= x + 1; xx += 1) K.back(c, xx, y, tone(P.ornament, 0.82)); }

@@ -188,7 +188,9 @@
       }
     }
     // Switchback stairs (one-way platforms) and stairwell openings in the slab above.
-    for (let k = 0; k < storeys - 1; k += 1) {
+    // (three layers, the user's 12-12 rule: NO STAIRS under the flag - no flights, no ladders,
+    // no records; the lift is the only way between floors. The roof drain keeps its place.)
+    if (!PW.BACK_GRID) for (let k = 0; k < storeys - 1; k += 1) {
       const dir = (k % 2 === 0 ? 1 : -1) * facing;
       const fRow = floorRow(k);
       const flightStart = dir > 0 ? bandLeft + S.LANDING : bandLeft + S.LANDING + S.STAIR_RUN - 1;

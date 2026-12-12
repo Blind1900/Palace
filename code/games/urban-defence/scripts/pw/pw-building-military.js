@@ -170,9 +170,9 @@
         K.solid(c, X(lx), floorRow(k) + row, M.CONCRETE, K.slabColor(style, row, X(lx), floorRow(k) + row), k === rearStoreys ? ROLE.ROOF : ROLE.SLAB);
       }
     }
-    // Rear stairs (centre of the block).
+    // Rear stairs (centre of the block). (Three layers: not drawn under the flag - the lift only.)
     const bandLeft = Math.round(rearWidth / 2 - (S.STAIR_RUN + 2 * S.LANDING) / 2);
-    for (let k = 0; k < rearStoreys - 1; k += 1) {
+    if (!PW.BACK_GRID) for (let k = 0; k < rearStoreys - 1; k += 1) {
       const dir = k % 2 === 0 ? 1 : -1;
       const start = dir > 0 ? bandLeft + S.LANDING : bandLeft + S.LANDING + S.STAIR_RUN - 1;
       // (N121: out of the tall gate hall by a ladder on its back wall, through a hatch in the slab)
@@ -1167,11 +1167,13 @@
         }
       }
       const lx = w >> 1;
-      for (let y = cabFloor; y < ground; y += 1) {
-        K.back(c, X(lx - 2), y, tone(P.ornament, 0.6)); K.back(c, X(lx + 3), y, tone(P.ornament, 0.6));
-        if ((ground - y) % 4 === 0) for (let x = lx - 1; x <= lx + 2; x += 1) K.back(c, X(x), y, tone(P.ornament, 0.8));
-      }
-      (c.ladders = c.ladders || []).push({ x0: Math.min(X(lx - 1), X(lx + 2)), x1: Math.max(X(lx - 1), X(lx + 2)), y0: cabFloor - 2, y1: ground - 1 });
+      if (!PW.BACK_GRID) {
+        for (let y = cabFloor; y < ground; y += 1) {
+          K.back(c, X(lx - 2), y, tone(P.ornament, 0.6)); K.back(c, X(lx + 3), y, tone(P.ornament, 0.6));
+          if ((ground - y) % 4 === 0) for (let x = lx - 1; x <= lx + 2; x += 1) K.back(c, X(x), y, tone(P.ornament, 0.8));
+        }
+        (c.ladders = c.ladders || []).push({ x0: Math.min(X(lx - 1), X(lx + 2)), x1: Math.max(X(lx - 1), X(lx + 2)), y0: cabFloor - 2, y1: ground - 1 });
+      } else K.spine(c, style, X(lx), cabFloor, ground, 6);   // (the militarised tower's elevator)
       // the cab: a floor (a hatch over the ladder), armoured walls with a glazed slit all round, a roof
       for (let lx2 = -4; lx2 < w + 4; lx2 += 1) for (let row = 0; row < S.SLAB; row += 1) {
         const hatch = lx2 >= lx - 3 && lx2 <= lx + 4;
@@ -1436,12 +1438,15 @@
         for (let dy = 0; dy < 34; dy += 1) K.deco(c, X(f1 + 8), deckRow - 7 - dy, [84, 86, 84]);
       }
       // the ladder up the shaft and a landing every storey, a hatch in each
+      // (three layers: the mast's CENTRE ELEVATOR replaces the ladder - the user's 12-12 order)
       const lx = sx0 + S.WALL + 6, rail = tone(P.ornament, 0.6), rung = tone(P.ornament, 0.8);
-      for (let y = cabFloor; y < ground; y += 1) {
-        K.back(c, X(lx - 2), y, rail); K.back(c, X(lx + 2), y, rail);
-        if ((ground - y) % 4 === 0) for (let x = lx - 1; x <= lx + 1; x += 1) K.back(c, X(x), y, rung);
+      if (!PW.BACK_GRID) {
+        for (let y = cabFloor; y < ground; y += 1) {
+          K.back(c, X(lx - 2), y, rail); K.back(c, X(lx + 2), y, rail);
+          if ((ground - y) % 4 === 0) for (let x = lx - 1; x <= lx + 1; x += 1) K.back(c, X(x), y, rung);
+        }
+        (c.ladders = c.ladders || []).push({ x0: Math.min(X(lx - 1), X(lx + 1)), x1: Math.max(X(lx - 1), X(lx + 1)), y0: cabFloor - 2, y1: ground - 1 });
       }
-      (c.ladders = c.ladders || []).push({ x0: Math.min(X(lx - 1), X(lx + 1)), x1: Math.max(X(lx - 1), X(lx + 1)), y0: cabFloor - 2, y1: ground - 1 });
       // (a landing never lands within a man's standing room of the cab floor: the compact pitch
       // put one 24 rows under the cab - 18 clear, kneel-only - on every level-3 tower, PS's find)
       for (let up = S.FLOOR * 2; up < cabFloorUp - (S.TROOPER + S.SLAB + 4); up += S.FLOOR * 2) {
@@ -1457,7 +1462,8 @@
       // the cab: cantilevered both ways, a ribbon of glazing on mullions, a lit desk inside
       const c0 = Math.round((sx0 + sx1) / 2 - WATCH.cabW / 2), c1 = c0 + WATCH.cabW - 1;
       for (let lx2 = c0; lx2 <= c1; lx2 += 1) for (let t = 0; t < S.SLAB + 2; t += 1) K.solid(c, X(lx2), cabFloor + t, Math.abs(lx2 - lx) <= 3 ? M.PLATFORM : M.CONCRETE, tone([110, 108, 104], t === 0 ? 1.1 : t === S.SLAB + 1 ? 0.75 : 0.95), ROLE.SLAB);
-      c.stairs.push({ storey: 0, dir: facing, from: X(lx), to: X(lx), floorRow: ground, upperRow: cabFloor, ladder: true });
+      if (!PW.BACK_GRID) c.stairs.push({ storey: 0, dir: facing, from: X(lx), to: X(lx), floorRow: ground, upperRow: cabFloor, ladder: true });
+      else K.spine(c, style, X(Math.round((sx0 + sx1) / 2)), cabFloor, ground, Math.max(5, Math.floor((sx1 - sx0) / 2) - S.WALL - 2));   // (the mast's elevator, narrow to its shaft)
       for (let y = cabTop; y < cabFloor; y += 1) {
         const up = cabFloor - 1 - y;
         for (let lx2 = c0; lx2 <= c1; lx2 += 1) {
@@ -1601,7 +1607,7 @@
         }
       }
     }
-    if (wingStoreys > 1) {
+    if (wingStoreys > 1 && !PW.BACK_GRID) {   // (three layers: the wing's spine is the way)
       // a stair between the wing's storeys
       const st = wing0 + 20;
       for (let i = 0; i < S.STAIR_RUN / S.STEP; i += 1) {
