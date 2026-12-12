@@ -63,6 +63,10 @@
     back.particles = PW.createParticles ? PW.createParticles(back) : undefined;
     back.heatSystem = PW.createHeat ? PW.createHeat(back) : undefined;
     back.fragments = PW.createFragments && back.particles ? PW.createFragments(back, back.particles) : undefined;
+    // its own cell sim and stability (PS's: back powders settle on middle solids; ruins and
+    // panels count the middle as support; its ruins list is its own)
+    back.sim = PW.createSim ? PW.createSim(back) : undefined;
+    back.stability = PW.createStability && back.particles ? PW.createStability(back, back.particles) : undefined;
     for (let c = 0; c < n; c += 1) { const r = back.simRect; r[c * 4] = CHUNK; r[c * 4 + 1] = CHUNK; r[c * 4 + 2] = -1; r[c * 4 + 3] = -1; const h = back.heatBox; h[c * 4] = CHUNK; h[c * 4 + 1] = CHUNK; h[c * 4 + 2] = -1; h[c * 4 + 3] = -1; }
     return back;
   }
@@ -154,9 +158,11 @@
   // world's own cadences (particles DT, heat 1, structure 1.5 - pw-app's).
   function step(back, dt) {
     if (!back) return;
+    // (PS's order: sim, particles, fragments, stability, structure, heat)
+    if (back.sim) back.sim.step(3);
     if (back.particles) back.particles.step(dt);
-    if (back.heatSystem) back.heatSystem.step(1);
     if (back.fragments) back.fragments.step(dt);
+    if (back.stability) back.stability.step();
     // (structure runs on the back's OWN fragments - the world's read and clear the WORLD's arrays,
     // so a back tower's pieces would come out of the middle's cells (PS). BEHIND ITS OWN SUB-FLAG:
     // while plates and foundations are still middle-side, a stamped tower's lower courses are
@@ -166,6 +172,7 @@
       if (!back.structure && PW.createStructure && back.fragments) back.structure = PW.createStructure(back, back.fragments);
       if (back.structure) back.structure.step(1.5);
     }
+    if (back.heatSystem) back.heatSystem.step(1);
   }
   function notePopulated(back) {
     populated.clear();
