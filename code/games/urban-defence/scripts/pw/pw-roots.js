@@ -454,14 +454,16 @@
       const tip = newTip(sys, sx, sy, null);
       tip.neck = NECK;
     }
-    // (the user's, 12-11: roots and pipes FUNCTION as one whole, like a real root - a capital's ore tendril,
-    // and a dry farm's water tendril, branches off its side's trunk at a TEE, WGM's pipes.tee: the fitting
-    // every branch of the pipes has, its mouth opened under the trunk, the tendril's first step laid under
-    // it - bore to bore; what it carries into the trunk's lane of its kind as a pump's water goes, no
-    // junction of its own at the core, no takers of its own. No line near: its start under the core and its
-    // takers there, as before. -1: none)
+    // (the user's, 12-11: roots and pipes FUNCTION as one whole, like a real root - a capital's ore tendril
+    // branches off its side's trunk at a TEE, WGM's pipes.tee: the fitting every branch of the pipes has,
+    // its mouth opened under the trunk, the tendril's first step laid under it - bore to bore; its ore into
+    // the trunk's HM lane as a pump's water goes, no junction of its own at the core, no takers of its own.
+    // No line near: its start under the core and its takers there, as before. -1: none)
     function teeFor(sys) {
-      const building = sys.kind === 'ore' ? sys.city && sys.city.main && sys.city.main.owner : sys.farm && sys.farm.id;
+      // (a capital's ore only: a farm's water is its own - its takers at the farm's core, its watered rule
+      // reading them - WGM's 12-11)
+      if (sys.kind !== 'ore') return -1;
+      const building = sys.city && sys.city.main && sys.city.main.owner;
       // (behind PW.CONDUIT_TEE, off: with the tees the water the lines deliver fell by a fifth to a third on s7
       // and s11, minutes 10-20 - WGM's to look at; flags=CONDUIT_TEE:1 to try them)
       if (!PW.CONDUIT_TEE || !building || !world.pipes || !world.pipes.tee) return -1;
