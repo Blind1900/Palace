@@ -144,8 +144,10 @@
     return (b.cores || []).some((c) => {
       if (c.dead || c.lost) return false;
       if (!world) return true;
+      const g = PW.gridOf ? PW.gridOf(world, b) : world;   // (three layers: core cells live in the building's grid)
       for (let dy = -Li(4); dy <= Li(4); dy += 1) for (let dx = -Li(4); dx <= Li(4); dx += 1) {
-        if ((PW.get(world, c.x + dx, Math.round(c.y) + dy) & PW.ID_MASK) === PW.M.CORE) return true;
+        if ((PW.get(g, c.x + dx, Math.round(c.y) + dy) & PW.ID_MASK) === PW.M.CORE) return true;
+        if (g !== world && (PW.get(world, c.x + dx, Math.round(c.y) + dy) & PW.ID_MASK) === PW.M.CORE) return true;   // (a risen core is a unit in the MIDDLE)
       }
       return false;
     });

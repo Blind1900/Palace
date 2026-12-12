@@ -1080,22 +1080,27 @@
     // A plinth under the floor wherever the ground is only a little lower (on a level lot too).
     for (let x = p.x0; x <= p.x1; x += 1) {
       const g = p.natural(x), L = lineAt(x);
-      if (g > L && g <= L + PLINTH) {
-        if (layered) {
-          // (the block: solid FOUNDATION in the back grid from the floor line down to the ground it
-          // stands on - no EMBED, nothing driven into the middle's soil)
+      if (layered) {
+        // (the FOUNDATION BLOCK, whatever the drop: from the floor line down to the ground the
+        // building stands on - it replaces the plinth, the under-structure's piers and the deep
+        // stage legs; no EMBED, nothing driven into the middle's soil)
+        if (g > L) {
           for (let y = L; y < g; y += 1) { PW.set(fg, x, y, M.FOUNDATION, { quiet: true }); PW.setLayer(fg, 'paint', x, y, rgb([118, 116, 110])); if (owner) PW.setOwner(fg, x, y, owner); }
           if (owner) (fg.held || (fg.held = new Set())).add(owner);
-        } else for (let y = L; y < g + (g > L + FLAT ? EMBED : 0); y += 1) put(world, x, y, M.FOUNDATION, [118, 116, 110], owner);
+        }
+      } else if (g > L && g <= L + PLINTH) {
+        for (let y = L; y < g + (g > L + FLAT ? EMBED : 0); y += 1) put(world, x, y, M.FOUNDATION, [118, 116, 110], owner);
       }
     }
-    const walls = p.uphill.map((side) => retainingWall(world, p, side, owner)).filter(Boolean);
-    const under = underStructure(world, p, owner);
-    giftSkirt(world, p, owner, extent);
+    // (three layers: the walls, the under-structure, the skirt and the ramps are the middle's
+    // works for a building - under the flag they go; the block above holds, the hill stands)
+    const walls = layered ? [] : p.uphill.map((side) => retainingWall(world, p, side, owner)).filter(Boolean);
+    const under = layered ? null : underStructure(world, p, owner);
+    if (!layered) giftSkirt(world, p, owner, extent);
     // N3 vehicle rule: the rim ramps - and its reach is part of the WORKS, so the suite's
     // extent relations, re-seat erasure and the apron sigs all see the same span.
     const runwaySide = canvas.runway ? Math.sign(canvas.runway.direction || (canvas.meta && canvas.meta.facing) || 0) : 0;
-    const rampReach = apronRamp(world, p, owner, [extent.left, extent.right], runwaySide);
+    const rampReach = layered ? null : apronRamp(world, p, owner, [extent.left, extent.right], runwaySide);
     // (the cores' vaults hang under the floor with it, in the ground or among the stage's piers)
     // N73 (options.grow): cores first - only the gift is stamped; the body stays blueprint.
     const stamp = options.grow ? stampGift(world, canvas, worldX, G, owner)
@@ -1105,11 +1110,11 @@
     // floors planned on the land that line can stand a row or few over the land beside the body - a
     // paved lid over an open seam, 'no room' to a hull (k=1 seed 7: two rows of asphalt over a one-row
     // gap at 1798). The seam under a margin's paving is bedded down to the ground.
-    if (!PW.NO_MARGIN_BED) bedMargins(world, canvas, worldX, G, owner, p);
+    if (!PW.NO_MARGIN_BED && !layered) bedMargins(world, canvas, worldX, G, owner, p);
     const beds =canvas.cores.filter((k) => !k.standing && k.vault)
       .map((k) => ({ x0: worldX + k.vault.x0, x1: worldX + k.vault.x1, bottom: G + k.vault.bottom - canvas.ground + Li(11) })).sort((u, v) => u.x0 - v.x0);
-    bedUnderbody(world, beds, G, p.natural, owner);
-    for (const k of canvas.cores) {
+    if (!layered) bedUnderbody(world, beds, G, p.natural, owner);
+    if (!layered) for (const k of canvas.cores) {
       if (k.standing || !k.vault) continue;
       coreRoots(world, worldX + k.x, G + k.vault.bottom - canvas.ground + Li(12), owner);
     }

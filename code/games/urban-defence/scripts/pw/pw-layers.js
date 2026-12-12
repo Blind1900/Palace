@@ -178,5 +178,7 @@
     populated.clear();
     for (let c = 0; c < back.chunkCount; c += 1) if (back.owner[c] || back.paint[c]) populated.add(c);
   }
+  // The one resolver every system uses: a building's cells live in the grid it was stamped in.
+  PW.gridOf = (world, b) => (PW.BACK_GRID && world && world.backGrid && world.backGrid.held && b && world.backGrid.held.has(b.id) ? world.backGrid : world);
   PW.layers = { createBackGrid, gridFor, ensure, measure, copyBuilding, draw, step, notePopulated, _cache: cache, populated };
 })();

@@ -585,8 +585,11 @@
     function deathWatch() {
       const watch = (holder, x, y, big, id) => {
         let alive = false;
+        // (three layers: a stamped building's core cells live in its grid)
+        const g = id && PW.gridOf ? PW.gridOf(world, (world.buildings || [])[id - 1]) : world;
         for (let dy = -Li(3); dy <= Li(3) && !alive; dy += 1) for (let dx = -Li(3); dx <= Li(3) && !alive; dx += 1) {
-          if ((PW.get(world, x + dx, y + dy) & ID_MASK) === M.CORE) alive = true;
+          if ((PW.get(g, x + dx, y + dy) & ID_MASK) === M.CORE) alive = true;
+          else if (g !== world && (PW.get(world, x + dx, y + dy) & ID_MASK) === M.CORE) alive = true;   // (risen: a unit in the MIDDLE)
         }
         if (alive) { holder.wasAlive = true; holder.dead = false; return; }
         if (!holder.wasAlive || holder.dead) return;

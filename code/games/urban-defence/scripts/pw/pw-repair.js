@@ -109,6 +109,9 @@
     // were 70 s of pw-mil-exits' 650, PS's profile)
     const clearGates = (b) => {
       let cleared = 0;
+      // (three layers: a doorway's blocking terrain is the MIDDLE's - under the flag it stays,
+      // the user's rule; the lift is the way in and street units pass the walls anyway)
+      if (PW.BACK_GRID) return 0;
       for (const [a, c] of doorways(b)) {
         for (let x = a; x <= c; x += 1) {
           const f = PW.foundations && PW.foundations.floorLineAt ? PW.foundations.floorLineAt(b, x) : b.ground;
@@ -257,13 +260,17 @@
       return !!job.calm;
     }
     // The building's foot in each canvas column - its lowest cell there (-1: none standing).
+    // Three layers (flags=BACK_GRID): a building's OWN cells live in the grid it was stamped in -
+    // the back grid when its id is on back.held, else the world. The crews read and raise the body
+    // there; the middle's debris, mounds and sinking stay the world's below.
+    const G = (b) => (PW.BACK_GRID && world.backGrid && world.backGrid.held && world.backGrid.held.has(b.id)) ? world.backGrid : world;
     function mapFoot(b, job) {
       const c = b.canvas, foot = new Int32Array(c.width).fill(-1);
       const y1 = Math.min(world.height - 3, b.oy + c.height);
       for (let lx = 0; lx < c.width; lx += 1) {
         const x = b.ox + lx;
         if (x < 1 || x >= world.width - 1 || printed(c)[lx] < 0) continue;
-        for (let y = y1; y >= b.oy; y -= 1) if (PW.getOwner(world, x, y) === b.id) { foot[lx] = y; break; }
+        for (let y = y1; y >= b.oy; y -= 1) if (PW.getOwner(G(b), x, y) === b.id) { foot[lx] = y; break; }
       }
       job.foot = foot;
     }
@@ -459,7 +466,7 @@
     const coresAlive = (b) => (b.cores || []).filter((core) => {
       // A core is alive while any of its own heart cells still stands.
       for (let dy = -Li(2); dy <= Li(2); dy += 1) for (let dx = -Li(2); dx <= Li(2); dx += 1) {
-        if ((PW.get(world, core.x + dx, core.y + dy) & ID_MASK) === M.CORE) return true;
+        if ((PW.get(G(b), core.x + dx, core.y + dy) & ID_MASK) === M.CORE) return true;
       }
       return false;
     }).length;
@@ -480,7 +487,7 @@
       if (b.vents && b.vents.canvas === b.canvas) return b.vents.list;
       const list = [];
       const { left, right, top, bottom } = b.body;
-      const roofAt = (x) => { for (let y = Math.max(1, top - Li(2)); y <= bottom; y += 1) if (PW.getOwner(world, x, y) === b.id && !PW.mat.open[PW.get(world, x, y) & ID_MASK]) return y; return -1; };
+      const roofAt = (x) => { for (let y = Math.max(1, top - Li(2)); y <= bottom; y += 1) if (PW.getOwner(G(b), x, y) === b.id && !PW.mat.open[PW.get(G(b), x, y) & ID_MASK]) return y; return -1; };
       const span = right - left;
       for (const f of span > Li(60) ? [0.22, 0.78] : [0.5]) {
         let best = null;
@@ -489,14 +496,14 @@
         for (let d = 0; d < Math.max(Li(8), span * 0.3) && !best; d += 1) {
           for (const x of [Math.round(left + span * f) + d, Math.round(left + span * f) - d]) {
             const y = roofAt(x);
-            if (y > 1 && PW.mat.open[PW.get(world, x, y - 1) & ID_MASK] && PW.mat.open[PW.get(world, x, y - 2) & ID_MASK]) { best = { x, y: y - 1, roof: y }; break; }
+            if (y > 1 && PW.mat.open[PW.get(G(b), x, y - 1) & ID_MASK] && PW.mat.open[PW.get(G(b), x, y - 2) & ID_MASK]) { best = { x, y: y - 1, roof: y }; break; }
           }
         }
         if (best) list.push(best);
       }
       const map = world.vents || (world.vents = new Map());
       for (const v of list) {
-        PW.setFlag(world, v.x, v.roof, PW.FLAG.VENT || 0);
+        PW.setFlag(G(b), v.x, v.roof, PW.FLAG.VENT || 0);
         map.set(v.roof * world.width + v.x, b.id);
       }
       b.vents = { canvas: b.canvas, list };
@@ -540,8 +547,8 @@
           const x = b.ox + lx, y = b.oy + ly;
           if (inUnit(b, x, y)) continue;
           if (wanted && c.role[i] !== ROLES.CORE && c.role[i] !== ROLES.GRATE) {
-            const now = PW.get(world, x, y) & ID_MASK;
-            if ((now !== wanted || PW.getOwner(world, x, y) !== b.id) && !job.seen.has(i)) {
+            const now = PW.get(G(b), x, y) & ID_MASK;
+            if ((now !== wanted || PW.getOwner(G(b), x, y) !== b.id) && !job.seen.has(i)) {
               job.seen.add(i);
               job.queue.push({ x, y, i, back: false, p: PRIORITY[c.role[i]] });
             }
@@ -549,9 +556,9 @@
             // (a back layer that is there but not owned is a ruin's smeared panel, not the wall:
             // it is re-laid and claimed like a missing one; a room still full of unowned natural
             // ground - a growing lot, a slide through the wound - is queued for digging out)
-            const now = PW.get(world, x, y) & ID_MASK;
-            const open = now === M.AIR && (!PW.getLayer(world, 'back', x, y) || PW.getOwner(world, x, y) !== b.id);
-            if ((open || diggable(now, x, y)) && !job.seen.has(-i - 1)) {
+            const now = PW.get(G(b), x, y) & ID_MASK;
+            const open = now === M.AIR && (!PW.getLayer(G(b), 'back', x, y) || PW.getOwner(G(b), x, y) !== b.id);
+            if ((open || diggable(b, now, x, y)) && !job.seen.has(-i - 1)) {
               job.seen.add(-i - 1);
               job.queue.push({ x, y, i, back: true, p: 2 });
             }
@@ -568,17 +575,17 @@
         for (let n = 0; n < SCAN_COLS * 40 && at < prints.length; n += 1, at += 1) {
           const pc = prints[at];
           const key = base + at;
-          const now = PW.get(world, pc.x, pc.y) & ID_MASK;
+          const now = PW.get(G(b), pc.x, pc.y) & ID_MASK;
           if (pc.mat) {
             const wanted = pc.mat & ID_MASK;
             if (wanted === M.CORE) continue;             // hearts are not rebuilt, as in the canvas
-            if ((now !== wanted || PW.getOwner(world, pc.x, pc.y) !== b.id) && !job.seen.has(key)) {
+            if ((now !== wanted || PW.getOwner(G(b), pc.x, pc.y) !== b.id) && !job.seen.has(key)) {
               job.seen.add(key);
               job.queue.push({ x: pc.x, y: pc.y, i: key, print: pc, back: false, p: 2 });
             }
           } else if (pc.back) {
-            const open = now === M.AIR && (!PW.getLayer(world, 'back', pc.x, pc.y) || PW.getOwner(world, pc.x, pc.y) !== b.id);
-            if ((open || diggable(now, pc.x, pc.y)) && !job.seen.has(-key - 1)) {
+            const open = now === M.AIR && (!PW.getLayer(G(b), 'back', pc.x, pc.y) || PW.getOwner(G(b), pc.x, pc.y) !== b.id);
+            if ((open || diggable(b, now, pc.x, pc.y)) && !job.seen.has(-key - 1)) {
               job.seen.add(-key - 1);
               job.queue.push({ x: pc.x, y: pc.y, i: key, print: pc, back: true, p: 2 });
             }
@@ -598,7 +605,7 @@
     }
     // Unowned natural ground standing inside the blueprint is the builders' to dig: a growing
     // lot's hillside, or the slide that filled a wound (A2.3b). Never ore and never bedrock.
-    const diggable = (now, x, y) => PW.mat.terrain[now] && now !== M.ORE && now !== M.BEDROCK && !PW.getOwner(world, x, y);
+    const diggable = (b, now, x, y) => PW.mat.terrain[now] && now !== M.ORE && now !== M.BEDROCK && !PW.getOwner(G(b), x, y);
     // The work SPREADS like Life (the user's model): a cell may only be built touching work
     // that already stands, each class growing its own way - the pillars climb from the
     // translator on top of the core; the floors branch off the pillars and reach outward; the
@@ -606,7 +613,7 @@
     // The sorted queue stays as the order the frontier PREFERS; readiness decides what it MAY
     // take. (Anything the building owns counts as standing - the bed and the gift below ground
     // are the first sources, so a newborn grows out of its translator exactly as asked.)
-    const builtAt = (b, x, y) => PW.getOwner(world, x, y) === b.id;
+    const builtAt = (b, x, y) => PW.getOwner(G(b), x, y) === b.id;
     // The blueprint role under a neighbour (-1 outside the blueprint: the bed and the gift,
     // which count as structure).
     const roleAt = (b, x, y) => {
@@ -620,8 +627,8 @@
         // A print cell grows against the building's own cells or the earth around the work
         // (the pump chamber rebuilds inward from the ground it is dug into - N50).
         const anchored = (ax, ay) => {
-          if (PW.getOwner(world, ax, ay) === b.id) return true;
-          const id = PW.get(world, ax, ay) & ID_MASK;
+          if (PW.getOwner(G(b), ax, ay) === b.id) return true;
+          const id = PW.get(G(b), ax, ay) & ID_MASK;
           return id !== M.AIR && id !== M.WATER && PW.mat.terrain[id];
         };
         return anchored(x - 1, y) || anchored(x + 1, y) || anchored(x, y + 1) || anchored(x, y - 1);
@@ -678,41 +685,41 @@
       };
       const attempt = (idx, cell, force) => {
         const c = b.canvas, i = cell.i;
-        const now = PW.get(world, cell.x, cell.y) & ID_MASK;
+        const now = PW.get(G(b), cell.x, cell.y) & ID_MASK;
         // Not touching standing work yet: the frontier passes it by (unless forced: an island
         // cut off in the blueprint must not stall the work forever).
         if (!force && !ready(b, cell)) return 'skip';
         if (cell.back) {
           if (LOOSE[now]) {
-            PW.set(world, cell.x, cell.y, M.AIR, { quiet: true });
+            PW.set(G(b), cell.x, cell.y, M.AIR, { quiet: true });
             job.pool += HM_PER_DEBRIS; stats.recycled += 1; stats.hmFromDebris += HM_PER_DEBRIS;
-          } else if (diggable(now, cell.x, cell.y)) {
-            PW.set(world, cell.x, cell.y, M.AIR, { quiet: true });
+          } else if (diggable(b, now, cell.x, cell.y)) {
+            PW.set(G(b), cell.x, cell.y, M.AIR, { quiet: true });
             job.pool += HM_PER_DEBRIS * 0.5; stats.dug = (stats.dug || 0) + 1;
-          } else if (now !== M.AIR || (PW.getLayer(world, 'back', cell.x, cell.y) && PW.getOwner(world, cell.x, cell.y) === b.id)) { kill(idx, cell); return 'again'; }
+          } else if (now !== M.AIR || (PW.getLayer(G(b), 'back', cell.x, cell.y) && PW.getOwner(G(b), cell.x, cell.y) === b.id)) { kill(idx, cell); return 'again'; }
           if (!pay()) return false;
-          PW.setLayer(world, 'back', cell.x, cell.y, cell.print ? cell.print.back : c.back[i]);
-          PW.setOwner(world, cell.x, cell.y, b.id);
+          PW.setLayer(G(b), 'back', cell.x, cell.y, cell.print ? cell.print.back : c.back[i]);
+          PW.setOwner(G(b), cell.x, cell.y, b.id);
           stats.backRestored += 1;
           job.passProgress = (job.passProgress || 0) + 1;
           kill(idx, cell);
           return true;
         }
         const wanted = (cell.print ? cell.print.mat : c.mat[i]) & ID_MASK;
-        if (now === wanted && PW.getOwner(world, cell.x, cell.y) === b.id) { kill(idx, cell); return 'again'; }
+        if (now === wanted && PW.getOwner(G(b), cell.x, cell.y) === b.id) { kill(idx, cell); return 'again'; }
         // A core cell is never built over - its own building's or not: only a blast takes it. (On
         // seed 7 at 3ac33b4 a sag pushed a bed's core cells a row down into its steel; built over
         // as the building's own cells, 29 of them were lost for good - hearts are not rebuilt.)
         if (now === M.CORE) return 'skip';
         const openish = now === M.AIR || now === M.WATER || PW.mat.phase[now] === PW.PHASE.GAS;
-        if (!openish && !LOOSE[now] && PW.getOwner(world, cell.x, cell.y) !== b.id) {
+        if (!openish && !LOOSE[now] && PW.getOwner(G(b), cell.x, cell.y) !== b.id) {
           // A risen core standing in the cell moves on later: the work waits its turn again.
           if (now === M.CORE || now === M.STEEL) return 'skip';
-          if (!diggable(now, cell.x, cell.y)) { kill(idx, cell); return 'again'; }
+          if (!diggable(b, now, cell.x, cell.y)) { kill(idx, cell); return 'again'; }
         }
         if (LOOSE[now]) {
           job.pool += HM_PER_DEBRIS; stats.recycled += 1; stats.hmFromDebris += HM_PER_DEBRIS;
-        } else if (!openish && diggable(now, cell.x, cell.y)) {
+        } else if (!openish && diggable(b, now, cell.x, cell.y)) {
           job.pool += HM_PER_DEBRIS * 0.5; stats.dug = (stats.dug || 0) + 1;
         }
         // Water standing in the wound is never destroyed by the rebuild (PS's flood test:
@@ -724,20 +731,20 @@
         let liftTo = -1;
         if (now === M.WATER) {
           let top = cell.y;
-          while (top > 1 && (PW.get(world, cell.x, top - 1) & ID_MASK) === M.WATER) top -= 1;
-          if ((PW.get(world, cell.x, top - 1) & ID_MASK) !== M.AIR) return 'skip';
+          while (top > 1 && (PW.get(G(b), cell.x, top - 1) & ID_MASK) === M.WATER) top -= 1;
+          if ((PW.get(G(b), cell.x, top - 1) & ID_MASK) !== M.AIR) return 'skip';
           liftTo = top - 1;
         }
         if (!pay()) return false;
-        if (liftTo >= 0) PW.set(world, cell.x, liftTo, PW.get(world, cell.x, cell.y), { quiet: true });
-        PW.set(world, cell.x, cell.y, cell.print ? cell.print.mat : c.mat[i], { quiet: true });
-        PW.setLayer(world, 'paint', cell.x, cell.y, cell.print ? cell.print.paint : c.paint[i]);
-        PW.setOwner(world, cell.x, cell.y, b.id);
+        if (liftTo >= 0) PW.set(G(b), cell.x, liftTo, PW.get(G(b), cell.x, cell.y), { quiet: true });
+        PW.set(G(b), cell.x, cell.y, cell.print ? cell.print.mat : c.mat[i], { quiet: true });
+        PW.setLayer(G(b), 'paint', cell.x, cell.y, cell.print ? cell.print.paint : c.paint[i]);
+        PW.setOwner(G(b), cell.x, cell.y, b.id);
         // A rebuilt grated drain span gets its HATCH flag back (N64: water passes through it).
         if ((b.hatches || []).some((h) => cell.x >= h.x0 && cell.x <= h.x1 && cell.y >= h.y0 && cell.y <= h.y1)) {
-          PW.setFlag(world, cell.x, cell.y, PW.FLAG.HATCH);
+          PW.setFlag(G(b), cell.x, cell.y, PW.FLAG.HATCH);
         }
-        if (!cell.print && c.deco[i]) PW.setLayer(world, 'deco', cell.x, cell.y, c.deco[i]);
+        if (!cell.print && c.deco[i]) PW.setLayer(G(b), 'deco', cell.x, cell.y, c.deco[i]);
         stats.restored += 1;
         job.built = (job.built || 0) + 1;
         job.passProgress = (job.passProgress || 0) + 1;
