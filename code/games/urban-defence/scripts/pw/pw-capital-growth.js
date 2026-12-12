@@ -652,7 +652,7 @@
       // (a plate lot too: its own edge ramp is refused wherever its run meets another's works,
       // and the head wall stood as a step no hull climbs - the apron's profile banks down from
       // the wall's top, anchored on it, as round any lot. Grown capital, Large seed 11)
-      if (!PW.NO_APRON_FILL && Number.isFinite(world.buildings[lot.owner - 1].ground)) {
+      if (!PW.NO_APRON_FILL && !PW.BACK_GRID && Number.isFinite(world.buildings[lot.owner - 1].ground)) {   // (three layers: no banks, no yard grading - the ground stays)
         apronFill(city, lot, world.buildings[lot.owner - 1].ground);
         lot.groundSig = apronSig(lot.placed);
       }
@@ -806,6 +806,18 @@
       const canvasTop = rec && Number.isFinite(rec.oy) ? rec.oy : p.y0 - Li(220);
       const y0 = Math.max(Li(2), Math.min(p.y0 - Li(4), canvasTop - Li(2))), y1 = Math.min(world.height - Li(30), p.y1 + Li(150));
       let boreL = Infinity, boreR = -Infinity;
+      // (three layers: the lot's cells live in ITS grid - cleared there; the world pass below still
+      // sweeps any legacy middle cells. Its id comes off back.held, so the back structure lets go.)
+      const eg = PW.gridOf ? PW.gridOf(world, rec) : world;
+      if (eg !== world) {
+        for (let y = y0; y <= y1; y += 1) for (let x = x0; x <= x1; x += 1) {
+          if (PW.getOwner(eg, x, y) !== lot.owner) continue;
+          PW.set(eg, x, y, M.AIR, Q);
+          PW.setLayer(eg, 'paint', x, y, 0); PW.setLayer(eg, 'back', x, y, 0); PW.setLayer(eg, 'deco', x, y, 0);
+          PW.setOwner(eg, x, y, 0);
+        }
+        if (eg.held) eg.held.delete(lot.owner);
+      }
       for (let y = y0; y <= y1; y += 1) for (let x = x0; x <= x1; x += 1) {
         if (PW.getOwner(world, x, y) !== lot.owner) continue;
         if (PW.getFlags(world, x, y) & FLAG.HOLLOW) { boreL = Math.min(boreL, x); boreR = Math.max(boreR, x); }
@@ -822,7 +834,7 @@
         // flats, and a road tunnel's foot was planned in it, ?scale=1 seed 11)
         PW.setFlag(world, x, y, FLAG.LADDER | FLAG.FIXTURE | FLAG.HATCH | FLAG.NOBUILD | FLAG.CARVED | FLAG.ROAD, false);
       }
-      if (lot.fill && !PW.NO_BANK_TAKEUP) takeUpBanks(lot);
+      if (lot.fill && !PW.NO_BANK_TAKEUP && !PW.BACK_GRID) takeUpBanks(lot);
       // (Q14 P2: the lot's own plate lifts as a unit, the ground restored to its natural line -
       // no leftover course, no plate-shaped pit; the building on it has just been erased)
       if (!lot.plate && PW.plates && rec && rec.onPlate) PW.plates.reseal(world, world.buildings[rec.onPlate - 1], x0, x1);
@@ -841,7 +853,7 @@
         for (const line of world.pipes.lines) if (x >= line.x0 && x <= line.x1) top = Math.min(top, line.ys[x - line.x0] - Li(3));
         return top;
       };
-      for (let x = x0; x <= x1; x += 1) {
+      if (!PW.BACK_GRID) for (let x = x0; x <= x1; x += 1) {
         const s = surf(x);
         // (never refill a TUNNEL and never bury a ROAD: an erase by seed 11's b mouth laid
         // its regrown hillside straight through the bore's clearance - a 56-row earth plug
@@ -1764,6 +1776,7 @@
     // than refused, and a column the works may not touch (wet, paved, built, rock in the
     // cut) is frozen where it lies, the easing relaxing into it over a couple of cells.
     function smoothGrade(xa, xb, maxMove, reach = Li(18)) {
+      if (PW.BACK_GRID) return;   // (three layers: the ground stays)
       const x0 = Math.max(Li(8), Math.round(Math.min(xa, xb))), x1 = Math.min(world.width - Li(9), Math.round(Math.max(xa, xb)));
       if (x1 - x0 < Li(10)) return false;
       const n = x1 - x0 + 1;
@@ -1907,6 +1920,7 @@
     // A long span grades in strides: a polyline of straight slopes along the original shape,
     // each stride cut and filled on its own (a refused stride stays as it was).
     function regradeRun(xa, xb, grade) {
+      if (PW.BACK_GRID) return;   // (three layers: the ground stays)
       let x0 = Math.round(Math.min(xa, xb));
       const x1 = Math.round(Math.max(xa, xb));
       // the street's flare at the span's head is stepped past, not a reason to refuse
@@ -2461,6 +2475,7 @@
     // N55: the bases of armoured neighbours merge - an armoured tie below grade redesigns the
     // ground between them into one defensive footing, a hazard seam at the surface.
     function layPodiums(city, side) {
+      if (PW.BACK_GRID) return;   // (three layers: the ground stays)
       const lots = city.rings[side];
       const armoured = (l) => l && l.placed && (l.mil || l.variant === 'tower');
       for (let i = 0; i + 1 < lots.length; i += 1) {

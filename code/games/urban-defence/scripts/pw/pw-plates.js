@@ -335,7 +335,7 @@
       for (let x = j.duct.x0; x <= j.duct.x1; x += 1) for (let y = j.duct.y0; y <= j.duct.y1; y += 1) seal(x, y);
     }
     // the OUTER edge ramps: natural ground combed to each end's deck at RAMP_GRADE
-    for (const [edge, dir, level] of [[first.x0 - P.EDGE_T, -1, first.level], [last.x1 + P.EDGE_T, 1, last.level]]) {
+    if (!PW.BACK_GRID) for (const [edge, dir, level] of [[first.x0 - P.EDGE_T, -1, first.level], [last.x1 + P.EDGE_T, 1, last.level]]) {
       // (the ramp is built only if its whole run MEETS the land - within reach, before water or
       // anyone's cells. Over a drop to a lake it would bank soil out to the shore and stop there
       // in a sheer face, the cliff the user rules out; the plate's head wall is the edge instead)
@@ -472,7 +472,7 @@
       // 2. the ground back to the natural line: the carved gallery and any open air beneath it
       // refilled (soil, a grass skin), never over water, a tunnel, or anyone's cells
       const g = nat[i];
-      for (let y = g; y <= yBot; y += 1) {
+      if (!PW.BACK_GRID) for (let y = g; y <= yBot; y += 1) {   // (three layers: nothing was carved, nothing refills)
         const cur = PW.get(world, x, y) & 63;
         if (cur !== M.AIR) continue;
         if (PW.getOwner(world, x, y) || (PW.getFlags(world, x, y) & (PW.FLAG.TUNNEL | PW.FLAG.CARVED))) continue;
