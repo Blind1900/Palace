@@ -76,7 +76,10 @@
     }
     // Stair band fits inside every storey that has a flight (laid out facing right, then mirrored).
     const narrowest = spans.reduce((best, s) => s.right - s.left < best.right - best.left ? s : best, spans[0]);
-    let bandLeft = variant === 'offset' ? spans[0].left + S.WALL + 6 : Math.round((narrowest.left + narrowest.right) / 2 - BAND / 2);
+    // (three layers: the SPINE takes the centre, so the drawn flights move aside - flush inside the
+    // narrowest span, as the offset variant always stood - and are never cut by the shaft)
+    let bandLeft = variant === 'offset' || PW.BACK_GRID ? narrowest.left + S.WALL + 6 : Math.round((narrowest.left + narrowest.right) / 2 - BAND / 2);
+    if (variant === 'offset') bandLeft = spans[0].left + S.WALL + 6;
     // A centred position, mirror-exact (rounding the same way on both sides).
     const midX = (left, right) => mx(Math.round((mx(left) + mx(right)) / 2));
     if (facing < 0) {
