@@ -34,7 +34,9 @@
     const x0 = Math.max(1, icx - R), x1 = Math.min(W - 2, icx + R), y0 = Math.max(1, icy - R), y1 = Math.min(H - 2, Math.ceil(cy + reach * 0.8));
     if (icx < x0 || icx > x1 || icy < y0 || icy > y1) return;
     const bw = x1 - x0 + 1;
-    (world.scorches || (world.scorches = [])).push({ cx, cy, reach, icx, icy, x0, x1, y0, y1, bw, hidden: new Uint8Array(bw * (y1 - y0 + 1)), part: 0 });
+    // (the job kept on the world's list, with the grid it scorches - the back grid's own, for its buildings)
+    const list = world.isBackGrid ? Object.getPrototypeOf(world) : world;
+    (list.scorches || (list.scorches = [])).push({ grid: world.isBackGrid ? world : null, cx, cy, reach, icx, icy, x0, x1, y0, y1, bw, hidden: new Uint8Array(bw * (y1 - y0 + 1)), part: 0 });
   }
   // How many solid cells lie between the blast and each cell (not counting the cell itself), up to
   // 3: the count of the cell before it on the line back to the middle, plus that cell if it is
@@ -171,148 +173,158 @@
       const a = speed * (0.55 + random() * 0.8);
       return [dx / d * a + (random() - 0.5) * speed * 0.5, dy / d * a * 0.6 - up * (0.6 + random() * 0.7)];
     };
-    // What the blast has to pass through on its way to each cell takes strength out of it: rock
-    // shields what lies behind it, so in a mountain a blast chips out a small rough hole where in
-    // soil it blows out a wide crater. (Worked outward from the middle: each cell's shielding is
-    // that of the cell before it on the line back to the middle plus what that cell resists - a
-    // quarter at a time, row by row, as the scorch is: see scorchBuildings.)
-    const bw = x1 - x0 + 1, bh = y1 - y0 + 1, shield = new Float32Array(bw * bh);
-    const icx = Math.round(cx), icy = Math.round(cy), resist = PW.mat.blastResist;
-    if (icx >= x0 && icx <= x1 && icy >= y0 && icy <= y1) {
-      for (let sy = 1; sy >= -1; sy -= 2) for (let ay = sy > 0 ? 0 : 1; ; ay += 1) {
-        const dy = ay * sy, y = icy + dy;
-        if (y < y0 || y > y1) break;
-        for (let sx = 1; sx >= -1; sx -= 2) for (let ax = sx > 0 ? 0 : 1; ; ax += 1) {
-          const dx = ax * sx, x = icx + dx;
-          if (x < x0 || x > x1) break;
-          const n = ax > ay ? ax : ay;
-          if (n < 2) {
-            // (at the scale the middle cell is k of today's across: the half of it past the blast's
-            // own cell of today's - (k - 1) / 2 of today's cells - shields the ring round it, and so
-            // all beyond it; the other half each cell's own, in its break below. Without them every
-            // cell came k - 1 of today's cells short: a blast took out a third more rock than today's,
-            // in metres)
-            if (K > 1 && n === 1) shield[(y - y0) * bw + (x - x0)] = resist[mat[icy * W + icx] & ID_MASK] * (K - 1) / 2;
-            continue;
+    // THREE LAYERS (the user's, 12-11; PS's half): the blast breaks what is in its reach in every grid -
+    // the world's (the MIDDLE: ground, water, the town's props) and, with one, the BACK grid's (the buildings:
+    // PW.layers') - each shielded by its own cells, a tower's walls standing in front of its rooms. (No back
+    // grid: the world's alone, as before)
+    function carveGrid(g) {
+      const mat = g.mat;
+      // What the blast has to pass through on its way to each cell takes strength out of it: rock
+      // shields what lies behind it, so in a mountain a blast chips out a small rough hole where in
+      // soil it blows out a wide crater. (Worked outward from the middle: each cell's shielding is
+      // that of the cell before it on the line back to the middle plus what that cell resists - a
+      // quarter at a time, row by row, as the scorch is: see scorchBuildings.)
+      const bw = x1 - x0 + 1, bh = y1 - y0 + 1, shield = new Float32Array(bw * bh);
+      const icx = Math.round(cx), icy = Math.round(cy), resist = PW.mat.blastResist;
+      if (icx >= x0 && icx <= x1 && icy >= y0 && icy <= y1) {
+        for (let sy = 1; sy >= -1; sy -= 2) for (let ay = sy > 0 ? 0 : 1; ; ay += 1) {
+          const dy = ay * sy, y = icy + dy;
+          if (y < y0 || y > y1) break;
+          for (let sx = 1; sx >= -1; sx -= 2) for (let ax = sx > 0 ? 0 : 1; ; ax += 1) {
+            const dx = ax * sx, x = icx + dx;
+            if (x < x0 || x > x1) break;
+            const n = ax > ay ? ax : ay;
+            if (n < 2) {
+              // (at the scale the middle cell is k of today's across: the half of it past the blast's
+              // own cell of today's - (k - 1) / 2 of today's cells - shields the ring round it, and so
+              // all beyond it; the other half each cell's own, in its break below. Without them every
+              // cell came k - 1 of today's cells short: a blast took out a third more rock than today's,
+              // in metres)
+              if (K > 1 && n === 1) shield[(y - y0) * bw + (x - x0)] = resist[mat[icy * W + icx] & ID_MASK] * (K - 1) / 2;
+              continue;
+            }
+            const px = ax >= ay ? x - sx : icx + Math.round(dx * (n - 1) / n), py = ax >= ay ? icy + Math.round(dy * (n - 1) / n) : y - sy;
+            shield[(y - y0) * bw + (x - x0)] = shield[(py - y0) * bw + (px - x0)] + resist[mat[py * W + px] & ID_MASK] * K;   // (a cell k times thicker shields k times as much: the same metres of rock stop the same blast)
           }
-          const px = ax >= ay ? x - sx : icx + Math.round(dx * (n - 1) / n), py = ax >= ay ? icy + Math.round(dy * (n - 1) / n) : y - sy;
-          shield[(y - y0) * bw + (x - x0)] = shield[(py - y0) * bw + (px - x0)] + resist[mat[py * W + px] & ID_MASK] * K;   // (a cell k times thicker shields k times as much: the same metres of rock stop the same blast)
         }
       }
-    }
-    // (the layers read cell by cell straight from their chunks - tens of thousands of cells)
-    const { CHUNK_SHIFT: CS, CHUNK_MASK: CM } = PW, CX = world.chunksX;
-    const layer = (L, x, y) => { const ch = L[(y >> CS) * CX + (x >> CS)]; return ch ? ch[(y & CM) << CS | x & CM] : 0; };
-    const DECO = world.deco, BACK = world.back, PIPE = world.pipe, PAINT = world.paint, OWNER = world.owner;
-    const torn = [];   // (plant cells in the heart of it: x, y, s - torn off after it, see tear)
-    for (let y = y0; y <= y1; y += 1) {
-      for (let x = x0; x <= x1; x += 1) {
-        const nx = (x - cx) / r, ny = (y - cy) / (y > cy ? below : r);
-        let s = nx * nx * nx * nx + ny * ny * ny * ny;   // superellipse, p = 4
-        if (s > 1.35) continue;
-        const i = y * W + x;
-        const m = mat[i], id = m & ID_MASK;
-        // (a building's own cells - drawn PW.SCALE.build smaller, each the more of its wall - meet it
-        // at its reach over build / k: it takes as many blows to bring down as it did. Its core and
-        // vault, a plate - the world's size - as they were)
-        if (BUILD_S > 1) { const o = layer(OWNER, x, y); if (o > 0 && o < 50000 && id !== M.CORE && id !== M.FOUNDATION && !plateOwner(world, o)) { s *= BUILD_S; if (s > 1.35) continue; } }
-        // Vegetation and props in the blast: what is in the heart of it is torn to pieces (leaves
-        // flung off, wood thrown out as splinters that land as wood rubble); a plant the blast
-        // only reached is knocked over or broken up after the blast (see PW.flora.afterBlast).
-        const deco = layer(DECO, x, y);
-        const flora = deco && PW.flora && (PW.getFlags(world, x, y) & PW.FLAG.FLORA);
-        if (flora && s <= 1.1) {
-          const plant = PW.flora.recordAt(world, x, y);
-          if (plant) plant.blasted = true;
-        }
-        if (deco && s <= (flora ? 0.45 * Math.min(1.2, power) : 1.1)) {
-          const decoOwner = PW.getOwner(world, x, y);
-          if (decoOwner > 0 && decoOwner < 50000) damaged.set(decoOwner, damaged.get(decoOwner) || 0);
-          if (flora) {
-            const plant = PW.flora.recordAt(world, x, y);
-            if (plant) plant.hit = true;
-            // (torn off once the blast has been through: see below)
-            torn.push(x, y, s);
-          } else {
-            PW.setLayer(world, 'deco', x, y, 0);
-            if (random() < 0.08) {
-              const [vx, vy] = fling(x, y, sc(140) * power, sc(80));
-              particles.spawn(x + 0.5, y + 0.5, vx, vy, 0, deco, F.LEAF, 2 + random() * 2);
+      // (the layers read cell by cell straight from their chunks - tens of thousands of cells)
+      const { CHUNK_SHIFT: CS, CHUNK_MASK: CM } = PW, CX = g.chunksX;
+      const layer = (L, x, y) => { const ch = L[(y >> CS) * CX + (x >> CS)]; return ch ? ch[(y & CM) << CS | x & CM] : 0; };
+      const DECO = g.deco, BACK = g.back, PIPE = g.pipe, PAINT = g.paint, OWNER = g.owner;
+      const torn = [];   // (plant cells in the heart of it: x, y, s - torn off after it, see tear)
+      for (let y = y0; y <= y1; y += 1) {
+        for (let x = x0; x <= x1; x += 1) {
+          const nx = (x - cx) / r, ny = (y - cy) / (y > cy ? below : r);
+          let s = nx * nx * nx * nx + ny * ny * ny * ny;   // superellipse, p = 4
+          if (s > 1.35) continue;
+          const i = y * W + x;
+          const m = mat[i], id = m & ID_MASK;
+          // (a building's own cells - drawn PW.SCALE.build smaller, each the more of its wall - meet it
+          // at its reach over build / k: it takes as many blows to bring down as it did. Its core and
+          // vault, a plate - the world's size - as they were)
+          if (BUILD_S > 1) { const o = layer(OWNER, x, y); if (o > 0 && o < 50000 && id !== M.CORE && id !== M.FOUNDATION && !plateOwner(world, o)) { s *= BUILD_S; if (s > 1.35) continue; } }
+          // Vegetation and props in the blast: what is in the heart of it is torn to pieces (leaves
+          // flung off, wood thrown out as splinters that land as wood rubble); a plant the blast
+          // only reached is knocked over or broken up after the blast (see PW.flora.afterBlast).
+          const deco = layer(DECO, x, y);
+          const flora = deco && PW.flora && (PW.getFlags(g, x, y) & PW.FLAG.FLORA);
+          if (flora && s <= 1.1) {
+            const plant = PW.flora.recordAt(g, x, y);
+            if (plant) plant.blasted = true;
+          }
+          if (deco && s <= (flora ? 0.45 * Math.min(1.2, power) : 1.1)) {
+            const decoOwner = PW.getOwner(g, x, y);
+            if (decoOwner > 0 && decoOwner < 50000) damaged.set(decoOwner, damaged.get(decoOwner) || 0);
+            if (flora) {
+              const plant = PW.flora.recordAt(g, x, y);
+              if (plant) plant.hit = true;
+              // (torn off once the blast has been through: see below)
+              torn.push(x, y, s);
+            } else {
+              PW.setLayer(g, 'deco', x, y, 0);
+              if (random() < 0.08) {
+                const [vx, vy] = fling(x, y, sc(140) * power, sc(80));
+                particles.spawn(x + 0.5, y + 0.5, vx, vy, 0, deco, F.LEAF, 2 + random() * 2);
+              }
             }
           }
-        }
-        if (s > 1) {
-          // Scorch the rim (where the blast reached it: not behind the rock that stopped it).
-          if (id !== M.AIR && id !== M.WATER && s < 1.3 && !structural[id] && shield[(y - y0) * bw + (x - x0)] < 0.3) {
-            const paint = PW.getLayer(world, 'paint', x, y) || palettes[id][(m >> 6) * 2];
-            const c = PW.unpack(paint), k = 0.55 + (s - 1) * 1.2;
-            PW.setLayer(world, 'paint', x, y, PW.abgr(c[0] * k, c[1] * k, c[2] * k));
-            PW.setFlag(world, x, y, PW.FLAG.SCORCH);   // fades over time (life lane)
+          if (s > 1) {
+            // Scorch the rim (where the blast reached it: not behind the rock that stopped it).
+            if (id !== M.AIR && id !== M.WATER && s < 1.3 && !structural[id] && shield[(y - y0) * bw + (x - x0)] < 0.3) {
+              const paint = PW.getLayer(g, 'paint', x, y) || palettes[id][(m >> 6) * 2];
+              const c = PW.unpack(paint), k = 0.55 + (s - 1) * 1.2;
+              PW.setLayer(g, 'paint', x, y, PW.abgr(c[0] * k, c[1] * k, c[2] * k));
+              PW.setFlag(g, x, y, PW.FLAG.SCORCH);   // fades over time (life lane)
+            }
+            continue;
           }
-          continue;
-        }
-        const strength = power * (1 - s) * 1.4 + (PW.hash2(x, y) & 255) / 255 * 0.2 - 0.1 - shield[(y - y0) * bw + (x - x0)];
-        // Back walls and everything fixed to them break in the blast: a building's walls (the
-        // building is told), a tunnel's or shaft's lining and timbering, ladders, rails, belts and
-        // pipes on the wall. Underground the rock behind shows through, blackened.
-        const backOwner = layer(OWNER, x, y);
-        const back = strength > 0.3 ? layer(BACK, x, y) : 0;
-        if (back) {
-          const building = backOwner > 0 && backOwner < 50000;
-          const rock = !building && y > world.groundTop[x] ? BLASTED_ROCK[PW.hash2(x, y) & 3] : 0;
-          PW.setLayer(world, 'back', x, y, rock);
-          PW.setFlag(world, x, y, PW.FLAG.FIXTURE | PW.FLAG.LADDER, false);
-          if (building) {
-            if (id === M.AIR) PW.setOwner(world, x, y, 0);
-            damaged.set(backOwner, (damaged.get(backOwner) || 0) + 1);
+          const strength = power * (1 - s) * 1.4 + (PW.hash2(x, y) & 255) / 255 * 0.2 - 0.1 - shield[(y - y0) * bw + (x - x0)];
+          // Back walls and everything fixed to them break in the blast: a building's walls (the
+          // building is told), a tunnel's or shaft's lining and timbering, ladders, rails, belts and
+          // pipes on the wall. Underground the rock behind shows through, blackened.
+          const backOwner = layer(OWNER, x, y);
+          const back = strength > 0.3 ? layer(BACK, x, y) : 0;
+          if (back) {
+            const building = backOwner > 0 && backOwner < 50000;
+            const rock = !building && y > world.groundTop[x] ? BLASTED_ROCK[PW.hash2(x, y) & 3] : 0;
+            PW.setLayer(g, 'back', x, y, rock);
+            PW.setFlag(g, x, y, PW.FLAG.FIXTURE | PW.FLAG.LADDER, false);
+            if (building) {
+              if (id === M.AIR) PW.setOwner(g, x, y, 0);
+              damaged.set(backOwner, (damaged.get(backOwner) || 0) + 1);
+            }
+            // (a building's back wall is blown out in panels - whole patches of it, a third of them,
+            // flung off as chunks; the rest goes to dust)
+            if (building ? (PW.hash2(Math.floor((x + (PW.hash2(y >> 1, 3) & 3)) / PANEL), Math.floor(y / PANEL)) % 3) === 0 : random() < 0.15) {
+              const [vx, vy] = fling(x, y, sc(280) * power, sc(160) * power);
+              particles.spawn(x + 0.5, y + 0.5, vx, vy, M.DEBRIS, back, F.LAND | F.DAMAGE, 6, building ? backOwner : 0, hotAt(x, y));
+            }
           }
-          // (a building's back wall is blown out in panels - whole patches of it, a third of them,
-          // flung off as chunks; the rest goes to dust)
-          if (building ? (PW.hash2(Math.floor((x + (PW.hash2(y >> 1, 3) & 3)) / PANEL), Math.floor(y / PANEL)) % 3) === 0 : random() < 0.15) {
-            const [vx, vy] = fling(x, y, sc(280) * power, sc(160) * power);
-            particles.spawn(x + 0.5, y + 0.5, vx, vy, M.DEBRIS, back, F.LAND | F.DAMAGE, 6, building ? backOwner : 0, hotAt(x, y));
+          // A pipe fixed to the wall of a tunnel or a cave is torn off with it.
+          const wallPipe = strength > 0.3 ? layer(PIPE, x, y) : 0;
+          if (wallPipe) {
+            PW.setLayer(g, 'pipe', x, y, 0);
+            if (random() < 0.2) {
+              const [vx, vy] = fling(x, y, sc(280) * power, sc(160) * power);
+              particles.spawn(x + 0.5, y + 0.5, vx, vy, M.DEBRIS | PW.DEBRIS_KIND.METAL << 6, wallPipe, F.LAND, 6, 0, hotAt(x, y));
+            }
           }
-        }
-        // A pipe fixed to the wall of a tunnel or a cave is torn off with it.
-        const wallPipe = strength > 0.3 ? layer(PIPE, x, y) : 0;
-        if (wallPipe) {
-          PW.setLayer(world, 'pipe', x, y, 0);
-          if (random() < 0.2) {
-            const [vx, vy] = fling(x, y, sc(280) * power, sc(160) * power);
-            particles.spawn(x + 0.5, y + 0.5, vx, vy, M.DEBRIS | PW.DEBRIS_KIND.METAL << 6, wallPipe, F.LAND, 6, 0, hotAt(x, y));
+          if (id === M.AIR) continue;
+          // (a cell k times thicker breaks where its middle would: half of the rest of it stands in
+          // front of that)
+          if (id !== M.WATER && strength - resist[id] * (K - 1) / 2 < hardness[id]) continue;
+          const paint = layer(PAINT, x, y);
+          // (the owner read above: only an open cell's is cleared with its back wall)
+          const ownerId = backOwner;
+          PW.set(g, x, y, M.AIR);
+          removed += 1;
+          if (id === M.WATER) {
+            const [vx, vy] = fling(x, y, sc(220) * power, sc(160) * power);
+            particles.spawn(x + 0.5, y + 0.5, vx, vy, m, 0, F.WATER, 6, 0, hotAt(x, y));
+          } else if (structural[id] || ownerId) {
+            if (ownerId) damaged.set(ownerId, (damaged.get(ownerId) || 0) + 1);
+            // A building's broken structure is thrown well back from the blast in a plume: most of
+            // it, fast, flung outward and up.
+            if (random() < 0.85) {
+              const [vx, vy] = fling(x, y, sc(480) * power, sc(300) * power);
+              particles.spawn(x + 0.5, y + 0.5, vx, vy, breaksTo[id] || M.DEBRIS, paint || 0, F.LAND | F.DAMAGE, 7, ownerId, hotAt(x, y));
+            }
+          } else if (phase[id] >= PW.PHASE.POWDER && (random() < 0.06 || (PW.hash2(Math.floor((x + (PW.hash2(y >> 1, 5) & 3)) / PANEL), Math.floor((y + (PW.hash2(x >> 1, 6) & 3)) / PANEL)) & 1023) < 200)) {
+            // (ground blown out is thrown in lumps - whole patches of it, about a fifth - and grit)
+            const [vx, vy] = fling(x, y, sc(260) * power, sc(170) * power);
+            particles.spawn(x + 0.5, y + 0.5, vx, vy, breaksTo[id] || M.LOOSE_SOIL, 0, F.LAND, 6, 0, hotAt(x, y));
           }
+          // Pulverised earth hangs in the air as a dust cloud.
+          if (PW.mat.terrain[id] && random() < DUST_SHARE) PW.set(g, x, y, M.DUST | (1 + (random() < 0.5 ? 1 : 0)) << 6, { quiet: true });
         }
-        if (id === M.AIR) continue;
-        // (a cell k times thicker breaks where its middle would: half of the rest of it stands in
-        // front of that)
-        if (id !== M.WATER && strength - resist[id] * (K - 1) / 2 < hardness[id]) continue;
-        const paint = layer(PAINT, x, y);
-        // (the owner read above: only an open cell's is cleared with its back wall)
-        const ownerId = backOwner;
-        PW.set(world, x, y, M.AIR);
-        removed += 1;
-        if (id === M.WATER) {
-          const [vx, vy] = fling(x, y, sc(220) * power, sc(160) * power);
-          particles.spawn(x + 0.5, y + 0.5, vx, vy, m, 0, F.WATER, 6, 0, hotAt(x, y));
-        } else if (structural[id] || ownerId) {
-          if (ownerId) damaged.set(ownerId, (damaged.get(ownerId) || 0) + 1);
-          // A building's broken structure is thrown well back from the blast in a plume: most of
-          // it, fast, flung outward and up.
-          if (random() < 0.85) {
-            const [vx, vy] = fling(x, y, sc(480) * power, sc(300) * power);
-            particles.spawn(x + 0.5, y + 0.5, vx, vy, breaksTo[id] || M.DEBRIS, paint || 0, F.LAND | F.DAMAGE, 7, ownerId, hotAt(x, y));
-          }
-        } else if (phase[id] >= PW.PHASE.POWDER && (random() < 0.06 || (PW.hash2(Math.floor((x + (PW.hash2(y >> 1, 5) & 3)) / PANEL), Math.floor((y + (PW.hash2(x >> 1, 6) & 3)) / PANEL)) & 1023) < 200)) {
-          // (ground blown out is thrown in lumps - whole patches of it, about a fifth - and grit)
-          const [vx, vy] = fling(x, y, sc(260) * power, sc(170) * power);
-          particles.spawn(x + 0.5, y + 0.5, vx, vy, breaksTo[id] || M.LOOSE_SOIL, 0, F.LAND, 6, 0, hotAt(x, y));
-        }
-        // Pulverised earth hangs in the air as a dust cloud.
-        if (PW.mat.terrain[id] && random() < DUST_SHARE) PW.set(world, x, y, M.DUST | (1 + (random() < 0.5 ? 1 : 0)) << 6, { quiet: true });
       }
+      if (torn.length) tear(g, particles, torn, layer, fling, power, cx);
     }
-    if (torn.length) tear(world, particles, torn, layer, fling, power, cx);
+    carveGrid(world);
+    if (world.backGrid) carveGrid(world.backGrid);
     scorchBuildings(world, cx, cy, r, power);
+    if (world.backGrid) scorchBuildings(world.backGrid, cx, cy, r, power);
     // The fireball, its sparks and shrapnel, and its smoke (see fireball); its heat is real, so it
     // can scorch and ignite.
     if (world.heatSystem) world.heatSystem.heatDisc(cx, cy, r * 1.15, 380 + 420 * power);
@@ -340,7 +352,8 @@
     if (PW.props) PW.props.afterBlast(world, particles, box);
     if (PW.streetProps) PW.streetProps.afterBlast(world, particles, box, { x: cx, y: cy, power });
     // (a blast is a hard blow: what it struck is looked at again at once - see PW structure's urgent)
-    if (world.structure && world.structure.urgent) for (const id of damaged.keys()) world.structure.urgent(id);
+    // (each building is told by its own grid's structure - the world's leaves the back's to it)
+    for (const s of [world.structure, world.backGrid && world.backGrid.structure]) if (s && s.urgent) for (const id of damaged.keys()) s.urgent(id);
     if (world.onDamage) for (const [id, cells] of damaged) world.onDamage(id, cells, cx, cy);
     // The ground around and above the hole is looked at for what lost its footing (the slope over
     // it may come down), and the blast's shock - its heat and pressure - shakes the ground around.
@@ -610,7 +623,7 @@
   // fireball, its debris - is the heaviest there is, and nothing of the smoke shows in it.)
   function stepSmokeBursts(world, dt) {
     const scorches = world.scorches;
-    if (scorches && scorches.length) for (let k = scorches.length - 1; k >= 0; k -= 1) if (scorchPart(world, scorches[k])) scorches.splice(k, 1);
+    if (scorches && scorches.length) for (let k = scorches.length - 1; k >= 0; k -= 1) if (scorchPart(scorches[k].grid || world, scorches[k])) scorches.splice(k, 1);
     const list = world.smokeBursts;
     if (!list || !list.length) return;
     const { mat, width: W, height: H } = world;

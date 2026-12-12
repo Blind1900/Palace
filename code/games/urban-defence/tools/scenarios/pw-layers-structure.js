@@ -5,7 +5,8 @@
 //    (the cross-grid support);
 // 2. the back's structure judges only the buildings it holds: stepped 300 times beside every other
 //    building of the world (their records shared by delegation), it changes none of theirs;
-// 3. the world's structure leaves a held building to the back's: told it was struck, it takes no note.
+// 3. the world's structure leaves a held building to the back's: told it was struck, it takes no note;
+// 4. a blast breaks cells in both grids, each shielded by its own, and the back's structure is told.
 const { world } = pwApp;
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
@@ -46,5 +47,13 @@ check(before === after, `2. the back's structure judges only what it holds: 300 
 const struck0 = b.struckAt;
 world.structure.urgent(b.id);
 check(b.struckAt === struck0, `3. the world's structure leaves the held building to the back's: told it was struck, it takes no note (struckAt ${struck0} -> ${b.struckAt})`);
+// 4.
+const solidIn = (g) => { let n = 0; for (let x = copy.x0; x <= copy.x1; x += 1) for (let y = copy.yTop; y <= copy.yBot; y += 1) if (PW.getOwner(g, x, y) === b.id && PW.mat.phase[g.mat[y * W + x] & 63] === PW.PHASE.SOLID) n += 1; return n; };
+const bx = b.body.left + 2, by = b.body.bottom - 6, sc = PW.sc || ((n) => n);
+const back0 = solidIn(back), mid0 = solidIn(world), struck1 = b.struckAt, others0 = snap();
+PW.explode(world, pwApp.particles, { x: bx, y: by, radius: sc(40), power: 2 });
+const back1 = solidIn(back), mid1 = solidIn(world);
+check(back1 < back0 && mid1 < mid0 && b.struckAt !== struck1 && snap() === others0,
+  `4. a blast in the tower breaks it in both grids - the back grid's copy ${back0} -> ${back1} solid cells, the middle's ${mid0} -> ${mid1} - and the back's structure is told (struckAt ${struck1} -> ${b.struckAt}); no other building's record changed (${snap() === others0})`);
 world.backGrid = undefined;
 return { checks };
