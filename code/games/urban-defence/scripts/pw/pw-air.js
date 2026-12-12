@@ -258,4 +258,140 @@
   }
 
   PW.createAir = createAir;
+
+  // ---- The air column (THREE LAYERS, the user's 12-11: plan R2b) ------------------------------------
+  // A building's lift is an air column, not a car: the lid of its core, at the foot of its spine, is an
+  // emitter blowing a steady column of air up the spine's shaft to the roof vent. It is one velocity
+  // box over the shaft, worked only where something is in it - never a fluid sim. What it lifts:
+  // light pixels - dust, smoke, steam, sparks, ash, sand, small debris - carried up and out of the
+  // vent; heavy rubble - a lump, a chunk of slab - falls through it to the emitter, and lying on it,
+  // chokes it. Choked, or its core dead, the column fades out over DUCT_FADE; cleared, it comes back.
+  // A blast through the shaft's wall breaches it: the air leaks out there as a jet of dust and above
+  // the breach the column lifts nothing - so a rider goes no higher than the storey under it, until
+  // the wall is grown back. (The riders are WGM's: they read a duct's strength, liftTop and yBottom.)
+  //   PW.ducts.add(grid, { x0, x1, yTop, yBottom, owner, alive }): the shaft's open columns x0..x1,
+  //     from its vent row yTop down to the emitter's row yBottom (its lid's cells; the shaft's lowest
+  //     open row over it); alive() - its core's - left out, always. Its walls - the solid cells of the
+  //     columns beside it, as it is when added - are what a breach is looked for in.
+  //   PW.ducts.step(world, dt): every duct of the world's, in any of its grids, a tick.
+  //   PW.ducts.lift(world, x, y): the column's speed up at (x, y), cells/s - 0 out of every column -
+  //     for pw-particles; PW.ducts.find(world, x, y): the duct whose shaft that is, or null.
+  // (cells/s it carries light pixels up at, at full strength - a storey (about 3 m) in a few tenths of
+  // a second, over k; the gas cells in it rise DUCT_GAS cells a tick, whole cells at the scale)
+  const DUCT_LIFT = sc(240), DUCT_GAS = Math.max(1, Math.round(3 / K));
+  const DUCT_UP = 0.5, DUCT_FADE = 1.5;   // s it takes to come up to strength, to fade out (the plan's 1.5 s)
+  const DUCT_LOOK = 15;                   // ticks between looks at its walls and emitter (staggered)
+  const DUCT_LIGHT = 80;                  // a pixel this heavy or lighter (the table's weight: debris) rides it
+  const CHOKE_SHARE = 0.5;                // the emitter's width covered by heavy stuff: choked
+  const JET_V = sc(160);                  // cells/s the dust leaks out of a breach at
+  const ductsBy = new WeakMap();          // the world -> { list, col }
+  const rootOf = (g) => (g.isBackGrid === true ? Object.getPrototypeOf(g) : g);
+  function fieldOf(world) {
+    const root = rootOf(world);
+    let f = ductsBy.get(root);
+    if (!f) { f = { list: [], col: new Int16Array(root.width) }; ductsBy.set(root, f); }
+    return f;
+  }
+  function reindex(f) {
+    f.col.fill(0);
+    f.list.forEach((d, k) => { for (let x = d.x0; x <= d.x1; x += 1) f.col[x] = k + 1; });
+  }
+  function addDuct(grid, spec) {
+    const W = grid.width, f = fieldOf(grid);
+    const d = { grid, x0: spec.x0 | 0, x1: spec.x1 | 0, yTop: spec.yTop | 0, yBottom: spec.yBottom | 0, owner: spec.owner || 0, alive: spec.alive || null,
+      strength: 0, liftTop: spec.yTop | 0, choked: false, breachY: -1, wall: null, gas: 1, lookAt: f.list.length * 7 % DUCT_LOOK };
+    const wall = [];
+    for (const x of [d.x0 - 1, d.x1 + 1]) for (let y = d.yTop; y < d.yBottom; y += 1) if (PW.mat.phase[grid.mat[y * W + x] & ID_MASK] === PW.PHASE.SOLID) wall.push(y * W + x);
+    d.wall = Int32Array.from(wall);
+    f.list.push(d); reindex(f);
+    return d;
+  }
+  function removeDuct(d) {
+    const f = fieldOf(d.grid), k = f.list.indexOf(d);
+    if (k >= 0) { f.list.splice(k, 1); reindex(f); }
+  }
+  // (heavy: what chokes the emitter lying on it, and falls through the column - a lump of solid, or
+  // a powder heavier than debris)
+  const heavyCell = (id) => PW.mat.phase[id] === PW.PHASE.SOLID || (PW.mat.phase[id] === PW.PHASE.POWDER && PW.mat.weight[id] > DUCT_LIGHT);
+  function look(d) {
+    const g = d.grid, W = g.width, mat = g.mat;
+    // (choked: heavy stuff over half the emitter, on its lid)
+    let heavy = 0;
+    const row = (d.yBottom - 1) * W;
+    for (let x = d.x0; x <= d.x1; x += 1) if (heavyCell(mat[row + x] & ID_MASK)) heavy += 1;
+    d.choked = heavy >= (d.x1 - d.x0 + 1) * CHOKE_SHARE;
+    // (breached: the lowest cell of its walls gone that stood when it was made)
+    let low = -1;
+    for (let k = 0; k < d.wall.length; k += 1) { const i = d.wall[k]; if (PW.mat.phase[mat[i] & ID_MASK] !== PW.PHASE.SOLID) { const y = (i / W) | 0; if (y > low) low = y; } }
+    d.breachY = low;
+    d.liftTop = low >= 0 ? low : d.yTop;
+  }
+  function stepDucts(world, dt) {
+    const f = ductsBy.get(rootOf(world));
+    if (!f || !f.list.length) return;
+    const tick = rootOf(world).tick || 0;
+    for (const d of f.list) {
+      if ((tick + d.lookAt) % DUCT_LOOK === 0) look(d);
+      // (its strength: up to full while its core lives and it is not choked, fading out otherwise)
+      const on = !d.choked && (!d.alive || d.alive());
+      d.strength = on ? Math.min(1, d.strength + dt / DUCT_UP) : Math.max(0, d.strength - dt / DUCT_FADE);
+      if (d.strength <= 0) continue;
+      const g = d.grid, W = g.width, mat = g.mat, top = d.liftTop;
+      // (a breach: the air leaks out of it, a jet of dust - in front, out of the building)
+      if (d.breachY >= 0 && (tick & 1) === 0) {
+        const front = rootOf(g).particles;
+        if (front) {
+          const side = PW.mat.phase[mat[d.breachY * W + d.x0 - 1] & ID_MASK] !== PW.PHASE.SOLID ? -1 : 1, x = side < 0 ? d.x0 - 1 : d.x1 + 1;
+          for (let n = 0; n < 2; n += 1) {
+            const h = PW.hash3(x + n * 31, d.breachY, tick);
+            front.spawn(x + 0.5 + side, d.breachY + 0.5 - n, side * JET_V * d.strength * (0.6 + (h & 255) / 640), -((h >> 8) & 255) / 255 * JET_V * 0.2, 0, PW.abgr(150, 138, 118), PW.PARTICLE.SMOKE, 0.8 + (h >> 16 & 255) / 512);
+          }
+        }
+      }
+      // (what is in the shaft as cells: gas goes up it DUCT_GAS cells a tick and out of its top; a
+      // light grain is lifted off as a flying pixel, up; heavy stuff is left to fall. A shaft with
+      // nothing in it is looked over again every few ticks only)
+      if (!d.gas && (tick + d.lookAt) % 8 !== 0) continue;
+      let found = 0;
+      const parts = g.particles;
+      for (let y = top; y < d.yBottom; y += 1) {
+        for (let x = d.x0; x <= d.x1; x += 1) {
+          const i = y * W + x, id = mat[i] & ID_MASK, p = PW.mat.phase[id];
+          if (p === PW.PHASE.GAS) {
+            found += 1;
+            let j = i, n = 0;
+            while (n < DUCT_GAS && j - W >= 0 && (mat[j - W] & ID_MASK) === M.AIR) { PW.swapCells(g, j, j - W); j -= W; n += 1; }
+            if (n) { PW.wake(g, x, ((j / W) | 0)); PW.wake(g, x, y); }
+          } else if (p === PW.PHASE.POWDER && !heavyCell(id) && parts && (y < d.yBottom - 1 || !d.choked)) {
+            found += 1;
+            const byte = mat[i], paint = PW.getLayer(g, 'paint', x, y);
+            PW.set(g, x, y, M.AIR);
+            parts.spawn(x + 0.5, y + 0.5, 0, -DUCT_LIFT * d.strength * 0.5, byte, paint, PW.PARTICLE.LAND, 6);
+          }
+        }
+      }
+      d.gas = found;
+    }
+  }
+  // (the column's speed up at (x, y): in a shaft's columns, from its emitter up to its lift's top)
+  // (of: the world's ducts - { list, col } - or null; liftIn(f, x, y): the speed up in them, asked of
+  // every pixel in a shaft's columns, with f asked once a step - see pw-particles)
+  function liftIn(f, x, y) {
+    const k = f.col[x | 0];
+    if (!k) return 0;
+    const d = f.list[k - 1];
+    return y >= d.liftTop && y < d.yBottom ? DUCT_LIFT * d.strength : 0;
+  }
+  function ductLift(world, x, y) {
+    const f = ductsBy.get(rootOf(world));
+    return f ? liftIn(f, x, y) : 0;
+  }
+  function findDuct(world, x, y) {
+    const f = ductsBy.get(rootOf(world));
+    const k = f ? f.col[x | 0] : 0;
+    if (!k) return null;
+    const d = f.list[k - 1];
+    return y >= d.yTop && y < d.yBottom ? d : null;
+  }
+  PW.ducts = { add: addDuct, remove: removeDuct, step: stepDucts, lift: ductLift, liftIn, find: findDuct, of: (world) => (ductsBy.get(rootOf(world)) || null), LIFT: DUCT_LIFT, LIGHT: DUCT_LIGHT };
 })();

@@ -631,6 +631,11 @@
     let brakeThrown = 1, brakeAfter = 1, brakeDt = 0;
     // (the air's wind, looked up once a step: see step)
     let airWind = null;
+    // (THREE LAYERS: the buildings' lift shafts - their air columns, PW.ducts - asked once a step:
+    // null with none; in one, a light pixel is carried up, DUCT_GRIP of the way to the column's speed
+    // a second, a flame or a wisp of smoke goes up with it)
+    let ducts = null;
+    const DUCT_GRIP = 6;
     function stepGas(i, fl, dt) {
       const fire = (fl & F.FIRE) !== 0;
       const x = px[i], y = py[i];
@@ -641,7 +646,7 @@
       // stopped being thrown)
       const rise = fire ? FIRE_RISE * Math.min(1, age[i] * 2.5) * (0.4 + life[i] / (age[i] + life[i])) : SMOKE_RISE;
       const h = PW.hash3(i, (age[i] * 20) | 0, 77), jitter = fire ? FIRE_JITTER : SMOKE_JITTER;
-      const tx = wind[0], ty = wind[1] - rise;
+      const tx = wind[0], ty = wind[1] - rise - (ducts !== null ? PW.ducts.liftIn(ducts, x, y) : 0);
       vx[i] = tx + (vx[i] - tx) * brake + ((h & 255) / 255 - 0.5) * jitter * dt;
       vy[i] = ty + (vy[i] - ty) * brake + ((h >>> 8 & 255) / 255 - 0.5) * jitter * dt;
       const dx = vx[i] * dt, dy = vy[i] * dt;
@@ -728,6 +733,7 @@
       // moves in its own step, not in this one - asked once, not of every particle)
       const air = world.air || null, airBusy = air !== null && air.busy();
       airWind = air !== null && air.wind ? air.wind : null;
+      { const f = PW.ducts ? PW.ducts.of(world) : null; ducts = f !== null && f.list.length ? f : null; }
       // (one particle's tick - matter's, then the effects', each pool from its last down, as one pool
       // was: a death takes the last's place, already stepped)
       const one = (i) => {
@@ -840,6 +846,12 @@
             const k = (fl & F.LEAF ? 0.7 : Math.max(0.03, advection[cell[i] & ID_MASK])) * Math.min(1, 6 * dt);
             vx[i] += (a[0] - vx[i]) * k; vy[i] += (a[1] - vy[i]) * k;
           }
+        }
+        // (in a lift shaft: a light pixel - a grain of debris or lighter, never a lump of a chunk - rides
+        // the air column up)
+        if (ducts !== null && chunkOf[i] < 0 && (fl & F.LEAF || (own && BYTE_WEIGHT[cell[i]] <= PW.ducts.LIGHT))) {
+          const up = PW.ducts.liftIn(ducts, px[i], py[i]);
+          if (up) vy[i] += (-up - vy[i]) * Math.min(1, DUCT_GRIP * dt);
         }
         // (nothing flies faster than MAX_SPEED: a bad push can never stall the step)
         if (!(Math.abs(vx[i]) <= MAX_SPEED)) vx[i] = Math.sign(vx[i]) * MAX_SPEED || 0;

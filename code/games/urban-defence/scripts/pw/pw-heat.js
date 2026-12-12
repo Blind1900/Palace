@@ -548,6 +548,10 @@
     const R = {
       IGNITE: 1, IGNITE_BURNING: 0.5, HALF_LIFE: 20,
       ENGULF: 12, NEXT: 8, UP: 20, DOWN: 40, ACROSS: 40, BOOST: 10, FUEL: 60, DYING: 10, RELIGHT: 120,
+      // (THREE LAYERS, plan R2b: up the lift's shaft, its air column drawing it, a fire climbs in half
+      // the time it takes up the stairs - from a room by the shaft to the room by it over it; the
+      // user's to tune)
+      SHAFT_UP: 10,
       // (SMOKE: cells a second an engulfed room pours out, over k^2 - the world's smoke, that blocks
       // the light; the plume over a burning building is a smoulder's - see vent)
       SMOKE: 16, TEMP: 800, TONGUE: 0.7, ROOF: 0.35,
@@ -667,6 +671,15 @@
     // room carries on as the old room it stands mostly in did - where it stood, the same fire; a
     // room where none stood is a new one)
     const fires = new Map();
+    // (room i of building b's fire f lies by the building's lift shaft - its air column blowing, PW.ducts:
+    // its box reaching to the shaft's walls, a cell or two, across)
+    function byShaft(b, f, i) {
+      const ds = PW.ducts && PW.ducts.of(world);
+      if (!ds || !ds.list.length) return false;
+      const r = f.g.rooms[i], rx0 = b.ox + r.bx0, rx1 = b.ox + r.bx1;
+      for (const d of ds.list) if (d.owner === b.id && d.strength > 0 && rx1 >= d.x0 - 2 && rx0 <= d.x1 + 2) return true;
+      return false;
+    }
     const fresh = (g, b) => { const n = g.rooms.length; return { canvas: b.canvas, g, ox: b.ox, oy: b.oy, st: new Uint8Array(n), pts: new Float32Array(n), at: new Int32Array(n), t: new Int32Array(n),
       fuel: new Float32Array(n), fx: new Int16Array(n), boost: new Int32Array(n), vented: new Uint8Array(n), across: new Array(n).fill(null) }; };
     function carry(f, b, g) {
@@ -925,7 +938,8 @@
             f.fuel[i] -= DT;
             const fast = f.boost[i] > tick ? 0.5 : 1;
             for (const l of f.g.rooms[i].links) {
-              const delay = ticksOf((l.kind === 'next' ? R.NEXT : l.kind === 'up' ? R.UP : R.DOWN) * fast * spreadOf(b));
+              const up = l.kind === 'up' && byShaft(b, f, i) && byShaft(b, f, l.to) ? R.SHAFT_UP : R.UP;
+              const delay = ticksOf((l.kind === 'next' ? R.NEXT : l.kind === 'up' ? up : R.DOWN) * fast * spreadOf(b));
               if (age >= delay && f.st[l.to] === NONE) lightRoom(b, f, l.to, b.ox + f.g.rooms[l.to].bx0 + ((f.g.rooms[l.to].bx1 - f.g.rooms[l.to].bx0) >> 1));
             }
             if (age >= ticksOf(R.ACROSS * fast * spreadOf(b))) {

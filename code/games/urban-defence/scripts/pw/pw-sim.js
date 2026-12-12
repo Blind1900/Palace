@@ -59,7 +59,7 @@
     const turnOf = (c) => ((c % chunksX) + 2 * ((c / chunksX) | 0)) % K;
     // (and those kept only once something happens, on it from the start - see pw-core's createWorld)
     const stats = { ms: 0, chunks: 0, moves: 0, active: 0, compacted: 0, pending: 0, flown: 0, kinds: {},
-      carriedOut: undefined, ran: undefined, vented: undefined, waterBroke: undefined, waterFlown: undefined, waterSwept: undefined };
+      carriedOut: undefined, outFront: undefined, ran: undefined, vented: undefined, waterBroke: undefined, waterFlown: undefined, waterSwept: undefined };
 
     function stampsOf(c) {
       let s = stamps[c];
@@ -1031,6 +1031,22 @@
         density -= 1;
         mat[i] = id | density << 6;
         PW.markDirty(world, x, y, PW.DIRTY_BASE, true);
+      }
+      // (behind the street: gas come out of a building - by a window, a blown hole, its roof vent -
+      // into a cell no building owns with no wall behind it goes in front, into the world's air, to
+      // drift and thin with the world's - the FRONT layer, see BACK. Where the middle's air there holds
+      // a gas already, it goes into it: gas comes and goes, it is not kept count of)
+      if (BACK && x > 0 && y > 0 && x < W - 1 && y < H - 1 && phase[UNDER[i] & ID_MASK] <= PHASE.GAS && PW.getOwner(world, x, y) === 0 && !PW.getLayer(world, 'back', x, y)) {
+        const front = Object.getPrototypeOf(world);
+        if ((UNDER[i] & ID_MASK) === M.AIR) {
+          const t = PW.heatAt(world, x, y);
+          PW.set(front, x, y, mat[i], { quiet: true });
+          if (t > PW.AMBIENT + 0.5) PW.setHeat(front, x, y, t);
+          PW.wake(front, x, y);
+        }
+        PW.set(world, x, y, M.AIR, { quiet: true });
+        stats.outFront = (stats.outFront || 0) + 1;
+        return true;
       }
       // (N98: out through a vent over it; drawn to one, inside a building under repair)
       if (ventsOn && x > 0 && y > 1 && x < W - 1 && y < H - 1) {
