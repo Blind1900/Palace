@@ -126,12 +126,27 @@
     const u = Object.getPrototypeOf(g).mat[i] & ID_MASK;
     return phase[u] >= POWDER && PW.mat.terrain[u] === 1 && !passable[u];
   };
+  // THREE LAYERS (plan R2a, the user's Q-R1): the buildings behind the street, a man in the street
+  // passes every BUILT thing left in the middle as he passes them - a building's cell: a fence, a
+  // railing, a yard's wall, a frame tower, a turret's mount, a crate. What still bars him there is the
+  // ground, rubble lying on it, the foundations and town plates under the buildings (urbanised ground,
+  // his footing), and another side's barricade (N104). On with PW.BACK_GRID (PW.BUILT_PASS, set, says
+  // so on its own - the labs')
+  const builtPass = (world, x, y, m) => {
+    const o = PW.getOwner(world, x, y);
+    if (!(o > 0 && o < 50000) || (m & ID_MASK) === M.FOUNDATION) return false;
+    const b = world.buildings && world.buildings[o - 1];
+    if (b && b.plate) return false;
+    return !(world.barricades && world.barricades.length && PW.barricadeAt(world, x, y, m));
+  };
   const blocks = (world, x, y) => {
     if (x < 0 || y < 0 || x >= world.width || y >= world.height) return true;
     if (inside !== null) return blocksIn(inside, x, y);
     const m = world.mat[y * world.width + x], id = m & ID_MASK;
     if (!(phase[id] >= POWDER && !passable[id] && id !== M.PLATFORM)) return false;
-    return !(passing && ownWay(world, x, y, m, spansAt(world, x)));
+    if (passing && ownWay(world, x, y, m, spansAt(world, x))) return false;
+    if ((PW.BUILT_PASS ?? PW.BACK_GRID) === true && builtPass(world, x, y, m)) return false;
+    return true;
   };
   const PIER = 0;               // (a gate span's kind: a pier's cells - PW.tanks' gatesOf)
   // (... nor does he climb it: no step up onto another side's barricade - rows y0 to y1 under his
@@ -148,8 +163,10 @@
     return false;
   }
   const isWater = (world, x, y) => inside === null && x >= 0 && y >= 0 && x < world.width && y < world.height && (world.mat[y * world.width + x] & ID_MASK) === M.WATER;
-  const isPlatform = (world, x, y) => { const g = inside || world; return x >= 0 && y >= 0 && x < g.width && y < g.height && (g.mat[y * g.width + x] & ID_MASK) === M.PLATFORM; };
-  const ladderAt = (world, x, y) => (PW.getFlags(inside || world, x, y) & PW.FLAG.LADDER) !== 0;
+  // (a building's stairs and ladders, left in the middle, are passed as the rest of it - see builtPass)
+  const builtWay = (world, x, y) => inside === null && (PW.BUILT_PASS ?? PW.BACK_GRID) === true && builtPass(world, x, y, world.mat[y * world.width + x]);
+  const isPlatform = (world, x, y) => { const g = inside || world; return x >= 0 && y >= 0 && x < g.width && y < g.height && (g.mat[y * g.width + x] & ID_MASK) === M.PLATFORM && !builtWay(world, x, y); };
+  const ladderAt = (world, x, y) => (PW.getFlags(inside || world, x, y) & PW.FLAG.LADDER) !== 0 && !builtWay(world, x, y);
   // (its body at x, its feet on row y, h tall: clear of what bars it - lying, half PRONE_HALF, its body
   // along the ground either side of its middle too, over a bump of PRONE_BUMP)
   function clear(world, x, y, h, half = HALF) {
