@@ -167,7 +167,15 @@
     if (under && !Object.prototype.hasOwnProperty.call(world, 'held')) world.held = new Set();
     if (under && !Object.prototype.hasOwnProperty.call(world, 'clearing')) world.clearing = undefined;   // (its own clearing state, not the world's by delegation)
     const mine = (b) => !!b && (under ? world.held.has(b.id) : !(world.backGrid && world.backGrid.held && world.backGrid.held.has(b.id)));
-    const groundUnder = (i) => { if (!under || holds[under.mat[i] & ID_MASK] !== 1) return false; const o = PW.getOwner(under, i % W, (i / W) | 0); return !(o > 0 && o < 50000); };
+    // (and a town plate's cells there - the user's 12-12: plates are the middle's engineered ground, as a
+    // road is: what stands on one stands on ground. Any other building's middle cell holds nothing up)
+    const groundUnder = (i) => {
+      if (!under || holds[under.mat[i] & ID_MASK] !== 1) return false;
+      const o = PW.getOwner(under, i % W, (i / W) | 0);
+      if (!(o > 0 && o < 50000)) return true;
+      const p = (under.buildings || [])[o - 1];
+      return !!(p && p.plate);
+    };
     const building = (id) => { const b = (world.buildings || [])[id - 1] || null; return mine(b) ? b : null; };
     const size = 1 << CHUNK_SHIFT;
 
