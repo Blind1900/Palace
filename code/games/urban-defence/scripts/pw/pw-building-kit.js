@@ -709,6 +709,64 @@
   // walls are secondary. Stamped over the finished body: a 3-wide column rising from the vault's
   // grating to the roof over it, filling the open cells of each storey and leaving every floor,
   // stair, wall and fitting exactly as drawn (the pillar shows in the rooms, behind nothing).
+  // THE SPINE (three layers, the user's 12-11 revision: the building's central sprout over its core
+  // IS the lift - an anti-grav AIR COLUMN, no car). A shaft from the roof line to the ground floor:
+  // its interior is open to the back wall (the duct PS's PW.ducts drives), its posts are the style's
+  // own, an entry stands open at every storey, the EMITTER (the lit cyan vent on the core's lid) at
+  // its foot and the roof VENT over its head. The same cyan emitter and call-light language in every
+  // style (the mockup's rule: the shaft changes with the style, the cues never do). Drawn only when
+  // the three-layers flag is on; the canvas records c.spine for the stamp and the ducts.
+  function spine(c, style, cx, yTop, ground) {
+    const P = STYLES[style];
+    const HW = 12;                                  // half-width of the interior, drawn cells (8 world at k2)
+    const x0 = cx - HW, x1 = cx + HW - 1;
+    const CYAN = [120, 226, 248], CYAN_DK = [58, 111, 128], SHAFT_BACK = {
+      asian: [46, 28, 22], gothic: [52, 48, 44], modern: [30, 42, 54],
+    }[style] || [40, 40, 44];
+    // the interior: everything cleared, the shaft's own back wall behind it
+    for (let y = yTop; y < ground; y += 1) for (let x = x0; x <= x1; x += 1) { clear(c, x, y); back(c, x, y, SHAFT_BACK); }
+    // the posts, full height, the style's frame; entries stay open - the posts ARE the bound, and
+    // a man steps through between storeys' rails (role FRAME: a wall to nobody, PASS is not set on
+    // WALL/SLAB only; FRAME is barred too by blocksIn, so the ENTRY rows are left unbuilt)
+    const post = (x, y, col) => solid(c, x, y, P.wallMat, col, ROLE.FRAME);
+    for (let y = yTop; y < ground; y += 1) {
+      const doorBand = ((ground - y) % S.FLOOR) < S.DOOR_H && y > yTop + 2;   // (the entry at each storey)
+      if (!doorBand) { post(x0 - 2, y, P.frame); post(x0 - 1, y, P.trim); post(x1 + 1, y, P.trim); post(x1 + 2, y, P.frame); }
+    }
+    // the style's dress
+    if (style === 'gothic') {
+      for (let k = 1; (ground - k * S.FLOOR) > yTop; k += 1) {
+        const fy = ground - k * S.FLOOR;
+        for (let x = x0; x <= x1; x += 1) back(c, x, fy - S.DOOR_H - 2 - Math.abs(x - cx) / 3 | 0, [84, 78, 94]);   // (the lancet's point)
+      }
+    } else if (style === 'asian') {
+      for (let k = 1; (ground - k * S.FLOOR) > yTop; k += 1) {
+        const fy = ground - k * S.FLOOR;
+        for (let x = x0 - 5; x <= x1 + 5; x += 1) solidIfEmpty(c, x, fy - S.FLOOR + 3, M.WOOD, P.ornament, ROLE.ORNAMENT);   // (a little eave over each entry)
+        for (let x = x0 + 1; x <= x1 - 1; x += 2) back(c, x, fy - 4, [140, 106, 60]);   // (lattice)
+      }
+    } else {
+      for (let y = yTop; y < ground; y += 3) { back(c, x0, y, [51, 70, 90]); back(c, x1, y, [51, 70, 90]); }   // (mullions)
+      for (let y = yTop; y < ground; y += 1) back(c, cx + 3, y, [136, 153, 170]);   // (the cable)
+    }
+    // the EMITTER: the lit vent on the core's lid - the same in every style
+    const ey = ground - 2;
+    for (let x = x0; x <= x1; x += 1) {
+      solid(c, x, ey, M.STEEL, CYAN, ROLE.DEVICE);
+      solid(c, x, ey + 1, M.STEEL, CYAN_DK, ROLE.DEVICE);
+    }
+    // the roof VENT: the shaft's columns punched through whatever roofs them, a housing either side
+    for (let y = yTop - 6; y < yTop; y += 1) for (let x = x0 + 2; x <= x1 - 2; x += 1) { if (c.mat[y * c.width + x]) clear(c, x, y); back(c, x, y, SHAFT_BACK); }
+    for (let y = yTop - 6; y < yTop; y += 1) { post(x0 + 1, y, P.trim); post(x1 - 1, y, P.trim); }
+    for (let x = x0 + 1; x <= x1 - 1; x += 1) solid(c, x, yTop - 7, P.wallMat, P.ornament, ROLE.ORNAMENT);   // (the housing's cap)
+    // the call lights: one each side of every entry, red - the "in use" cue the rider code drives
+    for (let k = 0; (ground - k * S.FLOOR) > yTop; k += 1) {
+      const fy = ground - k * S.FLOOR;
+      back(c, x0 - 3, fy - 9, [255, 85, 68]); back(c, x1 + 3, fy - 9, [255, 85, 68]);
+    }
+    c.spine = { x0, x1, yTop: yTop - 6, yBottom: ground - 1, emitterY: ey };
+    return c.spine;
+  }
   function corePillars(c, style) {
     const s = STYLES[style] || STYLES.modern;
     for (const core of c.cores || []) {
@@ -792,7 +850,7 @@
     S, STYLES, ROLE, CORE_COLOR, CORE_SHADE, BEACON, SCREEN, GLASS_DARK, GLASS_SIDE, SHINE,
     tone, mix, pack, grain, clamp255,
     createCanvas, inside, solid, solidIfEmpty, clear, back, backIfEmpty, deco, isSolid, rect, bitmap,
-    wallColor, slabColor, backWallColor, backWindow, FURNITURE, ceilingLamp, bakeLights, undercroft, core, coreColumn, coreUnit, corePillars, CORE_TIERS,
+    wallColor, slabColor, backWallColor, backWindow, FURNITURE, ceilingLamp, bakeLights, undercroft, core, coreColumn, coreUnit, corePillars, spine, CORE_TIERS,
     VAULT, VAULT_DEPTH, CORE_HOT, V, Vr,
   };
 })();

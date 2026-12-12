@@ -387,6 +387,8 @@
     }
     K.corePillars(c, style);
     if (!PW.NO_UNDERCROFT) K.undercroft(c, style, margin, margin + bodyWidth - 1);   // N3 vehicle rule: the ground storey is a drive-through
+    // (three layers: the SPINE over the centre - the shaft, the emitter and the vent; the lift)
+    if (PW.BACK_GRID) K.spine(c, style, Math.round(margin + bodyWidth / 2), floorRow(storeys), ground);
     K.bakeLights(c, style);
     c.floors = spans.map((span) => ({ storey: span.k, y: floorRow(span.k), left: span.left + span.wall, right: span.right - span.wall }));
     c.body = { left: margin, right: margin + bodyWidth - 1, top: floorRow(storeys), bottom: ground - 1 };

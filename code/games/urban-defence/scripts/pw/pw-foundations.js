@@ -867,6 +867,14 @@
         }
       }
     }
+        // (the spine's AIR COLUMN: a grown building registers its duct too - one per owner, the old
+    // one taken off first so a re-gift or level-up never stacks them)
+    if (canvas.spine && g.isBackGrid && PW.ducts && PW.ducts.add && owner) {
+      const f0 = PW.ducts.of(world); if (f0) for (const d of [...f0.list]) if (d.owner === owner) PW.ducts.remove(d);
+      const sp = canvas.spine;
+      PW.ducts.add(g, { x0: ox + sp.x0, x1: ox + sp.x1, yTop: oy + sp.yTop, yBottom: oy + sp.yBottom, emitterY: oy + sp.emitterY, owner,
+        alive: () => { const b = (world.buildings || [])[owner - 1]; return !!b && !b.ruined && (!PW.game || !PW.game.livingCore || PW.game.livingCore(b, world)); } });
+    }
     return { x: ox, y: oy, width, height, canvas };
   }
 

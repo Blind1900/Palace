@@ -84,6 +84,13 @@
         if (wx >= 0 && wx < world.width && wy >= 0 && wy < world.height) PW.setFlag(g, wx, wy, PW.FLAG.LADDER);
       }
     }
+    // (three layers: the spine's AIR COLUMN registered with PS's ducts - the lift lives)
+    if (canvas.spine && g.isBackGrid && PW.ducts && PW.ducts.add && owner) {
+      { const f0 = PW.ducts.of(world); if (f0) for (const d of [...f0.list]) if (d.owner === owner) PW.ducts.remove(d); }   // (one duct per owner)
+      const sp = canvas.spine;
+      PW.ducts.add(g, { x0: ox + sp.x0, x1: ox + sp.x1, yTop: oy + sp.yTop, yBottom: oy + sp.yBottom, emitterY: oy + sp.emitterY, owner,
+        alive: () => { const b = (world.buildings || [])[owner - 1]; return !!b && !b.ruined && (!PW.game || !PW.game.livingCore || PW.game.livingCore(b, world)); } });
+    }
     return { x: ox, y: oy, width, height, canvas };
   }
 
@@ -106,6 +113,7 @@
       devices: canvas.devices.map((d) => ({ ...pt(d), base: d.base && { ...d.base, x0: d.base.x0 + ox, x1: d.base.x1 + ox, y: d.base.y + oy } })),
       windows: canvas.windows.map(pt), storage: (canvas.storage || []).map(pt),
       hatches: (canvas.hatches || []).map((h) => ({ x0: h.x0 + ox, x1: h.x1 + ox, y0: h.y0 + oy, y1: h.y1 + oy })),
+      spine: canvas.spine && { x0: canvas.spine.x0 + ox, x1: canvas.spine.x1 + ox, yTop: canvas.spine.yTop + oy, yBottom: canvas.spine.yBottom + oy, emitterY: canvas.spine.emitterY + oy },
       // The STRIKE BAND (2026-12-06, for PS's drones): the solid storeys a warhead should meet -
       // from a storey over the highest floor down to the lowest floor above the ground line -
       // excluding the crown, spire or glazing above and the gate hall's open mouth below. A
@@ -284,10 +292,10 @@
     for (const k of ['ORNAMENT', 'DEVICE', 'PROP', 'NONE']) if (r[k] !== undefined) ROLE_CLASS[r[k]] = 1;
   }
   const SPAN_KEYS = new Set(['x', 'y', 'x0', 'x1', 'y0', 'y1', 'left', 'right', 'top', 'bottom', 'from', 'to', 'floorRow', 'upperRow',
-    'radius', 'length', 'ladderX', 'cabFloor', 'cabTop', 'lid', 'ground', 'shaft', 'hall', 'wing', 'annex', 'cx', 'cy', 'w', 'h', 'width', 'height', 'bed', 'deck', 'depth']);
+    'radius', 'length', 'ladderX', 'cabFloor', 'cabTop', 'lid', 'ground', 'shaft', 'hall', 'wing', 'annex', 'cx', 'cy', 'w', 'h', 'width', 'height', 'bed', 'deck', 'depth', 'yTop', 'yBottom', 'emitterY']);
   const KEEP_KEYS = /^(storey|dir|side|facing|direction|strength|color|tier|seed|level|n|count|kind|variant|hallRaise|amount|share|i|id|mat|role|r|g|b|alpha|angle|lit|capacity|fieldSide|normal)$/;
   const X_POS = new Set(['x', 'x0', 'x1', 'left', 'right', 'cx', 'ladderX', 'from', 'to']);
-  const Y_POS = new Set(['y', 'y0', 'y1', 'top', 'bottom', 'floorRow', 'upperRow', 'cabFloor', 'cabTop', 'lid', 'ground', 'cy']);
+  const Y_POS = new Set(['y', 'y0', 'y1', 'top', 'bottom', 'floorRow', 'upperRow', 'cabFloor', 'cabTop', 'lid', 'ground', 'cy', 'yTop', 'yBottom', 'emitterY']);
   const unscaledSeen = new Set();
   // (a place - a column or a row - is the block it falls in; a length rounds)
   const place = (v, k, key, p, q) => (X_POS.has(key) ? Math.floor((v + p) / k) : Y_POS.has(key) ? Math.floor((v + q) / k) : Math.round(v / k));

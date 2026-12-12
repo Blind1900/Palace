@@ -817,6 +817,7 @@
           PW.setOwner(eg, x, y, 0);
         }
         if (eg.held) eg.held.delete(lot.owner);
+        if (PW.ducts && PW.ducts.of) { const f0 = PW.ducts.of(world); if (f0) for (const d of [...f0.list]) if (d.owner === lot.owner) PW.ducts.remove(d); }   // (the lift goes with the lot)
       }
       for (let y = y0; y <= y1; y += 1) for (let x = x0; x <= x1; x += 1) {
         if (PW.getOwner(world, x, y) !== lot.owner) continue;
