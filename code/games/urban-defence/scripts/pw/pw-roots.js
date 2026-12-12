@@ -451,7 +451,7 @@
     }
     // (by the system's kind: its next mark from (x, y); what of the mark a tip at (x, y) may grip; how
     // many tips may grip one)
-    const aimFor = (sys, x, y) => (sys.kind === 'water' ? lakeFor(x, y) : targetFor(x, y, sys.miss));
+    const aimFor = (sys, x, y) => (sys.kind === 'water' ? lakeFor(x, y) : targetFor(x, y, sys));
     // (a tip boxed in or given up on its way to body n: n not aimed at again by its core's roots a while -
     // every tip aimed at the same biggest body out of reach, was boxed in and left its whole way a dead
     // end, and the capital's roots grew no more all match: s7's right capital, round 2)
@@ -460,12 +460,26 @@
     const gripMax = (n) => (n.lake ? LAKE_GRIP : GRIP_MAX);
     // (the best body for a tip at (x, y) to go for: the most ore for the way to it, within SENSE,
     // not gripped by GRIP_MAX tips already)
-    function targetFor(x, y, miss) {
+    // (the user's, 12-12, with WIDTH BY FLOW: ore roots join the trunk at the NODE nearest the ore - a
+    // body is its own side's nearest sprouting node's to root to - a capital's or a population city's
+    // main core (WGM's sprouters; a junction node's when they come) - not every node's in SENSE of it:
+    // its ore goes into the trunk nearest where it was mined)
+    function nearestNode(n, side) {
+      let best = null, bd = Infinity;
+      for (const s of systems) {
+        if (s.kind !== 'ore' || s.side !== side || fallen(s)) continue;
+        const d = Math.hypot(n.x - s.ox, n.y - s.oy);
+        if (d < bd || (d === bd && best && s.city.id < best.city.id)) { bd = d; best = s; }
+      }
+      return best;
+    }
+    function targetFor(x, y, sys) {
       let best = null, score = 0;
       const now = world.tick || 0;
       for (const n of nodes()) {
         if (leftOf(n) <= 0 || (grips.get(n) || 0) >= GRIP_MAX) continue;
-        if (miss && (miss.get(n) ?? -1) > now) continue;
+        if (sys && sys.miss && (sys.miss.get(n) ?? -1) > now) continue;
+        if (units() && sys && nearestNode(n, sys.side) !== sys) continue;
         const d = Math.hypot(n.x - x, n.y - y);
         if (d > SENSE) continue;
         const s = leftOf(n) / (d + FAR);
