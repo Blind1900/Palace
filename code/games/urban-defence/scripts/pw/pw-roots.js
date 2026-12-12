@@ -597,6 +597,24 @@
         const sys = { kind: 'ore', city, side: city.faction || 'neutral', ox, oy, cells: new Set(), tips: [], budget: 0, dying: [], dyingSet: new Set(), owed: [], life: new Map(), lastCheck: world.tick || 0, linkSince: -1 };
         start(sys);
       }
+      if (units()) adoptJunctions();
+    }
+    // (WIDTH BY FLOW: a JUNCTION node - WGM's tee-node, a record with junction true, a small core of its
+    // own and its root port under the tee - sprouts roots as a capital's main does: one system each, its
+    // node's stand-in city (its own main, its side, level 1), fallen with its record. Made, aimed and
+    // tapped as any node - see nearestNode and tapFor)
+    const junctionCity = new Map();
+    function adoptJunctions() {
+      for (const b of world.buildings || []) {
+        if (!b || b.junction !== true || b.ruined || junctionCity.has(b.id)) continue;
+        const side = b.faction || b.side || 'neutral';
+        const city = { id: 100000 + b.id, kind: 'junction', main: { owner: b.id }, level: 1, faction: side, get fallen() { const r = (world.buildings || [])[b.id - 1]; return !r || r !== b || !!b.ruined; } };
+        const o = originUnder(b);
+        if (!o) continue;
+        junctionCity.set(b.id, city);
+        const sys = { kind: 'ore', city, side, ox: o[0], oy: o[1], cells: new Set(), tips: [], budget: 0, dying: [], dyingSet: new Set(), owed: [], life: new Map(), lastCheck: world.tick || 0, linkSince: -1 };
+        start(sys);
+      }
     }
     // (a tendril - a system made under PW.CONDUIT - is grown by the growers' driver, pw-grower: its tips
     // the fronts, its bores the steps, its core's place its node's; what is its own - where it goes,
