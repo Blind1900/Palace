@@ -828,6 +828,9 @@
   // repair to raise out of the translator: pillars up the core's top, floors branching
   // outward, walls trailing (the F2 order, the user's build rule).
   function stampGift(world, canvas, worldX, groundY, owner) {
+    // Three layers, stage 1 (flags=BACK_GRID): a grown building's cells go to the back grid too,
+    // as stampBuilding's do - the middle's terrain is never written. Off, g IS the world.
+    const g = PW.BACK_GRID && PW.layers ? PW.layers.ensure(world) : world;
     const ox = Math.round(worldX), oy = Math.round(groundY - canvas.ground);
     const { width, height } = canvas;
     const R = PW.buildingKit.ROLE;
@@ -841,15 +844,15 @@
         const i = ly * width + lx;
         if (!keep(i, ly) || (!canvas.mat[i] && !canvas.back[i])) continue;
         if (canvas.mat[i]) {
-          PW.set(world, wx, wy, canvas.mat[i], { quiet: true, keepPaint: true });
-          PW.setLayer(world, 'paint', wx, wy, canvas.paint[i]);
+          PW.set(g, wx, wy, canvas.mat[i], { quiet: true, keepPaint: true });
+          PW.setLayer(g, 'paint', wx, wy, canvas.paint[i]);
         } else {
-          const current = PW.get(world, wx, wy) & 63;
-          if (current !== M.AIR && current !== M.WATER) PW.set(world, wx, wy, M.AIR, { quiet: true });
+          const current = PW.get(g, wx, wy) & 63;
+          if (current !== M.AIR && current !== M.WATER) PW.set(g, wx, wy, M.AIR, { quiet: true });
         }
-        if (canvas.back[i]) PW.setLayer(world, 'back', wx, wy, canvas.back[i]);
-        if (canvas.deco[i] || canvas.mat[i]) PW.setLayer(world, 'deco', wx, wy, canvas.deco[i]);
-        PW.setOwner(world, wx, wy, owner);
+        if (canvas.back[i]) PW.setLayer(g, 'back', wx, wy, canvas.back[i]);
+        if (canvas.deco[i] || canvas.mat[i]) PW.setLayer(g, 'deco', wx, wy, canvas.deco[i]);
+        PW.setOwner(g, wx, wy, owner);
       }
     }
     // The gift band's grated spans keep N64's drain flag (the body's get theirs from repair).
@@ -859,7 +862,7 @@
         if (wy < 1 || wy >= world.height - 1) continue;
         for (let lx = h.x0; lx <= h.x1; lx += 1) {
           const wx = ox + lx, i = ly * width + lx;
-          if (wx >= 1 && wx < world.width - 1 && canvas.mat[i] && keep(i, ly)) PW.setFlag(world, wx, wy, PW.FLAG.HATCH);
+          if (wx >= 1 && wx < world.width - 1 && canvas.mat[i] && keep(i, ly)) PW.setFlag(g, wx, wy, PW.FLAG.HATCH);
         }
       }
     }
