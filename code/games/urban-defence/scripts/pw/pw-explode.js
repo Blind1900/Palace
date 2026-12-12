@@ -382,7 +382,10 @@
     // of Life's cells it reaches are blown away)
     PW.stir(world, cx - r * 2, cy - r * 2, cx + r * 2, cy + r * 2, 120);
     if (world.lifeGame) world.lifeGame.clear(cx - r * 1.6, cy - r * 1.6, cx + r * 1.6, cy + r * 1.2);
-    breachVaults(world, cx, cy, r, power);
+    // (spec.noBreach - a core's own death blast, WGM's deathWatch: it breaks what it breaks, and opens
+    // no other building's vault - one-core plan, PS's review: else the first core killed on a base opens
+    // its neighbours' for nothing)
+    if (!spec.noBreach) breachVaults(world, cx, cy, r, power);
     return { removed, damaged };
   }
   // (the user's enemy cores, 2026-11-29: "one grenade breaks a core open" - a blast of a grenade's
@@ -399,7 +402,17 @@
         const v = core.vault;
         if (!v || core.breach || core.orb || core.lost || core.dead || core.standing) continue;
         const nx = Math.max(v.x0, Math.min(cx, v.x1 + 1)), ny = Math.max(v.lid, Math.min(cy, v.bottom + 1));
-        if ((nx - cx) ** 2 + (ny - cy) ** 2 <= r * r) PW.cores.open(world, b, core);
+        if ((nx - cx) ** 2 + (ny - cy) ** 2 > r * r) continue;
+        // (one core as tough as the old group of core.group (WGM's N(L), the one-core plan): a blast is
+        // floor(power / BREACH_POWER) of the openings it takes - a grenade one, a shell two or three -
+        // and the core opens at core.group of them, counted on it till it is sealed again (WGM's reseal
+        // clears core.opens). A core with no group - every core today - opens to the first, as before)
+        const group = core.group || 1;
+        if (group > 1) {
+          core.opens = (core.opens || 0) + Math.max(1, Math.floor(power / BREACH_POWER + 1e-9));
+          if (core.opens < group) continue;
+        }
+        PW.cores.open(world, b, core);
       }
     }
   }

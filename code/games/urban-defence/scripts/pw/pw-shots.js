@@ -485,7 +485,14 @@
   // vault box and pw-cores' column over and under its middle, together (WGM's: core matter lies only
   // there) - the ball and what of it stands over the plate it lies on, the plate between them)
   const CORE_UP = sci(17), CORE_DOWN = sci(11), CORE_SIDE = sci(13);
-  const placeOf = (core) => { const v = core.vault; return { x0: Math.min(v.x0, core.x - CORE_SIDE), x1: Math.max(v.x1, core.x + CORE_SIDE), y0: Math.min(v.lid, core.y - CORE_UP), y1: Math.max(v.bottom, core.y + CORE_DOWN) }; };
+  // (a core grown with its building's level - the one-core plan: its own half and streak on its record,
+  // WGM's - is taken at its size, never under today's: the ball and its streaks all go to the hit that
+  // kills it)
+  const placeOf = (core) => {
+    const v = core.vault, h = core.half, st = core.streak || 0;
+    const side = h != null ? Math.max(CORE_SIDE, Math.ceil(h + st)) : CORE_SIDE, up = h != null ? Math.max(CORE_UP, Math.ceil(h + st)) : CORE_UP, down = h != null ? Math.max(CORE_DOWN, Math.ceil(h)) : CORE_DOWN;
+    return { x0: Math.min(v.x0, core.x - side), x1: Math.max(v.x1, core.x + side), y0: Math.min(v.lid, core.y - up), y1: Math.max(v.bottom, core.y + down) };
+  };
   function breachedAt(world, x, y) {
     for (const b of world.buildings || []) {
       if (!b || !b.cores || !b.body || x < b.body.left - CORE_SIDE || x > b.body.right + CORE_SIDE) continue;
@@ -526,10 +533,17 @@
   // the hit first - and stops in it: 4 rounds through the foundation, and the core opens at
   // PW.cores.BREACH (the user's: "3-4 rounds to break through the foundation"; WGM's breachWatch).
   const CORE_CHIP = 0.06;
+  // (one core as tough as the old group of core.group cores - WGM's N(L), the one-core plan: a round
+  // chips a group's share of what it chipped of one, so 4 x group rounds open it; the fraction carried
+  // on to the next round on the core, core.chipped. A core with no group - every core today - as before)
   function chipVault(world, s, x, y, { b, core, cells }) {
-    const v = core.vault, c = b.canvas;
-    const want = Math.ceil(CORE_CHIP * cells);
-    if (!v || !c || !want) return;
+    const v = core.vault, c = b.canvas, group = core.group || 1;
+    let want;
+    if (group > 1) { const owed = (core.chipped || 0) + CORE_CHIP * cells / group; want = Math.floor(owed); core.chipped = owed - want; }
+    else want = Math.ceil(CORE_CHIP * cells);
+    if (!v || !c || (!want && group <= 1)) return;
+    // (a round of a group's share under a cell: it sparks off the vault, nothing broken out yet)
+    if (!want) { if (world.particles) sparks(world.particles, x + 0.5, y + 0.5, -s.vx * 0.06, -s.vy * 0.06, 3); stats.vaultChips += 1; return; }
     const near = [];
     for (let yy = v.lid; yy <= v.bottom; yy += 1) for (let xx = v.x0; xx <= v.x1; xx += 1) {
       const lx = xx - b.ox, ly = yy - b.oy;
