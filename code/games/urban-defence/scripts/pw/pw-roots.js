@@ -137,6 +137,7 @@
       if (tap) {
         const sig = `tap:${tap.x},${tap.y}`;
         if (sys.sinkSig === sig && sys.sinkIn === world.conduct) return;
+        if (sys.sinkSig !== sig) meetTap(sys);
         if (sys.sinkIn !== world.conduct) sys.key = null;
         sys.sinkIn = PW.conduct.state(world);
         if (sys.key) { PW.conduct.drop(world, sys.key); sys.key = null; }
@@ -169,6 +170,22 @@
       const kind = conductKind(sys);
       if (port >= 0) { PW.conduct.junction(world, [end, port], kind, sys.key); return; }
       for (const i of near) PW.conduct.sink(world, i, kind, (w, side, kd, c, amount) => credit(sys, kd, side, amount), sys.key);
+    }
+    // (a tap laid after its root formed, or laid again - WGM's, 12-12: its foot off where the root leaves,
+    // and the root's cells near enough the new place that it never links back. The root grows to it: its
+    // cell laid under P - the first under it the root may take, as start's - and a link from there back to
+    // the root's nearest cell. A root on a tee joins through its tee, not this)
+    function meetTap(sys) {
+      const o = originOfSys(sys);
+      if (!o || sys.tee !== undefined || !sys.cells.size) return;
+      sys.ox = o[0]; sys.oy = o[1];
+      const x = sys.ox;
+      let y = sys.oy;
+      for (let k = 0; k < DOWN && !stepOK(sys, x, y); k += 1) y += 1;
+      if (sys.cells.has(y * W + x)) return;
+      let near = -1, nd = Infinity;
+      for (const i of sys.cells) { const d = Math.hypot(i % W - x, ((i / W) | 0) - y); if (d < nd) { nd = d; near = i; } }
+      if (lay(sys, x, y)) linkTip(sys, x, y, near);
     }
     // (what its tips took, into the root at a gripping tip - or, none gripping now, where it last took)
     function putIn(sys) {
