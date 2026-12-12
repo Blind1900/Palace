@@ -740,6 +740,7 @@
         PW.set(G(b), cell.x, cell.y, cell.print ? cell.print.mat : c.mat[i], { quiet: true });
         PW.setLayer(G(b), 'paint', cell.x, cell.y, cell.print ? cell.print.paint : c.paint[i]);
         PW.setOwner(G(b), cell.x, cell.y, b.id);
+        { const RO = PW.buildingKit && PW.buildingKit.ROLE; if (G(b).isBackGrid && PW.FLAG.PASS && RO && !cell.print) { const r = c.role[cell.i]; if (r === RO.STAIR || r === RO.ORNAMENT || r === RO.PROP || r === RO.DEVICE) PW.setFlag(G(b), cell.x, cell.y, PW.FLAG.PASS); } }
         // A rebuilt grated drain span gets its HATCH flag back (N64: water passes through it).
         if ((b.hatches || []).some((h) => cell.x >= h.x0 && cell.x <= h.x1 && cell.y >= h.y0 && cell.y <= h.y1)) {
           PW.setFlag(G(b), cell.x, cell.y, PW.FLAG.HATCH);

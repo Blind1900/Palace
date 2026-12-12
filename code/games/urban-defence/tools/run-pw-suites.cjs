@@ -28,6 +28,8 @@ const SUITES = [
   { name: 'pw-heap-rebuild', params: 'det=1' },    // N100: no work till the wreck rests; the heap eaten two to one, the tower down with it
   { name: 'pw-work-gate', params: 'det=1' },       // Q18: crews, a cut line and a seed wait while debris moves, and work on once it is still
   { name: 'pw-layers-structure', params: 'det=1' },   // three layers, stage 1 (PS): structure on the back grid, cross-grid support, one-grid judgement
+  { name: 'pw-layers-air-column', params: 'det=1' },   // three layers (PS): the lift's air column - smoke out, sand up, stone down, choke, breach, fade
+  { name: 'pw-layers-inside', params: 'det=1' },       // three layers (PS): a man inside moves on the back grid; walls bar him; holes let him out; room fire burns him alone
   // (pw-collapse studies the wreck itself: its beds stay where they were - N87's re-founding
   // packs the heap into the new footing, and pw-refound tests that)
   { name: 'pw-fire', alone: true, params: 'det=1' }, { name: 'pw-collapse', alone: true, params: 'det=1&flags=REFOUND_BEDS:0' },

@@ -22,6 +22,10 @@
     // (the grid's own roll of the buildings it holds - PS's structure judges each building on
     // ONE grid: the back's takes these, the world's leaves them to it)
     if (g.isBackGrid && owner) (g.held || (g.held = new Set())).add(owner);
+    // (R2a: inside a building only WALLS and SLABS bar a man - the drawn stairs, ornaments, props
+    // and devices PASS. Marked here with FLAG.PASS for PS's blocksIn; glass stays a barrier till shot.)
+    const ROLE = PW.buildingKit && PW.buildingKit.ROLE;
+    const passRole = g.isBackGrid && PW.FLAG.PASS && ROLE ? new Set([ROLE.STAIR, ROLE.ORNAMENT, ROLE.PROP, ROLE.DEVICE]) : null;
     // (the standing neighbours' doorways, within this stamp's span: no other record's door may
     // be filled by this canvas's matter)
     const neighbourDoors = [];
@@ -58,6 +62,7 @@
         // Building deco replaces wild deco (grass) in the same cell.
         if (canvas.deco[i] || mat) PW.setLayer(g, 'deco', wx, wy, canvas.deco[i]);
         if (owner) PW.setOwner(g, wx, wy, owner);
+        if (passRole && mat && passRole.has(canvas.role[i])) PW.setFlag(g, wx, wy, PW.FLAG.PASS);
       }
     }
     // Grated drain spans (N64): the cells are solid roof - and any coping or ridge course the

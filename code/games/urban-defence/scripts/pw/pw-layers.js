@@ -158,8 +158,9 @@
   // world's own cadences (particles DT, heat 1, structure 1.5 - pw-app's).
   function step(back, dt) {
     if (!back) return;
-    // (PS's order: sim, particles, fragments, stability, structure, heat)
+    // (PS's order: sim, ducts, particles, fragments, stability, structure, heat)
     if (back.sim) back.sim.step(3);
+    if (PW.ducts && PW.ducts.step) PW.ducts.step(Object.getPrototypeOf(back), dt);   // (the air columns, after the back sim - PS's R2b)
     if (back.particles) back.particles.step(dt);
     if (back.fragments) back.fragments.step(dt);
     if (back.stability) back.stability.step();
