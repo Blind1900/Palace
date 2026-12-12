@@ -292,8 +292,17 @@
   // stop and crouching again sets him on the street (t.inside 0). The column failing - choked,
   // breached below him, the core dead - lets him go, and gravity has him: today's fall and damage.
   function ductAt(world, t) {
-    if (!PW.ducts || !PW.ducts.find) return null;
-    return PW.ducts.find(world, Math.floor(t.x), Math.round(t.y)) || PW.ducts.find(world, Math.floor(t.x), Math.round(t.y) - 2);
+    // (by COLUMN, not by shaft row: a man boards from the street, and where the foundation block
+    // bridges a dip the street lies rows BELOW the duct's bottom - the find() window would miss
+    // him. His column names the duct; the vertical window runs from the vent down to a storey
+    // under the emitter, the anti-grav reach.)
+    const f = PW.ducts && PW.ducts.of ? PW.ducts.of(world) : null;
+    if (!f) return null;
+    const k = f.col[Math.max(0, Math.min(world.width - 1, Math.floor(t.x)))];
+    if (!k) return null;
+    const d = f.list[k - 1];
+    const street = (d.emitterY ?? d.yBottom) - 1;
+    return t.y >= d.liftTop - uci(6) && t.y - street <= uci(32) ? d : null;
   }
   function rideStops(world, d) {
     const b = (world.buildings || [])[d.owner - 1];
@@ -310,8 +319,11 @@
     if (Math.floor(t.x) < d.x0 - 1 || Math.floor(t.x) > d.x1 + 1) return false;
     const stops = rideStops(world, d);
     if (!stops.length) return false;
-    const at = stops.findIndex((y) => Math.abs(y - t.y) <= uci(6));
-    if (at < 0) return false;                      // (not at a door: no boarding mid-air)
+    // (the street door takes the ground as it lies: where the foundation block bridges a dip, the
+    // real ground lies rows BELOW the emitter - the anti-grav column reaches down and takes a man
+    // standing under it, up to a storey below. A STOREY door stays tight.)
+    const at = stops.findIndex((y, i) => (i === 0 ? t.y - y > -uci(6) && t.y - y <= uci(32) : Math.abs(y - t.y) <= uci(6)));
+    if (at < 0 || !t.onGround) return false;       // (not at a door: no boarding mid-air)
     t.riding = d; d.rider = t;
     t.rideTo = stops[Math.min(at + 1, stops.length - 1)];
     t.inside = d.owner; t.climbing = false; t.crouch = false; t.prone = false;
@@ -330,14 +342,57 @@
     if (d.strength < 0.5 || !stops.length) { leaveLift(t, false); t.onGround = false; return; }   // (the column fails: gravity has him)
     t.vx = 0; t.vy = 0; t.onGround = true; t.fallFrom = t.y;
     const cx = (d.x0 + d.x1 + 1) / 2;
-    t.x += Math.max(-RIDE_X * dt, Math.min(RIDE_X * dt, cx - t.x));
     if (Math.abs(t.y - t.rideTo) > 0.5) {
+      // (centred over the emitter only while MOVING - at a hover the walk must win, or the pull
+      // pinned a man mid-shaft for ever, 15 cells/s in against his 12 out)
+      t.x += Math.max(-RIDE_X * dt, Math.min(RIDE_X * dt, cx - t.x));
       t.y += Math.max(-RIDE * dt, Math.min(RIDE * dt, t.rideTo - t.y));
       return;
     }
     t.y = t.rideTo;
-    // hovering at a stop: walking steps him OFF onto the storey (at the bottom stop, onto the street)
-    if (t.walk) leaveLift(t, t.y >= stops[0] - 0.5);
+    // hovering at a stop: walking carries him along it, the column still holding him - the shaft's
+    // own columns have no slab (the spine cleared them), so he is let go only once he is PAST the
+    // shaft's edge, onto the storey's floor (at the bottom stop, onto the street)
+    if (t.walk) {
+      t.x += t.walk * CROUCH_WALK * dt;
+      if (Math.floor(t.x) < d.x0 - 1 || Math.floor(t.x) > d.x1 + 1) leaveLift(t, t.y >= stops[0] - 0.5);
+    }
+  }
+  // rideTo: the AI's way onto the column (the hacker's, plan R2: ride to the panel's storey).
+  // The plan walks him to the shaft's street door, boards when the column is free, rides to the
+  // stop nearest targetY, steps off toward thenX and walks there along the storey. The claim rule
+  // holds for him as for anyone: a busy column keeps him waiting at the door.
+  function rideTo(world, t, buildingId, targetY, thenX) {
+    t.liftPlan = { owner: buildingId, targetY, thenX: thenX ?? null, phase: 'door' };
+    t.route = null;
+  }
+  function ductOf(world, owner) {
+    const f = PW.ducts && PW.ducts.of ? PW.ducts.of(world) : null;
+    return f ? f.list.find((d) => d.owner === owner) || null : null;
+  }
+  function liftStep(world, t, dt) {
+    const plan = t.liftPlan, d = ductOf(world, plan.owner);
+    if (!d || d.strength < 0.3) { if (!t.riding) { t.liftPlan = null; t.walk = 0; } return; }   // (a dead column: the plan ends on the street)
+    const cx = (d.x0 + d.x1 + 1) / 2;
+    if (plan.phase === 'door') {
+      if (t.riding) { plan.phase = 'ride'; return; }
+      if (Math.abs(t.x - cx) > 1.5) { t.walk = Math.sign(cx - t.x); return; }
+      t.walk = 0;
+      if (boardLift(world, t)) { plan.phase = 'ride'; const stops = rideStops(world, d); t.rideTo = stops.reduce((b2, y) => (Math.abs(y - plan.targetY) < Math.abs(b2 - plan.targetY) ? y : b2), stops[0]); }
+      return;   // (claimed by another: he waits at the door)
+    }
+    if (plan.phase === 'ride') {
+      if (!t.riding) { plan.phase = 'walk'; return; }   // (stepped off or let go)
+      const stops = rideStops(world, d);
+      const want = stops.reduce((b2, y) => (Math.abs(y - plan.targetY) < Math.abs(b2 - plan.targetY) ? y : b2), stops[0]);
+      if (t.rideTo !== want) t.rideTo = want;
+      if (Math.abs(t.y - want) <= 0.5) plan.phase = 'walk';   // (STILL riding: the column carries him along the stop and lets go past the shaft's edge - rideStep's rule)
+      return;
+    }
+    if (plan.phase === 'walk') {
+      if (plan.thenX === null || (!t.riding && Math.abs(t.x - plan.thenX) <= 2)) { t.walk = 0; t.liftPlan = null; return; }
+      t.walk = Math.sign(plan.thenX - t.x) || 1;
+    }
   }
   function rideKey(world, t, dir) {
     const d = t.riding;
@@ -367,6 +422,7 @@
     const low = t.prone || t.proneT > 0, busy = t.proneT > 0 || t.turnT > 0;
     if (low) t.wantUp = 0;
     // (the jump key held, in hand: up a ladder it stands at, or off the ground again as it lands)
+    if (t.liftPlan) liftStep(world, t, dt);
     if (t.riding) { rideStep(world, t, dt); return; }
     if (t.upHeld && t === held && !t.climbing && !low) t.wantUp = 1;
     // On a ladder: up or down it as it is told, gravity held off; off its top or foot it stands.
@@ -1590,7 +1646,7 @@
   function walk(t, dir) { t.route = null; stopDrill(t); t.walk = Math.sign(dir); if (dir) { t.climbing = false; t.wantUp = 0; } }
 
   PW.troops = { create, step, draw, frameOf, walk, goTo, plan, underground, inBore, fire, throwGrenade, reload, drill, stopDrill, items, select, use, work, hurt, blast, touches, struck, target, tool, key, click, release, hold, held: () => held, stats, warn, warnZone, fallZone,
-    clear, blocks, HEIGHT, CROUCH, HALF, WALK, JUMP, STEP_UP, STEP_DOWN, FALL_SAFE, SAFE_DROP, HP, MAG, GRENADES, DIG_HARD, DRILL_H, SHAFT_W, UNITS,
+    clear, blocks, rideTo, HEIGHT, CROUCH, HALF, WALK, JUMP, STEP_UP, STEP_DOWN, FALL_SAFE, SAFE_DROP, HP, MAG, GRENADES, DIG_HARD, DRILL_H, SHAFT_W, UNITS,
     lieDown, getUp, canLie, inArc, muzzle, heightOf, halfOf, PRONE, PRONE_HALF, CRAWL, PRONE_DOWN, PRONE_UP, PRONE_TURN, PRONE_SPREAD, PRONE_AIM_UP, PRONE_AIM_DOWN,
     SWIM, WADE_SLOW, WADE_TO, KNEE_DEEP };
 })();

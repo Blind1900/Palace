@@ -252,8 +252,10 @@
   }
   // Where a man stands to work a panel: on its floor, in front of the console, clear of the walls and
   // pillars round it (a console can sit behind a pillar's edge) - the nearest such spot to its middle.
-  function standAt(world, p) {
-    const { mat, width: W } = world, solid = (x, y) => {
+  function standAt(world, p, b) {
+    // (three layers: the panel and its floor live in the building's grid)
+    const g = b && PW.gridOf ? PW.gridOf(world, b) : world;
+    const { mat, width: W } = g, solid = (x, y) => {
       const id = mat[y * W + x] & PW.ID_MASK;
       return PW.mat.phase[id] >= PW.PHASE.POWDER && !PW.mat.passable[id] && id !== PW.M.PLATFORM;
     };
@@ -311,6 +313,18 @@
       b.recoverAt = 0;
       const side = ownerOf(b);
       if (b.type !== 'military' || !standing(b) || !match.sides[side] || !PW.troops) continue;
+      // (three layers, plan R1: the recovered base's guards appear INSIDE, on the panel's storey
+      // at the drawn posts, and fight along it; without posts there, the street exit as before)
+      if (PW.BACK_GRID && (b.panels || [])[0] && (b.slots || []).some((s) => s.storey === b.panels[0].storey)) {
+        const ps2 = b.slots.filter((s) => s.storey === b.panels[0].storey);
+        for (let i = 0; i < GUARDS && i < ps2.length; i += 1) {
+          const sl = ps2[i];
+          const g = PW.troops.create(world, { x: sl.x + 0.5, y: sl.y - 1, side, style: match.sides[side].style, facing: match.sides[side].dir,
+            unit: 'guard', post: { x: sl.x, y: sl.y - 1 }, inside: b.id });
+          if (g) g.game = { side, kind: 'trooper', base: b.id, order: { type: 'hold' }, goal: null, born: match.clock, guard: true };
+        }
+        continue;
+      }
       const at = exitOf(match, b, 'guard');
       if (!at) continue;   // (N130: guards too come up from its core - a base without one sends none)
       for (let i = 0; i < GUARDS; i += 1) {
@@ -1012,6 +1026,12 @@
     if (o.type === 'manual') return;
     // (a hacker sneaks to the panel's floor, high in the building - crouched, never firing, unseen
     // by the computer's eyes: PS's quiet move; any other spot is on the ground there)
+    // (three layers: the hacker RIDES the column to the panel's storey - the stairs are drawn,
+    // never walked, and the building is not in the middle for a route to find)
+    if (PW.BACK_GRID && o.type === 'hack' && o.target && o.target.building && PW.troops && PW.troops.rideTo) {
+      const hb = o.target.building.id ? o.target.building : (world.buildings || [])[o.target.building - 1];
+      if (hb) { PW.troops.rideTo(world, u, hb.id, o.y - 1, o.x); return; }
+    }
     if (PW.units && PW.units.order) {
       const q = o.type === 'hack' ? { type: 'move', x: o.x, y: o.y - 1, quiet: true } : o.type === 'gather' ? { ...o, type: 'move' } : { ...o };
       if (Number.isFinite(q.x) && !Number.isFinite(q.y)) q.y = world.groundTop[Math.max(0, Math.min(world.width - 1, Math.round(q.x)))];
@@ -1187,7 +1207,7 @@
   PW.game = { create, step, alert, takeOver, handBack, purse, frontOf, seed, ownerOf, other, SIDES,
     UNIT_KINDS, bases, unitsOf, kindOf, fielded, armyCap, canDeploy, deploy, order, standing, ruinsAt, buildingsOf, livingCore,
     GROUPS, groupPlan, canDeployGroup, deployGroup,   // N142: whole groups in one press
-    HACK_TIME, rules, cover, standAt, TURRET, canTurret, placeTurret, turretCap, adopt, current: () => current,
+    HACK_TIME, HACK_REACH, rules, cover, standAt, TURRET, canTurret, placeTurret, turretCap, adopt, current: () => current,
     UPGRADE, RUSH, upgradeCost, cityAt, canUpgrade, upgrade, tunnelAt, rushTunnel, placeStart, thirdOf, seedPreview,
     ARTILLERY, canArtillery, placeArtillery, artilleryCap,
     exitOf, wayOut, frontGround };   // N130

@@ -106,7 +106,7 @@
       const panel = b && owner !== side && units.length === 1 && units[0].kind === 'trooper'
         && (b.type === 'military' || b.type === 'population') && (b.panels || [])[0];
       // (the hack order carries the floor row under where the man stands: see PW.game.standAt)
-      const spot = panel && PW.game && PW.game.standAt ? PW.game.standAt(world, panel) : panel && { x: panel.x, y: panel.y - 1 };
+      const spot = panel && PW.game && PW.game.standAt ? PW.game.standAt(world, panel, b) : panel && { x: panel.x, y: panel.y - 1 };
       if (panel) ord = { type: 'hack', x: spot.x, y: spot.y + 1, target: { x: panel.x, y: panel.y, building: b } };
       else if (u && u.side !== side) ord = { type: 'attack', x: u.x, y: u.y, target: { x: u.x, y: u.y, unit: u } };
       else if (b && owner !== side) ord = { type: 'attack', x: (b.body.left + b.body.right) / 2, y: b.ground, target: { x: (b.body.left + b.body.right) / 2, y: b.ground - 40, building: b } };

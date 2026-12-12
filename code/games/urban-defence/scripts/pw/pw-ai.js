@@ -262,7 +262,7 @@
         }
       }
       if (!best) return false;
-      const spot = G.standAt(world, best.p);
+      const spot = G.standAt(world, best.p, best.b);
       G.order(match, [best.t], { type: 'hack', x: spot.x, y: spot.y + 1, target: { building: best.b, x: best.p.x, y: best.p.y } });
       brain.hacks += 1;
       brain.last = `hacker sent to ${best.b.type} ${best.b.id}`;
