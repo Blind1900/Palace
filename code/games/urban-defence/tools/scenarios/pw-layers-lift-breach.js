@@ -1,0 +1,55 @@
+// Three layers: the user's whole loop on one tower (R2b + R3 + the enemy-cores rules) - a trooper
+// rides the air column DOWN and steps off on the street, and a grenade thrown INSIDE the building
+// bites the centre core's vault, judged by the watchers on the building's own grid.
+// Run with flags=BACK_GRID:1 (the suite passes them).
+const checks = []; const { world } = pwApp;
+const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
+for (let s = 0; s < 5 * 60; s += 1) pwApp.stepWorld(60);
+const T = PW.troops, f = PW.ducts.of(world);
+const d = f && f.list.find((q) => q.strength > 0.5 && (world.buildings[q.owner - 1] || {}).type === 'population' && !(world.buildings[q.owner - 1] || {}).underConstruction);
+check(!!d, `a live duct stands on a finished tower (${f ? f.list.length : 0} ducts)`);
+if (!d) return { checks };
+const b = world.buildings[d.owner - 1];
+const cx = (d.x0 + d.x1 + 1) / 2, street = (d.emitterY ?? d.yBottom) - 1;
+
+// 1. UP, OFF, BACK ON, DOWN, OUT: the full ride
+const t = T.create(world, { x: cx, y: street, side: b.side === 'left' ? 'right' : 'left' });   // (an ENEMY trooper: Q-R2, anyone may ride)
+world.troops.push(t); T.hold(t);
+const press = (code) => { T.key({ code, type: 'keydown', repeat: false }); T.key({ code, type: 'keyup' }); };
+press('KeyW'); press('KeyW');
+for (let s = 0; s < 5 * 60; s += 1) pwApp.stepWorld(1);
+const yUp = t.y;
+check(t.riding && street - yUp > 10, `an enemy trooper boards and rides up (y ${street} -> ${yUp.toFixed(0)}, inside ${t.inside})`);
+press('KeyS');
+for (let s = 0; s < 4 * 60; s += 1) pwApp.stepWorld(1);
+press('KeyS');   // (at a stop above the street this is one more storey down; at the street stop it dismounts)
+for (let s = 0; s < 4 * 60; s += 1) pwApp.stepWorld(1);
+if (t.riding) { press('KeyS'); for (let s = 0; s < 4 * 60; s += 1) pwApp.stepWorld(1); }
+if (t.riding) { press('KeyS'); for (let s = 0; s < 4 * 60; s += 1) pwApp.stepWorld(1); }
+// (off on the street means ON THE GROUND: under the layers a street man stands on the middle's own
+// ground, which may dip below the emitter row where the foundation block bridges - he drops to it)
+for (let s = 0; s < 2 * 60; s += 1) pwApp.stepWorld(1);
+const gy = world.groundTop[Math.floor(t.x)];
+check(!t.riding && t.inside === 0 && Math.abs(t.y - gy) <= 6, `crouch rides him down and the last crouch steps him off on the street, onto the ground (y ${t.y.toFixed(0)}, groundTop ${gy}, inside ${t.inside}, riding ${!!t.riding})`);
+
+// 2. a grenade INSIDE bites the vault: a second man standing inside on the ground storey, at the
+// shaft's edge, lobs at the emitter; the centre vault's loss is counted on the building's grid
+const core = (b.cores || []).reduce((best, c) => (!c.orb && c.vault && (!best || Math.abs(c.x - cx) < Math.abs(best.x - cx)) ? c : best), null);
+check(!!core, `the tower has a vaulted core near the spine (${b.cores ? b.cores.length : 0} cores)`);
+if (core) {
+  const g = PW.gridOf(world, b);
+  const lossBefore = 1 - 0;   // (we read breach/loss after)
+  const inman = T.create(world, { x: core.x - 12, y: b.ground - 1, side: t.side, inside: b.id });   // (on the ground storey floor, back from his own blast)
+  world.troops.push(inman); T.hold(inman);
+  inman.aim = { x: core.x, y: core.vault.lid };
+  let thrown = 0;
+  for (let k = 0; k < 3; k += 1) { if (T.throwGrenade(world, inman)) thrown += 1; for (let s = 0; s < 3 * 60; s += 1) pwApp.stepWorld(1); }
+  const breached = !!core.breach;
+  // (the loss may stop short of the 24% breach on a tough vault: the bite itself is the assertion)
+  let holed = 0;
+  if (core.vault) for (let y = core.vault.lid; y <= core.vault.bottom; y += 1) for (let x = core.vault.x0; x <= core.vault.x1; x += 1) {
+    if (PW.getOwner(g, x, y) !== b.id && (PW.get(world, x, y) & 63) !== PW.M.WATER) holed += 1;
+  }
+  check(thrown === 3 && (breached || holed > 0), `grenades thrown inside bite the vault on the building's own grid (${thrown} thrown, breach ${breached}, ${holed} vault cells no longer the building's)`);
+}
+return { checks };

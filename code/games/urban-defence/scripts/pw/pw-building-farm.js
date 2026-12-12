@@ -104,6 +104,8 @@
     c.storage.push({ x: X(Math.round(w / 2)), y: ground - 20, capacity: 80 + 20 * Math.min(4, level - 1) });
     K.core(c, X(Math.round(w / 2) - 20), ground);
     K.corePillars(c, style);
+    // (three layers: the farmhouse's SPINE too - short, two or three storeys, over the house centre)
+    if (PW.BACK_GRID) K.spine(c, style, X(Math.round(w / 2)), floorRow(storeys), ground);
     K.bakeLights(c, style);
     const [l, r] = xs(0, bodyRight);
     c.body = { left: l, right: r, top: 0, bottom: ground - 1 };
