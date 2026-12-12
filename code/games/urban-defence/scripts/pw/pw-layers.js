@@ -57,10 +57,12 @@
     // module state of its own tenants: shadowed, so nothing shares the world's by accident
     back.structure = back.stability = back.heatSystem = back.fragments = undefined;
     // its own particles (PS's debris 50/50: debrisTo sends half a broken building's pieces here,
-    // resting on the back's solids or the middle's ground) and its own heat (PS's fire on the back
-    // grid: a blast's disc and the rooms' loads land here too; the smoke goes to the world's, FRONT)
+    // resting on the back's solids or the middle's ground), its own heat (PS's fire on the back
+    // grid; the smoke goes to the world's, FRONT), and its own falling pieces (PS's back-grid
+    // fragments: a back tower falls in its own grid onto the middle's ground)
     back.particles = PW.createParticles ? PW.createParticles(back) : undefined;
     back.heatSystem = PW.createHeat ? PW.createHeat(back) : undefined;
+    back.fragments = PW.createFragments && back.particles ? PW.createFragments(back, back.particles) : undefined;
     for (let c = 0; c < n; c += 1) { const r = back.simRect; r[c * 4] = CHUNK; r[c * 4 + 1] = CHUNK; r[c * 4 + 2] = -1; r[c * 4 + 3] = -1; const h = back.heatBox; h[c * 4] = CHUNK; h[c * 4 + 1] = CHUNK; h[c * 4 + 2] = -1; h[c * 4 + 3] = -1; }
     return back;
   }
@@ -145,6 +147,7 @@
       ctx.drawImage(drawChunk(back, c), Math.round(d.x), Math.round(d.y), Math.round(CHUNK * z), Math.round(CHUNK * z));
     }
     if (back.particles) back.particles.draw(renderer);   // (the back's own debris, behind the units too)
+    if (back.fragments && back.fragments.draw) back.fragments.draw(renderer);   // (its falling pieces)
     if (back.heatSystem && back.heatSystem.draw) back.heatSystem.draw(renderer);   // (the back's fire glow)
   }
   // The back's own systems, stepped once a tick by the pages right after the world's, at the
@@ -153,14 +156,14 @@
     if (!back) return;
     if (back.particles) back.particles.step(dt);
     if (back.heatSystem) back.heatSystem.step(1);
-    // (structure needs a fragments system; until PS's back-grid fragments land, the world's takes
-    // the falling pieces - made lazily, world.fragments exists only once the app has started.
-    // BEHIND ITS OWN SUB-FLAG: while plates and foundations are still middle-side, a stamped
-    // tower's lower courses are building-owned MIDDLE cells, which hold nothing cross-grid -
-    // the sweep would read its frame unheld and ruin the SHARED record. BACK_GRID_STRUCTURE
-    // comes on when group B of the terrain-writes checklist closes that gap.)
+    if (back.fragments) back.fragments.step(dt);
+    // (structure runs on the back's OWN fragments - the world's read and clear the WORLD's arrays,
+    // so a back tower's pieces would come out of the middle's cells (PS). BEHIND ITS OWN SUB-FLAG:
+    // while plates and foundations are still middle-side, a stamped tower's lower courses are
+    // building-owned MIDDLE cells, which hold nothing cross-grid - the sweep would read its frame
+    // unheld and ruin the SHARED record. BACK_GRID_STRUCTURE comes on when group B closes that gap.)
     if (PW.BACK_GRID_STRUCTURE) {
-      if (!back.structure && PW.createStructure && Object.getPrototypeOf(back).fragments) back.structure = PW.createStructure(back, Object.getPrototypeOf(back).fragments);
+      if (!back.structure && PW.createStructure && back.fragments) back.structure = PW.createStructure(back, back.fragments);
       if (back.structure) back.structure.step(1.5);
     }
   }
