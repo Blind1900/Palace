@@ -103,12 +103,16 @@
     const shot = { kind, k, x: spec.x, y: spec.y, vx: dx * speed + (spec.vx0 || 0), vy: dy * speed + (spec.vy0 || 0),
       e: k.punch || 0, side: spec.side || null, from: spec.from || null, target: spec.target || null, aimDy: spec.aimDy || 0,
       age: 0, fuel: k.burn || 0, run: 0, wet: false, done: false, n: seq, id: stats.fired, look: spec.look || null, x0: spec.x, y0: spec.y,
-      tier: Math.max(1, spec.tier | 0 || 1) };
+      tier: Math.max(1, spec.tier | 0 || 1),
+      // (THREE LAYERS: the building whose back-grid cell stands where it is fired from - the one the
+      // shooter stands in front of, or in: its rounds pass it - the plan's pass rule, PS's half)
+      pass: passAt(world, spec.x, spec.y) };
     (world.shots || (world.shots = [])).push(shot);
     stats.fired += 1;
     return shot;
   }
 
+  const passAt = (world, x, y) => { const g = world.backGrid; if (!g) return 0; const o = PW.getOwner(g, Math.floor(x), Math.floor(y)); return o > 0 && o < 50000 ? o : 0; };
   // ---- Flight -------------------------------------------------------------------------------------
   let stepping = null;
   function step(world, dt) {
@@ -282,7 +286,7 @@
       const h = t.hit(world, s, x0, y0, x1, y1);
       if (h && (!unit || h.f < unit.f)) { unit = h; unit.by = t; }
     }
-    const { mat, width: W, height: H } = world;
+    const { mat, width: W, height: H } = world, back = world.backGrid || null;
     let cx = Math.floor(x0), cy = Math.floor(y0), lx = cx, ly = cy;
     const dx = x1 - x0, dy = y1 - y0, sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1;
     const tdx = dx ? Math.abs(1 / dx) : Infinity, tdy = dy ? Math.abs(1 / dy) : Infinity;
@@ -299,6 +303,12 @@
         if (s.k.brush && brush(world, s, cx, cy, lx, ly)) return false;
         // (and a missile or a rocket into a standing tree - see treeCatch)
         if (s.k.missile && !s.k.prox && treeCatch(world, s, cx, cy, lx, ly)) return false;
+        // (THREE LAYERS: open in front - the building behind, in the back grid, if it is one it may hit)
+        if (back) {
+          const how = backHit(world, back, s, cx, cy, lx, ly);
+          if (how === 'end') return false;
+          if (how === 'held') { s.x = lx + 0.5; s.y = ly + 0.5; return false; }
+        }
         lx = cx; ly = cy; continue;
       }
       if (id === M.WATER) {
@@ -333,6 +343,28 @@
     return true;
   }
 
+  // THREE LAYERS (the user's, 12-11; PS's half): a round crossing open air in front meets what stands
+  // behind it in the BACK grid - the buildings. Its own side's pass it (PW.game.cover, as they always
+  // did), and so does the building it was fired from in front of (s.pass); any other it strikes by the
+  // same rules as a cell in front - glass shattered, mesh passed, the rest bored, glanced off or stopped
+  // in, an explosive round bursting in the last open cell. 'on': it goes on; 'held': stopped or glanced
+  // (on from its last open cell next tick); 'end': done (burst). Nothing there: 'on'.
+  function backHit(world, back, s, x, y, lx, ly) {
+    const id = back.mat[y * world.width + x] & ID_MASK;
+    if (open[id] || id === M.WATER) return 'on';
+    const owner = PW.getOwner(back, x, y);
+    if (!(owner > 0 && owner < 50000) || owner === s.pass) return 'on';
+    if (PW.game && PW.game.cover && PW.game.cover(s, owner, x, y) === true) { stats.covered = (stats.covered || 0) + 1; return 'on'; }
+    if (id === M.GLASS) { shatter(back, s, x, y); return 'on'; }
+    if (id === M.STEEL && FENCE && (PW.getFlags(back, x, y) & FENCE)) return 'on';
+    if (!PW.mat.stopsShots[id]) return 'on';
+    stats.struck += 1; stats.struckBack = (stats.struckBack || 0) + 1;
+    if (s.k.blast) { burst(world, s, lx + 0.5, ly + 0.5); return 'end'; }
+    const how = bore(back, s, x, y, id);
+    if (how === 'on') return 'on';
+    if (how !== 'glance') s.done = true;
+    return 'held';
+  }
   // A kinetic round meets a cell: it breaks it out and goes on, glances off it, or stops in it.
   function bore(world, s, x, y, id) {
     const h = hardness[id], particles = world.particles, fl = F();

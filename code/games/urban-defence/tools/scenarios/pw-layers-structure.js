@@ -6,7 +6,9 @@
 // 2. the back's structure judges only the buildings it holds: stepped 300 times beside every other
 //    building of the world (their records shared by delegation), it changes none of theirs;
 // 3. the world's structure leaves a held building to the back's: told it was struck, it takes no note;
-// 4. a blast breaks cells in both grids, each shielded by its own, and the back's structure is told.
+// 4. a blast breaks cells in both grids, each shielded by its own, and the back's structure is told;
+// 5. a round through open air in front strikes the building behind it in the back grid - not the one it
+//    was fired from in front of (its pass).
 const { world } = pwApp;
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
@@ -55,5 +57,17 @@ PW.explode(world, pwApp.particles, { x: bx, y: by, radius: sc(40), power: 2 });
 const back1 = solidIn(back), mid1 = solidIn(world);
 check(back1 < back0 && mid1 < mid0 && b.struckAt !== struck1 && snap() === others0,
   `4. a blast in the tower breaks it in both grids - the back grid's copy ${back0} -> ${back1} solid cells, the middle's ${mid0} -> ${mid1} - and the back's structure is told (struckAt ${struck1} -> ${b.struckAt}); no other building's record changed (${snap() === others0})`);
+// 5.
+if (PW.shots) {
+  // (the tower taken out of the middle - moved to the back grid, as the real stamp leaves it: what is in
+  // front of it at its place is open air)
+  for (let x = copy.x0; x <= copy.x1; x += 1) for (let y = copy.yTop; y <= copy.yBot; y += 1) if (PW.getOwner(world, x, y) === b.id) { PW.set(world, x, y, PW.M.AIR, { quiet: true }); PW.setOwner(world, x, y, 0); }
+  const struck = () => PW.shots.stats.struckBack || 0;
+  const row = Math.round((b.body.top + b.body.bottom) / 2), from = b.body.left - 40;
+  const fly = (x, n = 90) => { PW.shots.fire(world, { kind: 'ap', x, y: row + 0.5, dx: 1, dy: 0, side: 'nobody' }); for (let t = 0; t < n; t += 1) { if (PW.shots.looped) pwApp.stepWorld(1); else { PW.shots.step(world, 1 / 60); } } };
+  const s0 = struck(); fly(from); const s1 = struck();
+  const inside = b.body.left + 3; fly(inside); const s2 = struck();
+  check(s1 > s0 && s2 === s1, `5. a round through open air in front meets the building behind it in the back grid: one fired at the tower strikes it (${s1 - s0} back cells struck); one fired from in front of it - the tower its pass - goes through (${s2 - s1})`);
+}
 world.backGrid = undefined;
 return { checks };
