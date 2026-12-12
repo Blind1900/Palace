@@ -385,6 +385,17 @@
       sys.tips.push(tip);
       return tip;
     }
+    // (a link from (x, y) back to the root's cell `to`: the cells laid where it starts its own, not the
+    // root it is to join. First of its tips - the growth shared round them in order, and a root's tips
+    // reaching for ore always have a step to take: last, it would never be reached)
+    function linkTip(sys, x, y, to) {
+      const tip = newTip(sys, x, y, { x: to % W, y: (to / W) | 0 });
+      sys.tips.unshift(sys.tips.pop());
+      tip.link = true;
+      for (let dy = -HALF; dy <= HALF; dy += 1) for (let dx = -HALF; dx <= HALF; dx += 1) tip.own.add((y + dy) * W + x + dx);
+      stats.relinks += 1;
+      return tip;
+    }
     // (where a city's roots start: the first cell of the land's own under its main core - under the
     // vault and the building's footings; found again each look, as the core moves when the city
     // re-seats its main on an age-up - WGM's seatChain)
@@ -487,16 +498,17 @@
       if (s && s.occ && s.occ.size) for (const i of s.occ.keys()) if (sys.cells.has(i)) out.push(i);
       return out;
     }
-    // (step i lies by what it serves, still to be had: within NEAR of an ore body with ore left - by the
+    // (step i lies by what it serves, still to be had: within SERVED of an ore body with ore left - by the
     // generator's record of it, not the ore standing as casing about its bores - or, a farm's, a lake's
-    // water)
-    const NEAR = sci(16);
+    // water. Its own name: as NEAR it hid the module's NEAR from all of createRoots - a road tunnel's
+    // clearance and a link's join read 16 for 2)
+    const SERVED = sci(16);
     function servedNear(sys, i) {
       const x = i % W, y = (i / W) | 0;
-      if (sys.kind === 'water') return !!waterNear(x, y, NEAR);
+      if (sys.kind === 'water') return !!waterNear(x, y, SERVED);
       for (const n of nodes()) {
         if (!n.box || leftOf(n) <= 0) continue;
-        if (x >= n.box.x0 - NEAR && x <= n.box.x1 + NEAR && y >= n.box.y0 - NEAR && y <= n.box.y1 + NEAR) return true;
+        if (x >= n.box.x0 - SERVED && x <= n.box.x1 + SERVED && y >= n.box.y0 - SERVED && y <= n.box.y1 + SERVED) return true;
       }
       return false;
     }
@@ -788,7 +800,7 @@
       if (!start.length && sys.cells.size) {
         if (sys.linkSince < 0) {
           sys.linkSince = tick;
-          if (o) { lay(sys, sys.ox, sys.oy); const tip = newTip(sys, sys.ox, sys.oy, { x: near % W, y: (near / W) | 0 }); tip.link = true; stats.relinks += 1; }
+          if (o) { lay(sys, sys.ox, sys.oy); linkTip(sys, sys.ox, sys.oy, near); }
         }
         if (tick - sys.linkSince < RELINK) return null;
       } else sys.linkSince = -1;
