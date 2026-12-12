@@ -99,13 +99,38 @@
       swept: undefined, torn: undefined, unburied: undefined };
     const random = PW.createRandom(9173);
     let time = 0;
+    // THREE LAYERS (the user's, 12-11): on a BACK grid - the buildings behind the street - a piece
+    // falls and comes to rest on what is solid in either grid: its own grid's buildings and rubble, and
+    // the middle's ground (`under`: the world the grid lies over), as the grid's particles do - see
+    // pw-particles' underSolid. It never alters the middle: what it strikes there it is stopped and
+    // turned by, as by ground. What it breaks into goes half behind the street and half onto it (the
+    // debris rule, PW.debrisTo); its dust and smoke go in front (the FRONT layer), into the world's
+    // air. Units in the street are not in its way - only what it throws onto the street is.
+    const under = world.isBackGrid === true ? Object.getPrototypeOf(world) : null;
+    const UNDER = under ? under.mat : null;
+    const FRONT = under || world, FMAT = FRONT.mat;
+    if (under && under.particles && particles && particles !== under.particles) {
+      const own = particles, front = under.particles;
+      const to = (x, y, byte) => (byte && PW.debrisTo(world, x, y) === own ? own : front);
+      particles = Object.create(own);
+      particles.spawn = (x, y, vx, vy, byte, rgba, fl, life, o, heat) => to(x, y, byte).spawn(x, y, vx, vy, byte, rgba, fl, life, o, heat);
+      particles.hold = (x, y, vx, vy, byte, rgba, fl, life, o, heat) => to(x, y, byte).hold(x, y, vx, vy, byte, rgba, fl, life, o, heat);
+    }
 
     // Cells a piece collides with: anything powder or heavier (rubble heaps stop it too).
-    const blocking = (x, y) => {
+    const blocking = UNDER === null ? (x, y) => {
       if (x < 1 || x >= W - 1 || y >= H - 1) return true;
       if (y < 0) return false;
       return phase[mat[y * W + x] & ID_MASK] >= PW.PHASE.POWDER;
+    } : (x, y) => {
+      if (x < 1 || x >= W - 1 || y >= H - 1) return true;
+      if (y < 0) return false;
+      const i = y * W + x;
+      return phase[mat[i] & ID_MASK] >= PW.PHASE.POWDER || phase[UNDER[i] & ID_MASK] >= PW.PHASE.POWDER;
     };
+    // (on a back grid: a cell it collides with only for the middle's - and what it is, there)
+    const midOnly = (i) => UNDER !== null && phase[mat[i] & ID_MASK] < PW.PHASE.POWDER;
+    const hitId = (i) => (midOnly(i) ? UNDER[i] : mat[i]) & ID_MASK;
     // (a cell of a piece broken up: does it leave rubble? Structure does; back wall comes away in
     // panels - whole patches of it, one in WALL_RUBBLE, breaking off as chunks with the building -
     // the rest goes up as a little dust)
@@ -1492,7 +1517,7 @@
             p.px = cx - (p.gx * c - p.gy * sn); p.py = cy - (p.gx * sn + p.gy * c);
           }
           done = contact(p, h);
-          if (!done && p.mode === 'fly' && ((world.tanks && world.tanks.length) || (world.troops && world.troops.length) || (world.mechs && world.mechs.length))) glance(p, h);
+          if (!done && p.mode === 'fly' && under === null && ((world.tanks && world.tanks.length) || (world.troops && world.troops.length) || (world.mechs && world.mechs.length))) glance(p, h);
           // (folded up where it struck, or its bottom crushed sinking - see crumple, sink - it comes
           // on from there on the next tick)
           if (!done && p.paused === world.tick) break;
@@ -1603,7 +1628,7 @@
           const x = Math.floor(p.px + (u + 0.5) * c - (v + 0.5) * s), y = Math.floor(p.py + (u + 0.5) * s + (v + 0.5) * c);
           if (!blocking(x, y)) continue;
           // (its own stump under it is crushed instead)
-          if (p.owner && y < p.base && PW.getOwner(world, x, y) === p.owner && stump(p, x) && (mat[y * W + x] & ID_MASK) !== M.CORE) { crush(x, y, p.owner, mid); continue; }
+          if (p.owner && y < p.base && PW.getOwner(world, x, y) === p.owner && stump(p, x) && (mat[y * W + x] & ID_MASK) !== M.CORE && !midOnly(y * W + x)) { crush(x, y, p.owner, mid); continue; }
           const k = g - 1;
           // (out at the surface above it, mostly the way it is going over, some the other way)
           let ty = y;
@@ -1680,7 +1705,7 @@
         // ground, it is ploughed aside)
         let ground = y >= p.base;
         for (let x = Math.floor(p.hx) - PIVOT_GROUND; x <= p.hx + PIVOT_GROUND && !ground; x += 1) {
-          const id = mat[y * W + x] & ID_MASK;
+          const id = hitId(y * W + x);
           if (PW.mat.terrain[id] && phase[id] === PW.PHASE.SOLID && PW.getOwner(world, x, y) !== p.owner) ground = true;
         }
         if (!ground) {
@@ -1805,8 +1830,9 @@
     let tN = 0, tSX = 0, tSY = 0, tFX = 0, tFY = 0, tHS = 0, tBX0 = 0, tBY0 = 0, tBX1 = 0, tBY1 = 0, tLoose = 0;
     function touch(p, k, wx, wy, x, y, ox, oy, c, s) {
       if (tN < OUTLINE_MAX) { went[tN * 2] = wx - ox; went[tN * 2 + 1] = wy - oy; at[tN * 2] = wx; at[tN * 2 + 1] = wy; }
-      tN += 1; tSX += wx; tSY += wy; tHS += hardness[mat[y * W + x] & ID_MASK];
-      if (phase[mat[y * W + x] & ID_MASK] === PW.PHASE.POWDER) tLoose += 1;
+      const hid = hitId(y * W + x);
+      tN += 1; tSX += wx; tSY += wy; tHS += hardness[hid];
+      if (phase[hid] === PW.PHASE.POWDER) tLoose += 1;
       if (PW.debugHitboxes && nTouched < OUTLINE_MAX) touched[nTouched++] = k >> 1;
       // (a plant: the thinnest wood it struck with - see snapBranch)
       if (p.flora && (weakest < 0 || p.ptGirth[k >> 1] < p.ptGirth[weakest >> 1])) weakest = k;
@@ -1894,7 +1920,7 @@
         const spared = !own && p.mass < GROW_HEAVY && PW.growing(world, x, y);
         const grinds = !p.flora && !spared && (p.mode === 'hinge' || p.mode === 'drop') && y < p.base && (mat[y * W + x] & ID_MASK) !== M.CORE;
         // (a row's give over its floor - the grid's own step, as it is - and FLOOR_GRIND cells under it, over k)
-        if (grinds && (own || (y >= p.yf - 1 && y <= p.yf + FLOOR_GRIND && !PW.mat.terrain[mat[y * W + x] & ID_MASK]))) {
+        if (grinds && !midOnly(y * W + x) && (own || (y >= p.yf - 1 && y <= p.yf + FLOOR_GRIND && !PW.mat.terrain[mat[y * W + x] & ID_MASK]))) {
           crush(x, y, p.owner, mid);
           crushed += 1;
           continue;
@@ -1907,7 +1933,7 @@
           const [vx, vy] = velocityAt(p, wx, wy);
           if (hardness[id] < Math.hypot(vx, vy) / SMASH_V * Math.min(1, p.mass / SMASH_MASS)) { crush(x, y, PW.getOwner(world, x, y), mid); smashed += 1; continue; }
         }
-        if (p.mode === 'hinge' && PW.mat.terrain[mat[y * W + x] & ID_MASK] && y >= p.yf && Math.abs(x - p.hx) < SEAT) continue;   // seated on its pivot
+        if (p.mode === 'hinge' && PW.mat.terrain[hitId(y * W + x)] && y >= p.yf && Math.abs(x - p.hx) < SEAT) continue;   // seated on its pivot
         // (a building leaning over presses its foot into the ground: see eatFoot)
         if (p.mode === 'hinge' && !p.flora && pts[k + 1] > p.footV) { p.footTouch = true; continue; }
         // (bitten into it - already inside it, or deep in it - it grinds off there: see grind. A
@@ -2453,7 +2479,7 @@
     const UNBURY_MAX = 4;
     function unbury(p) {
       const { data } = p, [c, s] = cosSin(p);
-      const groundAt = (x, y) => { if (x < 1 || x >= W - 1 || y < 0 || y >= H - 1) return false; const id = mat[y * W + x] & ID_MASK; return PW.mat.terrain[id] === 1 && phase[id] === PW.PHASE.SOLID; };
+      const groundAt = (x, y) => { if (x < 1 || x >= W - 1 || y < 0 || y >= H - 1) return false; const id = hitId(y * W + x); return PW.mat.terrain[id] === 1 && phase[id] === PW.PHASE.SOLID; };
       let need = 0;
       for (let k = 0; k < data.x.length; k += 1) {
         if (data.solid[k] !== 1) continue;
@@ -2745,11 +2771,12 @@
     // (rubble smouldering at (x, y): one patch for the heap, however many pieces came down on it)
     function smoulder(x, y, seconds, width) {
       if (!PW.addSmoulder) return null;
-      for (const s of world.smoulders || []) {
+      // (its smoke in front, the world's - see FRONT)
+      for (const s of FRONT.smoulders || []) {
         if (Math.abs(s.x - x) < SMOULDER_NEAR && Math.abs(s.y - y) < SMOULDER_NEAR) { s.left = Math.max(s.left, seconds); s.life = Math.max(s.life, seconds); s.width = Math.max(s.width, width); return s; }
       }
-      PW.addSmoulder(world, x, y, seconds, width);
-      return world.smoulders ? world.smoulders[world.smoulders.length - 1] : null;
+      PW.addSmoulder(FRONT, x, y, seconds, width);
+      return FRONT.smoulders ? FRONT.smoulders[FRONT.smoulders.length - 1] : null;
     }
     // Break a piece into chunks about S across (of its cells `ks`) along jagged lines - running
     // along its own courses, as built - each going on from just where it was, turned as it was,
@@ -2848,7 +2875,9 @@
         if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
       }
       if (!cells) return;
-      (world.ruins || (world.ruins = [])).push({ from: p.from || p.owner, x0, y0, x1, y1, cells, wreck: p.wreck || undefined });
+      // (a back grid's on a list of its own: the world's ruins are the middle's, looked at in its cells)
+      const ruins = under && !Object.prototype.hasOwnProperty.call(world, 'ruins') ? (world.ruins = []) : (world.ruins || (world.ruins = []));
+      ruins.push({ from: p.from || p.owner, x0, y0, x1, y1, cells, wreck: p.wreck || undefined });
       stats.ruins = (stats.ruins || 0) + cells;
       if (world.stability) world.stability.disturb(x0, y0, x1, y1);
     }
@@ -2952,7 +2981,8 @@
       }
     }
     function settle(data, vx, vy, p) { scatter(data, vx, vy, 0, 0, 0, 0.05, p, ...(p ? cosSin(p) : [1, 0])); }
-    // Dust: real gas cells in open air around (x, y), in a flat ellipse.
+    // Dust: real gas cells in open air around (x, y), in a flat ellipse. (In front: the world's air,
+    // where its cells drift and settle - a back grid's own are never moved. See FRONT)
     const PUFF_RX = sc(3), PUFF_RY = sc(2);   // (lengths: over k)
     function puff(x, y, count = 1, rx = PUFF_RX, ry = PUFF_RY) {
       for (let k = 0; k < count; k += 1) {
@@ -2960,8 +2990,8 @@
         const dx = Math.round(Math.cos(a) * rx * d), dy = Math.round(Math.sin(a) * ry * d - ry * 0.3);
         const tx = Math.round(x) + dx, ty = Math.round(y) + dy;
         if (tx < 1 || ty < 1 || tx >= W - 1 || ty >= H - 1) continue;
-        if ((mat[ty * W + tx] & ID_MASK) !== M.AIR) continue;
-        PW.set(world, tx, ty, M.DUST | (2 + (random() < 0.5 ? 1 : 0)) << 6, { quiet: true });
+        if ((FMAT[ty * W + tx] & ID_MASK) !== M.AIR) continue;
+        PW.set(FRONT, tx, ty, M.DUST | (2 + (random() < 0.5 ? 1 : 0)) << 6, { quiet: true });
         stats.dust += 1;
       }
     }

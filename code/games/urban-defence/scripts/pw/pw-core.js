@@ -470,7 +470,7 @@
     world.defenceIssues = world.districts = world.effects = world.emitBubble = world.explosionPhase = world.fallZones = world.fireByOwner = undefined;
     world.flora = world.floraDirty = world.floraFooting = world.floraIndex = world.floraLost = world.floraUnveiling = undefined;
     world.floraYoung = world.fogSide = world.fragments = world.gallery = world.genTimings = world.grenades = world.growers = world.growth = undefined;
-    world.heatSystem = world.hits = world.hmDelivered = world.hmStores = world.jets = world.labBlasts = world.layout = undefined;
+    world.heatSystem = world.hits = world.hmDelivered = world.hmStores = world.isBackGrid = world.jets = world.labBlasts = world.layout = undefined;
     world.lifeGame = world.madeGround = world.massifBottom = world.mechs = world.minePlans = world.miningClaims = undefined;
     world.miningOps = world.miningTrips = world.mountState = world.mountUnits = world.mounts = world.mountsAt = undefined;
     world.mountsSeeded = world.onDamage = world.outposts = world.pads = world.particles = world.pickups = world.pipes = undefined;
@@ -582,7 +582,11 @@
   function id(world, x, y) { return get(world, x, y) & ID_MASK; }
 
   // Keep the sky line of column x right after cell (x, y) became material `id`.
+  // (THREE LAYERS: a back grid's sky line is the world's - read through it, so what stands behind the
+  // street stands under the middle's open sky - and never written from it: a building cell set or
+  // broken behind the street, its debris come to rest there, moves no ground line in front)
   function touchGroundTop(world, x, y, id) {
+    if (world.isBackGrid === true) return;
     const top = world.groundTop[x];
     if (skyline[id]) { if (y < top) world.groundTop[x] = y; }
     else if (top === y) refreshGroundTop(world, x, y + 1);
@@ -775,6 +779,7 @@
   }
   function addHeat(world, x, y, dt) { setHeat(world, x, y, heatAt(world, x, y) + dt); }
   function refreshGroundTop(world, x, from = 0) {
+    if (world.isBackGrid === true) return;   // (the world's own: see touchGroundTop)
     const { mat, width, height } = world;
     let y = Math.max(0, from);
     for (; y < height; y += 1) if (skyline[mat[y * width + x] & ID_MASK]) break;
@@ -1077,12 +1082,16 @@
   });
   // THREE LAYERS (the user's, 12-11: "a building's debris lands 50/50 in the back and middle layers"):
   // the particles a building cell of grid g breaks into at (x, y) - a back grid's own system for half
-  // of them, by the cell's hash (the same every run), falling and coming to rest behind the street;
-  // the world's for the rest, onto the street and the units. The world's cells', and a back grid's
-  // with no system of its own yet, the world's.
+  // of them, by the hash of the block the cell is in (the same every run), falling and coming to rest
+  // behind the street; the world's for the rest, onto the street and the units. The world's cells',
+  // and a back grid's with no system of its own yet, the world's.
+  // (a block 16 cells across at k = 1, whole cells - a masonry tile's, the most of a building's debris: what
+  // breaks off together goes as chunks, its cells touching - see pw-particles' breakage - so a chunk
+  // goes one way whole, not every other cell of it each way, as grains)
   PW.debrisTo = (g, x, y) => {
     if (!g.isBackGrid || !Object.prototype.hasOwnProperty.call(g, 'particles') || !g.particles) return g.particles;
-    return (hash2(x | 0, y | 0) & 1) ? g.particles : Object.getPrototypeOf(g).particles;
+    const b = PW.sci ? PW.sci(16) : 16;
+    return (hash2(Math.floor(x / b), Math.floor(y / b)) & 1) ? g.particles : Object.getPrototypeOf(g).particles;
   };
 
   // ---- The work gate (the user's, 2026-12-08, turns 345-346; Q18) ---------------------------------

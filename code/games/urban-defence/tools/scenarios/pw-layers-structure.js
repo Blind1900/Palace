@@ -11,6 +11,10 @@
 // 7. a blast with fire in it heats the building behind, in the back grid's own heat (its fire run there).
 // 5. a round through open air in front strikes the building behind it in the back grid - not the one it
 //    was fired from in front of (its pass).
+// 8. a building behind the street cut through by a blast falls in the back grid: its top a falling piece
+//    of the back grid's own (pw-fragments made for the grid), coming down through its stump onto the
+//    middle's ground and lying there as ruin and rubble, the middle never altered by it - its solid
+//    cells and its sky line as they were.
 const { world } = pwApp;
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
@@ -101,4 +105,82 @@ if (PW.createHeat) {
     `7. a blast with fire in it heats the building behind in the back grid by its own heat (${Math.round(warm)} degrees by the burst), its fire run by the back grid's heat system: up to ${burnt} cells burning there over 10 s, ${onTower} on the tower`);
 }
 world.backGrid = undefined;
+// 8. (a fresh back grid: another building, whole, moved behind the street as the real stamp leaves it)
+if (PW.createFragments) {
+  let b2 = null, h2 = 0, cut = 0;
+  for (const q of world.buildings || []) {
+    if (!q || !q.body || q.ruined || q.underConstruction || q === b || others.has(q.id)) continue;
+    const h = q.body.bottom - q.body.top;
+    if (h <= h2 || h < sc(60)) continue;
+    // (cut 40% of the way down from its top - above its core: what is over a core is held by it)
+    const yc = Math.round(q.body.top + h * 0.4);
+    let coreOver = false;
+    for (let x = q.body.left; x <= q.body.right && !coreOver; x += 1) for (let y = q.body.top; y < yc; y += 1) if (PW.getOwner(world, x, y) === q.id && (world.mat[y * W + x] & 63) === PW.M.CORE) { coreOver = true; break; }
+    if (coreOver) continue;
+    b2 = q; h2 = h; cut = yc;
+  }
+  if (!b2) check(false, '8. a second standing building, taller than a few storeys, to drop in the back grid (none)');
+  else {
+    const back2 = PW.layers.createBackGrid(world);
+    const copy2 = PW.layers.copyBuilding(world, back2, b2.id, 0);
+    const held2 = new Set([b2.id]);
+    for (let x = copy2.x0 - 1; x <= copy2.x1 + 1; x += 1) for (let y = copy2.yTop - 1; y <= copy2.yBot + 1; y += 1) {
+      if (PW.getOwner(back2, x, y) !== b2.id) continue;
+      for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1]]) { const o = PW.getOwner(world, x + dx, y + dy); if (o > 0 && o < 50000 && o !== b2.id && o !== b.id) held2.add(o); }
+    }
+    for (const o of held2) if (o !== b2.id) PW.layers.copyBuilding(world, back2, o, 0);
+    PW.layers.notePopulated(back2);
+    for (let x = copy2.x0; x <= copy2.x1; x += 1) for (let y = copy2.yTop; y <= copy2.yBot; y += 1) if (PW.getOwner(world, x, y) === b2.id) { PW.set(world, x, y, PW.M.AIR, { quiet: true }); PW.setOwner(world, x, y, 0); }
+    world.backGrid = back2;
+    if (!back2.particles) back2.particles = PW.createParticles(back2);
+    back2.fragments = PW.createFragments(back2, back2.particles);
+    const s2 = PW.createStructure(back2, back2.fragments);
+    for (const o of held2) back2.held.add(o);
+    // (the middle as it stands before: its solid ground, and its sky line over the building's span)
+    const X0 = copy2.x0 - 120, X1 = copy2.x1 + 120;
+    const ground2 = []; for (let x = X0; x <= X1; x += 1) for (let y = 2; y < world.height - 2; y += 1) { const id = world.mat[y * W + x] & 63; if (PW.mat.terrain[id] && PW.mat.phase[id] === PW.PHASE.SOLID) ground2.push(y * W + x); }
+    // (the frame cut through, a band of rows across it - as a blast through its storeys leaves it)
+    const band = PW.sci ? PW.sci(6) : 6;
+    for (let x = copy2.x0; x <= copy2.x1; x += 1) for (let y = cut; y < cut + band; y += 1) if (PW.getOwner(back2, x, y) === b2.id) { PW.set(back2, x, y, PW.M.AIR); PW.setLayer(back2, 'back', x, y, 0); }
+    const fallen0 = (() => { let n = 0; for (let x = copy2.x0; x <= copy2.x1; x += 1) for (let y = copy2.yTop; y < cut; y += 1) if (PW.getOwner(back2, x, y) === b2.id && PW.mat.phase[back2.mat[y * W + x] & 63] === PW.PHASE.SOLID) n += 1; return n; })();
+    s2.notify(b2.id, true); s2.urgent(b2.id);
+    // (what the back grid's structure and pieces set in the middle, watched: a solid cell of it opened
+    // is the middle altered - dust put in its air is not)
+    let inWorld = 0, most = 0, opened = 0;
+    const set0 = PW.set;
+    const watch = (g, x, y, v, o) => { if (g === world && PW.mat.phase[world.mat[y * W + x] & 63] >= PW.PHASE.POWDER && PW.mat.phase[v & 63] < PW.PHASE.POWDER) opened += 1; return set0(g, x, y, v, o); };
+    for (let t = 0; t < 60 * 20; t += 1) {
+      pwApp.stepWorld(1);
+      PW.set = watch; try { s2.step(1.5); back2.fragments.step(1 / 60); } finally { PW.set = set0; }
+      back2.particles.step(1 / 60);
+      for (const p of (world.fragments && world.fragments.list) || []) if (p.owner === b2.id) inWorld += 1;
+      most = Math.max(most, back2.fragments.list.length);
+    }
+    const fs = back2.fragments.stats, falling = back2.fragments.list.filter((p) => p.owner === b2.id).length;
+    // (what lies in the back grid after - its ruin and rubble, the building's no more - and on what:
+    // none of it in the middle's solid ground as it stood, and still stands - loose stuff in front
+    // comes and goes over it, layer by layer, and is not counted)
+    // (a ruin's bits left over open air - what they lay on crushed from under them by the pieces after -
+    // are counted apart: bringing them down is a stability's work, as the world's does its own ruins -
+    // the back grid has none yet)
+    let lying = 0, inGround = 0, hanging = 0, ruins = 0, ruinOver = 0;
+    const solidIn = (g, j) => PW.mat.phase[g.mat[j] & 63] >= PW.PHASE.POWDER;
+    const groundSet = new Set(ground2), groundNow = (i) => { const id = world.mat[i] & 63; return PW.mat.terrain[id] && PW.mat.phase[id] === PW.PHASE.SOLID; };
+    for (let x = X0; x <= X1; x += 1) for (let y = 2; y < world.height - 2; y += 1) {
+      const i = y * W + x, id = back2.mat[i] & 63;
+      if (!id || PW.mat.phase[id] < PW.PHASE.POWDER || PW.getOwner(back2, x, y) !== 0) continue;
+      const ruin = id === PW.M.RUIN;
+      lying += 1; if (ruin) ruins += 1;
+      if (groundSet.has(i) && groundNow(i)) inGround += 1;
+      else if (!solidIn(back2, i + W) && !solidIn(world, i + W)) { if (ruin) ruinOver += 1; else hanging += 1; }
+    }
+    const lost = opened;
+    // (the middle's sky line over the span: as its own cells give it - set by nothing behind the street)
+    let skyOff = 0; const skyAt = [];
+    for (let x = X0; x <= X1; x += 1) { const was = world.groundTop[x]; PW.refreshGroundTop(world, x); if (world.groundTop[x] !== was) { skyOff += 1; if (skyAt.length < 3) skyAt.push(`${x}: ${was} -> ${world.groundTop[x]}`); } }
+    check((fs.spawned || 0) > 0 && inWorld === 0 && falling === 0 && lying > 0 && inGround === 0 && hanging <= Math.max(3, (lying - ruins) * 0.15) && lost === 0 && skyOff === 0,
+      `8. a building behind the street cut through falls in the back grid: #${b2.id} ${b2.type} (${h2} rows), cut ${band} rows at ${cut} - its back structure found ${s2.stats.detached} part(s) cut loose (${fallen0} solid frame cells over the cut) and let them fall as ${fs.spawned || 0} piece(s) of the back grid's own (${inWorld} piece-ticks in the world's), up to ${most} falling, ${falling} still falling after 20 s (${fs.crushed || 0} cells of its stump crushed, ${fs.dust || 0} grains of dust put in front); ${lying} cells of ruin and rubble lie in the back grid, none in the middle's solid ground (${inGround}), the rubble on what is solid in either grid but for a lump's overhang (${hanging} of ${lying - ruins}) - of the ruin's ${ruins} cells ${ruinOver} left over open air, for the back grid's stability to come; the back grid opened no solid cell of the middle (${lost}) and the middle's sky line is its own (${skyOff} columns off${skyAt.length ? `: ${skyAt.join('; ')}` : ''})`);
+    world.backGrid = undefined;
+  }
+}
 return { checks };
