@@ -47,7 +47,9 @@
   // node, FADE_RATE cells a second, each cell given back to the ground (its unstamp, why 'faded'). What a
   // kept step hangs on stands: the way from it to the node. What joins it to its node - its start, a
   // tendril's root cells by its core, where its takers are - stands always: what grows again grows from
-  // it, and its takers are never moved. Behind PW.ROOT_DECAY.
+  // it, and its takers are never moved. PW.ROOT_DECAY: on - the user's go, 12-12, the before and after
+  // pictures seen; flags=ROOT_DECAY:0 turns it off.
+  if (PW.ROOT_DECAY === undefined) PW.ROOT_DECAY = true;
   const FADE_IDLE = 150 * 60;   // ticks a part stands unused before it fades (WGM's plan, the recommended answer)
   const FADE_RATE = sc(4);      // cells a second it fades back at - slow, to be seen (2 a second at the game's k2)
   const fadeOn = () => PW.ROOT_DECAY === true;
