@@ -812,6 +812,8 @@
     if (PW.roots && PW.ROOTS && PW.roots.draw) PW.roots.draw(renderer, world, now / 1000);
     // Three layers, step 0 (flags=BACK_GRID): the back grid's buildings, behind the units
     if (PW.BACK_GRID && PW.layers && PW.layers.gridFor(world)) PW.layers.draw(PW.layers.gridFor(world), renderer);
+    // (the user's 12-12 item 3: the crops draw in the MIDDLE - over the back grid, under the units)
+    if (PW.BACK_GRID && renderer.drawDecoMid) renderer.drawDecoMid();
     if (PW.defence && PW.defence.pointer) PW.defence.pointer(world, cursorWorld ? cursorWorld.x : null, cursorWorld ? cursorWorld.y : null);
     if (PW.drawUnitsHook) {
       // N123: the other side's units are drawn only where the watching side sees them
@@ -825,6 +827,30 @@
         }
       }
       try { PW.drawUnitsHook(renderer); } finally { for (const [list, all] of kept) world[list] = all; }
+    }
+    // The user's 12-12 item 3: MILITARY structures draw in FRONT of the units - and a unit
+    // INSIDE a military building is then redrawn over it, so it stays visible (fog respected).
+    if (PW.BACK_GRID && PW.layers && PW.layers.drawFront) {
+      const backGrid = PW.layers.gridFor(world);
+      if (backGrid) {
+        PW.layers.drawFront(backGrid, renderer);
+        if (PW.drawUnitsHook) {
+          const fog = world.fogSide && PW.vision ? world.fogSide : null, kept = [];
+          let anyInside = false;
+          for (const list of ['troops', 'tanks', 'mechs', 'jets', 'defence']) {
+            const all = world[list];
+            if (!all || !all.length) continue;
+            kept.push([list, all]);
+            world[list] = all.filter((u) => {
+              const b = u.inside && (world.buildings || [])[u.inside - 1];
+              if (!b || b.type !== 'military') return false;
+              if (fog && u.side !== fog && !PW.vision.sees(world, fog, u.x, (u.y ?? 0) - Li(12))) return false;
+              anyInside = true; return true;
+            });
+          }
+          try { if (anyInside) PW.drawUnitsHook(renderer); } finally { for (const [list, all] of kept) world[list] = all; }
+        }
+      }
     }
     drawSelection(renderer);   // N78: the selected unit's bracket
     drawCrosshair(now);

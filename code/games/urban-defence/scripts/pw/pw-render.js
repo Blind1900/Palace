@@ -615,18 +615,21 @@
       const want = !PW.flora.swayCalm(world);
       if (want !== swaying && now - swayFlipAt > 120) {
         swaying = want; swayFlipAt = now;
-        for (const key of [...cache.keys()]) if (key & 1) cache.delete(key);   // deco entries re-raster
+        for (const key of [...cache.keys()]) if (key % 3 === 1) cache.delete(key);   // deco entries re-raster (mid holds no leaves)
       }
       return swaying;
     }
-    function rasterDeco(c, lod) {
+    function rasterDeco(c, lod, mode = 'all') {
       const decoChunk = world.deco[c];
       if (!decoChunk) return null;
       const size = CHUNK >> lod, step = 1 << lod, half = step >> 1;
       const { image, pixels } = scratchImage(size);
       const x0 = (c % world.chunksX) << CHUNK_SHIFT, y0 = ((c / world.chunksX) | 0) << CHUNK_SHIFT;
-      const strip = lod === 0 && swaying;
+      const strip = lod === 0 && swaying && mode !== 'mid';
       const leaves = strip ? new Map() : null;
+      // (the user's 12-12 item 3: FIELD-flagged deco cells - the crops - leave the front deco
+      // raster and draw in the MIDDLE pass, behind the units; trees and the rest stay front)
+      const FIELD = PW.FLAG.FIELD;
       let any = false, i = 0;
       for (let ty = 0; ty < size; ty += 1) {
         const ly = ty * step + half, row = ly << CHUNK_SHIFT, worldRow = (y0 + ly) * W + x0;
@@ -634,6 +637,8 @@
           const lx = tx * step + half;
           let color = decoChunk[row | lx];
           if (color && terrainIds[mat[worldRow + lx] & ID_MASK]) color = 0;
+          if (color && mode !== 'all'
+            && ((PW.getFlags(world, x0 + lx, y0 + ly) & FIELD) !== 0) !== (mode === 'mid')) color = 0;
           if (color && strip) {
             const key = PW.flora.leafSway(world, x0 + lx, y0 + ly);
             if (key) {
@@ -655,7 +660,7 @@
     }
 
     function chunkRaster(c, lod, layer, allowNew) {
-      const key = (c * 8 + lod) * 2 + (layer === 'deco' ? 1 : 0);
+      const key = (c * 8 + lod) * 3 + (layer === 'deco' ? 1 : layer === 'decoMid' ? 2 : 0);
       let entry = cache.get(key);
       const version = world.chunkVersion[c];
       if (entry && entry.version === version) { entry.used = frame; return entry; }
@@ -668,7 +673,7 @@
       // cached outright; the base waits its turn, every third frame, staggered chunk by chunk.
       const hardV = world.chunkHardVersion;
       if (entry && entry.canvas && hardV && entry.hardVersion === hardV[c]) {
-        if (layer === 'deco' || (frame + c) % 3 !== 0) { entry.used = frame; return entry; }
+        if (layer !== 'base' || (frame + c) % 3 !== 0) { entry.used = frame; return entry; }
       }
       // Out of budget - by count, or by the frame's raster time already spent (a storm of
       // buildLight-heavy chunks): the chunk holds its stale raster this frame.
@@ -691,7 +696,8 @@
       }
       rastersThisFrame += 1;
       if (layer === 'base' && lod === 0) rect[o] = -1;
-      const image = layer === 'deco' ? rasterDeco(c, lod) : rasterBase(c, lod);
+      const image = layer === 'base' ? rasterBase(c, lod)
+        : rasterDeco(c, lod, layer === 'decoMid' ? 'mid' : PW.BACK_GRID ? 'front' : 'all');
       if (!entry) { entry = { canvas: null, version, used: frame }; cache.set(key, entry); }
       entry.version = version;
       if (world.chunkHardVersion) entry.hardVersion = world.chunkHardVersion[c];
@@ -880,18 +886,18 @@
       // lod-3 frame; only the chunks it hasn't caught up with yet (overviewVersion lags the world
       // by the refresh budget) are drawn the long way - both their layers, here in the base pass.
       const sheet = lod === MAX_LOD && OVERVIEW_LOD === MAX_LOD && !PW.NO_SHEET;
-      if (sheet && layer === 'deco') return;
+      if (sheet && layer !== 'base') return;
       if (sheet) drawOverviewRegion();
       for (let cy = range.y0; cy <= range.y1; cy += 1) {
         for (let cx = range.x0; cx <= range.x1; cx += 1) {
           const c = cy * world.chunksX + cx;
           if (sheet && overviewVersion[c] === world.chunkVersion[c]) continue;
-          if (layer === 'deco' && !world.deco[c]) continue;
+          if (layer !== 'base' && !world.deco[c]) continue;
           let entry = chunkRaster(c, lod, layer, true);
           let usedLod = lod;
           // Placeholder from a coarser raster while the budget catches up.
           for (let coarser = lod + 1; (!entry || !entry.canvas && !entry.empty) && coarser <= MAX_LOD; coarser += 1) {
-            const fallback = cache.get((c * 8 + coarser) * 2 + (layer === 'deco' ? 1 : 0));
+            const fallback = cache.get((c * 8 + coarser) * 3 + (layer === 'deco' ? 1 : layer === 'decoMid' ? 2 : 0));
             if (fallback && fallback.canvas) { entry = fallback; usedLod = coarser; }
           }
           const rect = chunkScreenRect(cx, cy);
@@ -903,8 +909,13 @@
             continue;
           }
           ctx.drawImage(entry.canvas, 0, 0, CHUNK >> usedLod, CHUNK >> usedLod, rect.left, rect.top, rect.width, rect.height);
-          // (a stale chunk drawn over the sheet carries its deco with it: the deco pass returned)
+          // (a stale chunk drawn over the sheet carries its deco with it: the deco pass returned;
+          // under the flag the crops' mid raster rides along too, under the front deco)
           if (sheet && world.deco[c]) {
+            if (PW.BACK_GRID) {
+              const dm = chunkRaster(c, lod, 'decoMid', true);
+              if (dm && dm.canvas) ctx.drawImage(dm.canvas, 0, 0, CHUNK >> lod, CHUNK >> lod, rect.left, rect.top, rect.width, rect.height);
+            }
             const d = chunkRaster(c, lod, 'deco', true);
             if (d && d.canvas) ctx.drawImage(d.canvas, 0, 0, CHUNK >> lod, CHUNK >> lod, rect.left, rect.top, rect.width, rect.height);
           }
@@ -952,6 +963,9 @@
     }
     function drawBase() { drawLayer('base'); }
     function drawDeco() { drawLayer('deco'); }
+    // The user's 12-12 item 3: the farm fields' crops, drawn in the MIDDLE - after the back
+    // grid's buildings, before the units - while the rest of the deco stays in front.
+    function drawDecoMid() { if (PW.BACK_GRID) drawLayer('decoMid'); }
     // N9: the leaves themselves, painted each frame at the sway table's offsets. Only at
     // lod 0 (a distant crown doesn't visibly sway at coarser scales - those rasters keep
     // their leaves baked) and only while the wind is up (calm air baked them like always).
@@ -1031,7 +1045,7 @@
       ctx, camera, view, ZOOM_STEPS,
       resize, setZoomIndex, focus, panByDevice, clampCamera, minZoomIndex,
       screenToWorld, screenToWorldDevice, worldToScreen, worldToDevice,
-      beginFrame, drawSky, drawBase, drawDeco, drawLeaves, drawCells, fillCell, refreshOverview, resetOverview, invalidateAll, colorAt,
+      beginFrame, drawSky, drawBase, drawDeco, drawDecoMid, drawLeaves, drawCells, fillCell, refreshOverview, resetOverview, invalidateAll, colorAt,
       leafEntry: (c) => { const e = cache.get((c * 8) * 2 + 1); return e ? e.leaves : null; },   // (N9 probes)
       swayDebug: () => ({ swaying, flipAt: swayFlipAt, frame }),   // (N9 probes)
       stats: () => ({ cached: cache.size, frame, zoom: camera.zoom, lod: lodForZoom() }),

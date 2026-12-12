@@ -461,7 +461,7 @@
     for (let x = x0 - Li(4); x <= x1 + Li(4); x += 1) {
       const b = base(x);
       for (let i = 1; i <= Li(36); i += 1) {
-        if (PW.getFlags(world, x, b - i) & FLAG.FLORA) { PW.setLayer(world, 'deco', x, b - i, 0); PW.setFlag(world, x, b - i, FLAG.FLORA | FLAG.WOOD | FLAG.CHARRED, false); }
+        if (PW.getFlags(world, x, b - i) & FLAG.FLORA) { PW.setLayer(world, 'deco', x, b - i, 0); PW.setFlag(world, x, b - i, FLAG.FLORA | FLAG.WOOD | FLAG.CHARRED | FLAG.FIELD, false); }
       }
     }
     field.stalks = [];
@@ -469,6 +469,9 @@
       if (x < x0 - Li(3) || x > x1 + Li(3) || !open(x, y)) return false;
       PW.setLayer(world, 'deco', x, y, rgb(color));
       PW.setFlag(world, x, y, FLAG.FLORA);
+      // (the user's 12-12 item 3: under the layers switch a crop cell carries FIELD, and the
+      // renderer draws FIELD deco in the MIDDLE pass - crops behind the units, trees in front)
+      if (PW.BACK_GRID) PW.setFlag(world, x, y, FLAG.FIELD);
       return true;
     };
     const ripe = growth >= 0.85, young = growth < 0.4;

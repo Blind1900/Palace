@@ -111,32 +111,57 @@
     return { id, cells, x0: x0 + dx, x1: x1 + dx, yTop, yBot };
   }
   // The draw pass: one canvas a populated chunk, paint first, else the material in flat grey,
-  // else clear; redrawn only when the chunk's own version moves.
-  const cache = new Map();   // c -> { version, canvas }
+  // else clear; redrawn only when the chunk's own version moves. MILITARY buildings' cells
+  // raster onto a SECOND canvas drawn in FRONT of the units (the user's 12-12 item 3), split
+  // by the cell's owner id; the set of military ids re-read with the populated scan, and the
+  // cache dropped when it changes.
+  const cache = new Map();   // c -> { version, canvas, front }
+  let milSet = new Set();
+  function refreshMilitary(back) {
+    const next = new Set();
+    for (const b of back.buildings || []) if (b && b.type === 'military') next.add(b.id);
+    if (next.size !== milSet.size) cache.clear();
+    else for (const id of next) if (!milSet.has(id)) { cache.clear(); break; }
+    milSet = next;
+  }
   function drawChunk(back, c) {
     const e = cache.get(c);
-    if (e && e.version === back.chunkVersion[c]) return e.canvas;
+    if (e && e.version === back.chunkVersion[c]) return e;
     const canvas = (e && e.canvas) || new OffscreenCanvas(CHUNK, CHUNK);
     const ctx = canvas.getContext('2d');
     const img = ctx.createImageData(CHUNK, CHUNK);
     const px = new Uint32Array(img.data.buffer);
+    let fimg = null, fpx = null;
     const W = back.width, cx0 = (c % back.chunksX) << SHIFT, cy0 = ((c / back.chunksX) | 0) << SHIFT;
-    const paint = back.paint[c], wall = back.back[c];
+    const paint = back.paint[c], wall = back.back[c], own = back.owner[c];
     for (let ly = 0; ly < CHUNK; ly += 1) {
       const row = (cy0 + ly) * W + cx0, lrow = ly << SHIFT;
       for (let lx = 0; lx < CHUNK; lx += 1) {
         const p = paint ? paint[lrow + lx] : 0;
-        if (p) { px[lrow + lx] = p; continue; }
-        // (an open cell shows the building's own back wall - the room's backdrop, as wallBehind does)
-        const w = wall ? wall[lrow + lx] : 0;
-        if (w) { px[lrow + lx] = w; continue; }
-        const m = back.mat[row + lx] & 63;
-        px[lrow + lx] = m ? PW.abgr(96, 100, 108) : 0;
+        let v = p;
+        if (!v) {
+          // (an open cell shows the building's own back wall - the room's backdrop, as wallBehind does)
+          const w = wall ? wall[lrow + lx] : 0;
+          if (w) v = w;
+          else { const m = back.mat[row + lx] & 63; v = m ? PW.abgr(96, 100, 108) : 0; }
+        }
+        if (!v) continue;
+        const o = own ? own[lrow + lx] : 0;
+        if (o && milSet.has(o)) {
+          if (!fpx) { fimg = new ImageData(CHUNK, CHUNK); fpx = new Uint32Array(fimg.data.buffer); }
+          fpx[lrow + lx] = v;
+        } else px[lrow + lx] = v;
       }
     }
     ctx.putImageData(img, 0, 0);
-    cache.set(c, { version: back.chunkVersion[c], canvas });
-    return canvas;
+    let front = e && e.front || null;
+    if (fimg) {
+      front = front || new OffscreenCanvas(CHUNK, CHUNK);
+      front.getContext('2d').putImageData(fimg, 0, 0);
+    } else front = null;
+    const entry = { version: back.chunkVersion[c], canvas, front };
+    cache.set(c, entry);
+    return entry;
   }
   const populated = new Set();
   let scanAt = 0;
@@ -144,18 +169,33 @@
     if (!PW.BACK_GRID || !back) return;
     // (the populated set re-read once a second: a null-check over the chunk arrays is trivial,
     // and a building stamped mid-game shows up without anyone remembering to tell the pass)
-    if ((back.tick || 0) >= scanAt) { notePopulated(back); scanAt = (back.tick || 0) + 60; }
+    if ((back.tick || 0) >= scanAt) { notePopulated(back); refreshMilitary(back); scanAt = (back.tick || 0) + 60; }
     const ctx = renderer.ctx, cam = renderer.camera, z = cam.zoom;
     ctx.imageSmoothingEnabled = false;
     for (const c of populated) {
       const cx0 = (c % back.chunksX) << SHIFT, cy0 = ((c / back.chunksX) | 0) << SHIFT;
       const d = renderer.worldToDevice(cx0, cy0);
       if (d.x > ctx.canvas.width || d.y > ctx.canvas.height || d.x + CHUNK * z < 0 || d.y + CHUNK * z < 0) continue;
-      ctx.drawImage(drawChunk(back, c), Math.round(d.x), Math.round(d.y), Math.round(CHUNK * z), Math.round(CHUNK * z));
+      ctx.drawImage(drawChunk(back, c).canvas, Math.round(d.x), Math.round(d.y), Math.round(CHUNK * z), Math.round(CHUNK * z));
     }
     if (back.particles) back.particles.draw(renderer);   // (the back's own debris, behind the units too)
     if (back.fragments && back.fragments.draw) back.fragments.draw(renderer);   // (its falling pieces)
     if (back.heatSystem && back.heatSystem.draw) back.heatSystem.draw(renderer);   // (the back's fire glow)
+  }
+  // The FRONT pass (the user's 12-12 item 3): military structures drawn OVER the units -
+  // the same chunk entries, their military canvases only, after the unit hook has run.
+  function drawFront(back, renderer) {
+    if (!PW.BACK_GRID || !back) return;
+    const ctx = renderer.ctx, cam = renderer.camera, z = cam.zoom;
+    ctx.imageSmoothingEnabled = false;
+    for (const c of populated) {
+      const e = cache.get(c);
+      if (!e || !e.front) continue;
+      const cx0 = (c % back.chunksX) << SHIFT, cy0 = ((c / back.chunksX) | 0) << SHIFT;
+      const d = renderer.worldToDevice(cx0, cy0);
+      if (d.x > ctx.canvas.width || d.y > ctx.canvas.height || d.x + CHUNK * z < 0 || d.y + CHUNK * z < 0) continue;
+      ctx.drawImage(e.front, Math.round(d.x), Math.round(d.y), Math.round(CHUNK * z), Math.round(CHUNK * z));
+    }
   }
   // The back's own systems, stepped once a tick by the pages right after the world's, at the
   // world's own cadences (particles DT, heat 1, structure 1.5 - pw-app's).
@@ -184,5 +224,5 @@
   }
   // The one resolver every system uses: a building's cells live in the grid it was stamped in.
   PW.gridOf = (world, b) => (PW.BACK_GRID && world && world.backGrid && world.backGrid.held && b && world.backGrid.held.has(b.id) ? world.backGrid : world);
-  PW.layers = { createBackGrid, gridFor, ensure, measure, copyBuilding, draw, step, notePopulated, _cache: cache, populated };
+  PW.layers = { createBackGrid, gridFor, ensure, measure, copyBuilding, draw, drawFront, step, notePopulated, _cache: cache, populated };
 })();
