@@ -1145,6 +1145,9 @@
         return g;
       }, () => city.style);
       for (let x = x0; x <= x1; x += 1) PW.refreshGroundTop(world, x);
+      // (three layers, plan 5: the grown town's ground coat - the exposed natural surface beside
+      // the lane skins over in the style's concrete; the land's shape is untouched)
+      if (ST.urbanSkin) ST.urbanSkin(world, x0, x1, () => city.style);
       // (the courses under the paving: a repave over regrown or heaped ground lays its own
       // base course and sub-base - town streets stand on them, and a lane re-paved by the
       // keeper stood on bare soil, 95 of 129 columns uncoursed on seed 7. Owned cells, the

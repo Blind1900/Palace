@@ -291,6 +291,30 @@
     }
   }
   // The street's top row is padY, or padY(x) where it follows the ground (null: no street there).
+  // THE URBAN SKIN (three layers, plan 5, behind BACK_GRID): a town's ground reads as CONCRETE.
+  // The street itself is levelled and paved (road work, kept); this takes the EXPOSED natural
+  // surface beside and behind it - where the yards, pads and plates used to lay their decks -
+  // and skins its top two rows in the style's own concrete tones. Ground only: never a road's
+  // paving, never water, a tunnel, anyone's cells or the supply line's bed; the shape of the
+  // land is untouched (the user's rule) - only its coat changes.
+  function urbanSkin(world, x0, x1, styleAt) {
+    if (!PW.BACK_GRID) return;
+    for (let x = Math.max(2, x0); x <= Math.min(world.width - 3, x1); x += 1) {
+      const gt = world.groundTop[x];
+      if (gt === undefined || gt >= world.height - 3) continue;
+      for (let r = 0; r < 2; r += 1) {
+        const y = gt + r;
+        const id = PW.get(world, x, y) & 63;
+        if (!PW.mat.ground[id] || id === M.WATER || id === M.ASPHALT || id === M.ROADBED || id === M.CONCRETE) continue;
+        if (PW.getOwner(world, x, y) || (PW.getFlags(world, x, y) & (FLAG.ROAD | FLAG.TUNNEL | FLAG.HOLLOW))) continue;
+        const P = PAVING[styleAt(x)] || PAVING.modern;
+        const px = x * SCALE_K;
+        const color = r === 1 ? tone(P.base, 0.92) : (px + r * 7) % 13 === 0 ? P.joint : tone(P.paving, (PW.hash2(px >> 2, gt >> 2) & 1) ? 1.03 : 0.94);
+        PW.set(world, x, y, M.CONCRETE | ((PW.hash2(x, y) & 3) << 6), { quiet: true });
+        PW.setLayer(world, 'paint', x, y, rgb(color));
+      }
+    }
+  }
   function paveStreet(world, x0, x1, padY, styleAt) {
     const topAt = (x) => (typeof padY === 'function' ? padY(x) : padY);
     for (const [end, side] of [[x0, -1], [x1, 1]]) {
@@ -1384,6 +1408,7 @@
         }
       }
       paveStreet(world, streetLeft, streetRight, streetAt, () => style);
+      urbanSkin(world, streetLeft, streetRight, () => style);   // (three layers: the town's ground coat)
       // Each farm's own lot is field (under and around its buildings, its yard among the crops).
       // (N154: sown along each column's own floor line - under a risen floor the line IS the owned
       // floor cell and the sowing skips it, so no crop ever sprouts inside the building)
@@ -1831,5 +1856,5 @@
 
   PW.generateSettlements = generateSettlements;
   PW.capturePumpPrints = capturePumpPrints;
-  PW.settlementTools = { terracePad, paveStreet, paveRunway, carveBox, ladder, tunnelLamps, sowField, drawCrop, recountField, fieldY, underpin, TUNNEL, PAVING, PAD_DEPTH };
+  PW.settlementTools = { terracePad, paveStreet, urbanSkin, paveRunway, carveBox, ladder, tunnelLamps, sowField, drawCrop, recountField, fieldY, underpin, TUNNEL, PAVING, PAD_DEPTH };
 })();
