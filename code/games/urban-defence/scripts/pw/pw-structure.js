@@ -660,7 +660,13 @@
       // A site is judged so only once it has lost much of what stood - and then against what
       // each row carried at its most (b.asBuilt), not against its blueprint; and no gap is too
       // wide on a site (its floors go up ahead of their pillars).
-      const judge = !site || lost;
+      // (THREE LAYERS: a town plate behind the street is the town's urbanised ground - the plan's R2a, its
+      // FOUNDATION block down to the middle's ground under it - not a building of storeys: its rows are not
+      // judged by what each carries against its blueprint. The buildings stood on it take its deck's
+      // top rows as their own footings - s7's plate #19: 12-53 of its own cells left in its top rows over
+      // 571 columns, its blueprint's 369 a row - and judged so, it pancaked in peace when a neighbour's
+      // level-up had it looked at. What is cut off of it still comes away; a blast still breaks it)
+      const judge = (!site || lost) && !(b.plate && under !== null);
       const ref = site ? b.asBuilt : bp;
       const rows = bp.load.length, rowLoad = new Float32Array(rows), rowSup = new Int32Array(rows);
       const cx0 = Math.max(S.fx0, b.body.left - BODY_PAD), cx1 = Math.min(S.fx1, b.body.right + BODY_PAD);
