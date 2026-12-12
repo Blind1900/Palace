@@ -9,7 +9,9 @@
 // 5. the room on fire: it burns the man inside it, not one in the street in front of it;
 // 6. a round fired inside flies in the building: it strikes an enemy inside, passes a man in the street,
 //    stops at a wall, and fired at the hole goes out of it into the street;
-// 7. a grenade thrown inside bounces about in the building and stays in it.
+// 7. a grenade thrown inside bounces about in the building and stays in it;
+// 8. a partition stops a man inside; flagged PASS (WGM's stamp's mark for stairs, ornaments, props,
+//    devices) he walks through it.
 const { world } = pwApp;
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
@@ -132,6 +134,22 @@ if (PW.shots) {
     let gmax = g.x, gin = g.inside; for (let t = 0; t < 80 && world.grenades.includes(g); t += 1) { step(1, hold); gmax = Math.max(gmax, g.x); gin = g.inside; }
     check(gin === b.id && gmax < b.body.right && gmax > shooter.x + sci(4),
       `7. a grenade thrown inside a building bounces about in it - off its walls, over a low partition - and stays in it: furthest at column ${gmax.toFixed(1)}, the tower's side ${b.body.right}; inside to the last (${gin === b.id})`);
+    // 8. (a partition put up across the room, floor to over his head: it stops a man inside; flagged
+    // PASS - as WGM's stamp flags a building's drawn stairs, ornaments, props and devices - he walks on
+    // through it)
+    if (PW.FLAG.PASS) {
+      const px = rx0 + T.HALF * 6;
+      for (let y = ry - T.HEIGHT - 2; y <= ry; y += 1) { PW.set(back, px, y, PW.M.BRICK); PW.setOwner(back, px, y, b.id); }
+      const walker = T.create(world, { x: rx0 + T.HALF + 2.5, y: ry, side: 'west', inside: b.id });
+      T.walk(walker, 1);
+      step(120, () => { shooter.x = -1e4; });
+      const before = walker.x;
+      for (let y = ry - T.HEIGHT - 2; y <= ry; y += 1) PW.setFlag(back, px, y, PW.FLAG.PASS);
+      T.walk(walker, 1);
+      step(60);
+      check(before < px && walker.x > px + T.HALF && walker.inside === b.id,
+        `8. inside, a partition stops a man (at column ${before.toFixed(1)}, the partition at ${px}); flagged PASS - as WGM's stamp flags the drawn stairs, ornaments, props and devices - he walks on through it, to ${walker.x.toFixed(1)}, still inside (${walker.inside === b.id})`);
+    }
   }
 }
 world.backGrid = undefined;

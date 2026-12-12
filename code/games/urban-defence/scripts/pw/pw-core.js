@@ -836,6 +836,10 @@
     // FENCE: this cell is part of a base's perimeter - its T-walls, fence or gate (N89/N155): its own
     // side's units pass it, an enemy's troopers are stopped, tanks drive over it or shoot across.
     FENCE: 2097152,
+    // PASS (THREE LAYERS, plan R2a): this back-grid cell of a building is one a man inside it passes -
+    // its drawn stairs, an ornament, a prop, a device (WGM's stamp marks them by the canvas's roles):
+    // inside, only its walls and slabs bar him (see PW.troops' blocksIn). Bit 24: LANE's two are 22-23.
+    PASS: 16777216,
     // LANE: two bits - this cell is a supply line's open lane of a cargo, its kind 1 HM, 2 SM, 3 water
     // (item 15, WGM's: the carved tube, the wall-mounted lane, the sleeve through solid - whatever the
     // cell is made of; written by pw-pipes while the lane is open, cleared where it is broken). Read

@@ -120,9 +120,11 @@
   // no water reaches him in there (`inside`: the back grid, the man moving's - set for each man in
   // the step, as `passing` is)
   let inside = null;
+  // (its stairs, ornaments, props and devices - flagged PASS by WGM's stamp - he passes: only its walls
+  // and slabs bar him, glass till it is shot)
   const blocksIn = (g, x, y) => {
     const i = y * g.width + x, id = g.mat[i] & ID_MASK;
-    if (phase[id] >= POWDER && !passable[id] && id !== M.PLATFORM) return true;
+    if (phase[id] >= POWDER && !passable[id] && id !== M.PLATFORM && !(PW.getFlags(g, x, y) & PW.FLAG.PASS)) return true;
     const u = Object.getPrototypeOf(g).mat[i] & ID_MASK;
     return phase[u] >= POWDER && PW.mat.terrain[u] === 1 && !passable[u];
   };
@@ -164,7 +166,8 @@
   }
   const isWater = (world, x, y) => inside === null && x >= 0 && y >= 0 && x < world.width && y < world.height && (world.mat[y * world.width + x] & ID_MASK) === M.WATER;
   // (a building's stairs and ladders, left in the middle, are passed as the rest of it - see builtPass)
-  const builtWay = (world, x, y) => inside === null && (PW.BUILT_PASS ?? PW.BACK_GRID) === true && builtPass(world, x, y, world.mat[y * world.width + x]);
+  // (inside, the drawn stairs and ladders - PASS - are never walked, never climbed: the lift is the way up)
+  const builtWay = (world, x, y) => (inside === null ? (PW.BUILT_PASS ?? PW.BACK_GRID) === true && builtPass(world, x, y, world.mat[y * world.width + x]) : (PW.getFlags(inside, x, y) & PW.FLAG.PASS) !== 0);
   const isPlatform = (world, x, y) => { const g = inside || world; return x >= 0 && y >= 0 && x < g.width && y < g.height && (g.mat[y * g.width + x] & ID_MASK) === M.PLATFORM && !builtWay(world, x, y); };
   const ladderAt = (world, x, y) => (PW.getFlags(inside || world, x, y) & PW.FLAG.LADDER) !== 0 && !builtWay(world, x, y);
   // (its body at x, its feet on row y, h tall: clear of what bars it - lying, half PRONE_HALF, its body
