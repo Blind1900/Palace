@@ -31,7 +31,11 @@
   const JACKET = [140, 160, 174];
   const LANE = { hm: [[84, 52, 148], [127, 71, 167]], sm: [[38, 136, 70], [58, 170, 96]], water: [[30, 128, 168], [52, 160, 200]] };
   const rgb = (c) => PW.abgr(c[0] | 0, c[1] | 0, c[2] | 0);
-  if (PW.CONDUIT === undefined) PW.CONDUIT = false;
+  // THE FLIP (2026-12-12 night, the user's go of 12-11): the one conduit is the game - pipes and roots
+  // one thing, one growth and one die-back on PW.growers, root-wins precedence, the stale-lane clearing
+  // and the old-riser take-up. flags=CONDUIT:0 is the old game, byte-identical to item 22 (7b53b1a) in
+  // minutes 10-20 on s7/s3/s11. The tees (CONDUIT_TEE) stay off: post-flip with width-by-flow.
+  if (PW.CONDUIT === undefined) PW.CONDUIT = true;
   let seq = 0;
   const byOwner = new Map();
   function run({ kind = 'hm', side = null, width = 1 } = {}) {
