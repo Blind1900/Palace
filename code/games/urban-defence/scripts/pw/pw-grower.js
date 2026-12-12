@@ -23,6 +23,10 @@
 //   onNodeDead()              - its node gone, once (a tendril: its takers dropped, what it owed spilled)
 //   decay?()                  - its node gone, once, in place of dying back (a building: its ruin)
 //   repair()                  - grow again where it may (a tendril: a tip from the nearest joined step)
+//   kept?()                   - (to fade, below) its steps that stand now, and the way from each to its node:
+//                               its live fronts, its gripping tips, a step holding cargo
+//   near?(i)                  - step i lies by what it serves still (ore left in a body, a lake's water):
+//                               its way to its node stands too
 //   work(dt), settle()        - its own work after growing (a tendril's grip, drill, drink and carrying),
 //                               and after the look (a farm watered)
 // The driver keeps, on the grower: steps (a Set of cells), dying (in order), dyingSet, budget, and
@@ -36,11 +40,21 @@
   // it - the user's, 2026-12-08: nothing grows while debris moves there)
   const GATE_AHEAD = sc(48), GATE_OVER = sc(160);
   const DIRS = [[0, 1], [1, 1], [-1, 1], [1, 0], [-1, 0], [0, -1], [1, -1], [-1, -1]];
+  // UNUSED ROOTS FADE (the user's, 12-12: "unused roots should decay away and become regular earthly
+  // terrain" - the root lines left round a base once used). A grower that says what of it stands (kept,
+  // near) fades the rest: a part of it no cargo has gone through for FADE_IDLE - no live front, no tip
+  // gripping, nothing held in it, nothing it serves near it - is taken back from its far end towards its
+  // node, FADE_RATE cells a second, each cell given back to the ground (its unstamp, why 'faded'). What a
+  // kept step hangs on stands: the way from it to the node. Its node's own cell - the one nearest it -
+  // stands always: what grows again grows from it. Behind PW.ROOT_DECAY.
+  const FADE_IDLE = 150 * 60;   // ticks a part stands unused before it fades (WGM's plan, the recommended answer)
+  const FADE_RATE = sc(4);      // cells a second it fades back at - slow, to be seen (2 a second at the game's k2)
+  const fadeOn = () => PW.ROOT_DECAY === true;
 
   function createGrowers(world) {
     const W = world.width;
     const list = [];
-    const stats = { growers: 0, steps: 0, stamped: 0, refused: 0, lost: 0, cuts: 0, died: 0, gated: 0 };
+    const stats = { growers: 0, steps: 0, stamped: 0, refused: 0, lost: 0, cuts: 0, died: 0, gated: 0, faded: 0 };
     function add(g) {
       g.steps = g.steps || new Set();
       g.dying = g.dying || [];
@@ -91,12 +105,75 @@
         const i = queue[q];
         for (const [dx, dy] of DIRS) { const j = i + dy * W + dx; if (g.steps.has(j) && !reached.has(j)) { reached.add(j); queue.push(j); } }
       }
-      if (reached.size === g.steps.size) return;
-      const cut = [];
-      for (const i of g.steps) if (!reached.has(i)) cut.push(i);
-      letGo(g, cut);
-      stats.cuts += 1;
-      g.onCut(reached);
+      if (reached.size !== g.steps.size) {
+        const cut = [];
+        for (const i of g.steps) if (!reached.has(i)) cut.push(i);
+        letGo(g, cut);
+        stats.cuts += 1;
+        g.onCut(reached);
+      }
+      if (g.kept && fadeOn()) fade(g, start);
+    }
+    // What of it has gone unused FADE_IDLE, at its far ends: the next FADE_RATE a second of it to fade,
+    // g.fading. (Its steps from its node's cell - the start nearest the node - breadth first: each
+    // step's distance and the step it hangs on; what is kept, and the way to it, stands; the rest is
+    // timed from when it was first found standing unused, g.idleSince)
+    function fade(g, start) {
+      const tick = world.tick || 0, [ox, oy] = g.origin();
+      let root = -1, rd = Infinity;
+      for (const i of start) { const d = Math.hypot(i % W - ox, ((i / W) | 0) - oy); if (d < rd || (d === rd && i < root)) { rd = d; root = i; } }
+      if (root < 0 || !g.steps.has(root)) return;
+      const dist = new Map([[root, 0]]), up = new Map(), order = [root];
+      for (let q = 0; q < order.length; q += 1) {
+        const i = order[q], d = dist.get(i) + 1;
+        for (const [dx, dy] of DIRS) { const j = i + dy * W + dx; if (g.steps.has(j) && !dist.has(j)) { dist.set(j, d); up.set(j, i); order.push(j); } }
+      }
+      const keep = new Set([root]);
+      const hold = (i) => { while (i !== undefined && !keep.has(i)) { keep.add(i); i = up.get(i); } };
+      for (const i of g.kept()) if (dist.has(i)) hold(i);
+      const since = g.idleSince || (g.idleSince = new Map());
+      for (const i of since.keys()) if (!dist.has(i) || keep.has(i)) since.delete(i);
+      const due = [];
+      for (const i of order) {
+        if (keep.has(i)) continue;
+        let s = since.get(i);
+        if (s === undefined) { since.set(i, tick); s = tick; }
+        if (tick - s >= FADE_IDLE) due.push(i);
+      }
+      g.fading = [];
+      if (!due.length) return;
+      // (furthest first; a step fades only once nothing further out hangs on it - each neighbour of it
+      // further from the node fading with it, or gone)
+      due.sort((a, b) => dist.get(b) - dist.get(a) || a - b);
+      const want = Math.max(1, Math.ceil(FADE_RATE * CHECK / 60)), out = new Set();
+      for (const i of due) {
+        if (out.size >= want) break;
+        if (keep.has(i)) continue;
+        if (g.near && g.near(i)) { hold(i); continue; }
+        const d = dist.get(i);
+        let leaf = true;
+        for (const [dx, dy] of DIRS) { const j = i + dy * W + dx; if (dist.get(j) > d && !out.has(j)) { leaf = false; break; } }
+        if (leaf) out.add(i);
+      }
+      g.fading = [...out];
+    }
+    // (FADE_RATE cells a second of what is fading - not a step a live front stands at now: grown from it
+    // since the look, it is in use)
+    function fadeStep(g, dt) {
+      g.fadeBudget = Math.min((g.fadeBudget || 0) + FADE_RATE * dt, FADE_RATE);
+      if (g.fadeBudget < 1) return;
+      const fronts = g.fronts();
+      while (g.fadeBudget >= 1 && g.fading.length) {
+        const i = g.fading.shift();
+        if (!g.steps.has(i)) continue;
+        const x = i % W, y = (i / W) | 0;
+        if (fronts.some((f) => Math.abs(f.x - x) <= 1 && Math.abs(f.y - y) <= 1)) continue;
+        g.steps.delete(i);
+        if (g.idleSince) g.idleSince.delete(i);
+        g.unstamp(i, 'faded');
+        stats.faded += 1;
+        g.fadeBudget -= 1;
+      }
     }
     function letGo(g, cells) {
       const [ox, oy] = g.origin();
@@ -129,6 +206,7 @@
         if (tick - g.lastCheck >= CHECK) { g.lastCheck = tick; check(g); g.repair(); }
         if (g.settle) g.settle();
         dieBack(g);
+        if (g.fading !== undefined && g.fading.length && fadeOn()) fadeStep(g, dt);
         steps += g.steps.size;
       }
       stats.growers = list.length; stats.steps = steps;
@@ -137,5 +215,5 @@
     world.growers = api;
     return api;
   }
-  PW.growers = { create: (world) => world.growers || createGrowers(world), CHECK, DIE };
+  PW.growers = { create: (world) => world.growers || createGrowers(world), CHECK, DIE, FADE_IDLE, FADE_RATE };
 })();

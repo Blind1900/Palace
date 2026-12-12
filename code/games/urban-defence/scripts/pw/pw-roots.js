@@ -73,7 +73,7 @@
     const CLEAR_RT = (PW.roadTunnels && PW.roadTunnels.CLEAR) || sci(96);
     const systems = [];              // one a capital (ore) or a dry farm (water): its core, its cells, its tips
     const grips = new Map();         // ore body or lake -> tips gripping it
-    const stats = { systems: 0, cells: 0, tips: 0, gripping: 0, harvested: 0, hm: 0, died: 0, cuts: 0, regrown: 0, waiting: 0, relinks: 0, steps: 0, farms: 0, watered: 0, drunk: 0, metered: 0, water: 0, gated: 0, hmIn: 0, waterIn: 0, spilled: 0, put: 0, lost: 0 };
+    const stats = { systems: 0, cells: 0, tips: 0, gripping: 0, harvested: 0, hm: 0, died: 0, cuts: 0, regrown: 0, waiting: 0, relinks: 0, steps: 0, farms: 0, watered: 0, drunk: 0, metered: 0, water: 0, gated: 0, hmIn: 0, waterIn: 0, spilled: 0, put: 0, lost: 0, faded: 0 };
     let gen = 0;
     // Item 15 (the user's, 2026-12-10: roots, pipes and highways one system, run by conductivity):
     // under PW.PIPE_WAVE a root is a conductor - an ore root's cells carry HM, a water root's water -
@@ -221,7 +221,7 @@
     const boreLost = (sys, i) => { const k = sys.run.stepAt.get(i); return k === undefined || PW.conduit.cutStep(world, sys.run, k); };
     function unlay(sys, i) {
       const k = sys.run.stepAt.get(i);
-      if (k === undefined) return;
+      if (k === undefined) return [];
       const x = i % W, y = (i / W) | 0;
       // (a bore lost but its lane left - its cell filled, not its own any more: the lane off here, and the
       // conductor told, as removeStep tells it of what it takes)
@@ -231,6 +231,7 @@
       sys.body.delete(i);
       for (const c of gone) sys.under.delete(c);
       if (lane && !gone.includes(i) && wave()) PW.conduct.dirty(world, conductKind(sys), [i]);
+      return gone;
     }
     function runFor(sys) {
       if (!sys.run) { sys.run = PW.conduit.run({ kind: conductKind(sys), side: sys.side, width: 1 }); sys.body = new Set(); sys.under = new Map(); }
@@ -405,7 +406,16 @@
         onStep: (t, s) => advanceTip(sys, t, s),
         refused: (t, s) => refuseTip(sys, t, s),
         ok: (i) => !boreLost(sys, i),
-        unstamp: (i, why) => { if (cellSys.get(i) === sys) cellSys.delete(i); unlay(sys, i); stats[why === 'died' ? 'died' : 'lost'] += 1; },
+        unstamp: (i, why) => {
+          if (cellSys.get(i) === sys) cellSys.delete(i);
+          const gone = unlay(sys, i);
+          // (faded - unused, the user's 12-12: its cells given back to the ground as the ground round them
+          // is, no scar - WGM's natural fill, PW.conduit.naturalFill, where it is in)
+          if (why === 'faded' && gone.length && PW.conduit.naturalFill) PW.conduit.naturalFill(world, gone);
+          stats[why === 'died' ? 'died' : why === 'faded' ? 'faded' : 'lost'] += 1;
+        },
+        kept: () => keptOf(sys),
+        near: (i) => servedNear(sys, i),
         rooted: () => (sys.tee !== undefined ? teeRooted(sys) : rootedOf(sys, world.tick || 0)),
         origin: () => [sys.ox, sys.oy],
         onCut: (reached) => cutTips(sys, reached),
@@ -421,6 +431,30 @@
           if ((world.tick || 0) % LIFE_EVERY === 0) life(sys);
         },
       });
+    }
+    // (what of a tendril stands, unused roots fading - see pw-grower's fade: its live tips, growing or
+    // gripping; its tee; where what it took and has not yet put in goes in; a step holding cargo)
+    function keptOf(sys) {
+      const out = [];
+      for (const t of sys.tips) if (!t.done) out.push(t.y * W + t.x);
+      if (sys.tee !== undefined) out.push(sys.tee);
+      if (sys.owed.length && sys.lastAt !== undefined) out.push(sys.lastAt);
+      const s = world.conduct;
+      if (s && s.occ && s.occ.size) for (const i of s.occ.keys()) if (sys.cells.has(i)) out.push(i);
+      return out;
+    }
+    // (step i lies by what it serves, still to be had: within NEAR of an ore body with ore left - by the
+    // generator's record of it, not the ore standing as casing about its bores - or, a farm's, a lake's
+    // water)
+    const NEAR = sci(16);
+    function servedNear(sys, i) {
+      const x = i % W, y = (i / W) | 0;
+      if (sys.kind === 'water') return !!waterNear(x, y, NEAR);
+      for (const n of nodes()) {
+        if (!n.box || leftOf(n) <= 0) continue;
+        if (x >= n.box.x0 - NEAR && x <= n.box.x1 + NEAR && y >= n.box.y0 - NEAR && y <= n.box.y1 + NEAR) return true;
+      }
+      return false;
     }
     // (a teed tendril joins its node through its tee: the tee step, while it stands - its core's place read
     // again as the core moves; the tee lost, all of it let go, and the next sprout asks for a tee again)
