@@ -465,7 +465,7 @@
     // something new on the world adds its key here. (Named stores, one by one: a keyed loop would
     // turn the world into a slow dictionary.)
     world.air = world.bankTakeUp = world.barricades = world.bendTick = world.bends = world.blastLog = world.boreBits = world.bores = undefined;
-    world.bridgeWorks = world.buildSpeed = world.buildings = world.bunkers = world.capitalGrowth = world.caveBases = undefined;
+    world.backGrid = world.bridgeWorks = world.buildSpeed = world.buildings = world.bunkers = world.capitalGrowth = world.caveBases = undefined;
     world.clearing = world.colorAt = world.conduct = world.cores = world.craterSize = world.craterX = world.decoHits = world.defence = undefined;
     world.defenceIssues = world.districts = world.effects = world.emitBubble = world.explosionPhase = world.fallZones = world.fireByOwner = undefined;
     world.flora = world.floraDirty = world.floraFooting = world.floraIndex = world.floraLost = world.floraUnveiling = undefined;

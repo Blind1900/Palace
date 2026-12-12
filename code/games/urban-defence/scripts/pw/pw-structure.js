@@ -130,7 +130,7 @@
       if (!push || groundAt(push > 0 ? xr + 1 : xl - 1, y)) return 0;
       return push * frame / (xr - xl + 1);
     }
-    const groundAt = (x, y) => x < 1 || x >= W - 1 || (PW.mat.terrain[mat[y * W + x] & ID_MASK] === 1 && phase[mat[y * W + x] & ID_MASK] === PW.PHASE.SOLID);
+    const groundAt = (x, y) => x < 1 || x >= W - 1 || (PW.mat.terrain[mat[y * W + x] & ID_MASK] === 1 && phase[mat[y * W + x] & ID_MASK] === PW.PHASE.SOLID) || groundUnder(y * W + x);
     // (the head of water at (x, y) pushing the way `dir`, 0 out of the water: the deepest it stands
     // in that row out from there, as far as FACE_REACH)
     // (the rows are looked at going down: how high each column's water reaches, kept from the row
@@ -156,7 +156,19 @@
       frameOf[id] = isStructure(id) ? 1 : 0;
       holds[id] = phase[id] === PW.PHASE.SOLID && (groundMat[id] === 1 || structural[id] === 1) ? 1 : 0;
     }
-    const building = (id) => (world.buildings || [])[id - 1] || null;
+    // THREE LAYERS (the user's, 12-11; PS's half): a structure made for the BACK grid (PW.layers' - a
+    // world-shaped grid over the world by delegation) judges only the buildings stamped in it (its
+    // held), and stands them on what is solid in the MIDDLE - the world under it: its ground, a road, a
+    // line's casing, anything solid that holds a frame up and is no building's - a frame cell beside it
+    // there is held (the plan's cross-grid support; s7's tower had 7 cells resting on the bundle and the
+    // street, not the ground). The world's own structure leaves those buildings to the back's. (Off,
+    // with no back grid: every building, as before)
+    const under = world.isBackGrid ? Object.getPrototypeOf(world) : null;
+    if (under && !Object.prototype.hasOwnProperty.call(world, 'held')) world.held = new Set();
+    if (under && !Object.prototype.hasOwnProperty.call(world, 'clearing')) world.clearing = undefined;   // (its own clearing state, not the world's by delegation)
+    const mine = (b) => !!b && (under ? world.held.has(b.id) : !(world.backGrid && world.backGrid.held && world.backGrid.held.has(b.id)));
+    const groundUnder = (i) => { if (!under || holds[under.mat[i] & ID_MASK] !== 1) return false; const o = PW.getOwner(under, i % W, (i / W) | 0); return !(o > 0 && o < 50000); };
+    const building = (id) => { const b = (world.buildings || [])[id - 1] || null; return mine(b) ? b : null; };
     const size = 1 << CHUNK_SHIFT;
 
     // ---- What a building is made of, now -----------------------------------------------------------
@@ -331,7 +343,7 @@
       if (tick % 15 === 0 && all.length) {
         for (let k = 0; k < all.length; k += 1) {
           const b = all[(sweepAt + k) % all.length];
-          if (b.health === undefined || b.health >= 1 || due.has(b.id) || tick - (last.get(b.id) ?? -1e9) < 60) continue;
+          if (!mine(b) || b.health === undefined || b.health >= 1 || due.has(b.id) || tick - (last.get(b.id) ?? -1e9) < 60) continue;
           notify(b.id);
           sweepAt = (sweepAt + k + 1) % all.length;
           break;
@@ -340,7 +352,7 @@
       // (N151: each raised base printed as built, the first ticks it is looked after - see baseCheck)
       for (let n = 0; printAt < all.length && n < BASE_PRINTS; printAt += 1) {
         const b = all[printAt];
-        if (!b || b.basePrint !== undefined) continue;
+        if (!b || !mine(b) || b.basePrint !== undefined) continue;
         if (!raised(b)) { if (b.body && b.canvas) b.basePrint = null; continue; }
         b.basePrint = printOf(b);
         n += 1;
@@ -402,7 +414,7 @@
       const support = (j, i) => {
         if (cls[j] & FRAME) return false;
         const id = mat[i] & ID_MASK;
-        return holds[id] === 1 && grounded(i) && !(id === M.CORE && openCoreAt(b, i % W, (i / W) | 0));
+        return (holds[id] === 1 && grounded(i) && !(id === M.CORE && openCoreAt(b, i % W, (i / W) | 0))) || groundUnder(i);
       };
       // The main base's armoured block floats over its pit, held up by its core's field for as
       // long as the core lives.
@@ -460,14 +472,14 @@
     const owned = (i) => { const o = PW.getOwner(world, i % W, (i / W) | 0); return o > 0 && o < 50000; };
     function grounded(i0) {
       const id0 = mat[i0] & ID_MASK;
-      if (id0 === M.CORE || (groundMat[id0] === 1 && !owned(i0))) return true;
+      if (id0 === M.CORE || (groundMat[id0] === 1 && !owned(i0)) || groundUnder(i0)) return true;
       const known = groundedOf.get(i0);
       if (known !== undefined) return known;
       const seen = new Set([i0]), stack = [i0];
       let found = false;
       while (stack.length) {
         const i = stack.pop(), id = mat[i] & ID_MASK;
-        if (id === M.CORE || (groundMat[id] === 1 && !owned(i))) { found = true; break; }
+        if (id === M.CORE || (groundMat[id] === 1 && !owned(i)) || groundUnder(i)) { found = true; break; }
         const k = groundedOf.get(i);
         if (k !== undefined) { found = k; break; }
         if (seen.size > GROUND_SEARCH) { found = true; break; }
@@ -1064,6 +1076,7 @@
       let soon = CLEAR_LOOK / 2, n = 0;
       for (; n < all.length && soon > 0; n += 1) {
         const b = all[(soonAt + n) % all.length];
+        if (!mine(b)) continue;
         if (b && b.clear && b.clear.phase !== 'carry' && clearing.has(b.id)) {
           if (!finished(b)) { b.clear = null; continue; }
           const u = lookOver(b, b.clear, soon); soon -= u; look -= u;
@@ -1082,6 +1095,7 @@
       for (let n = 0; n < all.length && look > 0; n += 1) {
         if (clearAt % all.length === 0) { stats.clearRound = tick - (stats.clearRoundAt ?? tick); stats.clearRoundAt = tick; }
         const b = all[clearAt % all.length];
+        if (!mine(b)) { clearAt += 1; continue; }
         if (!finished(b)) { if (b) b.clear = null; clearAt += 1; continue; }
         let c = b.clear;
         if (!c || c.canvas !== b.canvas || (c.phase === 'carry' && tick - c.at > CLEAR_AGAIN && !(world.clearing && world.clearing.has(b.id)))) c = b.clear = startClear(b);

@@ -1,0 +1,50 @@
+// Three layers (the user's, 12-11), PS's half, stage 1: pw-structure on the BACK grid (PW.layers' - a
+// world-shaped grid over the world by delegation). Run with --params=seed=N&det=1.
+// 1. a tower stamped into the back grid with the buildings it rests on - no ground copied with them -
+//    stands as it does in the world: every cell the world holds up held, by the MIDDLE's solid under it
+//    (the cross-grid support);
+// 2. the back's structure judges only the buildings it holds: stepped 300 times beside every other
+//    building of the world (their records shared by delegation), it changes none of theirs;
+// 3. the world's structure leaves a held building to the back's: told it was struck, it takes no note.
+const { world } = pwApp;
+const checks = [];
+const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
+if (!PW.layers || !PW.createStructure) { check(false, `PW.layers and pw-structure are in (${!!PW.layers}, ${!!PW.createStructure})`); return { checks }; }
+pwApp.stepWorld(60 * 90);
+let b = null, best = 0;
+for (const q of world.buildings || []) { if (!q || !q.body || q.ruined || q.underConstruction) continue; const h = q.body.bottom - q.body.top; if (h > best) { best = h; b = q; } }
+check(!!b, `a standing building to stamp (${b ? `#${b.id} ${b.type}, ${best} rows` : 'none'})`);
+if (!b) return { checks };
+const back = PW.layers.createBackGrid(world);
+const sBack = PW.createStructure(back, { spawn() {} });
+const copy = PW.layers.copyBuilding(world, back, b.id, 0);
+back.held.add(b.id);
+// (and every building it rests on - a town's plate, a neighbour it leans on: in the three layers all of
+// them live in the back grid; s7's tower stands partly on its plate, #1)
+const W = world.width, others = new Set();
+for (let x = copy.x0 - 1; x <= copy.x1 + 1; x += 1) for (let y = copy.yTop - 1; y <= copy.yBot + 1; y += 1) {
+  if (PW.getOwner(back, x, y) !== b.id) continue;
+  for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1]]) { const o = PW.getOwner(world, x + dx, y + dy); if (o > 0 && o < 50000 && o !== b.id) others.add(o); }
+}
+for (const o of others) { PW.layers.copyBuilding(world, back, o, 0); back.held.add(o); }
+PW.layers.notePopulated(back);
+world.backGrid = back;
+// 1. (against the world's own judgement of the same building: every cell the world holds up, the back
+// grid holds up, and no more comes loose than the world itself leaves unheld - s7's tower has 5 cells
+// the world holds up by nothing either, 90 s in)
+const rw = world.structure.analyse(b);
+const r = sBack.analyse(b);
+check(r && rw && r.frame > 0 && r.anchored >= rw.anchored && r.detached <= Math.max(rw.detached, rw.frame - rw.anchored),
+  `1. stamped into the back grid with what it rests on (${copy.cells} cells, and ${others.size} building(s) under it: ${[...others].join(', ')}), no ground with them, the tower stands on the middle's ground: ${r ? `${r.anchored} of ${r.frame} frame cells anchored, ${r.detached} detached` : 'no report'} - the world holds ${rw ? `${rw.anchored} of ${rw.frame}` : '?'}`);
+// 2.
+const snap = () => (world.buildings || []).filter((q) => q && q !== b && !others.has(q.id)).map((q) => `${q.id}:${q.health}:${!!q.ruined}:${q.collapses || 0}`).join('|');
+const before = snap();
+for (let t = 0; t < 300; t += 1) sBack.step(1.5);
+const after = snap();
+check(before === after, `2. the back's structure judges only what it holds: 300 steps beside ${(world.buildings || []).length - 1} other buildings, none of theirs changed (${before === after})`);
+// 3.
+const struck0 = b.struckAt;
+world.structure.urgent(b.id);
+check(b.struckAt === struck0, `3. the world's structure leaves the held building to the back's: told it was struck, it takes no note (struckAt ${struck0} -> ${b.struckAt})`);
+world.backGrid = undefined;
+return { checks };
