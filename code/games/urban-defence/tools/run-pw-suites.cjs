@@ -30,6 +30,7 @@ const SUITES = [
   { name: 'pw-layers-structure', params: 'det=1' },   // three layers, stage 1 (PS): structure on the back grid, cross-grid support, one-grid judgement
   { name: 'pw-layers-air-column', params: 'det=1' },   // three layers (PS): the lift's air column - smoke out, sand up, stone down, choke, breach, fade
   { name: 'pw-layers-inside', params: 'det=1' },       // three layers (PS): a man inside moves on the back grid; walls bar him; holes let him out; room fire burns him alone
+  { name: 'pw-layers-street', params: 'det=1' },       // three layers (PS): a street man passes every built thing in the middle; ground, FOUNDATION, plates and enemy barricades hold
   // (pw-collapse studies the wreck itself: its beds stay where they were - N87's re-founding
   // packs the heap into the new footing, and pw-refound tests that)
   { name: 'pw-fire', alone: true, params: 'det=1' }, { name: 'pw-collapse', alone: true, params: 'det=1&flags=REFOUND_BEDS:0' },
