@@ -200,7 +200,7 @@
     // across the re-routed trunk, shut the water lane at 1527-1528 - the left side's water was cut for
     // good, 146 in minutes 10-20 against ~4400)
     function dropOldRiser(line, old, now) {
-      if (!old || (now && now.x === old.x && now.fedFrom === old.fedFrom)) return 0;
+      if (!PW.CONDUIT || !old || (now && now.x === old.x && now.fedFrom === old.fedFrom)) return 0;   // (behind the switch with the batch)
       const feederAt = (q, x, y) => q.fedFrom !== undefined && x >= Math.min(q.fedFrom, q.x) - HALF - 1 && x <= Math.max(q.fedFrom, q.x) + HALF + 1 && Math.abs(y - q.anchorY) <= HALF + 1;
       // (the old one's reach: its body, flanges, T-piece and valve hardware, and its feeder)
       const inBox = (q, x, y) => (Math.abs(x - q.x) <= 8 && y >= Math.min(q.tTop ?? q.y0, q.y0) - 2 && y <= Math.max(q.tBot ?? q.y1, q.y1) + 2) || feederAt(q, x, y);
