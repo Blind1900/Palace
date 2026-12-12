@@ -957,6 +957,9 @@
         if ((PW.get(g, x, y) & ID_MASK) === M.CORE && !PW.getOwner(g, x, y)) PW.setOwner(g, x, y, b.id);
       }
       core.breach = 0;
+      // (one-core, PS's scaled opening: a reseal starts the vault's ledger over - the rounds'
+      // carried fraction and the blasts' counted openings both clear with the new lid)
+      core.opens = 0; core.chipped = 0;
     }
     // Every half second, standing buildings' vaults are looked over (a ruin's cores are expose()'s).
     function breachWatch() {

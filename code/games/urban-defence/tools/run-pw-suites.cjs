@@ -46,6 +46,8 @@ const SUITES = [
   { name: 'pw-growth-churn', params: 'det=1&flags=BACK_GRID:1' },   // the growth engine (12-13, item 13): a placed lot never moves, no re-seat take-ups, towns still grow   // the user's 12-12: a town's plates connect - every plate edge walkable from the streets
   { name: 'pw-conduit-ends', params: 'det=1' },   // the user's 12-12 item 1: no conduit end dangles in open air - every end meets a node, a bed, its ground or another conduit
   { name: 'pw-layer-rules', params: 'det=1&flags=BACK_GRID:1' },   // the user's 12-12 layer rules per type: defences front, military/pop/farmhouse back, crops middle
+  { name: 'pw-cores-group', params: 'det=1' },   // one core per building (PS): a core as tough as its old group - scaled rounds/grenades, noBreach death blasts
+  { name: 'pw-roots-tap', params: 'det=1' },   // the user's 12-12 item 1 (PS half): with b.rootPort the root's origin meets the tap's foot and the junction hop is dropped
   // (pw-collapse studies the wreck itself: its beds stay where they were - N87's re-founding
   // packs the heap into the new footing, and pw-refound tests that)
   { name: 'pw-fire', alone: true, params: 'det=1' }, { name: 'pw-collapse', alone: true, params: 'det=1&flags=REFOUND_BEDS:0' },
