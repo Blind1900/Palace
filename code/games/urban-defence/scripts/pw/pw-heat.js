@@ -867,11 +867,15 @@
       const r = f.g.rooms[i], x0 = b.ox + r.bx0, x1 = b.ox + r.bx1, y0 = b.oy + r.by0, y1 = b.oy + r.by1 + 1;
       const dose = DT;
       const at = (u, x, y) => { const lx = Math.round(x) - b.ox, ly = Math.round(y) - b.oy; return lx >= 0 && ly >= 0 && lx < f.g.w && ly < f.g.h && f.g.map[ly * f.g.w + lx] === r.id; };
-      for (const t of world.troops || []) if (!t.dead && t.x >= x0 && t.x <= x1 + 1 && t.y >= y0 && t.y <= y1 && at(t, t.x, t.y - 1) && PW.troops && PW.troops.hurt) PW.troops.hurt(world, t, R.HURT_MAN * dose, 'fire');
-      for (const m of world.mechs || []) if (!m.dead && m.x >= x0 && m.x <= x1 && m.y >= y0 && m.y <= y1 && at(m, m.x, m.y - 1) && PW.mechs && PW.mechs.hurt) PW.mechs.hurt(world, m, R.HURT_MECH * dose, 'fire');
-      for (const t of world.tanks || []) if (!t.dead && t.x >= x0 && t.x <= x1 && t.y >= y0 && t.y <= y1 && at(t, t.x, t.y - 1) && PW.tanks && PW.tanks.hurt) PW.tanks.hurt(world, t, R.HURT_TANK * dose, 'fire');
+      // (THREE LAYERS: a room behind the street burns the men inside its building only - t.inside - and
+      // tells only them to get out; one passing in front of it in the street is not in it, nor a
+      // vehicle - see PW.troops' inside)
+      const behind = world.isBackGrid === true;
+      for (const t of world.troops || []) if (!t.dead && (!behind || t.inside === b.id) && t.x >= x0 && t.x <= x1 + 1 && t.y >= y0 && t.y <= y1 && at(t, t.x, t.y - 1) && PW.troops && PW.troops.hurt) PW.troops.hurt(world, t, R.HURT_MAN * dose, 'fire');
+      if (!behind) for (const m of world.mechs || []) if (!m.dead && m.x >= x0 && m.x <= x1 && m.y >= y0 && m.y <= y1 && at(m, m.x, m.y - 1) && PW.mechs && PW.mechs.hurt) PW.mechs.hurt(world, m, R.HURT_MECH * dose, 'fire');
+      if (!behind) for (const t of world.tanks || []) if (!t.dead && t.x >= x0 && t.x <= x1 && t.y >= y0 && t.y <= y1 && at(t, t.x, t.y - 1) && PW.tanks && PW.tanks.hurt) PW.tanks.hurt(world, t, R.HURT_TANK * dose, 'fire');
       // (and the men are told to get out, those by it not to walk in - see PW.troops' dodgeFall)
-      if (PW.troops && PW.troops.warnZone && (tick - f.t[i]) % 30 < EVERY) PW.troops.warnZone(world, `fire ${b.id}:${i}`, { x0: x0 - 1, x1: x1 + 1, y0, y1 }, 60);
+      if (PW.troops && PW.troops.warnZone && (tick - f.t[i]) % 30 < EVERY) PW.troops.warnZone(world, `fire ${b.id}:${i}`, behind ? { x0: x0 - 1, x1: x1 + 1, y0, y1, inside: b.id } : { x0: x0 - 1, x1: x1 + 1, y0, y1 }, 60);
     }
     // (burnt out: its walls and what was in it blackened - its back wall's paint)
     function charRoom(b, f, i) {

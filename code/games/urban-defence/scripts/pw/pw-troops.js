@@ -92,7 +92,7 @@
   const DAMAGE = { bullet: 34, ap: 200, he: 160, cannon: 90, missile: 200 };   // of its 100, by what strikes it
 
   const G = () => PW.GRAVITY || sc(260);
-  const stats = { created: 0, killed: 0, buried: 0, dugOut: 0, thrown: 0, fired: 0, hurtFalling: 0 };
+  const stats = { created: 0, killed: 0, buried: 0, dugOut: 0, thrown: 0, fired: 0, hurtFalling: 0, steppedOut: 0 };
   let current = null, seq = 0;
 
   // ---- The cells ---------------------------------------------------------------------------------
@@ -112,8 +112,21 @@
     return false;
   }
   const spansAt = (world, x) => (passing && PW.tanks && PW.tanks.gatesOf ? PW.tanks.gatesOf(world).get(x) : null);
+  // THREE LAYERS (the user's, 12-11; plan R2a): a man INSIDE a building - t.inside, its id: in by its
+  // lift, out by it or a hole blown in its wall - moves on the back grid's cells, the building's: its
+  // walls and slabs bar him, and under its ground floor the middle's ground, rubble lying there too;
+  // no water reaches him in there (`inside`: the back grid, the man moving's - set for each man in
+  // the step, as `passing` is)
+  let inside = null;
+  const blocksIn = (g, x, y) => {
+    const i = y * g.width + x, id = g.mat[i] & ID_MASK;
+    if (phase[id] >= POWDER && !passable[id] && id !== M.PLATFORM) return true;
+    const u = Object.getPrototypeOf(g).mat[i] & ID_MASK;
+    return phase[u] >= POWDER && PW.mat.terrain[u] === 1 && !passable[u];
+  };
   const blocks = (world, x, y) => {
     if (x < 0 || y < 0 || x >= world.width || y >= world.height) return true;
+    if (inside !== null) return blocksIn(inside, x, y);
     const m = world.mat[y * world.width + x], id = m & ID_MASK;
     if (!(phase[id] >= POWDER && !passable[id] && id !== M.PLATFORM)) return false;
     return !(passing && ownWay(world, x, y, m, spansAt(world, x)));
@@ -132,9 +145,9 @@
     }
     return false;
   }
-  const isWater = (world, x, y) => x >= 0 && y >= 0 && x < world.width && y < world.height && (world.mat[y * world.width + x] & ID_MASK) === M.WATER;
-  const isPlatform = (world, x, y) => x >= 0 && y >= 0 && x < world.width && y < world.height && (world.mat[y * world.width + x] & ID_MASK) === M.PLATFORM;
-  const ladderAt = (world, x, y) => (PW.getFlags(world, x, y) & PW.FLAG.LADDER) !== 0;
+  const isWater = (world, x, y) => inside === null && x >= 0 && y >= 0 && x < world.width && y < world.height && (world.mat[y * world.width + x] & ID_MASK) === M.WATER;
+  const isPlatform = (world, x, y) => { const g = inside || world; return x >= 0 && y >= 0 && x < g.width && y < g.height && (g.mat[y * g.width + x] & ID_MASK) === M.PLATFORM; };
+  const ladderAt = (world, x, y) => (PW.getFlags(inside || world, x, y) & PW.FLAG.LADDER) !== 0;
   // (its body at x, its feet on row y, h tall: clear of what bars it - lying, half PRONE_HALF, its body
   // along the ground either side of its middle too, over a bump of PRONE_BUMP)
   function clear(world, x, y, h, half = HALF) {
@@ -173,7 +186,7 @@
     const x = spec.x, gy = spec.y ?? groundUnder(world, Math.round(x), 0), U = UNITS[spec.unit] || UNITS.trooper;
     const t = { kind: 'trooper', unit: UNITS[spec.unit] ? spec.unit : 'trooper', look: U.look, x, y: gy, vx: 0, vy: 0, facing: spec.facing || 1, side: spec.side || null, style: spec.style || '',
       hp: HP, dead: false, deadFor: 0, onGround: true, crouch: false, prone: false, proneT: 0, proneTo: null, turnT: 0, climbing: false, dropping: false, swim: false, wet: 0, deep: 0, flow: 0,
-      breath: BREATH, buried: false, digDir: 0, digT: 0, walk: 0, wantUp: 0, travel: 0, lift: 0,
+      breath: BREATH, buried: false, digDir: 0, digT: 0, walk: 0, wantUp: 0, travel: 0, lift: 0, inside: spec.inside || 0,
       mag: MAG, ammo: MAG * 4, reload: 0, cooldown: 0, grenades: U.grenades, drill: U.drill, slot: U.drill ? 'drill' : 'rifle', drilling: null, drillT: 0,
       post: spec.post || (spec.unit === 'guard' ? { x, y: gy } : null), working: null,
       // (its orders - see PW.units: a guard holds its post, firing at what comes into its sights)
@@ -218,15 +231,27 @@
   // (any zone said to be coming down - a tree a tank is about to knock over, see pw-tank's treeHold:
   // `by` names it, `z` is where it comes down)
   function warnZone(world, by, z, ticks = FALL_SAY) {
+    if (world.isBackGrid === true) world = Object.getPrototypeOf(world);   // (said from behind the street: the world's)
     const zones = world.fallZones || (world.fallZones = []), until = (world.tick || 0) + ticks;
     const q = zones.find((o) => o.by === by);
     if (q) { Object.assign(q, z); q.until = Math.max(q.until, until); } else zones.push({ by, until, ...z });
+  }
+  // THREE LAYERS: a man inside a building (t.inside) who has walked out of it - by a hole blown in its
+  // wall, into a cell of the back grid no building owns with no wall behind it - or whose building is
+  // gone (fallen, no longer behind the street) is out in the middle again, where he stands or falls
+  function stepOut(world, g, t) {
+    const b = (world.buildings || [])[t.inside - 1];
+    const x = Math.floor(t.x), y = t.y - (heightOf(t) >> 1);
+    if (!b || b.id !== t.inside || b.ruined || !(g.held && g.held.has(b.id))
+      || (PW.getOwner(g, x, y) === 0 && !PW.getLayer(g, 'back', x, y))) { t.inside = 0; t.onGround = false; stats.steppedOut += 1; }
   }
   function dodgeFall(world, t) {
     const zones = world.fallZones;
     if (!zones || !zones.length || t === held || t.climbing || t.drilling) { t.dodging = false; return; }
     const now = world.tick || 0;
     for (const z of zones) {
+      // (a zone inside a building - a room on fire behind the street - is its men's only)
+      if (z.inside && t.inside !== z.inside) continue;
       if (z.until < now || t.y < z.y0 || t.y > z.y1) continue;
       // (in it: out past its nearer end - lying, up on its feet first; getting down, up again. A zone
       // only to keep out of - a tree's: its tank waits for the men in it to walk on out - is not fled
@@ -1212,7 +1237,11 @@
     if (list && list.length) {
       current = world;
       for (const t of list) {
-        passing = t.side || null; stepOne(world, t, dt);
+        passing = t.side || null;
+        inside = t.inside && world.backGrid ? world.backGrid : null;
+        stepOne(world, t, dt);
+        if (inside !== null) stepOut(world, inside, t);
+        inside = null;
         // (the crosshair's bloom settles and its flash fades - see the mouse aim in pw-app)
         if (t.bloom) t.bloom = Math.max(0, t.bloom - dt * 0.9);
         if (t.flash) t.flash = Math.max(0, t.flash - dt * 6);
