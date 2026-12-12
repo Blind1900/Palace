@@ -768,6 +768,13 @@
   // the three-layers flag is on; the canvas records c.spine for the stamp and the ducts.
   function spine(c, style, cx, yTop, ground, hw) {
     const P = STYLES[style];
+    // The lift stands RIGHT OVER the building's MAIN CORE (the user, 12-12): with exactly one
+    // vaulted core on the canvas by now, the shaft centres on it and the emitter sits on its
+    // lid. More cores than one is the one-core batch's business - the caller's cx stands and
+    // the pw-spine-core suite flags the building.
+    const mains = (c.cores || []).filter((k) => k.vault);
+    const main = mains.length === 1 ? mains[0] : null;
+    if (main) cx = main.x;
     const HW = hw || 12;                            // half-width of the interior, drawn cells (narrow for a mast)
     const x0 = cx - HW, x1 = cx + HW - 1;
     const CYAN = [120, 226, 248], CYAN_DK = [58, 111, 128], SHAFT_BACK = {
@@ -799,8 +806,9 @@
       for (let y = yTop; y < ground; y += 3) { back(c, x0, y, [51, 70, 90]); back(c, x1, y, [51, 70, 90]); }   // (mullions)
       for (let y = yTop; y < ground; y += 1) back(c, cx + 3, y, [136, 153, 170]);   // (the cable)
     }
-    // the EMITTER: the lit vent on the core's lid - the same in every style
-    const ey = ground - 2;
+    // the EMITTER: the lit vent on the core's lid - the same in every style (with the main
+    // core found, literally its lid; otherwise the rows over the street floor as before)
+    const ey = (main ? main.vault.lid : ground) - 2;
     for (let x = x0; x <= x1; x += 1) {
       solid(c, x, ey, M.STEEL, CYAN, ROLE.DEVICE);
       solid(c, x, ey + 1, M.STEEL, CYAN_DK, ROLE.DEVICE);
