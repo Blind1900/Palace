@@ -19,20 +19,10 @@ for (const b of tapped) {
     if (PW.getOwner(world, P.x + dx3, P.y + dy3) >= 63000 && PW.laneAt(world, P.x + dx3, P.y + dy3)) { met = true; break; }   // (a root BORE among P's 8 neighbours - what the conductor joins, PS's rule)
   }
   if (met && isCapital) meetOk += 1;
-  // 4-connected walk over lane cells from P; joined when we stand in a line's riser column
-  const seen = new Set([P.y * W + P.x]); const q = [[P.x, P.y]];
-  let hit = false;
-  while (q.length && seen.size < 4000 && !hit) {
-    const [x, y] = q.pop();
-    for (const [dx2, dy2] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const nx = x + dx2, ny = y + dy2, i = ny * W + nx;
-      if (seen.has(i) || !PW.laneAt(world, nx, ny)) continue;
-      if (PW.getOwner(world, nx, ny) >= 63000) continue;   // (a ROOT's own lane: the walk stays on the tap and the line - PS's note)
-      seen.add(i); q.push([nx, ny]);
-      const o = PW.getOwner(world, nx, ny);
-      if (o >= 60000 && o < 63000) hit = true;   // (a line's own cell: the riser)
-    }
-  }
+  // JOINED means the conductor itself says so: P is in the hm field (the trunk's takers
+  // reach it through the tap and its crossing junctions) - the tap's real contract, not a
+  // cell-adjacency walk that cannot see a junction span bridge a crossing.
+  const hit = !!(PW.conduct && PW.conduct.conducts && PW.conduct.conducts(world, P.y * W + P.x, 'hm'));
   if (hit) joined += 1;
 }
 checks.push(`${laneOk >= Math.ceil(tapped.length * 0.85) ? 'PASS' : 'FAIL'} every P is a live hm lane cell (${laneOk}/${tapped.length})`);
