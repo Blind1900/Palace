@@ -54,5 +54,44 @@ else {
     t.dead = true; t.deadFor = 1e9;
   }
 }
+// 3-4. (vehicles - v1's Q6: a tank and a mech, another side's, driven and walked at a building standing
+// in the middle - a tower of the town, ground level before it: with the rule on they go through it and
+// it is not touched - no ramming; the rule off, a tank rams it)
+if (PW.tanks && PW.mechs) {
+  const cellsOf = (q) => { let n = 0; for (let x = q.body.left - 2; x <= q.body.right + 2; x += 1) for (let y = q.body.top; y <= (q.ground ?? q.body.bottom); y += 1) if (PW.getOwner(world, x, y) === q.id && PW.mat.phase[world.mat[y * W + x] & 63] === PW.PHASE.SOLID) n += 1; return n; };
+  let v = null;
+  for (const q of world.buildings || []) {
+    if (!q || !q.body || q.ruined || q.underConstruction || q.plate || q === b || q.body.bottom - q.body.top < sci(40)) continue;
+    const gx = q.body.left - sci(90), g0 = world.groundTop[gx], g1 = world.groundTop[q.body.left - sci(10)];
+    if (gx < 10 || Math.abs(g0 - g1) > sci(12)) continue;
+    v = q; break;
+  }
+  if (!v) check(true, '3. (no building with level ground before it for a tank)');
+  else {
+    const mid = (v.body.left + v.body.right) / 2, vside = v.faction || v.side, foe = vside === 'east' ? 'west' : 'east';
+    const remove = (list, u) => { const k = list.indexOf(u); if (k >= 0) list.splice(k, 1); };
+    // (the rule on: a tank, then a mech)
+    PW.BUILT_PASS = true;
+    const c0 = cellsOf(v);
+    const tank = PW.tanks.create(world, { style: 'modern', side: foe, x: v.body.left - sci(90), facing: 1 });
+    PW.tanks.drive(tank, 1);
+    let tMax = tank.x; for (let k = 0; k < 60 * 10 && tank.x < v.body.right + sci(10); k += 1) { pwApp.stepWorld(1); tMax = Math.max(tMax, tank.x); }
+    const c1 = cellsOf(v); remove(world.tanks, tank);
+    const mech = PW.mechs.create(world, { x: v.body.left - sci(60), side: foe, style: 'modern', facing: 1 });
+    PW.mechs.walk(mech, 1);
+    let mMax = mech.x; for (let k = 0; k < 60 * 10 && mech.x < v.body.right + sci(10); k += 1) { pwApp.stepWorld(1); mMax = Math.max(mMax, mech.x); }
+    const c2 = cellsOf(v); remove(world.mechs, mech);
+    // (the rule off: a tank rams it)
+    PW.BUILT_PASS = false;
+    const tank2 = PW.tanks.create(world, { style: 'modern', side: foe, x: v.body.left - sci(90), facing: 1 });
+    PW.tanks.drive(tank2, 1);
+    for (let k = 0; k < 60 * 6; k += 1) pwApp.stepWorld(1);
+    const c3 = cellsOf(v), t2 = tank2.x; remove(world.tanks, tank2);
+    check(tMax > mid && c1 === c0 && (c3 < c2 || t2 < mid),
+      `3. a tank of another side driven at building #${v.id} (${v.type}, ${v.body.left}-${v.body.right}): with the rule on it drives through it - on to column ${tMax.toFixed(0)}, past its middle ${mid.toFixed(0)} - and the building is not touched (${c0} -> ${c1} solid cells); with the rule off it rams it (${c2} -> ${c3} cells, at column ${t2.toFixed(0)})`);
+    check(mMax > mid && c2 === c1,
+      `4. a mech of another side walked at it with the rule on walks through it - on to column ${mMax.toFixed(0)} - and the building is not touched (${c1} -> ${c2} solid cells)`);
+  }
+}
 PW.BUILT_PASS = was;
 return { checks };

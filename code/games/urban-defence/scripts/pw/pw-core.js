@@ -1107,6 +1107,21 @@
   // (a block 16 cells across at k = 1, whole cells - a masonry tile's, the most of a building's debris: what
   // breaks off together goes as chunks, its cells touching - see pw-particles' breakage - so a chunk
   // goes one way whole, not every other cell of it each way, as grains)
+  // THREE LAYERS (plan R2a, the user's Q-R1; v1's Q6 for the vehicles): the buildings behind the street,
+  // a unit in the street - a man, a tank, a mech - passes every BUILT thing left in the middle: a
+  // building's cell (owner 1-49999) - a fence, a railing, a yard's wall, a frame tower, a mount, a stub
+  // of a ruin - is no wall to it, and no floor (no ramming, no roof to stand on). What is ground stays
+  // ground: a town plate's cells (b.plate), a FOUNDATION, and a barricade across a road tunnel (N104 -
+  // its own side's way only, as ever). builtOn: on with PW.BACK_GRID (PW.BUILT_PASS, set, says so on its
+  // own - the labs'); builtPass(world, x, y, m): cell (x, y), holding m, is such a built thing.
+  PW.builtOn = () => (PW.BUILT_PASS ?? PW.BACK_GRID) === true;
+  PW.builtPass = (world, x, y, m) => {
+    const o = getOwner(world, x, y);
+    if (!(o > 0 && o < 50000) || (m & ID_MASK) === M.FOUNDATION) return false;
+    const b = world.buildings && world.buildings[o - 1];
+    if (b && b.plate) return false;
+    return !(world.barricades && world.barricades.length && PW.barricadeAt(world, x, y, m));
+  };
   PW.debrisTo = (g, x, y) => {
     if (!g.isBackGrid || !Object.prototype.hasOwnProperty.call(g, 'particles') || !g.particles) return g.particles;
     const b = PW.sci ? PW.sci(16) : 16;

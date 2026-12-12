@@ -200,10 +200,15 @@
       const a = PW.tanks.gatesOf(world).get(x);
       if (a) for (let k = 0; k < a.length; k += 5) if (a[k + 3] === PIER && a[k + 2] === passing && y >= a[k] && y <= a[k + 1]) return false;
     }
+    // (THREE LAYERS - v1's Q6, plan R2a: the buildings behind the street, it walks through every built
+    // thing left in the middle, any side's, as its men do - see PW.builtPass)
+    if (PW.builtOn() && PW.builtPass(world, x, y, m)) return false;
     return true;
   };
   const PIER = 0;               // (a gate span's kind: a pier's cells - PW.tanks' gatesOf)
-  const isPlatform = (world, x, y) => x >= 0 && y >= 0 && x < world.width && y < world.height && (world.mat[y * world.width + x] & ID_MASK) === M.PLATFORM;
+  // (a building's stairs left in the middle are passed as the rest of it - see blocks)
+  const isPlatform = (world, x, y) => x >= 0 && y >= 0 && x < world.width && y < world.height && (world.mat[y * world.width + x] & ID_MASK) === M.PLATFORM
+    && !(PW.builtOn() && PW.builtPass(world, x, y, world.mat[y * world.width + x]));
   const isWater = (world, x, y) => x >= 0 && y >= 0 && x < world.width && y < world.height && (world.mat[y * world.width + x] & ID_MASK) === M.WATER;
   // (its body at x, its soles on row y: clear of what bars it)
   function clear(world, x, y, h = HEIGHT) {
@@ -963,6 +968,7 @@
         if (a) for (let q = 0; q < a.length; q += 5) if (a[q + 3] === PIER && a[q + 2] === passing) (piers[k] || (piers[k] = [])).push(a[q], a[q + 1]);
       }
     }
+    const built = PW.builtOn();
     const bars = passing && world.barricades ? world.barricades.filter((b) => b.cells && b.cells.length && b.x1 + 2 >= xa && b.x0 - 2 < xa + CW && b.y1 >= ya && b.y0 <= yb) : [];
     // (the rows over everything in it - open from side to side - read as such, not cell by cell: from
     // its body's height over the highest thing in it)
@@ -984,8 +990,10 @@
           const x = xa + k;
           for (const bx of bars) if (x >= bx.x0 - 2 && x <= bx.x1 + 2 && y >= bx.y0 && y <= bx.y1) { b = blocks(world, x, y); break; }
         }
+        // (and a built thing it walks through - see blocks)
+        if (b && built && PW.builtPass(world, xa + k, y, mat[row + k])) b = false;
         if (b) up[k] = 0;
-        else { up[k] += 1; if (id === PLATFORM) flat = k; }
+        else { up[k] += 1; if (id === PLATFORM && !(built && PW.builtPass(world, xa + k, y, mat[row + k]))) flat = k; }
         if (up[k] < HEIGHT) low = k;
         if (k === next) { fit[o] = (low <= k - B ? FITS : 0) | (flat > k - B ? FLOOR : 0); o += H; next += PLAN_STEP; }
       }

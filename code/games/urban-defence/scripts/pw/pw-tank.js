@@ -347,6 +347,11 @@
     // through. Its deck stands over the record's ground, the deepest natural foot under it: taken
     // for a building's own cells, it was a wall to ram to every side)
     if (b && b.plate) return PLAIN;
+    // (THREE LAYERS - v1's Q6, plan R2a, the user's: with the buildings behind the street a tank drives
+    // through every built thing left in the middle, any side's - a fence, a T-wall, a mount, a ruin's
+    // stub: never rammed, never a roof; its foundations ground as ever, under its ground line too - see
+    // PW.builtPass. It shells an enemy's building as any round does)
+    if (b && PW.builtOn() && (m & ID_MASK) !== M.FOUNDATION && y < (b.ground ?? Infinity)) return GHOST;
     // (a base's fence or T-wall - N89, the user's: its own side's it drives through, another's it runs
     // down, wherever round the base it stands)
     if (FENCE && b && (PW.getFlags(world, x, y) & FENCE)) return t && t.side && (b.faction || b.side) === t.side ? GHOST : RAMS;
