@@ -709,6 +709,56 @@
   // walls are secondary. Stamped over the finished body: a 3-wide column rising from the vault's
   // grating to the roof over it, filling the open cells of each storey and leaving every floor,
   // stair, wall and fitting exactly as drawn (the pillar shows in the rooms, behind nothing).
+  // THE FACADES (three layers, stage 5, behind BACK_GRID): the street-facing coat, four paint-only
+  // passes over the standing cells - the refs taken as MOOD (materials, rhythm, colour families),
+  // never traced (the user's Q-F1). Nothing moves a cell; the war grime runs after, on top, as
+  // ever (Q-F2). Driven by c.floors, so a raised gate hall's storeys stay aligned.
+  function facade(c, style) {
+    const P = STYLES[style];
+    if (!c.floors || !c.floors.length) return;
+    const W2 = c.width;
+    const at = (x, y) => y * W2 + x;
+    const storeys = c.floors.length;
+    // per-style band colours
+    const BAND = style === 'gothic' ? tone(P.frame, 1.22) : style === 'asian' ? P.trim : [208, 214, 220];
+    const PLINTH = style === 'gothic' ? tone(P.frame, 0.62) : style === 'asian' ? tone(P.trim, 0.72) : [52, 58, 66];
+    const GLASS_TINT = style === 'gothic' ? [96, 86, 142] : style === 'asian' ? [214, 168, 96] : [128, 176, 204];
+    for (const f of c.floors) {
+      const k = f.storey, x0 = Math.max(1, f.left - S.WALL), x1 = Math.min(W2 - 2, f.right + S.WALL);
+      const fy = f.y;
+      for (let x = x0; x <= x1; x += 1) {
+        // 1. the STRING COURSE / banding: the slab's second row takes the style's band
+        const iB = at(x, fy + 1);
+        if (c.role[iB] === ROLE.SLAB) c.paint[iB] = pack((x * 1) % 9 === 0 ? tone(BAND, 0.88) : BAND);
+        // 4. the PLINTH: the ground storey's lowest three rows of wall and slab go to the base course
+        if (k === 0) for (let r = 1; r <= 3; r += 1) {
+          const iP = at(x, c.ground - r);
+          if (c.role[iP] === ROLE.WALL || c.role[iP] === ROLE.SLAB) c.paint[iP] = pack(r === 3 ? tone(PLINTH, 1.12) : PLINTH);
+        }
+        // 2. WINDOW DISCIPLINE: the glass bands take the style's tint (bakeLights' glow unchanged)
+        for (let y = fy - S.FLOOR + S.SLAB; y < fy; y += 1) {
+          const iG = at(x, y);
+          if (c.role[iG] === ROLE.GLASS) c.paint[iG] = pack(tone(GLASS_TINT, ((x + y) & 1) ? 0.92 : 1.04));
+        }
+        // 3. the BACK WALL's rhythm: gothic buttress shadows, asian warm bands under the eaves,
+        // modern spandrel/glass parity - recomputed from the style's own backWallColor, toned
+        for (let y = fy - S.FLOOR + S.SLAB; y < fy; y += 1) {
+          const i = at(x, y);
+          if (c.mat[i] || !c.back[i]) continue;
+          const rise = c.ground - y;
+          let m = 1;
+          if (style === 'gothic') m = (x % 24) < 2 ? 0.82 : 1;
+          else if (style === 'asian') m = (fy - y) > S.FLOOR - 5 ? 1.12 : 1;
+          else m = (k % 2) ? 0.92 : 1.05;
+          if (m !== 1) c.back[i] = pack(tone(backWallColor(style, x, y, rise, f.left, f.right), m));
+        }
+      }
+    }
+    // the SKYLINE note (pass 3's rest): the ornaments already run on every variant and the roofs
+    // take P.roof - verified, nothing to redo; the centre-weighted crown waits for the town
+    // planner's own pass (logged).
+    void storeys;
+  }
   // THE SPINE (three layers, the user's 12-11 revision: the building's central sprout over its core
   // IS the lift - an anti-grav AIR COLUMN, no car). A shaft from the roof line to the ground floor:
   // its interior is open to the back wall (the duct PS's PW.ducts drives), its posts are the style's
@@ -850,7 +900,7 @@
     S, STYLES, ROLE, CORE_COLOR, CORE_SHADE, BEACON, SCREEN, GLASS_DARK, GLASS_SIDE, SHINE,
     tone, mix, pack, grain, clamp255,
     createCanvas, inside, solid, solidIfEmpty, clear, back, backIfEmpty, deco, isSolid, rect, bitmap,
-    wallColor, slabColor, backWallColor, backWindow, FURNITURE, ceilingLamp, bakeLights, undercroft, core, coreColumn, coreUnit, corePillars, spine, CORE_TIERS,
+    wallColor, slabColor, backWallColor, backWindow, FURNITURE, ceilingLamp, bakeLights, undercroft, core, coreColumn, coreUnit, corePillars, spine, facade, CORE_TIERS,
     VAULT, VAULT_DEPTH, CORE_HOT, V, Vr,
   };
 })();

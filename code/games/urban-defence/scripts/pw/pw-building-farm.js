@@ -109,6 +109,7 @@
     K.bakeLights(c, style);
     const [l, r] = xs(0, bodyRight);
     c.body = { left: l, right: r, top: 0, bottom: ground - 1 };
+    if (PW.BACK_GRID) K.facade(c, style);   // (three layers, stage 5)
     c.fieldSide = facing;   // crops grow on the front side
     return c;
   }

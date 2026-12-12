@@ -395,6 +395,7 @@
     K.bakeLights(c, style);
     c.floors = spans.map((span) => ({ storey: span.k, y: floorRow(span.k), left: span.left + span.wall, right: span.right - span.wall }));
     c.body = { left: margin, right: margin + bodyWidth - 1, top: floorRow(storeys), bottom: ground - 1 };
+    if (PW.BACK_GRID) K.facade(c, style);   // (three layers, stage 5: the street-facing coat)
     return c;
   }
 
