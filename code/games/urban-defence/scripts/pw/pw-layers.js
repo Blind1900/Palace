@@ -16,6 +16,7 @@
 (() => {
   const PW = window.PW;
   if (PW.BACK_GRID === undefined) PW.BACK_GRID = false;
+  if (PW.BACK_GRID_STRUCTURE === undefined) PW.BACK_GRID_STRUCTURE = false;   // (see step: on when group B closes)
   const CHUNK = 128, SHIFT = 7;
   // The world's one back grid, kept HERE and not on the world: world.backGrid would be a new key
   // on the fixed world shape (pw-core's V8 rule), and that list is PS's to amend. gridFor reads,
@@ -56,8 +57,10 @@
     // module state of its own tenants: shadowed, so nothing shares the world's by accident
     back.structure = back.stability = back.heatSystem = back.fragments = undefined;
     // its own particles (PS's debris 50/50: debrisTo sends half a broken building's pieces here,
-    // resting on the back's solids or the middle's ground)
+    // resting on the back's solids or the middle's ground) and its own heat (PS's fire on the back
+    // grid: a blast's disc and the rooms' loads land here too; the smoke goes to the world's, FRONT)
     back.particles = PW.createParticles ? PW.createParticles(back) : undefined;
+    back.heatSystem = PW.createHeat ? PW.createHeat(back) : undefined;
     for (let c = 0; c < n; c += 1) { const r = back.simRect; r[c * 4] = CHUNK; r[c * 4 + 1] = CHUNK; r[c * 4 + 2] = -1; r[c * 4 + 3] = -1; const h = back.heatBox; h[c * 4] = CHUNK; h[c * 4 + 1] = CHUNK; h[c * 4 + 2] = -1; h[c * 4 + 3] = -1; }
     return back;
   }
@@ -142,11 +145,24 @@
       ctx.drawImage(drawChunk(back, c), Math.round(d.x), Math.round(d.y), Math.round(CHUNK * z), Math.round(CHUNK * z));
     }
     if (back.particles) back.particles.draw(renderer);   // (the back's own debris, behind the units too)
+    if (back.heatSystem && back.heatSystem.draw) back.heatSystem.draw(renderer);   // (the back's fire glow)
   }
-  // The back's own systems, stepped once a tick by the pages right after the world's.
+  // The back's own systems, stepped once a tick by the pages right after the world's, at the
+  // world's own cadences (particles DT, heat 1, structure 1.5 - pw-app's).
   function step(back, dt) {
     if (!back) return;
     if (back.particles) back.particles.step(dt);
+    if (back.heatSystem) back.heatSystem.step(1);
+    // (structure needs a fragments system; until PS's back-grid fragments land, the world's takes
+    // the falling pieces - made lazily, world.fragments exists only once the app has started.
+    // BEHIND ITS OWN SUB-FLAG: while plates and foundations are still middle-side, a stamped
+    // tower's lower courses are building-owned MIDDLE cells, which hold nothing cross-grid -
+    // the sweep would read its frame unheld and ruin the SHARED record. BACK_GRID_STRUCTURE
+    // comes on when group B of the terrain-writes checklist closes that gap.)
+    if (PW.BACK_GRID_STRUCTURE) {
+      if (!back.structure && PW.createStructure && Object.getPrototypeOf(back).fragments) back.structure = PW.createStructure(back, Object.getPrototypeOf(back).fragments);
+      if (back.structure) back.structure.step(1.5);
+    }
   }
   function notePopulated(back) {
     populated.clear();
