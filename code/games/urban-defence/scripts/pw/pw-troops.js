@@ -67,6 +67,8 @@
   // as hard as they were)
   const MISJUDGE_FROM = 0.7, MISJUDGE_MOST = 0.25, SHORT = 0.8;
   const ACCEL = sc(400), BRAKE = sc(540), AIR_ACCEL = sc(60);   // cells/s^2
+  const RIDE = sc(39);          // the column carries a rider one storey a second (13 rows at the game scale)
+  const RIDE_X = sc(30);        // ... and centres him over the shaft as he boards
   const JUMP = sc(73) / Math.sqrt(UNIT);   // cells/s up: a 0.75 m jump (a body's: its height over the unit scale too)
   // (the world's, not the body's - the user's (a), 2026-12-06, so every rise the land and the
   // buildings were made for stays walkable to the smaller man - and a knee-high step more, nimble)
@@ -186,7 +188,7 @@
     const x = spec.x, gy = spec.y ?? groundUnder(world, Math.round(x), 0), U = UNITS[spec.unit] || UNITS.trooper;
     const t = { kind: 'trooper', unit: UNITS[spec.unit] ? spec.unit : 'trooper', look: U.look, x, y: gy, vx: 0, vy: 0, facing: spec.facing || 1, side: spec.side || null, style: spec.style || '',
       hp: HP, dead: false, deadFor: 0, onGround: true, crouch: false, prone: false, proneT: 0, proneTo: null, turnT: 0, climbing: false, dropping: false, swim: false, wet: 0, deep: 0, flow: 0,
-      breath: BREATH, buried: false, digDir: 0, digT: 0, walk: 0, wantUp: 0, travel: 0, lift: 0, inside: spec.inside || 0,
+      breath: BREATH, buried: false, digDir: 0, digT: 0, walk: 0, wantUp: 0, travel: 0, lift: 0, inside: spec.inside || 0, riding: null, rideTo: 0,
       mag: MAG, ammo: MAG * 4, reload: 0, cooldown: 0, grenades: U.grenades, drill: U.drill, slot: U.drill ? 'drill' : 'rifle', drilling: null, drillT: 0,
       post: spec.post || (spec.unit === 'guard' ? { x, y: gy } : null), working: null,
       // (its orders - see PW.units: a guard holds its post, firing at what comes into its sights)
@@ -272,6 +274,68 @@
     if (t.dodging && !t.route) t.walk = 0;
     t.dodging = false;
   }
+  // THE LIFT'S RIDER (the user's 12-11 revision, plan R2b): no car - the spine's air column
+  // carries ONE trooper. Stand at a door on the shaft and press jump to board (the column claims
+  // him); each jump is a storey up, each crouch a storey down; between presses he hovers at the
+  // floor; walking off at a storey steps him out onto it (t.inside stays); riding to the bottom
+  // stop and crouching again sets him on the street (t.inside 0). The column failing - choked,
+  // breached below him, the core dead - lets him go, and gravity has him: today's fall and damage.
+  function ductAt(world, t) {
+    if (!PW.ducts || !PW.ducts.find) return null;
+    return PW.ducts.find(world, Math.floor(t.x), Math.round(t.y)) || PW.ducts.find(world, Math.floor(t.x), Math.round(t.y) - 2);
+  }
+  function rideStops(world, d) {
+    const b = (world.buildings || [])[d.owner - 1];
+    const street = (d.emitterY ?? d.yBottom) - 1;
+    const stops = [street];
+    if (b && b.floors) for (const f of b.floors) if (f.y - 1 > d.liftTop && street - (f.y - 1) > uci(4)) stops.push(f.y - 1);
+    stops.sort((p, q) => q - p);   // (the street first, then up)
+    // (two floors a hair apart - a raised hall's - read as one stop)
+    return stops.filter((y, i) => i === 0 || stops[i - 1] - y > uci(4));
+  }
+  function boardLift(world, t) {
+    const d = ductAt(world, t);
+    if (!d || d.strength < 0.5 || (d.rider && d.rider !== t && !d.rider.dead)) return false;
+    if (Math.floor(t.x) < d.x0 - 1 || Math.floor(t.x) > d.x1 + 1) return false;
+    const stops = rideStops(world, d);
+    if (!stops.length) return false;
+    const at = stops.findIndex((y) => Math.abs(y - t.y) <= uci(6));
+    if (at < 0) return false;                      // (not at a door: no boarding mid-air)
+    t.riding = d; d.rider = t;
+    t.rideTo = stops[Math.min(at + 1, stops.length - 1)];
+    t.inside = d.owner; t.climbing = false; t.crouch = false; t.prone = false;
+    stats.rode = (stats.rode || 0) + 1;
+    return true;
+  }
+  function leaveLift(t, toStreet) {
+    const d = t.riding;
+    if (d && d.rider === t) d.rider = null;
+    t.riding = null;
+    if (toStreet) t.inside = 0;
+  }
+  function rideStep(world, t, dt) {
+    const d = t.riding;
+    const stops = rideStops(world, d);
+    if (d.strength < 0.5 || !stops.length) { leaveLift(t, false); t.onGround = false; return; }   // (the column fails: gravity has him)
+    t.vx = 0; t.vy = 0; t.onGround = true; t.fallFrom = t.y;
+    const cx = (d.x0 + d.x1 + 1) / 2;
+    t.x += Math.max(-RIDE_X * dt, Math.min(RIDE_X * dt, cx - t.x));
+    if (Math.abs(t.y - t.rideTo) > 0.5) {
+      t.y += Math.max(-RIDE * dt, Math.min(RIDE * dt, t.rideTo - t.y));
+      return;
+    }
+    t.y = t.rideTo;
+    // hovering at a stop: walking steps him OFF onto the storey (at the bottom stop, onto the street)
+    if (t.walk) leaveLift(t, t.y >= stops[0] - 0.5);
+  }
+  function rideKey(world, t, dir) {
+    const d = t.riding;
+    const stops = rideStops(world, d);
+    const at = stops.reduce((best, y, i) => (Math.abs(y - t.rideTo) < Math.abs(stops[best] - t.rideTo) ? i : best), 0);
+    if (dir < 0 && at === 0) { leaveLift(t, true); return; }   // (crouch at the street stop: step off)
+    t.rideTo = stops[Math.max(0, Math.min(stops.length - 1, at + dir))];
+  }
+
   function stepOne(world, t, dt) {
     if (t.dead) { t.deadFor += dt; return; }
     if (t.reload > 0) { t.reload -= dt; if (t.reload <= 0) { const n = Math.min(MAG - t.mag, t.ammo); t.mag += n; t.ammo -= n; } }
@@ -292,6 +356,7 @@
     const low = t.prone || t.proneT > 0, busy = t.proneT > 0 || t.turnT > 0;
     if (low) t.wantUp = 0;
     // (the jump key held, in hand: up a ladder it stands at, or off the ground again as it lands)
+    if (t.riding) { rideStep(world, t, dt); return; }
     if (t.upHeld && t === held && !t.climbing && !low) t.wantUp = 1;
     // On a ladder: up or down it as it is told, gravity held off; off its top or foot it stands.
     const onLadder = ladderAt(world, Math.floor(t.x), t.y - uci(4)) || ladderAt(world, Math.floor(t.x), t.y + 1);
@@ -1076,7 +1141,7 @@
     t.hurtBy = cause;
     t.working = null;
     t.hitAt = world.tick || 0;
-    if (t.hp <= 0) { t.hp = 0; t.dead = true; t.deadFor = 0; t.climbing = false; stats.killed += 1; if (held === t) held = null; }
+    if (t.hp <= 0) { t.hp = 0; t.dead = true; t.deadFor = 0; t.climbing = false; stats.killed += 1; if (held === t) held = null; if (t.riding) leaveLift(t, false); }
   }
   // A blast (PW.explode) throws the troopers in its reach - by how near and hard, less for the cover
   // between - and hurts them: one close to it is killed.
@@ -1460,6 +1525,8 @@
     if (UP.includes(k)) {
       if (up) { t.upHeld = false; if (t.climbing && t.wantUp > 0) t.wantUp = 0; return true; }
       if (t.prone || t.proneT > 0) { if (!event.repeat) { t.route = null; getUp(world, t, 'stand'); } return true; }
+      if (!event.repeat && t.riding) { rideKey(world, t, 1); return true; }
+      if (!event.repeat && PW.BACK_GRID && boardLift(world, t)) return true;
       if (!event.repeat) { t.route = null; stopDrill(t); t.upHeld = true; t.wantUp = 1; }
       return true;
     }
@@ -1467,6 +1534,7 @@
       if (up) { if (t.climbing && t.wantUp < 0) t.wantUp = 0; return true; }
       if (event.repeat) return true;
       t.route = null; stopDrill(t);
+      if (t.riding) { rideKey(world, t, -1); return true; }
       if (t.prone || t.proneT > 0) { getUp(world, t, 'crouch'); return true; }
       // (on a ladder, down it; crouched on a platform, drop through; else crouch - or stand again)
       if (t.climbing || ladderAt(world, Math.floor(t.x), t.y + 1)) { t.climbing = true; t.wantUp = -1; }
