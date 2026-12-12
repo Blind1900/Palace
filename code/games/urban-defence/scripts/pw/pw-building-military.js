@@ -1722,11 +1722,12 @@
     }
     K.corePillars(c, style);
     if (!PW.NO_UNDERCROFT) K.undercroft(c, style, margin, margin + bodyWidth - 1);
-    // (three layers: the WING's short spine - the hacker's and the guards' way in; the default
-    // bases' panels are wing- or hangar-side, and under the flag the walls bar every other way.
-    // The wing's floors carry no hall raise, so the kit's entry bands align. The tower cab's
-    // panel ('mast') keeps its ladder look and waits for its own small design - logged.)
-    if (PW.BACK_GRID && hasBase && wingStoreys >= 1) K.spine(c, style, X(wing0 + Math.round(wW / 2)), ground - wingStoreys * S.FLOOR, ground);
+    // (the user's 12-12 ruling on the compound: the WATCH TOWER'S lift lives IN THE TOWER -
+    // the mast elevator above - and NOTHING in the hangar's middle stands in for it. The
+    // wing-centre spine that stood here is GONE; the hangar's own way up is its PAD COLUMN,
+    // the approved pad-lift design, which serves hangar floor and street when it lands.
+    // Until then a wing-side panel is reached from the street or not at all - the hacker's
+    // rideTo falls back to standing, by design.)
     K.bakeLights(c, style);
     const bodyTop = hasTower ? cabTop - 6 : Math.min(hallRoofRow - WATCH.hallRoof - 4, wing.roofRow - 5);
     c.body = { left: margin, right: margin + bodyWidth - 1, top: bodyTop, bottom: ground - 1 };
