@@ -334,6 +334,37 @@
       if (!j.duct) continue;
       for (let x = j.duct.x0; x <= j.duct.x1; x += 1) for (let y = j.duct.y0; y <= j.duct.y1; y += 1) seal(x, y);
     }
+    // Three layers (option B for the plate gaps, 12-12): under the flag the plate's FOUNDATION
+    // BLOCK fills the back grid from its underside down to the middle's ground, column by column -
+    // the deck stands ON the ground through PS's cross-grid support instead of bridging the dips
+    // the regrade used to close (s7 plate #19: 26 of 45 columns over 1-4 cells of air, 'pancake').
+    // The dips themselves stay open in the middle: a street man still drops into them, by design.
+    if (PW.BACK_GRID && PW.layers) {
+      const bg = PW.layers.ensure(world);
+      record.blockFilled = 0; record.blockCols = 0;
+      for (let i = 0; i < c.width; i += 1) {
+        const x = worldX + i, nat = natural[i];
+        if (x < 2 || x >= world.width - 2 || nat >= world.height - 2) continue;
+        // (the plate's underside in this column: the lowest back cell of its own, found from the
+        // ground upward; no own cell above the ground within reach = no deck here, nothing to seat)
+        let under = -1;
+        // (the underside is the lowest SOLID cell of its own: the stamp's carve leaves plate-owned
+        // AIR under the deck, which is no footing - s7 plate #19's 26 air columns hid behind it)
+        for (let y = nat - 1, n = 0; y > 2 && n < Li(60); y -= 1, n += 1) {
+          if (PW.getOwner(bg, x, y) === id && PW.mat.phase[PW.get(bg, x, y) & 63] === PW.PHASE.SOLID) { under = y; break; }
+        }
+        if (under < 0) continue;
+        record.blockCols += 1;
+        for (let y = under + 1; y < nat; y += 1) {
+          if (PW.getFlags(bg, x, y) & PW.FLAG.HOLLOW) continue;   // (never into a gallery or a duct)
+          record.blockFilled += 1;
+          PW.set(bg, x, y, M.FOUNDATION, Q);
+          PW.setLayer(bg, 'paint', x, y, PW.abgr(118, 116, 110));
+          PW.setOwner(bg, x, y, id);
+        }
+      }
+      (bg.held || (bg.held = new Set())).add(id);
+    }
     // the OUTER edge ramps: natural ground combed to each end's deck at RAMP_GRADE
     if (!PW.BACK_GRID) for (const [edge, dir, level] of [[first.x0 - P.EDGE_T, -1, first.level], [last.x1 + P.EDGE_T, 1, last.level]]) {
       // (the ramp is built only if its whole run MEETS the land - within reach, before water or
