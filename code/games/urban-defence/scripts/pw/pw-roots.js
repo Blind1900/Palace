@@ -90,6 +90,12 @@
     // stock straight away, as before.
     const wave = () => !!(PW.PIPE_WAVE && PW.conduct);
     const OWED_MAX = 3;
+    // WIDTH BY FLOW (the user's: a root thickens with what it carries - board/WIDTH-BY-FLOW-PLAN-ps.md),
+    // step 1: ore goes home a UNIT at a time - an ore cell's HM as that many quanta of 1, not one lump -
+    // so what a root can carry is what its lanes hold: OWED_UNITS waiting to go in, its tip waits.
+    // Behind PW.FLOW_WIDTH.
+    const units = () => PW.FLOW_WIDTH === true && wave();
+    const OWED_UNITS = Math.max(1, Math.round(3 * K * K));   // (an ore cell's worth at the most: HM_PER's top)
     const conductKind = (sys) => (sys.kind === 'water' ? 'water' : 'hm');
     let rootKeys = 0;
     // (the kind a cell carries: an ore root's or a water root's - its cells, and those of it cut off and
@@ -284,7 +290,7 @@
         }
       }
     }
-    const full = (sys) => wave() && sys.owed.length >= OWED_MAX;
+    const full = (sys) => wave() && sys.owed.length >= (units() ? OWED_UNITS : OWED_MAX);
     // (ground a root may grow into: the land's own - nobody's, not a tunnel, a bore, a road or a
     // pipe, not bedrock, ore or another root - under COVER rows of it)
     const growable = (x, y, cover = COVER) => {
@@ -600,6 +606,7 @@
         work: (dt) => {
           for (const tip of sys.tips) if (tip.grip && !tip.done) harvest(sys, tip, dt);
           if (wave()) { if (sys.tee === undefined) takers(sys); putIn(sys); }
+          if (units() && (world.tick || 0) % CROWD_EVERY === 0) crowding(sys);
           sys.tips = sys.tips.filter((t) => !t.done || t.grip);
         },
         settle: () => {
@@ -607,6 +614,23 @@
           if ((world.tick || 0) % LIFE_EVERY === 0) life(sys);
         },
       });
+    }
+    // (how crowded each of a tendril's steps is: the share of the time its bore holds cargo - looked at
+    // every CROWD_EVERY ticks, an average over CROWD_TIME - sys.crowd, by step. A lane at what it can
+    // carry is near always full; CROWDED of the time and over, it is to thicken - see the plan)
+    const CROWD_EVERY = 60, CROWD_TIME = 20, CROWDED = 0.6;
+    function crowding(sys) {
+      const s = world.conduct, crowd = sys.crowd || (sys.crowd = new Map()), a = CROWD_EVERY / 60 / CROWD_TIME;
+      const held = new Set();
+      if (s && s.occ && s.occ.size) for (const i of s.occ.keys()) if (sys.cells.has(i)) held.add(i);
+      let over = 0;
+      for (const i of sys.cells) {
+        const c = (crowd.get(i) || 0) * (1 - a) + (held.has(i) ? a : 0);
+        if (c < 1e-3) crowd.delete(i); else crowd.set(i, c);
+        if (c >= CROWDED) over += 1;
+      }
+      for (const i of crowd.keys()) if (!sys.cells.has(i)) crowd.delete(i);
+      sys.crowded = over;
     }
     // (what of a tendril stands, unused roots fading - see pw-grower's fade: its live tips, growing or
     // gripping; its tee; where what it took and has not yet put in goes in; a step holding cargo)
@@ -888,7 +912,7 @@
     function deliver(sys, hm) {
       stats.hm += hm;
       // (item 15: through the root, a quantum of the ore cell's HM - see putIn and takers)
-      if (wave()) { sys.owed.push(hm); return; }
+      if (wave()) { if (units()) for (let u = 0; u < hm; u += 1) sys.owed.push(1); else sys.owed.push(hm); return; }
       if (PW.pipes && PW.pipes.receive && sys.city.main) { PW.pipes.receive(sys.city.main.owner, 'hm', hm); return; }
       const st = world.stock && world.stock[sys.side];
       if (st) st.hm += hm;
