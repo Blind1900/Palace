@@ -210,6 +210,47 @@
     }
     return gone;
   }
+  // naturalFill(world, cells): a FADED step's cells become the ground again (the user's 12-12 rule:
+  // unused roots decay away and become regular earthly terrain, no scar). removeStep has already
+  // taken the lane and owner off and left LOOSE_STONE; this repaints each cell as its NEIGHBOURS'
+  // ground - the commonest terrain among the eight - with the depth profile as the fallback
+  // (topsoil near the surface, soil below, stone deep; FILL inside a settlement's made ground).
+  // Ore is never restored; water is never overwritten; open air above the ground line stays air.
+  function naturalFill(world, cells) {
+    const W = world.width, Li = (n) => Math.max(1, Math.round(n / ((PW.SCALE && PW.SCALE.k) || 1)));
+    const terrain = PW.mat.terrain;
+    const counts = new Map();
+    for (const i of cells) {
+      const x = i % W, y = (i / W) | 0;
+      if (x < 2 || y < 2 || x >= W - 2 || y >= world.height - 2) continue;
+      if (PW.getOwner(world, x, y)) continue;                      // (someone took the spot already)
+      const id = PW.get(world, x, y) & 63;
+      if (id !== M.LOOSE_STONE && id !== M.AIR && id !== M.PIPE) continue;
+      if (PW.getFlags(world, x, y) & (FLAG.TUNNEL | FLAG.ROAD | FLAG.HOLLOW)) continue;
+      const gt = world.groundTop[x];
+      if (y < gt) {                                                 // (above the ground line: open air, layers wiped)
+        if (id !== M.AIR) PW.set(world, x, y, M.AIR, { quiet: true });
+        PW.setLayer(world, 'back', x, y, 0); PW.setLayer(world, 'paint', x, y, 0); PW.setLayer(world, 'deco', x, y, 0);
+        continue;
+      }
+      counts.clear();
+      for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
+        if (!dx && !dy) continue;
+        const n = PW.get(world, x + dx, y + dy) & 63;
+        // (the vote is SETTLED ground only: a just-faded neighbour's loose stone must not elect itself)
+        if (terrain[n] && n !== M.ORE && n !== M.BEDROCK && n !== M.LOOSE_STONE && n !== M.LOOSE_SOIL && n !== M.DEBRIS && !PW.getOwner(world, x + dx, y + dy)) counts.set(n, (counts.get(n) || 0) + 1);
+      }
+      let pick = 0, best = 0;
+      for (const [m, n] of counts) if (n > best) { best = n; pick = m; }
+      if (best < 3) {                                               // (no clear neighbourhood: the depth profile)
+        const d = y - gt;
+        const inMade = (world.settlements || []).some((st) => st.madeGround && st.madeGround.ends && x >= st.madeGround.ends[0] && x <= st.madeGround.ends[1]);
+        pick = inMade ? M.FILL : d < Li(16) ? M.TOPSOIL : d < Li(260) ? M.SOIL : M.STONE;
+      }
+      PW.set(world, x, y, pick | ((PW.hash2(x, y) & 3) << 6), { quiet: true });
+      PW.setLayer(world, 'back', x, y, 0); PW.setLayer(world, 'paint', x, y, 0); PW.setLayer(world, 'deco', x, y, 0);
+    }
+  }
   // nodeLive(world, buildingId): is this building a live node of the conduit network - a node is a
   // BUILDING (the user's 12-11: only live cores of its own side; one core per building to come). Today:
   // true while any of its cores lives, by the win rule's own test (PW.game.livingCore); when buildings
@@ -220,5 +261,5 @@
     if (PW.game && PW.game.livingCore) return PW.game.livingCore(b, world);
     return (b.cores || []).some((c) => !c.dead && !c.lost) && !b.decayed && !b.cutOff;
   }
-  PW.conduit = { run, stampStep, cutStep, removeStep, ownerOf, stamp, unstamp, boreOK, yieldCells, isRunOwner, nodeLive, OWNER_BASE, KINDS };
+  PW.conduit = { run, stampStep, cutStep, removeStep, ownerOf, stamp, unstamp, boreOK, yieldCells, isRunOwner, nodeLive, naturalFill, OWNER_BASE, KINDS };
 })();

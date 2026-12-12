@@ -74,4 +74,26 @@ check(left === 0 && taken > n, `died back whole: no cell of it left (${left}), $
   const gone = C.unstamp(world, s1.bore);
   check(gone.length > 0 && !C.boreOK(world, s1.bore) && !PW.laneAt(world, kx, ky), `unstamp takes it back, bore first (${gone.length} cells)`);
 }
+// 6. The user's 12-12 rule, the fill half: a faded step's cells become the neighbours' ground -
+// no LOOSE_STONE scar, no lane, no owner, no layer paint; ore is never written back.
+{
+  const fx = px + 30, fy = py + 6;
+  const r6 = C.run({ kind: 'hm', side: 'left' });
+  const laid = [];
+  for (let k = 0; k < 6; k += 1) { const s = C.stampStep(world, r6, fx + k, fy); laid.push(...s.cells); }
+  let gone6 = [];
+  for (let k = 5; k >= 0; k -= 1) gone6 = gone6.concat(C.removeStep(world, r6, k));
+  C.naturalFill(world, gone6);
+  let scars = 0, owned = 0, laned = 0, ground = 0, ore = 0;
+  for (const i of gone6) {
+    const x = i % W, y = (i / W) | 0, id = PW.get(world, x, y) & 63;
+    if (id === M.LOOSE_STONE || id === M.PIPE) scars += 1;
+    if (PW.getOwner(world, x, y)) owned += 1;
+    if (PW.laneAt(world, x, y)) laned += 1;
+    if (id === M.ORE) ore += 1;
+    if (PW.mat.terrain[id] && id !== M.ORE) ground += 1;
+  }
+  check(gone6.length > 10 && scars === 0 && owned === 0 && laned === 0 && ore === 0 && ground >= gone6.length * 0.8,
+    `naturalFill turns a faded run back to earth (${gone6.length} cells: ${ground} ground, ${scars} scars, ${owned} owned, ${laned} laned, ${ore} ore)`);
+}
 return { checks };
