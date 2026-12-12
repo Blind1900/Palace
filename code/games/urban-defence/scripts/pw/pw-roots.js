@@ -79,7 +79,7 @@
     const CLEAR_RT = (PW.roadTunnels && PW.roadTunnels.CLEAR) || sci(96);
     const systems = [];              // one a capital (ore) or a dry farm (water): its core, its cells, its tips
     const grips = new Map();         // ore body or lake -> tips gripping it
-    const stats = { systems: 0, cells: 0, tips: 0, gripping: 0, harvested: 0, hm: 0, died: 0, cuts: 0, regrown: 0, waiting: 0, relinks: 0, steps: 0, farms: 0, watered: 0, drunk: 0, metered: 0, water: 0, gated: 0, hmIn: 0, waterIn: 0, spilled: 0, put: 0, lost: 0, faded: 0, tapBack: 0, tapNoWay: 0 };
+    const stats = { systems: 0, cells: 0, tips: 0, gripping: 0, harvested: 0, hm: 0, died: 0, cuts: 0, regrown: 0, waiting: 0, relinks: 0, steps: 0, farms: 0, watered: 0, drunk: 0, metered: 0, water: 0, gated: 0, hmIn: 0, waterIn: 0, spilled: 0, put: 0, lost: 0, faded: 0, tapBack: 0, tapNoWay: 0, widened: 0 };
     let gen = 0;
     // Item 15 (the user's, 2026-12-10: roots, pipes and highways one system, run by conductivity):
     // under PW.PIPE_WAVE a root is a conductor - an ore root's cells carry HM, a water root's water -
@@ -631,6 +631,40 @@
       }
       for (const i of crowd.keys()) if (!sys.cells.has(i)) crowd.delete(i);
       sys.crowded = over;
+      if (over) thicken(sys);
+    }
+    // WIDTH BY FLOW, step 2: a crowded stretch thickens - a lane more, up to WIDE_MAX, WIDEN_EVERY steps a
+    // look at most, from its core's end out: a step widens only beside one nearer its core already as
+    // wide as it is to be (or the end nearest its core), so the root thickens from its base, the way the
+    // flow builds up. WGM's run.widen(world, k, w) lays the ring and lanes about the standing bore, never
+    // clearing a lane cell - false, blocked: tried again next look. sys.wide: a step's width (1 left out).
+    const WIDE_MAX = 3, WIDEN_EVERY = 2;
+    function thicken(sys) {
+      const run = sys.run;
+      if (!run || typeof run.widen !== 'function') return;
+      const wide = sys.wide || (sys.wide = new Map()), widthOf = (i) => wide.get(i) || 1;
+      // (its steps' distance along it from its end by its core - the cell its cargo leaves it by)
+      let end = -1, ed = Infinity;
+      for (const i of sys.cells) { const e = Math.hypot(i % W - sys.ox, ((i / W) | 0) - sys.oy); if (e < ed || (e === ed && i < end)) { ed = e; end = i; } }
+      if (end < 0) return;
+      const along = new Map([[end, 0]]), order = [end];
+      for (let q = 0; q < order.length; q += 1) for (const [dx, dy] of DIRS) { const j = order[q] + dy * W + dx; if (sys.cells.has(j) && !along.has(j)) { along.set(j, along.get(order[q]) + 1); order.push(j); } }
+      const d = (i) => along.get(i) ?? Infinity;
+      const want = [];
+      for (const [i, c] of sys.crowd) if (c >= CROWDED && widthOf(i) < WIDE_MAX && run.stepAt.has(i) && along.has(i)) want.push(i);
+      want.sort((a, b) => d(a) - d(b) || a - b);
+      let n = 0;
+      for (const i of want) {
+        if (n >= WIDEN_EVERY) break;
+        const w = widthOf(i) + 1;
+        let base = i === end;
+        for (let k = 0; k < DIRS.length && !base; k += 1) { const j = i + DIRS[k][1] * W + DIRS[k][0]; if (sys.cells.has(j) && d(j) < d(i) && widthOf(j) >= w) base = true; }
+        if (!base) continue;
+        if (!run.widen(world, run.stepAt.get(i), w)) continue;
+        wide.set(i, w);
+        stats.widened += 1;
+        n += 1;
+      }
     }
     // (what of a tendril stands, unused roots fading - see pw-grower's fade: its live tips, growing or
     // gripping; its tee; where what it took and has not yet put in goes in; a step holding cargo)
