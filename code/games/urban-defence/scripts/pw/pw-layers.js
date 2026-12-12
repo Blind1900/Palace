@@ -22,7 +22,9 @@
   // ensure makes on first use - so the 21 MB is never allocated while the flag is off.
   const grids = new WeakMap();
   const gridFor = (world) => grids.get(world) || null;
-  const ensure = (world) => grids.get(world) || (() => { const g = createBackGrid(world); grids.set(world, g); return g; })();
+  // (world.backGrid is a declared key now - PS added it to createWorld's fixed shape - so the
+  // world carries its grid for PS's systems; the WeakMap stays as the maker's own book)
+  const ensure = (world) => grids.get(world) || (() => { const g = createBackGrid(world); grids.set(world, g); world.backGrid = g; return g; })();
   function createBackGrid(world) {
     const n = world.chunkCount;
     const back = Object.create(world);

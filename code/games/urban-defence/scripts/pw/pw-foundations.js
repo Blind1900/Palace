@@ -831,6 +831,7 @@
     // Three layers, stage 1 (flags=BACK_GRID): a grown building's cells go to the back grid too,
     // as stampBuilding's do - the middle's terrain is never written. Off, g IS the world.
     const g = PW.BACK_GRID && PW.layers ? PW.layers.ensure(world) : world;
+    if (g.isBackGrid && owner) (g.held || (g.held = new Set())).add(owner);   // (PS's one-grid judgement)
     const ox = Math.round(worldX), oy = Math.round(groundY - canvas.ground);
     const { width, height } = canvas;
     const R = PW.buildingKit.ROLE;

@@ -90,6 +90,7 @@
     // found this one bypassing BACK_GRID while stampBuilding and stampGift already honour it)
     const g = PW.BACK_GRID && PW.layers ? PW.layers.ensure(world) : world;
     const id = world.buildings.length + 1;
+    if (g.isBackGrid) (g.held || (g.held = new Set())).add(id);   // (PS's one-grid judgement)
     for (let ly = 0; ly < canvas.height; ly += 1) {
       const wy = oy + ly;
       if (wy < G - 2 || wy < 1 || wy >= world.height - 1) continue;

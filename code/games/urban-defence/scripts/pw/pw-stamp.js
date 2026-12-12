@@ -19,6 +19,9 @@
     // is never touched (the user's rule: buildings never alter terrain; they stand on it). Off,
     // g IS the world and nothing changes. options.grid overrides (the gallery, a lab).
     const g = options.grid || (PW.BACK_GRID && PW.layers ? PW.layers.ensure(world) : world);
+    // (the grid's own roll of the buildings it holds - PS's structure judges each building on
+    // ONE grid: the back's takes these, the world's leaves them to it)
+    if (g.isBackGrid && owner) (g.held || (g.held = new Set())).add(owner);
     // (the standing neighbours' doorways, within this stamp's span: no other record's door may
     // be filled by this canvas's matter)
     const neighbourDoors = [];
