@@ -617,6 +617,9 @@
     world.mat[index] = value;
     const before = previous & ID_MASK, after = value & ID_MASK;
     if (before !== after) touchGroundTop(world, x, y, after);
+    // (THREE LAYERS: a middle cell giving way under what lies behind the street on it - the back
+    // grid's rubble - wakes the back grid's sim there: see pw-sim's BACK)
+    if (world.backGrid !== undefined && phase[before] >= PHASE.POWDER && phase[after] < PHASE.POWDER && world.isBackGrid !== true) wake(world.backGrid, x, y);
     if (passesLight[before] !== passesLight[after]) shapeChanged(world, x, y);
     if (!options || !options.keepPaint) clearPaintAt(world, x, y);
     if (before === M.WATER || after === M.WATER) markWaterDirty(world, x, y);
@@ -703,6 +706,11 @@
     const ai = a & ID_MASK, bi = b & ID_MASK;
     touchGroundTop(world, xi, yi, bi);
     touchGroundTop(world, xj, yj, ai);
+    // (a middle cell given way under the back grid's rubble wakes it there - see set)
+    if (world.backGrid !== undefined && phase[ai] !== phase[bi] && world.isBackGrid !== true) {
+      if (phase[ai] >= PHASE.POWDER && phase[bi] < PHASE.POWDER) wake(world.backGrid, xi, yi);
+      else if (phase[bi] >= PHASE.POWDER && phase[ai] < PHASE.POWDER) wake(world.backGrid, xj, yj);
+    }
     if (passesLight[ai] !== passesLight[bi]) { shapeChanged(world, xi, yi); shapeChanged(world, xj, yj); }
     if (ai === M.WATER || bi === M.WATER) { markWaterDirty(world, xi, yi); markWaterDirty(world, xj, yj); }
     else { const gas = phase[ai] <= PHASE.GAS && phase[bi] <= PHASE.GAS; markDirty(world, xi, yi, DIRTY_BASE, gas); markDirty(world, xj, yj, DIRTY_BASE, gas); }
@@ -1106,6 +1114,8 @@
   // the world is the same with the effects drawn or not.
   const CALM = 5;   // seconds still before work takes up again
   function debrisMap(world) {
+    // (a back grid's debris moving is the world's to know: the buildings it lies by are judged there)
+    if (world.isBackGrid === true) return debrisMap(Object.getPrototypeOf(world));
     let m = world.debrisMoved;
     if (!m) {
       const k = (PW.SCALE && PW.SCALE.k) || 1, tile = Math.max(1, Math.round(16 / k));

@@ -39,6 +39,13 @@
 
   function createSim(world) {
     const { mat, width: W, height: H, chunksX } = world;
+    // THREE LAYERS (the user's, 12-11): a sim made for a BACK grid moves the loose stuff behind the
+    // street - a fallen building's rubble - in the grid's own cells, shut by what is solid in the
+    // middle (UNDER: the world the grid lies over) as by solid ground, as its particles are (see
+    // pw-particles' underSolid): it slides and settles on the middle's ground, and packs down there.
+    // The tick, the wind and the conductors are the world's - read through, never stepped from here -
+    // and the middle's bores the middle's.
+    const BACK = world.isBackGrid === true, UNDER = BACK ? Object.getPrototypeOf(world).mat : null;
     const stamps = new Array(world.chunkCount).fill(null);
     const pool = [];
     const compactQueue = [];          // { c, due, since }
@@ -92,7 +99,8 @@
     // already in it (water spilled at a cut, rubble of its own casing) may leave it, never move on
     // along it. (The bore's bits: world.boreBits, read afresh each tick.)
     let bore = null;
-    const shut = (j) => bore !== null && (bore[j >> 3] >> (j & 7) & 1) === 1;
+    const shut = UNDER === null ? (j) => bore !== null && (bore[j >> 3] >> (j & 7) & 1) === 1
+      : (j) => phase[UNDER[j] & ID_MASK] >= PHASE.POWDER;   // (a back grid's: the middle's solid - see BACK)
     const airAt = (j) => OPEN[mat[j] & ID_MASK] === 1 && !shut(j);
     // Grates water runs through: stairs and the openings over their flights (M.PLATFORM), and the
     // drain hatches in a roof over its stairwell - its concrete flagged FLAG.HATCH, a grate while it
@@ -916,7 +924,7 @@
       if (airBusy && (passesAt(i - W, id, true) || passesAt(i + W, id, false))) return false;
       return true;
     }
-    world.wind = world.wind || 0;
+    if (!BACK) world.wind = world.wind || 0;
     const windNoise = PW.createNoise1D((world.windSeed || 1) * 31 + 7, 1);
     const gustNoise = PW.createNoise1D((world.windSeed || 1) * 17 + 3, 1);
     // (the weather's wind, cells/s: its swing and its gusts, over k; its gain with height, over a
@@ -1156,7 +1164,8 @@
           // Find what the powder column below rests on.
           let j = i + W, depth = 0;
           while (j < W * H && COMPACTS_TO[mat[j] & ID_MASK] >= 0 && depth < 512) { j += W; depth += 1; }
-          const base = j < W * H ? mat[j] & ID_MASK : M.BEDROCK;
+          // (behind the street, on the middle's ground where its own grid is open there - see BACK)
+          const base = j < W * H ? (UNDER !== null && OPEN[mat[j] & ID_MASK] === 1 ? UNDER[j] : mat[j]) & ID_MASK : M.BEDROCK;
           // (not floating on water: what floats stays loose)
           if (!skyline[base] || structural[base] || phase[base] === PHASE.LIQUID) continue;
           PW.set(world, x, y, COMPACTS_TO[id] | (mat[i] & 0xc0), { quiet: true, keepPaint: true });
@@ -1169,16 +1178,16 @@
 
     function step(budgetMs = 3) {
       const started = performance.now();
-      world.tick += 1;
+      if (!BACK) world.tick += 1;
       stats.moves = 0;
       stats.kinds = {};
       stamp = (stamp % 255) + 1;
       bubbleBudget = 60;
       levelBudget = LEVEL_BUDGET;
-      bore = world.boreBits || null;
+      bore = BACK ? null : world.boreBits || null;
       // Wind: a slow swing of up to 14 cells/s (1 m/s) either way, with gusts on top.
       const t = world.tick / 60;
-      world.wind = WIND_SWING * windNoise(t / 45) + WIND_GUST * gustNoise(t / 4);
+      if (!BACK) world.wind = WIND_SWING * windNoise(t / 45) + WIND_GUST * gustNoise(t / 4);
       airBusy = !!(world.air && world.air.busy());
       ventsOn = !!(PW.FLAG.VENT && world.vents && world.vents.size);
       carryOn = !!(world.clearing && world.clearing.size);
@@ -1237,7 +1246,7 @@
       stats.pending = compactQueue.length;
       // (item 15: the cargo in the conductors - roots, lanes, junctions - moves with the world's step,
       // behind PW.PIPE_WAVE till the flip; its own time, in world.conduct.stats.ms)
-      if (PW.PIPE_WAVE && PW.conduct && world.conduct) PW.conduct.step(world, 1 / 60);
+      if (PW.PIPE_WAVE && PW.conduct && world.conduct && !BACK) PW.conduct.step(world, 1 / 60);
       return stats;
     }
     // Water cells, counting steam (water that boiled and will condense back).

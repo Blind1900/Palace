@@ -129,6 +129,15 @@
       sags: undefined, shivered: undefined, shocks: undefined, stage: undefined, toppled: undefined, topples: undefined };
     const pending = [];
     let tick = 0;
+    // THREE LAYERS (the user's, 12-11): made for a BACK grid - the buildings behind the street - it
+    // looks after their ruins and the panels they came down with, held by what is solid in the middle
+    // (MID: the world's cells the grid lies over) as by their own grid's: a ruin lying on the middle's
+    // ground is held, a bit of it left over open air in both comes down. (No ground of its own to
+    // judge: the middle's is the world's stability's.)
+    const MID = world.isBackGrid === true ? Object.getPrototypeOf(world).mat : null;
+    // (its ruins: a back grid's own list - the world's are the middle's, never looked at or forgotten
+    // from behind the street)
+    const ruinList = () => (MID !== null && !Object.prototype.hasOwnProperty.call(world, 'ruins') ? undefined : world.ruins);
 
     // Ground that can break loose: natural or made ground no building or tunnel owns.
     const breakable = (i, x, y) => {
@@ -895,7 +904,7 @@
       else a.fill(0, 0, n);
       return a;
     }
-    const solidAt = (x, y) => x >= 0 && y >= 0 && x < W && y < H && phase[mat[y * W + x] & ID_MASK] === PW.PHASE.SOLID;
+    const solidAt = (x, y) => x >= 0 && y >= 0 && x < W && y < H && (phase[mat[y * W + x] & ID_MASK] === PW.PHASE.SOLID || (MID !== null && phase[MID[y * W + x] & ID_MASK] === PW.PHASE.SOLID));
     function panels(x0, y0, x1, y1) {
       x0 = Math.max(1, Math.floor(x0)); y0 = Math.max(1, Math.floor(y0)); x1 = Math.min(W - 2, Math.ceil(x1)); y1 = Math.min(H - 2, Math.ceil(y1));
       if (x1 < x0 || y1 < y0) return 0;
@@ -1001,8 +1010,9 @@
       const RUIN = M.RUIN, SOLID = PW.PHASE.SOLID, POWDER = PW.PHASE.POWDER;
       // (what holds it: solid beside it, or anything heaped under it - a heap beside or on it holds
       // nothing up)
-      const solidBy = (i) => { const id = mat[i] & ID_MASK; return id !== RUIN && phase[id] === SOLID; };
-      const under = (i) => { const id = mat[i] & ID_MASK; return id !== RUIN && phase[id] >= POWDER; };
+      // (behind the street, the middle's too - see MID)
+      const solidBy = (i) => { const id = mat[i] & ID_MASK; return (id !== RUIN && phase[id] === SOLID) || (MID !== null && phase[MID[i] & ID_MASK] === SOLID); };
+      const under = (i) => { const id = mat[i] & ID_MASK; return (id !== RUIN && phase[id] >= POWDER) || (MID !== null && phase[MID[i] & ID_MASK] >= POWDER); };
       const add = (j) => {
         if ((mat[j] & ID_MASK) !== RUIN || !see(j)) return;
         if (SEEN.n === SEEN.clump.length) { const c = new Int32Array(SEEN.n * 2); c.set(SEEN.clump); SEEN.clump = c; }
@@ -1049,7 +1059,7 @@
     function loose(x0, y0, x1, y1) {
       let n = 0;
       seenOver(Math.max(0, Math.floor(x0) - 1), Math.max(0, Math.floor(y0) - 1), Math.min(W - 1, Math.ceil(x1) + 1), Math.min(H - 1, Math.ceil(y1) + 1));
-      for (const r of world.ruins || []) {
+      for (const r of ruinList() || []) {
         const rx0 = Math.max(Math.floor(x0), r.x0 - PANEL_SIDE), ry0 = Math.max(Math.floor(y0), r.y0 - PANEL_SIDE);
         const rx1 = Math.min(Math.ceil(x1), r.x1 + PANEL_SIDE), ry1 = Math.min(Math.ceil(y1), r.y1 + PANEL_SIDE);
         if (rx1 < rx0 || ry1 < ry0) continue;
@@ -1069,7 +1079,7 @@
       if (looseQueue.length) loose(...looseQueue.shift());
       // (now and then a ruin is looked at again - its panels and its bits: what held them may have
       // gone without a look, the heap it lay on run off from under it)
-      const ruins = world.ruins;
+      const ruins = ruinList();
       if (ruins && ruins.length && tick % PANEL_EVERY === 0) {
         ruinAt = (ruinAt + 1) % ruins.length;
         const r = ruins[ruinAt];
