@@ -29,12 +29,28 @@ const roundsToOpen = ({ core }, most) => {
   for (; n < most && !core.breach; n += 1) { down(core.x + 0.5 + (n % 2 ? 1 : -1) * sc(4), core.vault.lid - sci(10)); tick(31); }
   return core.breach ? n : Infinity;
 };
+// (how much of a vault's foundation reads gone before a round is fired - pw-cores' rule: a blueprint
+// cell in the vault box not standing as the building's own, of its material)
+const lostOf = ({ b, core }) => {
+  const v = core.vault, c = b.canvas;
+  let total = 0, have = 0;
+  for (let y = v.lid; y <= v.bottom; y += 1) for (let x = v.x0; x <= v.x1; x += 1) {
+    const lx = x - b.ox, ly = y - b.oy;
+    if (lx < 0 || ly < 0 || lx >= c.width || ly >= c.height) continue;
+    const m = c.mat[ly * c.width + lx] & PW.ID_MASK;
+    if (!m || m === M.CORE) continue;
+    total += 1;
+    if (PW.getOwner(world, x, y) === b.id && (PW.get(world, x, y) & PW.ID_MASK) === m) have += 1;
+  }
+  return total ? Math.round((1 - have / total) * 1000) / 10 : 0;
+};
 // 1.
 const one = sealed[0], three = sealed[1];
 three.core.group = 3;
+const lost1 = lostOf(one), lost3 = lostOf(three);
 const r1 = roundsToOpen(one, 10), r3 = roundsToOpen(three, 30);
 check(r1 >= 3 && r1 <= 5 && r3 >= 3 * r1 - 2 && r3 <= 3 * r1 + 2,
-  `1. a group-3 core's vault takes about three times the rounds of a group-1 core's to open: ${r1} rounds for group 1, ${r3} for group 3`);
+  `1. a group-3 core's vault takes about three times the rounds of a group-1 core's to open: ${r1} rounds for group 1, ${r3} for group 3 (their foundations read ${lost1}% and ${lost3}% gone before the first round; ${PW.cores.BREACH * 100}% opens one)`);
 // 2.
 const g = sealed[2];
 g.core.group = 3;

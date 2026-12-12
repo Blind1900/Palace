@@ -67,6 +67,9 @@
   const LIFE_EVERY = 8;         // ticks a generation of the casing's Life
   const ANCHOR = sc(80);        // cells: root cells this near the core's place join it (the core moves as its city grows)
   const RELINK = 1800;          // ticks a core moved away from its roots may take to grow back to them before they are cut off
+  const TAP_JUDGE = 180, TAP_BACK = 1800;   // ticks: a tap taken and its P not reached this long leads nowhere - the junction again this long
+  const REACH_LOOK = 4000, REACH_TRIES = 3;   // cells looked over at most for a root's way up to its tap's foot; tips sent along it at most
+  const ROOM = 300;             // cells a new root must have to grow into from its tap's foot, or it starts under its core
   const DIRS = [[0, 1], [1, 1], [-1, 1], [1, 0], [-1, 0], [0, -1], [1, -1], [-1, -1]];
 
   function createRoots(world) {
@@ -75,7 +78,7 @@
     const CLEAR_RT = (PW.roadTunnels && PW.roadTunnels.CLEAR) || sci(96);
     const systems = [];              // one a capital (ore) or a dry farm (water): its core, its cells, its tips
     const grips = new Map();         // ore body or lake -> tips gripping it
-    const stats = { systems: 0, cells: 0, tips: 0, gripping: 0, harvested: 0, hm: 0, died: 0, cuts: 0, regrown: 0, waiting: 0, relinks: 0, steps: 0, farms: 0, watered: 0, drunk: 0, metered: 0, water: 0, gated: 0, hmIn: 0, waterIn: 0, spilled: 0, put: 0, lost: 0, faded: 0 };
+    const stats = { systems: 0, cells: 0, tips: 0, gripping: 0, harvested: 0, hm: 0, died: 0, cuts: 0, regrown: 0, waiting: 0, relinks: 0, steps: 0, farms: 0, watered: 0, drunk: 0, metered: 0, water: 0, gated: 0, hmIn: 0, waterIn: 0, spilled: 0, put: 0, lost: 0, faded: 0, tapBack: 0, tapNoWay: 0 };
     let gen = 0;
     // Item 15 (the user's, 2026-12-10: roots, pipes and highways one system, run by conductivity):
     // under PW.PIPE_WAVE a root is a conductor - an ore root's cells carry HM, a water root's water -
@@ -133,16 +136,30 @@
       // (its capital's main has a tap: its root meets the tap's bore, and the field runs from the trunk's
       // takers down the in-riser and the tap into it - no junction, no takers of its own: the ore goes
       // home by plain conduction, into one side of the core's bed and out the other)
+      // The tap is taken only while it carries: its foot the root's own (a root cell by P) and P in the
+      // field, the trunk's takers reached down it. Short of either - the root not grown to it yet, the tap
+      // cut where it crosses the line's other lanes, a building over it - today's junction carries the ore
+      // home meanwhile and the root is sent to the foot again: no ore stranded in a root that leads nowhere
+      // (Whether it carries is read off the field with the junction gone - with it, P is reached through
+      // the root itself: taken, and TAP_JUDGE on P still not reached - the tap leads nowhere - or a
+      // gripping tip not - the root not one piece to the foot - the junction again for TAP_BACK, then
+      // the tap tried again)
       const tap = tapFor(sys);
-      if (tap) {
+      const met = !!tap && footMet(sys, tap);
+      if (tap && !met && !sys.tips.some((t) => t.link && !t.done)) meetTap(sys, tap);
+      if (met && tick >= (sys.tapBack || 0) && PW.conduct.conducts(world, tap.y * W + tap.x, conductKind(sys))) {
         const sig = `tap:${tap.x},${tap.y}`;
-        if (sys.sinkSig === sig && sys.sinkIn === world.conduct) return;
-        if (sys.sinkSig !== sig) meetTap(sys);
-        if (sys.sinkIn !== world.conduct) sys.key = null;
-        sys.sinkIn = PW.conduct.state(world);
-        if (sys.key) { PW.conduct.drop(world, sys.key); sys.key = null; }
-        sys.sinkSig = sig; sys.port = -1;
-        return;
+        if (sys.sinkSig !== sig || sys.sinkIn !== world.conduct) {
+          if (sys.sinkIn !== world.conduct) sys.key = null;
+          sys.sinkIn = PW.conduct.state(world);
+          if (sys.key) { PW.conduct.drop(world, sys.key); sys.key = null; }
+          sys.sinkSig = sig; sys.port = -1; sys.tapAt = tick;
+          return;
+        }
+        if (tick - sys.tapAt < TAP_JUDGE) return;
+        const kind = conductKind(sys), reached = (x, y) => PW.conduct.distAt(world, y * W + x, kind) !== undefined;
+        if (reached(tap.x, tap.y) && !sys.tips.some((t) => t.grip && !t.done && !reached(t.x, t.y))) return;
+        sys.tapBack = tick + TAP_BACK; stats.tapBack += 1;
       }
       const near = [];
       let end = -1, endD = Infinity;
@@ -171,21 +188,52 @@
       if (port >= 0) { PW.conduct.junction(world, [end, port], kind, sys.key); return; }
       for (const i of near) PW.conduct.sink(world, i, kind, (w, side, kd, c, amount) => credit(sys, kd, side, amount), sys.key);
     }
+    // (room for a root to grow out from (x, y): ROOM cells it may take, joined to it)
+    function roomAt(sys, x, y) {
+      const start = y * W + x, seen = new Set([start]), queue = [start];
+      for (let q = 0; q < queue.length && queue.length < ROOM; q += 1) {
+        const cx = queue[q] % W, cy = (queue[q] / W) | 0;
+        for (const [dx, dy] of DIRS) { const j = (cy + dy) * W + cx + dx; if (!seen.has(j) && stepOK(sys, cx + dx, cy + dy)) { seen.add(j); queue.push(j); } }
+      }
+      return queue.length >= ROOM;
+    }
+    // (a root cell by its tap's P - one of P's eight: the conductor's neighbours - the tap's foot met)
+    const footMet = (sys, p) => DIRS.some(([dx, dy]) => sys.cells.has((p.y + dy) * W + p.x + dx));
     // (a tap laid after its root formed, or laid again - WGM's, 12-12: its foot off where the root leaves,
-    // and the root's cells near enough the new place that it never links back. The root grows to it: its
-    // cell laid under P - the first under it the root may take, as start's - and a link from there back to
-    // the root's nearest cell. A root on a tee joins through its tee, not this)
-    function meetTap(sys) {
-      const o = originOfSys(sys);
-      if (!o || sys.tee !== undefined || !sys.cells.size) return;
-      sys.ox = o[0]; sys.oy = o[1];
-      const x = sys.ox;
-      let y = sys.oy;
-      for (let k = 0; k < DOWN && !stepOK(sys, x, y); k += 1) y += 1;
-      if (sys.cells.has(y * W + x)) return;
-      let near = -1, nd = Infinity;
-      for (const i of sys.cells) { const d = Math.hypot(i % W - x, ((i / W) | 0) - y); if (d < nd) { nd = d; near = i; } }
-      if (lay(sys, x, y)) linkTip(sys, x, y, near);
+    // and the root's cells near enough the new place that it never links back. The root grows to it: a
+    // tip from its cell nearest the foot, first of its tips, on to the cell under P - the root one piece
+    // all the way, the foot met only when the tip is in it. Laid first and linked back, a link boxed in
+    // left the foot a lone cell by P: the tap taken, the ore stuck in the rest. The foot not to be had
+    // yet, the junction carries meanwhile - see takers. A root on a tee joins through its tee, not this)
+    // Its way there looked for first, out from the foot over what the root may take (REACH_LOOK cells
+    // at most) to a cell beside the root, and the tip walks it: s7's taps lie in a pocket between the
+    // bed and the trunk's casing, no way up to them - sent blind, a tip wandered 130 cells under the
+    // trunk and gave up, and again a few seconds on. No way: none sent while P stays where it is.
+    function meetTap(sys, p) {
+      if (sys.tee !== undefined || !sys.cells.size) return;
+      const x = p.x, y = p.y + 1, foot = y * W + x, at = `${p.x},${p.y}`;
+      if (sys.cells.has(foot) || sys.noWay === at || !stepOK(sys, x, y)) return;
+      // (sent REACH_TRIES times to this P and still not there - its way refused on the way: none more)
+      sys.reachTries = sys.reachAt === at ? sys.reachTries + 1 : 1; sys.reachAt = at;
+      if (sys.reachTries > REACH_TRIES) { sys.noWay = at; stats.tapNoWay += 1; return; }
+      const from = new Map([[foot, -1]]), queue = [foot];
+      let end = -1;
+      for (let q = 0; q < queue.length && queue.length < REACH_LOOK && end < 0; q += 1) {
+        const i = queue[q], cx = i % W, cy = (i / W) | 0;
+        for (const [dx, dy] of DIRS) {
+          const j = (cy + dy) * W + cx + dx;
+          if (sys.cells.has(j)) { end = j; from.set(j, i); break; }
+          if (from.has(j) || !stepOK(sys, cx + dx, cy + dy)) continue;
+          from.set(j, i); queue.push(j);
+        }
+      }
+      if (end < 0) { sys.noWay = at; stats.tapNoWay += 1; return; }
+      const path = [];
+      for (let i = from.get(end); i !== -1; i = from.get(i)) path.push(i);
+      const tip = newTip(sys, end % W, (end / W) | 0, { x, y });
+      sys.tips.unshift(sys.tips.pop());
+      tip.link = true; tip.reach = true; tip.path = path; tip.pathAt = 0;
+      stats.relinks += 1;
     }
     // (what its tips took, into the root at a gripping tip - or, none gripping now, where it last took)
     function putIn(sys) {
@@ -203,7 +251,7 @@
     const full = (sys) => wave() && sys.owed.length >= OWED_MAX;
     // (ground a root may grow into: the land's own - nobody's, not a tunnel, a bore, a road or a
     // pipe, not bedrock, ore or another root - under COVER rows of it)
-    const growable = (x, y) => {
+    const growable = (x, y, cover = COVER) => {
       if (x < 2 || y < 2 || x >= W - 2 || y >= H - 2) return false;
       const id = mat[y * W + x] & ID_MASK;
       if (!terrain[id] || id === M.BEDROCK || id === M.ORE || id === M.ROOT || id === M.PIPE || id === M.LINING || id === M.ROADBED || id === M.ASPHALT || id === M.WATER) return false;
@@ -212,7 +260,7 @@
       if (f & (PW.FLAG.TUNNEL | (PW.FLAG.HOLLOW || 0))) return false;
       // (nor into a road tunnel's clearance - a root there would wall the army's way: WGM's)
       if (inRoadClear(x, y)) return false;
-      return y >= world.groundTop[x] + COVER;
+      return y >= world.groundTop[x] + cover;
     };
     const inRoadClear = (x, y) => {
       for (const rt of world.roadTunnels || []) {
@@ -234,19 +282,26 @@
     // bore (two lanes of a kind corner to corner would be one), water (it would run into the bore), a
     // road tunnel's clearance - and its ring's top row COVER under the ground; ore beside it is its
     // casing there)
-    const ringOK = (sys, x, y) => {
+    const ringOK = (sys, x, y, foot = false) => {
       for (const [dx, dy] of DIRS) {
         const xx = x + dx, yy = y + dy, j = yy * W + xx;
         if (sys.cells.has(j)) continue;
+        if (foot && (dy < 0 || PW.getOwner(world, xx, yy) !== 0)) continue;
         if (PW.getFlags(world, xx, yy) & (PW.FLAG.TUNNEL | FLAG_HOLLOW)) return false;
         if ((mat[j] & ID_MASK) === M.WATER || inRoadClear(xx, yy)) return false;
-        if (yy < world.groundTop[xx] + COVER) return false;
+        if (!foot && yy < world.groundTop[xx] + COVER) return false;
       }
       return true;
     };
+    // (the cell under its tap's P - WGM's tap: the root's bore meets the tap's channel there, the two one
+    // lane. Its ring closes against P and P's jackets over it and the building's own cells by it, and it
+    // lies under the works, not under open ground: no COVER rows kept. P is laid on the first solid row
+    // under the bed, so the foot is often within COVER of the ground's top - kept to it, the root started
+    // rows under the tap, the gap again: capital lab, groundTop 758, P 760, the root's nearest cell 6 off)
+    const atFoot = (sys, x, y) => { const p = tapFor(sys); return !!p && x === p.x && y === p.y + 1; };
     // (a cell of its own casing - the ring laid round its last step, where its next step goes)
     const ownCasing = (sys, x, y) => (mat[y * W + x] & ID_MASK) === M.PIPE && PW.getOwner(world, x, y) === sys.run.owner && !sys.cells.has(y * W + x);
-    const boreOK = (sys, x, y) => (growable(x, y) || ownCasing(sys, x, y)) && ringOK(sys, x, y);
+    const boreOK = (sys, x, y) => { const foot = atFoot(sys, x, y); return (growable(x, y, foot ? -H : COVER) || ownCasing(sys, x, y)) && ringOK(sys, x, y, foot); };
     // (a tendril's step: its bore - and the ring round it - laid, and the conductor told. Its cost the
     // ground the bore took, as a root's - the ground under its own casing as it was before the ring
     // took it, remembered as the ring is laid: a tendril is as slow through stone as a root. 0: refused)
@@ -288,7 +343,7 @@
     // (where a tip may step: ground it may take, or its own root - a root is laid three across about
     // its tip, so the cells round the tip are root already. What a step costs is the ground it lays
     // anew: see lay)
-    const stepOK = (sys, x, y) => (sys.run ? boreOK(sys, x, y) : growable(x, y)) || sys.cells.has(y * W + x);
+    const stepOK = (sys, x, y) => (sys.run ? boreOK(sys, x, y) : growable(x, y, atFoot(sys, x, y) ? -H : COVER)) || sys.cells.has(y * W + x);
     // (lay the root's cells: three across, about the centre cell - HALF either side - only into ground it
     // may take. Its cost: the hardest ground it took - a cell's growth if it took none)
     function lay(sys, cx, cy) {
@@ -416,21 +471,23 @@
     // (where a city's roots start: the first cell of the land's own under its main core - under the
     // vault and the building's footings; found again each look, as the core moves when the city
     // re-seats its main on an age-up - WGM's seatChain)
-    function originOf(city) {
+    function originOf(city, sys) {
       const rec = city.main && world.buildings ? world.buildings[city.main.owner - 1] : null;
       if (!rec || !rec.cores || !rec.cores.length) return null;
-      return originUnder(rec);
+      return originUnder(rec, sys);
     }
     // (under a building: its core's, or - a farm with none recorded - its body's middle)
-    function originUnder(rec) {
+    function originUnder(rec, sys) {
       if (!rec || rec.underConstruction) return null;
       // (the user's, 12-12: no gap between a core and its root, the cargo seen going in one side of the
       // node and out the other. A building with a TAP - WGM's: a one-lane HM conduit of its own from its
       // root port P, up through its footings and its core's bed, into its main's in-riser - roots from
       // under P: the root's bore meets the tap's, and what it carries goes home through the tap cell by
-      // cell. With none, below its lines and footings as before - see takers)
+      // cell. With none, below its lines and footings as before - see takers. And so too for a root with
+      // no way up to its tap's foot (meetTap): P in the pocket over a bundle the next lines warn of, the
+      // root's place kept where its root is)
       const tap = tapOf(rec);
-      if (tap) return [tap.x, tap.y + 1];
+      if (tap && !(sys && sys.noWay === `${tap.x},${tap.y}`)) return [tap.x, tap.y + 1];
       const core = rec.cores && rec.cores.length ? rec.cores.find((k) => k.vault) || rec.cores[0] : null;
       if (!core && !rec.body) return null;
       const ox = Math.round(core ? (core.vault ? (core.vault.x0 + core.vault.x1) / 2 : core.x) : (rec.body.left + rec.body.right) / 2);
@@ -549,6 +606,14 @@
     // bore the first cell under its origin its ring may close round)
     function start(sys) {
       systems.push(sys);
+      // (its tap's foot in a pocket - over a bundle, between footings - no room to grow out of it: its
+      // place under its core instead, as meetTap finds for a root already standing)
+      const tap = tapFor(sys);
+      if (tap && sys.ox === tap.x && sys.oy === tap.y + 1 && !roomAt(sys, sys.ox, sys.oy)) {
+        sys.noWay = `${tap.x},${tap.y}`; stats.tapNoWay += 1;
+        const o = originOfSys(sys);
+        if (o) { sys.ox = o[0]; sys.oy = o[1]; }
+      }
       let sx = sys.ox, sy = sys.oy;
       if (conduitOn()) {
         runFor(sys); asGrower(sys);
@@ -600,7 +665,7 @@
     }
     // (a system's home gone: its capital fallen; its farm ruined, taken down or no longer the map's)
     const fallen = (sys) => (sys.kind === 'water' ? !sys.farm.body || sys.farm.dismantled || sys.farm.ruined || (world.buildings || [])[sys.farm.id - 1] !== sys.farm : sys.city.fallen);
-    const originOfSys = (sys) => (sys.kind === 'water' ? originUnder(sys.farm) : originOf(sys.city));
+    const originOfSys = (sys) => (sys.kind === 'water' ? originUnder(sys.farm, sys) : originOf(sys.city, sys));
     // One step of a growing tip: down its neck first, then to its body's ore - the way that comes
     // nearest, the way it was going on a tie; held up (STUCK steps no nearer), it feels its way round
     // what is in its way, never back over its own path; GIVE_UP steps without nearing, it stops.
@@ -621,7 +686,13 @@
         if (!stepOK(sys, tip.x, y)) { tip.neck = 0; return null; }
         return { x: tip.x, y, neck: true };
       }
-      // (a link: back to its roots from the core's new place - joined once it lies beside them)
+      // (a link: back to its roots from the core's new place - joined once it lies beside them; one out
+      // to a tap's foot - there once it is in it)
+      if (tip.reach) {
+        const i = tip.path[tip.pathAt];
+        if ((tip.x === tip.target.x && tip.y === tip.target.y) || i === undefined || tip.since > GIVE_UP) { tip.done = true; return null; }
+        return { x: i % W, y: (i / W) | 0, tx: tip.target.x, ty: tip.target.y };
+      }
       if (tip.link) {
         for (let dy = -NEAR; dy <= NEAR; dy += 1) for (let dx = -NEAR; dx <= NEAR; dx += 1) {
           const i = (tip.y + dy) * W + tip.x + dx;
@@ -670,6 +741,7 @@
       if (tip.link) for (let dy = -HALF; dy <= HALF; dy += 1) for (let dx = -HALF; dx <= HALF; dx += 1) tip.own.add((by + dy) * W + bx + dx);
       tip.visited.add(by * W + bx);
       tip.x = bx; tip.y = by; tip.steps += 1; stats.steps += 1;
+      if (tip.path) tip.pathAt += 1;
       const d = Math.hypot(tx - bx, ty - by);
       if (d < tip.best - 0.5) { tip.best = d; tip.since = 0; } else tip.since += 1;
       if (tip.since > GIVE_UP) { tip.done = true; missed(sys, tip); }
