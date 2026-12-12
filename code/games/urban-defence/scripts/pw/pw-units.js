@@ -331,7 +331,10 @@
     } else if (t.grenades > 0 && t.foeSeen && (world.tick || 0) - (t.foeAt || 0) < REMEMBER && !t.route) {
       // (seen a moment ago, gone round a corner or down behind something: a grenade after it)
       const d = Math.abs(t.foeSeen.x - t.x), ready = (world.tick || 0) - (t.threwAt ?? -1e9) > GRENADE_EVERY;
-      if (ready && d > GRENADE_FROM && d < GRENADE_TO && Math.abs(t.foeSeen.y - t.y) < THROW_RISE) {
+      // (INDOORS a grenade bounces off the room's walls and kills at close quarters - its own
+      // thrower first, the lift-breach lab's lesson. Inside, the AI keeps half again the arm.)
+      const from = t.inside ? GRENADE_FROM * 1.5 : GRENADE_FROM;
+      if (ready && d > from && d < GRENADE_TO && Math.abs(t.foeSeen.y - t.y) < THROW_RISE) {
         t.aim = { x: t.foeSeen.x, y: t.foeSeen.y - THROW_UP };
         if (U.throwGrenade(world, t)) { t.threwAt = world.tick || 0; stats.grenades += 1; }
       }

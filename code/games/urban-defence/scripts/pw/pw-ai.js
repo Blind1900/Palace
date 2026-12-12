@@ -333,7 +333,8 @@
         // (its abilities, a while apart)
         if (match.clock >= (g.abilityAt || 0)) {
           if (u.kind === 'trooper' && (u.grenades || 0) > 0 && PW.troops && PW.troops.throwGrenade) {
-            const knot = near.filter((e) => e.kind === 'trooper' && Math.abs(e.x - u.x) > PW.sc(40) && Math.abs(e.x - u.x) < PW.sc(180));
+            const minArm = u.inside ? PW.sc(60) : PW.sc(40);   // (indoors the blast comes home: a longer arm)
+            const knot = near.filter((e) => e.kind === 'trooper' && Math.abs(e.x - u.x) > minArm && Math.abs(e.x - u.x) < PW.sc(180));
             if (knot.length >= 2) {
               u.aim = { x: knot.reduce((s, e) => s + e.x, 0) / knot.length, y: knot[0].y - PW.sc(12) };
               PW.troops.throwGrenade(world, u);
