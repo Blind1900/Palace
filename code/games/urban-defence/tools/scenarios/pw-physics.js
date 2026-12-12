@@ -354,6 +354,10 @@ for (let s = 0; s < 75 && stability.busy(); s += 1) pwApp.stepWorld(60);
   const where = new Map();
   for (let q = 0; q < cells.length; q += 1) {
     if (PW.mat.open[world.mat[cells[q]] & 63] !== 1) continue;
+    // (dug, not fallen: a cell the conduit bored - a tendril reaching through soil for ore, a line's
+    // trench - is open ON PURPOSE, owned and marked hollow; it is the one conduit's work, not ground
+    // breaking loose. Before the flip the roots left solid M.ROOT here and the check never saw them.)
+    { const bx = cells[q] % W, by = (cells[q] / W) | 0; if (PW.getOwner(world, bx, by) || (PW.getFlags(world, bx, by) & PW.FLAG.HOLLOW)) continue; }
     broke += 1;
     const x = cells[q] % W, y = (cells[q] / W) | 0, at = Math.round(x / 100) * 100;
     const w = where.get(at) || where.set(at, { n: 0, mats: new Set(), dy: [] }).get(at);
