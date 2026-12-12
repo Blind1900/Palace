@@ -55,6 +55,9 @@
     back.activeList = [];
     // module state of its own tenants: shadowed, so nothing shares the world's by accident
     back.structure = back.stability = back.heatSystem = back.fragments = undefined;
+    // its own particles (PS's debris 50/50: debrisTo sends half a broken building's pieces here,
+    // resting on the back's solids or the middle's ground)
+    back.particles = PW.createParticles ? PW.createParticles(back) : undefined;
     for (let c = 0; c < n; c += 1) { const r = back.simRect; r[c * 4] = CHUNK; r[c * 4 + 1] = CHUNK; r[c * 4 + 2] = -1; r[c * 4 + 3] = -1; const h = back.heatBox; h[c * 4] = CHUNK; h[c * 4 + 1] = CHUNK; h[c * 4 + 2] = -1; h[c * 4 + 3] = -1; }
     return back;
   }
@@ -138,10 +141,16 @@
       if (d.x > ctx.canvas.width || d.y > ctx.canvas.height || d.x + CHUNK * z < 0 || d.y + CHUNK * z < 0) continue;
       ctx.drawImage(drawChunk(back, c), Math.round(d.x), Math.round(d.y), Math.round(CHUNK * z), Math.round(CHUNK * z));
     }
+    if (back.particles) back.particles.draw(renderer);   // (the back's own debris, behind the units too)
+  }
+  // The back's own systems, stepped once a tick by the pages right after the world's.
+  function step(back, dt) {
+    if (!back) return;
+    if (back.particles) back.particles.step(dt);
   }
   function notePopulated(back) {
     populated.clear();
     for (let c = 0; c < back.chunkCount; c += 1) if (back.owner[c] || back.paint[c]) populated.add(c);
   }
-  PW.layers = { createBackGrid, gridFor, ensure, measure, copyBuilding, draw, notePopulated, _cache: cache, populated };
+  PW.layers = { createBackGrid, gridFor, ensure, measure, copyBuilding, draw, step, notePopulated, _cache: cache, populated };
 })();

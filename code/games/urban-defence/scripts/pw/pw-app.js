@@ -715,6 +715,7 @@
       lap = s;
       sim.step(3); charge('sim');
       particles.step(DT); charge('particles');
+      if (PW.BACK_GRID && PW.layers) PW.layers.step(world.backGrid, DT);   // (the back grid's own debris, right after the world's)
       if (PW.tunnels) PW.tunnels.step(world, DT * devSpeed);
       charge('services');
       heat.step(1); charge('heat');

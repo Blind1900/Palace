@@ -229,6 +229,7 @@
     for (let k = 0; k < n; k += 1) {
       sim.step(3);
       particles.step(DT);
+      if (PW.BACK_GRID && PW.layers) PW.layers.step(world.backGrid, DT);   // (three layers: the back's debris)
       heat.step(1);
       if (structure) structure.step(1.5);
       if (fragments) fragments.step(DT);
