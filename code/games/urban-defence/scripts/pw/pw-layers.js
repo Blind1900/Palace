@@ -1,0 +1,135 @@
+'use strict';
+// THREE LAYERS, step 0: the PROTOTYPE (the user's GO, 12-11; plan §R7/R8 - measure before building).
+// A world-shaped BACK GRID over the world by delegation (PS's review §6): it owns every CELL array
+// and every piece of chunk bookkeeping - mat, paint/back/deco/pipe, owner, flags, HEAT (own and
+// empty, never the world's object: a delegated array is the world's own, and a write to it lands
+// in the world silently - PS's caution), versions, dirty rects, sim and heat lists. Everything
+// else (tick, buildings, groundTop, particles...) is the world's by delegation, so a module handed
+// `back` in place of `world` runs unchanged, its writes stay on the back, and a tower in the back
+// STANDS ON the middle's ground (the user's rule: back.groundTop IS the world's).
+//
+// The prototype draws the back grid as its own pass behind the units: one cached canvas per
+// populated chunk, redrawn when that chunk's own version moves. (The real build folds the back
+// wall into the base raster's wallBehind so a hill still hides a building behind it; the pass
+// here measures the cost shape - one extra drawImage per populated visible chunk.)
+// Behind flags=BACK_GRID:1. Lab and measurement only; no game system reads the grid yet.
+(() => {
+  const PW = window.PW;
+  if (PW.BACK_GRID === undefined) PW.BACK_GRID = false;
+  const CHUNK = 128, SHIFT = 7;
+  function createBackGrid(world) {
+    const n = world.chunkCount;
+    const back = Object.create(world);
+    back.isBackGrid = true;
+    // the cell arrays, all its own
+    back.mat = new Uint8Array(world.width * world.height);
+    back.paint = new Array(n).fill(null);
+    back.back = new Array(n).fill(null);
+    back.deco = new Array(n).fill(null);
+    back.pipe = new Array(n).fill(null);
+    back.owner = new Array(n).fill(null);
+    back.flags = new Array(n).fill(null);
+    back.heat = new Array(n).fill(null);   // (own and EMPTY - never the world's: see above)
+    back.heatActive = new Uint8Array(n);
+    back.heatList = [];
+    back.heatBox = new Int16Array(n * 4);
+    back.heatPool = [];
+    // the chunk bookkeeping, all its own
+    back.chunkDirty = new Uint8Array(n);
+    back.chunkVersion = new Uint32Array(n);
+    back.chunkHardVersion = new Uint32Array(n);
+    back.dirtyRect = new Int16Array(n * 4).fill(-1);
+    back.shapeFlag = new Uint8Array(n);
+    back.shapeChanged = [];
+    back.simActive = new Uint8Array(n);
+    back.simRect = new Int32Array(n * 4);
+    back.simIdle = new Uint16Array(n);
+    back.activeList = [];
+    // module state of its own tenants: shadowed, so nothing shares the world's by accident
+    back.structure = back.stability = back.heatSystem = back.fragments = undefined;
+    for (let c = 0; c < n; c += 1) { const r = back.simRect; r[c * 4] = CHUNK; r[c * 4 + 1] = CHUNK; r[c * 4 + 2] = -1; r[c * 4 + 3] = -1; const h = back.heatBox; h[c * 4] = CHUNK; h[c * 4 + 1] = CHUNK; h[c * 4 + 2] = -1; h[c * 4 + 3] = -1; }
+    return back;
+  }
+  // What the grid holds and costs: the dense arrays always, the chunk layers as allocated.
+  function measure(back) {
+    const n = back.chunkCount;
+    let fixed = back.mat.byteLength + back.chunkDirty.byteLength + back.chunkVersion.byteLength + back.chunkHardVersion.byteLength
+      + back.dirtyRect.byteLength + back.shapeFlag.byteLength + back.simActive.byteLength + back.simRect.byteLength
+      + back.simIdle.byteLength + back.heatActive.byteLength + back.heatBox.byteLength;
+    let chunks = 0, used = 0;
+    for (const name of ['paint', 'back', 'deco', 'pipe', 'owner', 'flags', 'heat']) {
+      const a = back[name];
+      for (let c = 0; c < n; c += 1) if (a[c]) { chunks += 1; used += a[c].byteLength; }
+    }
+    return { fixedBytes: fixed, chunkBytes: used, chunkArrays: chunks, totalMB: (fixed + used) / 1048576 };
+  }
+  // The prototype's stamp: copy one standing building out of the world into the back grid, cell by
+  // cell (mat, paint, back wall, deco, owner, flags), at an x offset - the generator stays untouched.
+  function copyBuilding(world, back, id, dx = 0) {
+    const W = world.width, b = (world.buildings || [])[id - 1];
+    if (!b) return null;
+    const x0 = (b.body ? b.body.left : b.left) - 4, x1 = (b.body ? b.body.right : b.right) + 4;
+    let yTop = world.height, yBot = 0, cells = 0;
+    for (let x = x0; x <= x1; x += 1) for (let y = 2; y < world.height - 2; y += 1) {
+      if (PW.getOwner(world, x, y) !== id) continue;
+      if (y < yTop) yTop = y; if (y > yBot) yBot = y;
+      const tx = x + dx;
+      back.mat[y * W + tx] = world.mat[y * W + x];
+      PW.setOwner(back, tx, y, id);
+      // (HOLLOW masked out: setFlag's HOLLOW path calls setBore, and back.bores is DELEGATED - the
+      // write would land in the world's bore set; buildings have no bore anyway)
+      const fl = PW.getFlags(world, x, y) & ~PW.FLAG.HOLLOW; if (fl) PW.setFlag(back, tx, y, fl);
+      for (const layer of ['paint', 'back', 'deco']) {
+        const v = PW.getLayer(world, layer, x, y);
+        if (v) PW.setLayer(back, layer, tx, y, v);
+      }
+      cells += 1;
+    }
+    return { id, cells, x0: x0 + dx, x1: x1 + dx, yTop, yBot };
+  }
+  // The draw pass: one canvas a populated chunk, paint first, else the material in flat grey,
+  // else clear; redrawn only when the chunk's own version moves.
+  const cache = new Map();   // c -> { version, canvas }
+  function drawChunk(back, c) {
+    const e = cache.get(c);
+    if (e && e.version === back.chunkVersion[c]) return e.canvas;
+    const canvas = (e && e.canvas) || new OffscreenCanvas(CHUNK, CHUNK);
+    const ctx = canvas.getContext('2d');
+    const img = ctx.createImageData(CHUNK, CHUNK);
+    const px = new Uint32Array(img.data.buffer);
+    const W = back.width, cx0 = (c % back.chunksX) << SHIFT, cy0 = ((c / back.chunksX) | 0) << SHIFT;
+    const paint = back.paint[c], wall = back.back[c];
+    for (let ly = 0; ly < CHUNK; ly += 1) {
+      const row = (cy0 + ly) * W + cx0, lrow = ly << SHIFT;
+      for (let lx = 0; lx < CHUNK; lx += 1) {
+        const p = paint ? paint[lrow + lx] : 0;
+        if (p) { px[lrow + lx] = p; continue; }
+        // (an open cell shows the building's own back wall - the room's backdrop, as wallBehind does)
+        const w = wall ? wall[lrow + lx] : 0;
+        if (w) { px[lrow + lx] = w; continue; }
+        const m = back.mat[row + lx] & 63;
+        px[lrow + lx] = m ? PW.abgr(96, 100, 108) : 0;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    cache.set(c, { version: back.chunkVersion[c], canvas });
+    return canvas;
+  }
+  const populated = new Set();
+  function draw(back, renderer) {
+    if (!PW.BACK_GRID || !back) return;
+    const ctx = renderer.ctx, cam = renderer.camera, z = cam.zoom;
+    ctx.imageSmoothingEnabled = false;
+    for (const c of populated) {
+      const cx0 = (c % back.chunksX) << SHIFT, cy0 = ((c / back.chunksX) | 0) << SHIFT;
+      const d = renderer.worldToDevice(cx0, cy0);
+      if (d.x > ctx.canvas.width || d.y > ctx.canvas.height || d.x + CHUNK * z < 0 || d.y + CHUNK * z < 0) continue;
+      ctx.drawImage(drawChunk(back, c), Math.round(d.x), Math.round(d.y), Math.round(CHUNK * z), Math.round(CHUNK * z));
+    }
+  }
+  function notePopulated(back) {
+    populated.clear();
+    for (let c = 0; c < back.chunkCount; c += 1) if (back.owner[c] || back.paint[c]) populated.add(c);
+  }
+  PW.layers = { createBackGrid, measure, copyBuilding, draw, notePopulated, _cache: cache, populated };
+})();

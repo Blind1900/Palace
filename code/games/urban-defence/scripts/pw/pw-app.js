@@ -809,6 +809,8 @@
     if (fragments) fragments.draw(renderer);
     if (PW.mining) PW.mining.draw(renderer, world, now / 1000);
     if (PW.roots && PW.ROOTS && PW.roots.draw) PW.roots.draw(renderer, world, now / 1000);
+    // Three layers, step 0 (flags=BACK_GRID): the back grid's buildings, behind the units
+    if (PW.BACK_GRID && world.backGrid && PW.layers) PW.layers.draw(world.backGrid, renderer);
     if (PW.defence && PW.defence.pointer) PW.defence.pointer(world, cursorWorld ? cursorWorld.x : null, cursorWorld ? cursorWorld.y : null);
     if (PW.drawUnitsHook) {
       // N123: the other side's units are drawn only where the watching side sees them
