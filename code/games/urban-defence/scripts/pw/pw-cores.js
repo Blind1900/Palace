@@ -859,21 +859,25 @@
       const c = columnOf(core), v = core.vault;
       return v ? { x0: Math.min(c.x0, v.x0), x1: Math.max(c.x1, v.x1), top: Math.min(c.top, v.lid), bottom: Math.max(c.bottom, v.bottom) } : c;
     };
+    // (three layers: a stamped building's vault and core cells live in ITS grid - the watchers
+    // read and break them there; risen cores stay the MIDDLE's units as ever)
+    const GB = (b) => (PW.gridOf ? PW.gridOf(world, b) : world);
     function breachCore(b, core) {
       if (!b || !core || core.orb || core.standing || core.lost || core.dead || core.breach) return false;
+      const g = GB(b);
       core.breach = tick;
       stats.breached = (stats.breached || 0) + 1;
       const c = coreSpan(core);
       // (from a few rows over its lid: at the build scale the ball's crown can reduce into the grating's row)
       for (let y = Math.max(1, c.top - Li(4)); y <= c.bottom; y += 1) for (let x = c.x0; x <= c.x1; x += 1) {
-        if ((PW.get(world, x, y) & ID_MASK) === M.CORE && PW.getOwner(world, x, y) === b.id) PW.setOwner(world, x, y, 0);
+        if ((PW.get(g, x, y) & ID_MASK) === M.CORE && PW.getOwner(g, x, y) === b.id) PW.setOwner(g, x, y, 0);
       }
       const v = core.vault;
       if (v) for (let y = v.lid; y < v.top; y += 1) for (let x = v.x0; x <= v.x1; x += 1) {
-        if ((PW.get(world, x, y) & ID_MASK) !== M.PLATFORM || PW.getOwner(world, x, y) !== b.id) continue;
-        PW.set(world, x, y, M.AIR);
-        PW.setLayer(world, 'paint', x, y, 0);
-        PW.setOwner(world, x, y, 0);
+        if ((PW.get(g, x, y) & ID_MASK) !== M.PLATFORM || PW.getOwner(g, x, y) !== b.id) continue;
+        PW.set(g, x, y, M.AIR);
+        PW.setLayer(g, 'paint', x, y, 0);
+        PW.setOwner(g, x, y, 0);
         if (particles && F && (x + y) % 3 === 0) {
           const h = PW.hash2(x, y);
           // (flung up and gone, not landing: the grating's pieces fell back into the open vault and lay
@@ -881,23 +885,23 @@
           particles.spawn(x + 0.5, y - 0.5, (((h & 127) - 64) * 0.8) / SCALE_K, (-60 - (h >>> 7 & 63)) / SCALE_K, M.DEBRIS | 3 << 6, 0, F.DAMAGE, 5);
         }
       }
-      if (v) shedLoose(v);
+      if (v) shedLoose(g, v);
       if (world.onDamage) world.onDamage(b.id);
       return true;
     }
     // (an open vault sheds what lies loose in it - the chips of the rounds that opened it and of
     // those after, its own grating's and the building's: the core lies open to the next hit, the
     // user's rule. At the build scale its cap sits under them, item 10 - PS's pw-shots s11)
-    function shedLoose(v) {
+    function shedLoose(g, v) {
       for (let y = Math.max(1, v.lid - Li(6)); y <= v.bottom; y += 1) for (let x = v.x0; x <= v.x1; x += 1) {
-        if (LOOSE[PW.get(world, x, y) & ID_MASK]) { PW.set(world, x, y, M.AIR, { quiet: true }); PW.setOwner(world, x, y, 0); }
+        if (LOOSE[PW.get(g, x, y) & ID_MASK]) { PW.set(g, x, y, M.AIR, { quiet: true }); PW.setOwner(g, x, y, 0); }
       }
     }
     // (sealed again: the core's cells the building's once more)
     function reseal(b, core) {
-      const c = coreSpan(core);
+      const g = GB(b), c = coreSpan(core);
       for (let y = c.top; y <= c.bottom; y += 1) for (let x = c.x0; x <= c.x1; x += 1) {
-        if ((PW.get(world, x, y) & ID_MASK) === M.CORE && !PW.getOwner(world, x, y)) PW.setOwner(world, x, y, b.id);
+        if ((PW.get(g, x, y) & ID_MASK) === M.CORE && !PW.getOwner(g, x, y)) PW.setOwner(g, x, y, b.id);
       }
       core.breach = 0;
     }
@@ -907,10 +911,10 @@
         if (!b || !b.canvas || !b.cores || b.ruined || b.coresOpen || b.underConstruction) continue;
         for (const core of b.cores) {
           if (!core.vault || core.orb || core.standing || core.lost || core.dead) continue;
-          const loss = vaultLoss(world, b, core);
+          const loss = vaultLoss(GB(b), b, core);
           if (!core.breach && loss >= BREACH) breachCore(b, core);
           else if (core.breach && loss < BREACH / 2) reseal(b, core);
-          else if (core.breach && core.vault) shedLoose(core.vault);
+          else if (core.breach && core.vault) shedLoose(GB(b), core.vault);
         }
       }
     }
@@ -921,14 +925,15 @@
     // threaded is judged: a building no bundle reaches - the labs - is no cut-off.)
     const DECAY_MIN = 30 * 60, DECAY_SPAN = 30 * 60;
     function decay(b) {
+      const g = GB(b);   // (three layers: its core cells rot in ITS grid)
       for (const core of b.cores || []) {
         if (core.orb || core.dead || core.lost) continue;
         core.dead = true; core.decayed = tick;   // (quietly: deathWatch blasts only a core it saw die)
         const c = columnOf(core);
         for (let y = c.top; y <= c.bottom; y += 1) for (let x = c.x0; x <= c.x1; x += 1) {
-          if ((PW.get(world, x, y) & ID_MASK) !== M.CORE) continue;
-          PW.set(world, x, y, M.RUBBLE | ((PW.hash2(x, y) & 3) << 6), { quiet: true });
-          PW.setOwner(world, x, y, 0);
+          if ((PW.get(g, x, y) & ID_MASK) !== M.CORE) continue;
+          PW.set(g, x, y, M.RUBBLE | ((PW.hash2(x, y) & 3) << 6), { quiet: true });
+          PW.setOwner(g, x, y, 0);
         }
       }
       b.decayed = tick;
