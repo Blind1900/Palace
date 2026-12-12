@@ -527,6 +527,13 @@
     if (ly === 0 && y > 0) wakeCell(world, x, y - 1);
     if (ly === CHUNK_MASK && y < world.height - 1) wakeCell(world, x, y + 1);
   }
+  // (THREE LAYERS: the middle's cell (x, y) gave way - wake back grid g there if anything of its lies
+  // just over it, that it held up: see set)
+  function wakeBehind(g, x, y) {
+    if (y < 1) return;
+    const W = g.width, m = g.mat, j = (y - 1) * W + x;
+    if (phase[m[j] & ID_MASK] >= PHASE.POWDER || (x > 0 && phase[m[j - 1] & ID_MASK] >= PHASE.POWDER) || (x < W - 1 && phase[m[j + 1] & ID_MASK] >= PHASE.POWDER)) wake(g, x, y);
+  }
   function wakeCell(world, x, y) {
     const c = chunkIndex(world, x, y);
     const lx = x & CHUNK_MASK, ly = y & CHUNK_MASK;
@@ -619,7 +626,7 @@
     if (before !== after) touchGroundTop(world, x, y, after);
     // (THREE LAYERS: a middle cell giving way under what lies behind the street on it - the back
     // grid's rubble - wakes the back grid's sim there: see pw-sim's BACK)
-    if (world.backGrid !== undefined && phase[before] >= PHASE.POWDER && phase[after] < PHASE.POWDER && world.isBackGrid !== true) wake(world.backGrid, x, y);
+    if (world.backGrid !== undefined && phase[before] >= PHASE.POWDER && phase[after] < PHASE.POWDER && world.isBackGrid !== true) wakeBehind(world.backGrid, x, y);
     if (passesLight[before] !== passesLight[after]) shapeChanged(world, x, y);
     if (!options || !options.keepPaint) clearPaintAt(world, x, y);
     if (before === M.WATER || after === M.WATER) markWaterDirty(world, x, y);
@@ -708,8 +715,8 @@
     touchGroundTop(world, xj, yj, ai);
     // (a middle cell given way under the back grid's rubble wakes it there - see set)
     if (world.backGrid !== undefined && phase[ai] !== phase[bi] && world.isBackGrid !== true) {
-      if (phase[ai] >= PHASE.POWDER && phase[bi] < PHASE.POWDER) wake(world.backGrid, xi, yi);
-      else if (phase[bi] >= PHASE.POWDER && phase[ai] < PHASE.POWDER) wake(world.backGrid, xj, yj);
+      if (phase[ai] >= PHASE.POWDER && phase[bi] < PHASE.POWDER) wakeBehind(world.backGrid, xi, yi);
+      else if (phase[bi] >= PHASE.POWDER && phase[ai] < PHASE.POWDER) wakeBehind(world.backGrid, xj, yj);
     }
     if (passesLight[ai] !== passesLight[bi]) { shapeChanged(world, xi, yi); shapeChanged(world, xj, yj); }
     if (ai === M.WATER || bi === M.WATER) { markWaterDirty(world, xi, yi); markWaterDirty(world, xj, yj); }

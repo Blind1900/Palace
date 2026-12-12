@@ -301,6 +301,9 @@
     const CALM_MAX = 3;
     function notify(id, soon = false) {
       const b = building(id);
+      // (THREE LAYERS: a building held behind the street is its back grid's structure's to look at -
+      // told here, the world's, of damage to it - the game's onDamage, a chip - it is told there)
+      if (!b && under === null) { const g = world.backGrid; if (g && g.structure && g.held && g.held.has(id)) { g.structure.notify(id, soon); return; } }
       // (struck, pushed on, a neighbour come down against it: what that put inside it is looked for
       // soon - see clearOut; once in CLEAR_SOON ticks at most - water pressing on one tells it every tick)
       if (b && !(tick - (b.clearSoonAt ?? -1e9) < CLEAR_SOON)) { b.clearSoon = true; b.clearSoonAt = tick; b.clearStuck = undefined; }

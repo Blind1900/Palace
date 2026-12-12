@@ -147,7 +147,10 @@ if (PW.createFragments) {
     const band = PW.sci ? PW.sci(6) : 6;
     for (let x = copy2.x0; x <= copy2.x1; x += 1) for (let y = cut; y < cut + band; y += 1) if (PW.getOwner(back2, x, y) === b2.id) { PW.set(back2, x, y, PW.M.AIR); PW.setLayer(back2, 'back', x, y, 0); }
     const fallen0 = (() => { let n = 0; for (let x = copy2.x0; x <= copy2.x1; x += 1) for (let y = copy2.yTop; y < cut; y += 1) if (PW.getOwner(back2, x, y) === b2.id && PW.mat.phase[back2.mat[y * W + x] & 63] === PW.PHASE.SOLID) n += 1; return n; })();
-    s2.notify(b2.id, true); s2.urgent(b2.id);
+    // (told as the game tells of damage - world.onDamage, the world's structure: a building held behind
+    // the street is passed on to the back grid's)
+    if (world.onDamage) world.onDamage(b2.id, band * (copy2.x1 - copy2.x0), (copy2.x0 + copy2.x1) >> 1, cut); else s2.notify(b2.id, true);
+    s2.urgent(b2.id);
     // (what the back grid's structure and pieces set in the middle, watched: a solid cell of it opened
     // is the middle altered - dust put in its air is not)
     let inWorld = 0, most = 0, opened = 0;
