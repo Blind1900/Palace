@@ -27,6 +27,11 @@ for (const s of (R && R.systems) || []) {
 }
 check(!!sys, `a capital's tendril gripping two ore bodies at minute 4 (${sys ? `${sys.cells.size} cells, ${sys.tips.length} tips` : 'none'})`);
 if (!sys) { PW.ROOT_DECAY = was; return { checks }; }
+// (WGM: the user's before/after pictures - the tendril whole, then the spent arms faded to earth)
+const shots = [];
+{ let sx = 0, sy = 0, n = 0; for (const i of sys.cells) { sx += i % W; sy += (i / W) | 0; n += 1; }
+  pwApp.focus(sx / n, sy / n, 4); for (let q = 0; q < 8; q += 1) await sleep(100); shots.push(await shot('root-fade-before'));
+  sys.shotFocus = [sx / n, sy / n]; }
 // (its steps from the node cell, breadth first: the way from each tip home)
 const [ox, oy] = [sys.ox, sys.oy];
 let root = -1, rd = Infinity;
@@ -61,4 +66,5 @@ check(gone >= only.length * 0.9 && goneA === onlyA.length,
 check(standB === wayB.size && sys.cells.has(root) && B.grip && !B.done,
   `2. the way to the body still mined stands - ${standB} of its ${wayB.size} cells - its tip gripping on (${!!B.grip && !B.done}), the node cell too (${sys.cells.has(root)})`);
 PW.ROOT_DECAY = was;
-return { checks };
+if (sys.shotFocus) { pwApp.focus(sys.shotFocus[0], sys.shotFocus[1], 4); for (let q = 0; q < 8; q += 1) await sleep(100); shots.push(await shot('root-fade-after')); }
+return { checks, shots };

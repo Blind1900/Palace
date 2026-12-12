@@ -32,6 +32,7 @@ const SUITES = [
   { name: 'pw-layers-inside', params: 'det=1' },       // three layers (PS): a man inside moves on the back grid; walls bar him; holes let him out; room fire burns him alone
   { name: 'pw-layers-street', params: 'det=1' },       // three layers (PS): a street man passes every built thing in the middle; ground, FOUNDATION, plates and enemy barricades hold
   { name: 'pw-layers-lift-breach', params: 'det=1&flags=BACK_GRID:1' },   // three layers (WGM): the whole loop - an enemy rides the column up and down, and a grenade thrown inside bites the vault on the building's grid
+  { name: 'pw-roots-fade', params: 'det=1&flags=ROOT_DECAY:1' },   // the user's 12-12: spent branches fade to earth (PS driver + WGM naturalFill)
   // (pw-collapse studies the wreck itself: its beds stay where they were - N87's re-founding
   // packs the heap into the new footing, and pw-refound tests that)
   { name: 'pw-fire', alone: true, params: 'det=1' }, { name: 'pw-collapse', alone: true, params: 'det=1&flags=REFOUND_BEDS:0' },
