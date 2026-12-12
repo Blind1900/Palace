@@ -86,6 +86,9 @@
     for (let x = worldX; x < worldX + canvas.width; x += 1) natural.push(world.groundTop[x]);
     // The gift below the ground line is set whole: beds, vaults, gallery, foundation plinth.
     // Everything above stays blueprint: repair raises it (and digs the lot out) cell by cell.
+    // (three layers, stage 1: the seed's own gift stamp writes the grid handle too - the audit
+    // found this one bypassing BACK_GRID while stampBuilding and stampGift already honour it)
+    const g = PW.BACK_GRID && PW.layers ? PW.layers.ensure(world) : world;
     const id = world.buildings.length + 1;
     for (let ly = 0; ly < canvas.height; ly += 1) {
       const wy = oy + ly;
@@ -96,15 +99,15 @@
         const i = ly * canvas.width + lx;
         if (!canvas.mat[i] && !canvas.back[i]) continue;
         if (canvas.mat[i]) {
-          PW.set(world, wx, wy, canvas.mat[i], { quiet: true, keepPaint: true });
-          PW.setLayer(world, 'paint', wx, wy, canvas.paint[i]);
+          PW.set(g, wx, wy, canvas.mat[i], { quiet: true, keepPaint: true });
+          PW.setLayer(g, 'paint', wx, wy, canvas.paint[i]);
         } else {
-          const current = PW.get(world, wx, wy) & 63;
-          if (current !== M.AIR && current !== M.WATER) PW.set(world, wx, wy, M.AIR, { quiet: true });
+          const current = PW.get(g, wx, wy) & 63;
+          if (current !== M.AIR && current !== M.WATER) PW.set(g, wx, wy, M.AIR, { quiet: true });
         }
-        if (canvas.back[i]) PW.setLayer(world, 'back', wx, wy, canvas.back[i]);
-        PW.setLayer(world, 'deco', wx, wy, canvas.deco[i]);
-        PW.setOwner(world, wx, wy, id);
+        if (canvas.back[i]) PW.setLayer(g, 'back', wx, wy, canvas.back[i]);
+        PW.setLayer(g, 'deco', wx, wy, canvas.deco[i]);
+        PW.setOwner(g, wx, wy, id);
       }
     }
     const record = PW.buildingRecord(world, { x: worldX, y: oy, width: canvas.width, height: canvas.height, canvas }, {
