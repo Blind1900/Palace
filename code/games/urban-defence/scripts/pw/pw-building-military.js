@@ -1716,6 +1716,11 @@
     }
     K.corePillars(c, style);
     if (!PW.NO_UNDERCROFT) K.undercroft(c, style, margin, margin + bodyWidth - 1);
+    // (three layers: the WING's short spine - the hacker's and the guards' way in; the default
+    // bases' panels are wing- or hangar-side, and under the flag the walls bar every other way.
+    // The wing's floors carry no hall raise, so the kit's entry bands align. The tower cab's
+    // panel ('mast') keeps its ladder look and waits for its own small design - logged.)
+    if (PW.BACK_GRID && hasBase && wingStoreys >= 1) K.spine(c, style, X(wing0 + Math.round(wW / 2)), ground - wingStoreys * S.FLOOR, ground);
     K.bakeLights(c, style);
     const bodyTop = hasTower ? cabTop - 6 : Math.min(hallRoofRow - WATCH.hallRoof - 4, wing.roofRow - 5);
     c.body = { left: margin, right: margin + bodyWidth - 1, top: bodyTop, bottom: ground - 1 };

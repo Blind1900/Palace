@@ -84,12 +84,14 @@
         if (wx >= 0 && wx < world.width && wy >= 0 && wy < world.height) PW.setFlag(g, wx, wy, PW.FLAG.LADDER);
       }
     }
-    // (three layers: the spine's AIR COLUMN registered with PS's ducts - the lift lives)
-    if (canvas.spine && g.isBackGrid && PW.ducts && PW.ducts.add && owner) {
-      { const f0 = PW.ducts.of(world); if (f0) for (const d of [...f0.list]) if (d.owner === owner) PW.ducts.remove(d); }   // (one duct per owner)
-      const sp = canvas.spine;
-      PW.ducts.add(g, { x0: ox + sp.x0, x1: ox + sp.x1, yTop: oy + sp.yTop, yBottom: oy + sp.yBottom, emitterY: oy + sp.emitterY, owner,
-        alive: () => { const b = (world.buildings || [])[owner - 1]; return !!b && !b.ruined && (!PW.game || !PW.game.livingCore || PW.game.livingCore(b, world)); } });
+    // (three layers: the spine's AIR COLUMN registered with PS's ducts - the lift lives. A base
+    // may carry MORE than one: its wing's spine and, later, its pad's column - c.ducts beside
+    // c.spine; the owner's old set comes off once, then every entry goes on.)
+    const ductEntries = [canvas.spine, ...(canvas.ducts || [])].filter(Boolean);
+    if (ductEntries.length && g.isBackGrid && PW.ducts && PW.ducts.add && owner) {
+      { const f0 = PW.ducts.of(world); if (f0) for (const d of [...f0.list]) if (d.owner === owner) PW.ducts.remove(d); }
+      const alive = () => { const b = (world.buildings || [])[owner - 1]; return !!b && !b.ruined && (!PW.game || !PW.game.livingCore || PW.game.livingCore(b, world)); };
+      for (const sp of ductEntries) PW.ducts.add(g, { x0: ox + sp.x0, x1: ox + sp.x1, yTop: oy + sp.yTop, yBottom: oy + sp.yBottom, emitterY: oy + sp.emitterY, owner, alive });
     }
     return { x: ox, y: oy, width, height, canvas };
   }
