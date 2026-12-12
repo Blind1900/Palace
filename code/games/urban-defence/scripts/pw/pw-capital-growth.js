@@ -854,7 +854,10 @@
         for (const line of world.pipes.lines) if (x >= line.x0 && x <= line.x1) top = Math.min(top, line.ys[x - line.x0] - Li(3));
         return top;
       };
-      if (!PW.BACK_GRID) for (let x = x0; x <= x1; x += 1) {
+      // (re-opened under the flag by the user's 12-12 plates rule: an erased lot's span and
+      // the LINE TRENCH through it refill to the old surface - with this off, every re-lay
+      // left an open casing trench at the street, the 11-14 cell cliff of the user's shots)
+      for (let x = x0; x <= x1; x += 1) {
         const s = surf(x);
         // (never refill a TUNNEL and never bury a ROAD: an erase by seed 11's b mouth laid
         // its regrown hillside straight through the bore's clearance - a 56-row earth plug
@@ -1924,7 +1927,10 @@
     // A long span grades in strides: a polyline of straight slopes along the original shape,
     // each stride cut and filled on its own (a refused stride stays as it was).
     function regradeRun(xa, xb, grade) {
-      if (PW.BACK_GRID) return;   // (three layers: the ground stays)
+      // (the user's 12-12 plates rule re-opened this for the layers too: the strip ahead of
+      // the town is the STREET'S corridor - engineered ground like the plates and roads it
+      // joins - and with it off the towns grew kerb cliffs no unit could step. Buildings
+      // still never alter terrain: smoothGrade (farms) and layPodiums stay off under the flag.)
       let x0 = Math.round(Math.min(xa, xb));
       const x1 = Math.round(Math.max(xa, xb));
       // the street's flare at the span's head is stepped past, not a reason to refuse

@@ -37,6 +37,7 @@ const SUITES = [
   { name: 'pw-spine-core', params: 'det=1&flags=BACK_GRID:1' },   // the user's 12-12: every lift stands over its building's MAIN CORE, emitter on the lid; what cannot comply yet is flagged with its reason
   { name: 'pw-no-stairs', params: 'det=1&flags=BACK_GRID:1' },   // the user's 12-12 belt: no stair records, no ladder records, not one LADDER cell in any building body
   { name: 'pw-plates-connect', params: 'det=1&flags=BACK_GRID:1' },   // the user's 12-12: a town's plates connect - every plate edge walkable from the streets
+  { name: 'pw-conduit-ends', params: 'det=1' },   // the user's 12-12 item 1: no conduit end dangles in open air - every end meets a node, a bed, its ground or another conduit
   // (pw-collapse studies the wreck itself: its beds stay where they were - N87's re-founding
   // packs the heap into the new footing, and pw-refound tests that)
   { name: 'pw-fire', alone: true, params: 'det=1' }, { name: 'pw-collapse', alone: true, params: 'det=1&flags=REFOUND_BEDS:0' },

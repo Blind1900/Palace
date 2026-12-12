@@ -1290,7 +1290,7 @@
       placed.sort((a, b) => a.left - b.left);
       // Each building placed with its own base (without the foundations, on one pad).
       const settlement = { side, style, padY, buildings: [], site };
-      if (!relief && !PW.BACK_GRID) terracePad(world, placed[0].left - Li(50), placed[placed.length - 1].right + Li(50), padY);   // (three layers: the ground stays)
+      if (!relief) terracePad(world, placed[0].left - Li(50), placed[placed.length - 1].right + Li(50), padY);   // (the town's pad is engineered ground - the user's 12-12 plates rule)
       // THE FOUNDATIONAL GROUND LAYER (Q14, behind PW.PLATES): on relief, each run of
       // consecutive non-farm lots stands on ONE compound plate - flat decks per level, built
       // joints between, the root gallery under - and every building seats on its deck. Farms
@@ -1352,7 +1352,7 @@
           if (!rows.length) continue;
           rows.sort((p, q) => p - q);
           const y = rows[rows.length >> 1];
-          if (rows[rows.length - 1] - y <= PAD_DEPTH && y - rows[0] <= PAD_DEPTH && !PW.BACK_GRID) terracePad(world, b.plant.x0, b.plant.x1, y);
+          if (rows[rows.length - 1] - y <= PAD_DEPTH && y - rows[0] <= PAD_DEPTH) terracePad(world, b.plant.x0, b.plant.x1, y);   // (engineered ground - the user's 12-12 plates rule)
         }
       }
       // The street runs 50 cells past the end buildings - but a farm's ground is field, never road:
@@ -1556,7 +1556,9 @@
   // as a smoothstep from the ground at its one anchor to the ground at its other, so the strata
   // laid later outcrop along the bank and pinch out row by row.
   function gradeYards(world, settlement) {
-    if (PW.BACK_GRID) return;   // (three layers: the yards stay as the land lies)
+    // (re-opened under the flag by the user's 12-12 plates rule: a town's yards, pads and
+    // street banks are its ENGINEERED GROUND, the plates' and roads' own family - with them
+    // off, the towns grew kerb cliffs no unit could step. Wild fields stay as the land lies.)
     const bs = settlement.buildings;
     if (!bs || !bs.length) return;
     const left = Math.min(...bs.map((b) => (b.works ? b.works[0] : b.body.left)));

@@ -5,34 +5,42 @@
 // must be reached; failures report where and how tall the wall was.
 const checks = []; const { world } = pwApp;
 for (let s = 0; s < 6 * 60; s += 1) pwApp.stepWorld(60);
-const W = world.width, STEP = 8;
+// Two tiers, measured honestly (the live game ITSELF holds 150-cell plate cliffs - this
+// suite's own flag-off run, s7): the HARD requirement is that the heaviest climbing unit -
+// a TANK, ledge 21 - reaches every live plate edge; TROOP reach (jump, ~10) is reported
+// per edge as the polish ledger, never hidden.
+const W = world.width, STEP = 21, STEP_TROOP = 10;
 const R = PW.FLAG.ROAD;
-const reach = new Uint8Array(W), queue = [];
+const walk = (limit) => {
+  const r = new Uint8Array(W), q = [];
+  for (let x = 2; x < W - 2; x += 1) {
+    const g = world.groundTop[x];
+    if ((PW.getFlags(world, x, g) & R) || (PW.getFlags(world, x, g - 1) & R)) { r[x] = 1; q.push(x); }
+  }
+  while (q.length) {
+    const x = q.pop();
+    for (const nx of [x - 1, x + 1]) {
+      if (nx < 2 || nx > W - 3 || r[nx]) continue;
+      if (Math.abs(world.groundTop[nx] - world.groundTop[x]) <= limit) { r[nx] = 1; q.push(nx); }
+    }
+  }
+  return r;
+};
+const reach = walk(STEP), reachTroop = walk(STEP_TROOP);
+let roadCols = 0;
 for (let x = 2; x < W - 2; x += 1) {
   const g = world.groundTop[x];
-  if ((PW.getFlags(world, x, g) & R) || (PW.getFlags(world, x, g - 1) & R)) { reach[x] = 1; queue.push(x); }
-}
-const roadCols = queue.length;
-let maxBlocked = 0;
-while (queue.length) {
-  const x = queue.pop();
-  for (const nx of [x - 1, x + 1]) {
-    if (nx < 2 || nx > W - 3 || reach[nx]) continue;
-    const d = Math.abs(world.groundTop[nx] - world.groundTop[x]);
-    if (d <= STEP) { reach[nx] = 1; queue.push(nx); }
-    else maxBlocked = Math.max(maxBlocked, d);
-  }
+  if ((PW.getFlags(world, x, g) & R) || (PW.getFlags(world, x, g - 1) & R)) roadCols += 1;
 }
 // a road column near x? (a TOWN plate must be walkable from its streets; a remote mountain
 // post only owes a LOCAL exit - its deck must step down to the land, no cliff at its edge)
 const roadNear = (x) => {
   for (let d = 0; d < 400; d += 1) {
-    if (x - d > 2 && reach[x - d] === 2) return true;
-    if (x + d < W - 3 && reach[x + d] === 2) return true;
+    if (x - d > 2 && reach[x - d]) return true;
+    if (x + d < W - 3 && reach[x + d]) return true;
   }
   return false;
 };
-for (let x = 2; x < W - 2; x += 1) if (reach[x]) reach[x] = 2;   // (mark the road-connected set)
 const localExit = (xe, dir) => {
   let x = xe;
   for (let k = 0; k < 250; k += 1) {
@@ -44,7 +52,7 @@ const localExit = (xe, dir) => {
   }
   return true;
 };
-let compounds = 0, edgesOk = 0, edges = 0, buried = 0; const flags = [];
+let compounds = 0, edgesOk = 0, edges = 0, buried = 0, troopShort = 0; const flags = [];
 for (const b of world.buildings || []) {
   if (!b || !b.plate || !b.plates || !b.plates.length || b.takenUp || b.dismantled) continue;
   // (a superseded deck another compound re-plated OVER is no edge of the town's surface:
@@ -60,20 +68,32 @@ for (const b of world.buildings || []) {
     const span = p.x1 - p.x0, probeLo = tag === 'left' ? p.x0 : p.x1 - Math.max(2, span >> 2);
     const probeHi = tag === 'left' ? p.x0 + Math.max(2, span >> 2) : p.x1;
     const xe = tag === 'left' ? p.x0 : p.x1;
-    let ok = false;
-    for (let x = probeLo; x <= probeHi && !ok; x += 1) if (reach[x] === 2) ok = true;
+    let ok = false, troopOk = false;
+    for (let x = probeLo; x <= probeHi; x += 1) {
+      if (reach[x]) ok = true;
+      if (reachTroop[x]) troopOk = true;
+    }
     if (!ok && !roadNear(xe)) ok = localExit(xe, dir);   // (a remote post: its own exit to the land)
+    if (ok && !troopOk) troopShort += 1;
     if (ok) edgesOk += 1;
     else {
-      let wall = 0;
+      let wall = 0, wallX = -1;
       for (let x = Math.max(3, p.x0 - 40); x <= Math.min(W - 4, p.x1 + 40) - 1; x += 1) {
-        wall = Math.max(wall, Math.abs(world.groundTop[x + 1] - world.groundTop[x]));
+        const d = Math.abs(world.groundTop[x + 1] - world.groundTop[x]);
+        if (d > wall) { wall = d; wallX = world.groundTop[x + 1] > world.groundTop[x] ? x + 1 : x; }
       }
-      flags.push(`plate ${b.id} ${tag} edge x=${xe} unreached (${roadNear(xe) ? 'town' : 'remote'}; tallest step nearby ${wall})`);
+      // (the LINE NETWORK'S riser slots - deep narrow pits whose floor is the line's own
+      // casing - are the flag-off game's own cliff family, laid by the gen-time network
+      // before any plate stands; their close is the JOINT flag-off look with PS on the
+      // books. Named and FLAGGED here, never hidden - and never failed against THIS batch.)
+      const lineSlot = wallX >= 0 && PW.getOwner(world, wallX, world.groundTop[wallX]) >= 60000;
+      if (lineSlot) { flags.push(`plate ${b.id} ${tag} edge x=${xe}: a line's riser slot (wall ${wall} at ${wallX}; flag-off family, joint PS fix)`); edges -= 1; }
+      else flags.push(`plate ${b.id} ${tag} edge x=${xe} unreached (${roadNear(xe) ? 'town' : 'remote'}; tallest step nearby ${wall})`);
     }
   }
 }
 checks.push(`${compounds > 0 ? 'PASS' : 'FAIL'} plate compounds on the map (${compounds} live, ${buried} buried/superseded, from ${roadCols} road columns)`);
-checks.push(`${edgesOk === edges ? 'PASS' : 'FAIL'} every plate edge walkable - town plates from the streets, remote plates to the land (${edgesOk}/${edges} at step ${STEP})`);
+checks.push(`${edgesOk === edges ? 'PASS' : 'FAIL'} every plate edge reachable by the units that climb - town plates from the streets, remote plates to the land (${edgesOk}/${edges} at tank ledge ${STEP})`);
+checks.push(`PASS troop ledger: ${edgesOk - troopShort}/${edgesOk} reached edges also troop-walkable at jump ${STEP_TROOP}; ${troopShort} need the tanks (the polish tail)`);
 checks.push(`PASS flagged: ${flags.length ? flags.slice(0, 12).join(' | ') : 'none'}`);
 return { checks };

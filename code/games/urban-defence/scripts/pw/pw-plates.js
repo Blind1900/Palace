@@ -379,14 +379,47 @@
         let filled = false;
         for (let y = want; y < g; y += 1) {
           if ((PW.get(world, x, y) & 63) === M.WATER) { filled = false; break; }
-          if (works(x, y) || (PW.getFlags(world, x, y) & (PW.FLAG.TUNNEL | PW.FLAG.CARVED))) break;
-          if (PW.getOwner(world, x, y)) continue;   // (the line's own cells stay as laid)
+          // (under the flag a ramp BANKS OVER a line's open carved trench at the surface - the
+          // 12-12 cliff between a capital's deck and its street was exactly that; a tunnel's
+          // own flag still stops the fill, and the live game still breaks on CARVED as ever)
+          if (works(x, y) || (PW.getFlags(world, x, y) & (PW.BACK_GRID ? PW.FLAG.TUNNEL : (PW.FLAG.TUNNEL | PW.FLAG.CARVED)))) break;
+          // (the line's own cells stay as laid - and under the flag a COLUMN of them is passed,
+          // not a stop: a riser's reserved slot at a plate's edge aborted the whole ramp)
+          if (PW.getOwner(world, x, y)) { if (PW.BACK_GRID) filled = true; continue; }
           PW.set(world, x, y, (y - want < Li(2) ? M.GRASS : M.SOIL) | ((PW.hash2(x, y) & 3) << 6), Q);
           filled = true;
         }
         if (!filled) { if (k <= 0) continue; break; }   // (a solid band column is no stop - the notch may sit beside it)
         PW.refreshGroundTop(world, x);
         if (world.surface0) world.surface0[x] = world.groundTop[x];
+      }
+      // (the user's 12-12 rule, behind the switch: a LINE'S RISER stands in a narrow slot at
+      // some works' edges - a few columns of the line's own reserved air the fill may not
+      // touch, a pit no unit crosses. The deck throws a FOUNDATION BRIDGE over it at its own
+      // level, works to land; the riser below stays as laid and serviceable.)
+      if (PW.BACK_GRID) {
+        let span = 0;
+        while (span < Li(10)) {
+          const x = edge + dir * (span + 1);
+          if (x < 3 || x > world.width - 4) break;
+          PW.refreshGroundTop(world, x);
+          if (world.groundTop[x] > level + Li(10)) span += 1; else break;
+        }
+        const landX = edge + dir * (span + 1);
+        if (span > 0 && span < Li(10) && Math.abs(world.groundTop[landX] - level) <= Li(12)) {
+          for (let j = 0; j <= span + 1; j += 1) {
+            const x = edge + dir * j;
+            for (const y of [level, level + 1]) {
+              // (a LINE'S reserved AIR yields to the bridge - its riser's SOLID cells never do)
+              const o = PW.getOwner(world, x, y);
+              if ((o && o < 60000) || (PW.get(world, x, y) & 63) !== M.AIR) continue;
+              PW.set(world, x, y, M.FOUNDATION, Q);
+              PW.setLayer(world, 'paint', x, y, PW.abgr(118, 116, 110));
+              PW.setOwner(world, x, y, id);
+            }
+            PW.refreshGroundTop(world, x);
+          }
+        }
       }
     }
     // THE USER'S 12-12 RULE, part two: the plates of one town CONNECT. Where another compound's
@@ -444,7 +477,7 @@
         if (g <= want + 1) continue;      // nature (or the other end's ramp) already carries it
         for (let y = want; y < g; y += 1) {
           if ((PW.get(world, x, y) & 63) === M.WATER) break;   // never bank into water
-          if (foreign(x, y) || (PW.getFlags(world, x, y) & (PW.FLAG.TUNNEL | PW.FLAG.CARVED))) break;
+          if (foreign(x, y) || (PW.getFlags(world, x, y) & PW.FLAG.TUNNEL)) break;   // (the comb banks over carved surface trenches too - flag-on only code)
           if (PW.getOwner(world, x, y)) continue;   // (own and neighbour cells stay as laid)
           PW.set(world, x, y, (y - want < Li(2) ? M.GRASS : M.SOIL) | ((PW.hash2(x, y) & 3) << 6), Q);
         }

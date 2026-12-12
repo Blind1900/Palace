@@ -220,6 +220,30 @@
       // (the run's own columns among them laid again - bore, lanes and jacket - and their lanes stamped)
       for (const x of cols) layColumn(line, x);
       if (cols.size) { const ks = [...cols].map((x) => x - line.x0); layWells(line, Math.max(1, Math.min(...ks) - FIT), Math.min(line.ys.length - 1, Math.max(...ks) + FIT)); }
+      // (the user's 12-12 plates rule, behind the layers switch: the old riser's SHAFT - the
+      // open dig its take-up leaves from the surface down toward the trunk - refills to the
+      // land's own line, so no re-lay leaves a cliff no unit can cross at a plate's edge.
+      // Capped by the LOWER outside shoulder and by nature's first surface, so no soil
+      // pillar ever rises. The live game keeps its open shafts until the joint flag-off
+      // look with PS: filling them there moves the storm marks.)
+      if (PW.BACK_GRID) {
+        const boxL = Math.max(2, x0 - HALF - 1), boxR = Math.min(W - 3, x1 + HALF + 1);
+        const gL = world.groundTop[Math.max(2, boxL - 1)], gR = world.groundTop[Math.min(W - 3, boxR + 1)];
+        for (let x = boxL; x <= boxR; x += 1) {
+          PW.refreshGroundTop(world, x);
+          const nat = world.surface0 ? world.surface0[x] : world.groundTop[x];
+          const want = Math.max(nat, Math.min(gL, gR));
+          const g = world.groundTop[x];
+          if (g <= want + 1) continue;
+          for (let y = Math.max(2, want); y < g; y += 1) {
+            if (PW.getOwner(world, x, y)) break;
+            if ((PW.get(world, x, y) & 63) !== 0) break;
+            if (PW.getFlags(world, x, y) & (PW.FLAG.TUNNEL | PW.FLAG.HOLLOW)) break;
+            PW.set(world, x, y, M.SOIL | ((PW.hash2(x, y) & 3) << 6), { quiet: true });
+          }
+          PW.refreshGroundTop(world, x);
+        }
+      }
       return cols.size;
     }
     // N81: the LAW, enforced on any stretch a lay, merge or re-thread touched - after it,
@@ -942,7 +966,19 @@
           for (let y = Math.max(2, yA - BERM_MAX); y < Math.min(world.height - 2, yB + BERM_MAX); y += 1) {
             const id = mat[y * W + x] & ID_MASK;
             if (id === M.AIR) continue;
-            if (id === M.WATER || id === M.PIPE || PW.getOwner(world, x, y)) return null;
+            if (id === M.WATER || id === M.PIPE) return null;
+            const o = PW.getOwner(world, x, y);
+            if (o) {
+              // (the user's 12-12 plates rule, behind the layers switch: a PLATE'S DECK is
+              // engineered ground - its surface anchors the berm like any soil line, so a
+              // riser standing in the slot at a plate's flank is bermed works-to-land
+              // instead of leaving the pit no unit crosses. Anyone else's cells still refuse.)
+              if (PW.BACK_GRID && o < 60000) {
+                const pb = (world.buildings || [])[o - 1];
+                if (pb && pb.plate && !pb.takenUp && !pb.dismantled) return y;
+              }
+              return null;
+            }
             return y;
           }
           return null;
