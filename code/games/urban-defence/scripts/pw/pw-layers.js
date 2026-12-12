@@ -246,5 +246,16 @@
   }
   // The one resolver every system uses: a building's cells live in the grid it was stamped in.
   PW.gridOf = (world, b) => (PW.BACK_GRID && world && world.backGrid && world.backGrid.held && b && world.backGrid.held.has(b.id) ? world.backGrid : world);
-  PW.layers = { createBackGrid, gridFor, ensure, measure, copyBuilding, draw, drawFront, step, notePopulated, _cache: cache, populated };
+  // (the suites' window on the split: does this cell raster FRONT - a defence mount - or stay
+  // with its building in the back? The same box test the draw pass uses.)
+  function frontAt(back, x, y) {
+    if (!defBoxes.size) refreshDefences(back);
+    const o = PW.getOwner(back, x, y);
+    if (!o) return false;
+    const boxes = defBoxes.get(o);
+    if (!boxes) return false;
+    for (const bb of boxes) if (x >= bb.x0 && x <= bb.x1 && y >= bb.y0 && y <= bb.y1) return true;
+    return false;
+  }
+  PW.layers = { createBackGrid, gridFor, ensure, measure, copyBuilding, draw, drawFront, frontAt, step, notePopulated, _cache: cache, populated };
 })();
