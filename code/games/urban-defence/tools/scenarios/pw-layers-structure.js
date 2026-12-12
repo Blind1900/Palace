@@ -7,6 +7,7 @@
 //    building of the world (their records shared by delegation), it changes none of theirs;
 // 3. the world's structure leaves a held building to the back's: told it was struck, it takes no note;
 // 4. a blast breaks cells in both grids, each shielded by its own, and the back's structure is told;
+// 6. a building's debris lands half in the back grid (resting on the middle's ground) and half in front.
 // 5. a round through open air in front strikes the building behind it in the back grid - not the one it
 //    was fired from in front of (its pass).
 const { world } = pwApp;
@@ -68,6 +69,23 @@ if (PW.shots) {
   const s0 = struck(); fly(from); const s1 = struck();
   const inside = b.body.left + 3; fly(inside); const s2 = struck();
   check(s1 > s0 && s2 === s1, `5. a round through open air in front meets the building behind it in the back grid: one fired at the tower strikes it (${s1 - s0} back cells struck); one fired from in front of it - the tower its pass - goes through (${s2 - s1})`);
+}
+// 6.
+if (PW.createParticles && PW.debrisTo) {
+  back.particles = PW.createParticles(back);
+  const wp = world.particles, landedW0 = wp.stats.landed, landedB0 = back.particles.stats.landed;
+  // (the middle's solid ground as it stood before - what stays of it after is ground nothing may have
+  // sunk into; loose stuff lying in front comes and goes, layer by layer, and is not counted)
+  const ground0 = new Set(); for (let x = copy.x0 - 80; x <= copy.x1 + 80; x += 1) for (let y = 2; y < world.height - 2; y += 1) if (PW.mat.terrain[world.mat[y * W + x] & 63] && PW.mat.phase[world.mat[y * W + x] & 63] === PW.PHASE.SOLID) ground0.add(y * W + x);
+  PW.explode(world, wp, { x: b.body.right - 2, y: b.body.top + 20, radius: sc(36), power: 2 });
+  for (let t = 0; t < 600; t += 1) { pwApp.stepWorld(1); back.particles.step(1 / 60); }
+  const landedB = back.particles.stats.landed - landedB0, landedW = wp.stats.landed - landedW0;
+  // (what came to rest in the back grid, none of it the tower's own: on the middle's ground or its own grid's, none fallen out of the map)
+  let rest = 0, deep = 0, sunk = 0; const sunkAt = [];
+  const solidAt = (g, i) => PW.mat.phase[g.mat[i] & 63] >= PW.PHASE.POWDER && (g.mat[i] & 63) !== PW.M.WATER;
+  for (let x = copy.x0 - 80; x <= copy.x1 + 80; x += 1) for (let y = 2; y < world.height - 2; y += 1) { const id = back.mat[y * W + x] & 63; if (id && PW.mat.phase[id] >= PW.PHASE.POWDER && id !== PW.M.WATER && PW.getOwner(back, x, y) === 0) { rest += 1; const j = (y + 1) * W + x; if (!solidAt(back, j) && !solidAt(world, j)) deep += 1; if (ground0.has(y * W + x) && PW.mat.terrain[world.mat[y * W + x] & 63] && PW.mat.phase[world.mat[y * W + x] & 63] === PW.PHASE.SOLID) { sunk += 1; if (sunkAt.length < 4) sunkAt.push(`${x},${y} back ${id} middle ${world.mat[y * W + x] & 63} top ${world.groundTop[x]}`); } } }
+  check(landedB > 0 && landedW > 0 && rest > 0 && sunk === 0 && deep <= Math.max(3, rest * 0.15),
+    `6. a building's debris lands half behind the street and half on it: ${landedB} pieces came to rest in the back grid, ${landedW} in the middle; ${rest} cells of it lie in the back grid, none sunk into the middle's ground (${sunk}${sunkAt.length ? `: ${sunkAt.join('; ')}` : ''}), lying on what is solid in either grid but for a lump's overhang (${deep} cells, as loose stuff lies still in front)`);
 }
 world.backGrid = undefined;
 return { checks };

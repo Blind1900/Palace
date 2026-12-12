@@ -179,6 +179,8 @@
     // grid: the world's alone, as before)
     function carveGrid(g) {
       const mat = g.mat;
+      // (a building's debris: half behind the street, half on it - see PW.debrisTo; the world's own, its own)
+      const debris = (x, y) => (g === world ? particles : PW.debrisTo(g, x, y) || particles);
       // What the blast has to pass through on its way to each cell takes strength out of it: rock
       // shields what lies behind it, so in a mountain a blast chips out a small rough hole where in
       // soil it blows out a wide crater. (Worked outward from the middle: each cell's shielding is
@@ -278,7 +280,7 @@
             // flung off as chunks; the rest goes to dust)
             if (building ? (PW.hash2(Math.floor((x + (PW.hash2(y >> 1, 3) & 3)) / PANEL), Math.floor(y / PANEL)) % 3) === 0 : random() < 0.15) {
               const [vx, vy] = fling(x, y, sc(280) * power, sc(160) * power);
-              particles.spawn(x + 0.5, y + 0.5, vx, vy, M.DEBRIS, back, F.LAND | F.DAMAGE, 6, building ? backOwner : 0, hotAt(x, y));
+              (building ? debris(x, y) : particles).spawn(x + 0.5, y + 0.5, vx, vy, M.DEBRIS, back, F.LAND | F.DAMAGE, 6, building ? backOwner : 0, hotAt(x, y));
             }
           }
           // A pipe fixed to the wall of a tunnel or a cave is torn off with it.
@@ -308,7 +310,7 @@
             // it, fast, flung outward and up.
             if (random() < 0.85) {
               const [vx, vy] = fling(x, y, sc(480) * power, sc(300) * power);
-              particles.spawn(x + 0.5, y + 0.5, vx, vy, breaksTo[id] || M.DEBRIS, paint || 0, F.LAND | F.DAMAGE, 7, ownerId, hotAt(x, y));
+              debris(x, y).spawn(x + 0.5, y + 0.5, vx, vy, breaksTo[id] || M.DEBRIS, paint || 0, F.LAND | F.DAMAGE, 7, ownerId, hotAt(x, y));
             }
           } else if (phase[id] >= PW.PHASE.POWDER && (random() < 0.06 || (PW.hash2(Math.floor((x + (PW.hash2(y >> 1, 5) & 3)) / PANEL), Math.floor((y + (PW.hash2(x >> 1, 6) & 3)) / PANEL)) & 1023) < 200)) {
             // (ground blown out is thrown in lumps - whole patches of it, about a fifth - and grit)

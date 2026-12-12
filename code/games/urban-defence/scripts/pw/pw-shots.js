@@ -489,7 +489,8 @@
   // (a cell broken out by a round: thrown on ahead as debris - in its own colours - the building it
   // was part of told it is hurt)
   function breakOut(world, s, x, y, id, share) {
-    const particles = world.particles;
+    // (a building's cell in the back grid breaks half behind the street, half on it: PW.debrisTo)
+    const particles = PW.debrisTo ? PW.debrisTo(world, x, y) : world.particles;
     const owner = PW.getOwner(world, x, y), paint = PW.getLayer(world, 'paint', x, y);
     PW.set(world, x, y, M.AIR);
     PW.clearPaintAt(world, x, y);

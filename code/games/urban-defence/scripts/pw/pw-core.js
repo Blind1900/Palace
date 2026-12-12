@@ -1075,6 +1075,15 @@
     getOwner, setOwner, growing, isGrowing, getFlags, setFlag, laneAt, setLane, LANE_SHIFT, boreAt, AMBIENT, heatAt, setHeat, addHeat, heatChunk, clearHeatBox, roadWay, barricadeAt,
     GLOW_FROM, GLOW_FULL, glowAt, glowing,
   });
+  // THREE LAYERS (the user's, 12-11: "a building's debris lands 50/50 in the back and middle layers"):
+  // the particles a building cell of grid g breaks into at (x, y) - a back grid's own system for half
+  // of them, by the cell's hash (the same every run), falling and coming to rest behind the street;
+  // the world's for the rest, onto the street and the units. The world's cells', and a back grid's
+  // with no system of its own yet, the world's.
+  PW.debrisTo = (g, x, y) => {
+    if (!g.isBackGrid || !Object.prototype.hasOwnProperty.call(g, 'particles') || !g.particles) return g.particles;
+    return (hash2(x | 0, y | 0) & 1) ? g.particles : Object.getPrototypeOf(g).particles;
+  };
 
   // ---- The work gate (the user's, 2026-12-08, turns 345-346; Q18) ---------------------------------
   // Building repair, regrowth, seed spread, roots and pipes do not build while debris moves over them,

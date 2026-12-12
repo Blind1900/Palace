@@ -392,7 +392,7 @@
       order.sort((a, b) => chunkDy[base + b] - chunkDy[base + a]);
       for (const q of order) {
         const gx = x + chunkDx[base + q], gy = y + chunkDy[base + q], byte = chunkByte[base + q];
-        if (gx >= 1 && gy >= 1 && gx < W - 1 && gy < H - 1 && (mat[gy * W + gx] & ID_MASK) === M.AIR) {
+        if (gx >= 1 && gy >= 1 && gx < W - 1 && gy < H - 1 && (mat[gy * W + gx] & ID_MASK) === M.AIR && !underSolid(gy * W + gx)) {
           PW.set(world, gx, gy, byte);
           // (keeping its look: a piece of a building its colours, dulled with dust; any lump its
           // light and shadow - see launch)
@@ -598,7 +598,13 @@
     // (a supply line's bore - PW.boreAt, N17 - is shut to every pixel but smoke and flame, as solid
     // ground is: a drop, a grain or a lump flying at it strikes it, and nothing comes to rest in
     // it; one already inside - set there - may move on out of it)
-    const shut = (j) => { const b = world.boreBits; return b !== undefined && b !== null && (b[j >> 3] >> (j & 7) & 1) === 1; };
+    // THREE LAYERS (the user's, 12-11; PS's half): a system made for a BACK grid (PW.layers' - the world's
+    // shape by delegation) carries the buildings' debris that falls behind the street: it rests on what
+    // is solid in the MIDDLE as well as on its own grid's - the ground, a road - falling through the
+    // middle's water to the bed (the plan's cross-grid settle). Shut, for it, are those cells too.
+    const under = world.isBackGrid ? Object.getPrototypeOf(world) : null;
+    const underSolid = (j) => under !== null && OPEN[under.mat[j] & ID_MASK] !== 1 && (under.mat[j] & ID_MASK) !== M.WATER;
+    const shut = (j) => { const b = world.boreBits; return (b !== undefined && b !== null && (b[j >> 3] >> (j & 7) & 1) === 1) || underSolid(j); };
     // (the deco layer at a cell inside the map, from its chunks - `deco`: world.deco - as PW.getLayer reads it)
     const CS = PW.CHUNK_SHIFT, CM = PW.CHUNK_MASK, CX = world.chunksX;
     const decoAt = (deco, x, y) => { const c = deco[(y >> CS) * CX + (x >> CS)]; return c ? c[(y & CM) << CS | x & CM] : 0; };
@@ -872,7 +878,7 @@
             if (land(i, x, y)) { kill(i); removed = true; break; }
           }
           const hatch = (fl & F.WATER) !== 0 && HATCH !== 0 && structural[id] === 1 && (PW.getFlags(world, cx, cy) & HATCH) !== 0;
-          if ((open(id, fl) || hatch) && !intoBore) {
+          if ((open(id, fl) || hatch) && !intoBore && !underSolid(j)) {
             // (a drop going through a grate - stairs, the opening over a flight, a roof's drain
             // hatch - drips straight down out of it: the grating breaks its run - see pw-sim's grate)
             if (id === M.PLATFORM || hatch) vx[i] = 0;
