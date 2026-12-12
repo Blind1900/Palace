@@ -201,7 +201,16 @@
       // while joined, and is not joined while it takes)
       let port = end >= 0 ? portFor(sys) : -1;
       if (port >= 0 && PW.conduct.distAt(world, port, conductKind(sys)) === undefined) port = -1;
-      const sig = port >= 0 ? `port:${end}:${port}` : `${sys.oy * W + sys.ox}:${near.length}`;
+      // (WIDTH BY FLOW: its end step widened to w lanes leaves by w ports - WGM's portsOf, 1 to 3 cells
+      // in lane order, and run.lanesOf(k), its lanes in the same order: one junction hop a lane, all under
+      // its one key - so a thick neck's outlet is as wide as it is. Narrow, or neither there, the one hop)
+      let pairs = null;
+      if (port >= 0 && units() && sys.run && typeof sys.run.lanesOf === 'function' && world.pipes.portsOf && sys.run.stepAt.has(end)) {
+        const lanes = sys.run.lanesOf(sys.run.stepAt.get(end)) || [], ports = world.pipes.portsOf(sys.city.main.owner, 'hm') || [];
+        const n = Math.min(lanes.length, ports.length);
+        if (n > 1) { pairs = []; for (let q = 0; q < n; q += 1) pairs.push(lanes[q], ports[q]); }
+      }
+      const sig = pairs ? `ports:${pairs.join(',')}` : port >= 0 ? `port:${end}:${port}` : `${sys.oy * W + sys.ox}:${near.length}`;
       if (sys.sinkSig === sig && sys.sinkIn === world.conduct) return;
       if (sys.sinkIn !== world.conduct) sys.key = null;   // (the world's conductors made anew - a lab's reset)
       sys.sinkIn = PW.conduct.state(world);
@@ -209,6 +218,7 @@
       sys.sinkSig = sig;
       sys.port = port;
       const kind = conductKind(sys);
+      if (pairs) { for (let q = 0; q < pairs.length; q += 2) PW.conduct.junction(world, [pairs[q], pairs[q + 1]], kind, sys.key); return; }
       if (port >= 0) { PW.conduct.junction(world, [end, port], kind, sys.key); return; }
       for (const i of near) PW.conduct.sink(world, i, kind, (w, side, kd, c, amount) => credit(sys, kd, side, amount), sys.key);
     }
