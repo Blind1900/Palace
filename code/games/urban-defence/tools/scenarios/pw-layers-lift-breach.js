@@ -39,17 +39,31 @@ check(!!core, `the tower has a vaulted core near the spine (${b.cores ? b.cores.
 if (core) {
   const g = PW.gridOf(world, b);
   const lossBefore = 1 - 0;   // (we read breach/loss after)
-  const inman = T.create(world, { x: core.x - 12, y: b.ground - 1, side: t.side, inside: b.id });   // (on the ground storey floor, back from his own blast)
+  // (on the ground storey, back from his own blast. With the PLATE DECK in the middle now -
+  // the user's 12-12 plates rule - the grenades CRATER THE DECK under the thrower, as they
+  // always did in the switched-off game: he can end airborne in his own hole and refuse a
+  // lob. So the assertion is the design's contract - grenades thrown INSIDE bite the VAULT
+  // on the building's grid - with at least two lobs away, not one man's 3-for-3 luck.
+  // Logged test change, 12-12, with the plates-middle batch.)
+  let inman = T.create(world, { x: core.x - 20, y: b.ground - 1, side: t.side, inside: b.id });
   world.troops.push(inman); T.hold(inman);
-  inman.aim = { x: core.x, y: core.vault.lid };
   let thrown = 0;
-  for (let k = 0; k < 3; k += 1) { if (T.throwGrenade(world, inman)) thrown += 1; for (let s = 0; s < 3 * 60; s += 1) pwApp.stepWorld(1); }
+  for (let k = 0; k < 3; k += 1) {
+    if (inman.dead) {
+      inman = T.create(world, { x: core.x - 20, y: b.ground - 1, side: t.side, inside: b.id });
+      world.troops.push(inman); T.hold(inman);
+    }
+    for (let s = 0; s < 2 * 60 && !inman.onGround; s += 1) pwApp.stepWorld(1);
+    inman.aim = { x: core.x, y: core.vault.lid };
+    if (T.throwGrenade(world, inman)) thrown += 1;
+    for (let s = 0; s < 3 * 60; s += 1) pwApp.stepWorld(1);
+  }
   const breached = !!core.breach;
   // (the loss may stop short of the 24% breach on a tough vault: the bite itself is the assertion)
   let holed = 0;
   if (core.vault) for (let y = core.vault.lid; y <= core.vault.bottom; y += 1) for (let x = core.vault.x0; x <= core.vault.x1; x += 1) {
     if (PW.getOwner(g, x, y) !== b.id && (PW.get(world, x, y) & 63) !== PW.M.WATER) holed += 1;
   }
-  check(thrown === 3 && (breached || holed > 0), `grenades thrown inside bite the vault on the building's own grid (${thrown} thrown, breach ${breached}, ${holed} vault cells no longer the building's)`);
+  check(thrown >= 2 && (breached || holed > 0), `grenades thrown inside bite the vault on the building's own grid (${thrown} thrown, breach ${breached}, ${holed} vault cells no longer the building's)`);
 }
 return { checks };

@@ -282,7 +282,7 @@
           for (let y = surface; y < G; y += 1) putDry(world, x, y, M.MASONRY, stepCell(style, y === surface, x, y, P), owner);
         }
       }
-    } else {
+    } else if (!PW.BACK_GRID) {
       const rail = style === 'asian' ? C.asian.post : style === 'gothic' ? C.gothic.stoneDark : C.modern.steelDark;
       const rung = style === 'asian' ? C.asian.beamLit : style === 'gothic' ? [96, 92, 100] : C.modern.steel;
       // It leans on the face of a battered ishigaki wall; elsewhere it stands clear of the base course.
@@ -294,9 +294,34 @@
         PW.setFlag(world, x, y, FLAG.LADDER);
         if (owner) PW.setOwner(world, x, y, owner);
       }
+    } else {
+      // The user's 12-12 rule: no drawn ladders - an open-air lift column rides the wall face
+      // instead (the same anti-grav column as every spine; `site: true` so a later stamp's
+      // owner sweep leaves it standing). The 45-degree STEPS variant stays: steps are graded
+      // ground, like the plates' ramps.
+      siteColumn(world, (style === 'asian' ? faceAt(0) : faceAt(0)) - side * Math.round((1 + Li(8)) / 2), wallTop, G, owner);
     }
     return { side, edge, wallX, court, height: Hw, top: wallTop, access, far: L.far,
       ladderAt: access === 'ladder' ? (y) => (style === 'asian' ? faceAt(G - y) : faceAt(0)) - side * Li(4) : null };
+  }
+  // The user's 12-12 rule: where a drawn access ladder stood, an open-air anti-grav column -
+  // the lifts' same device - rides the wall between the high ground and the low. Registered as
+  // the owner's SITE duct (d.site = true: a building stamp's owner sweep leaves it standing).
+  function siteColumn(world, xc, highRow, lowRow, owner) {
+    if (!owner || !PW.ducts || !PW.ducts.add || !PW.layers || lowRow - highRow < Li(10)) return;
+    const bg = PW.layers.ensure(world);
+    const hw = Li(5);
+    const d = PW.ducts.add(bg, {
+      x0: xc - hw, x1: xc + hw, yTop: highRow - Li(10), yBottom: lowRow - 1, emitterY: lowRow - 2, owner,
+      alive: () => { const b = (world.buildings || [])[owner - 1]; return !b || (!b.ruined && (!PW.game || !PW.game.livingCore || PW.game.livingCore(b, world))); },
+    });
+    if (d) d.site = true;
+    // the emitter plate at the foot, the lift's readable base
+    const CYAN = [120, 226, 248], CYAN_DK = [58, 111, 128];
+    for (let x = xc - hw; x <= xc + hw; x += 1) {
+      PW.setLayer(world, 'back', x, lowRow - 2, rgb(CYAN));
+      PW.setLayer(world, 'back', x, lowRow - 1, rgb(CYAN_DK));
+    }
   }
   function wallCell(style, x, y, t, h, H, P) {
     // (the rescale: the stones, courses and lifts read at today's grain)
@@ -530,6 +555,14 @@
         continue;
       }
       if (st.access === 'ladder') {
+        if (PW.BACK_GRID) {
+          // The user's 12-12 rule: the ladder down the outside of a high site goes - an
+          // open-air lift column carries the traffic between the site and the ground below.
+          let foot = 0;
+          for (let d = 1; d <= Li(8); d += 1) foot = Math.max(foot, p.natural(out(d)));
+          siteColumn(world, out(Math.round((1 + Li(8)) / 2)), G, foot, owner);
+          continue;
+        }
         const rail = style === 'asian' ? C.asian.post : style === 'gothic' ? C.gothic.stoneDark : C.modern.steelDark;
         const rung = style === 'asian' ? C.asian.beamLit : style === 'gothic' ? [96, 92, 100] : C.modern.steel;
         for (let d = 1; d <= Li(8); d += 1) {
@@ -871,7 +904,7 @@
     // one taken off first so a re-gift or level-up never stacks them)
     const giftDucts = [canvas.spine, ...(canvas.ducts || [])].filter(Boolean);
     if (giftDucts.length && g.isBackGrid && PW.ducts && PW.ducts.add && owner) {
-      const f0 = PW.ducts.of(world); if (f0) for (const d of [...f0.list]) if (d.owner === owner) PW.ducts.remove(d);
+      const f0 = PW.ducts.of(world); if (f0) for (const d of [...f0.list]) if (d.owner === owner && !d.site) PW.ducts.remove(d);   // (a SITE column - a wall lift - outlives the restamp)
       const alive = () => { const b = (world.buildings || [])[owner - 1]; return !!b && !b.ruined && (!PW.game || !PW.game.livingCore || PW.game.livingCore(b, world)); };
       for (const sp of giftDucts) PW.ducts.add(g, { x0: ox + sp.x0, x1: ox + sp.x1, yTop: oy + sp.yTop, yBottom: oy + sp.yBottom, emitterY: oy + sp.emitterY, owner, alive });
     }
@@ -1173,5 +1206,5 @@
     if (!f) return b ? b.ground : 0;
     return b.ground + (f.dy[(x - b.ox) - f.x0] || 0);
   }
-  PW.foundations = { plan, measure, place, lie, allows, rockTerrace, coreRoots, bedUnderbody, floorLineAt, refollow, stampGift, STEEP, STYLE, CUT_MAX, CUT_MAX_HANGAR };
+  PW.foundations = { plan, measure, place, lie, allows, rockTerrace, coreRoots, bedUnderbody, floorLineAt, refollow, stampGift, siteColumn, STEEP, STYLE, CUT_MAX, CUT_MAX_HANGAR };
 })();

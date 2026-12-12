@@ -1,0 +1,25 @@
+// The user's 12-12 rule, the cell-level belt: with the layers on, NO building carries a stair
+// or ladder in ANY form - no stair records, no ladder records, and not one LADDER-flagged cell
+// inside any building's body. The lifts are the only way between floors.
+const checks = []; const { world } = pwApp;
+for (let s = 0; s < 6 * 60; s += 1) pwApp.stepWorld(60);
+let stairRecs = 0, ladderRecs = 0, ladderCells = 0, total = 0;
+const L = PW.FLAG.LADDER;
+// (underground shaft and tunnel ladders are the MINES' - N37, every shaft climbable on foot -
+// so only cells ABOVE the natural surface count against the buildings' no-ladder rule)
+const S0 = world.surface0 || world.groundTop;
+for (const b of world.buildings || []) {
+  if (!b || b.ruined || !b.body) continue;
+  total += 1;
+  stairRecs += (b.stairs || []).length;
+  ladderRecs += (b.ladders || []).length;
+  for (let y = b.body.top; y <= b.body.bottom; y += 1) {
+    for (let x = b.body.left; x <= b.body.right; x += 1) {
+      if ((PW.getFlags(world, x, y) & L) && y < S0[x] - 8) ladderCells += 1;
+    }
+  }
+}
+checks.push(`${stairRecs === 0 ? 'PASS' : 'FAIL'} no stair records on any building (${stairRecs} across ${total})`);
+checks.push(`${ladderRecs === 0 ? 'PASS' : 'FAIL'} no ladder records on any building (${ladderRecs})`);
+checks.push(`${ladderCells === 0 ? 'PASS' : 'FAIL'} not one LADDER-flagged cell inside a building body (${ladderCells})`);
+return { checks };

@@ -1768,7 +1768,10 @@
         PW.setLayer(world, 'deco', shaftX + dx, y, 0);
       }
     }
-    ladder(world, shaftX - Li(6), Y - DH + Li(4), shaftBottom - Li(2));
+    if (!PW.BACK_GRID) ladder(world, shaftX - Li(6), Y - DH + Li(4), shaftBottom - Li(2));
+    // (the user's 12-12 rule: the drawn shaft ladder goes - the lifts' same anti-grav column
+    // rides the shaft between the gallery and the tunnel junction instead)
+    else if (PW.foundations && PW.foundations.siteColumn) PW.foundations.siteColumn(world, shaftX, Y - DH + Li(4), shaftBottom + Li(2), id);
     carveBox(world, shaftX - Li(16), shaftBottom + Li(2), shaftX + Li(16), shaftBottom + Li(24), id, Li(4));
     tunnelLamps(world, shaftX - Li(16), shaftX + Li(16), shaftBottom + Li(4), Li(64));
     PW.setFlag(world, shaftX, shaftBottom + Li(12), FLAG.TUNNEL);

@@ -89,7 +89,7 @@
     // c.spine; the owner's old set comes off once, then every entry goes on.)
     const ductEntries = [canvas.spine, ...(canvas.ducts || [])].filter(Boolean);
     if (ductEntries.length && g.isBackGrid && PW.ducts && PW.ducts.add && owner) {
-      { const f0 = PW.ducts.of(world); if (f0) for (const d of [...f0.list]) if (d.owner === owner) PW.ducts.remove(d); }
+      { const f0 = PW.ducts.of(world); if (f0) for (const d of [...f0.list]) if (d.owner === owner && !d.site) PW.ducts.remove(d); }   // (a SITE column - a wall lift - outlives the restamp)
       const alive = () => { const b = (world.buildings || [])[owner - 1]; return !!b && !b.ruined && (!PW.game || !PW.game.livingCore || PW.game.livingCore(b, world)); };
       for (const sp of ductEntries) PW.ducts.add(g, { x0: ox + sp.x0, x1: ox + sp.x1, yTop: oy + sp.yTop, yBottom: oy + sp.yBottom, emitterY: oy + sp.emitterY, owner, alive });
     }

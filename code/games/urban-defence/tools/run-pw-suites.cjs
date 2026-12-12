@@ -35,6 +35,8 @@ const SUITES = [
   { name: 'pw-roots-fade', params: 'det=1&flags=ROOT_DECAY:1' },   // the user's 12-12: spent branches fade to earth (PS driver + WGM naturalFill)
   { name: 'pw-layers-hack', params: 'det=1&flags=BACK_GRID:1' },   // three layers (WGM): the hacker rides the column to the top-storey panel (standAt in the building's grid)
   { name: 'pw-spine-core', params: 'det=1&flags=BACK_GRID:1' },   // the user's 12-12: every lift stands over its building's MAIN CORE, emitter on the lid; what cannot comply yet is flagged with its reason
+  { name: 'pw-no-stairs', params: 'det=1&flags=BACK_GRID:1' },   // the user's 12-12 belt: no stair records, no ladder records, not one LADDER cell in any building body
+  { name: 'pw-plates-connect', params: 'det=1&flags=BACK_GRID:1' },   // the user's 12-12: a town's plates connect - every plate edge walkable from the streets
   // (pw-collapse studies the wreck itself: its beds stay where they were - N87's re-founding
   // packs the heap into the new footing, and pw-refound tests that)
   { name: 'pw-fire', alone: true, params: 'det=1' }, { name: 'pw-collapse', alone: true, params: 'det=1&flags=REFOUND_BEDS:0' },

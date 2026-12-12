@@ -309,7 +309,9 @@
     }
     const topLevel = Math.min(...plates.map((p) => p.level));
     const groundY = (topLevel - P.DECK_T + 1) + c.ground;      // canvas.ground's world row
-    const stamp = PW.stampBuilding(world, c, worldX, groundY, { owner: id });
+    // THE USER'S 12-12 RULE: a plate is engineered MIDDLE-layer ground, like a road - whatever
+    // the layers switch says. Buildings ride the back grid; the deck they stand on is the land's.
+    const stamp = PW.stampBuilding(world, c, worldX, groundY, { owner: id, grid: world });
     const record = PW.buildingRecord(world, stamp, {
       id, type: 'plate', plate: true, level: 1,
       plates: c.meta.plates, joints: c.joints, natural, naturalX: worldX,
@@ -334,39 +336,11 @@
       if (!j.duct) continue;
       for (let x = j.duct.x0; x <= j.duct.x1; x += 1) for (let y = j.duct.y0; y <= j.duct.y1; y += 1) seal(x, y);
     }
-    // Three layers (option B for the plate gaps, 12-12): under the flag the plate's FOUNDATION
-    // BLOCK fills the back grid from its underside down to the middle's ground, column by column -
-    // the deck stands ON the ground through PS's cross-grid support instead of bridging the dips
-    // the regrade used to close (s7 plate #19: 26 of 45 columns over 1-4 cells of air, 'pancake').
-    // The dips themselves stay open in the middle: a street man still drops into them, by design.
-    if (PW.BACK_GRID && PW.layers) {
-      const bg = PW.layers.ensure(world);
-      record.blockFilled = 0; record.blockCols = 0;
-      for (let i = 0; i < c.width; i += 1) {
-        const x = worldX + i, nat = natural[i];
-        if (x < 2 || x >= world.width - 2 || nat >= world.height - 2) continue;
-        // (the plate's underside in this column: the lowest back cell of its own, found from the
-        // ground upward; no own cell above the ground within reach = no deck here, nothing to seat)
-        let under = -1;
-        // (the underside is the lowest SOLID cell of its own: the stamp's carve leaves plate-owned
-        // AIR under the deck, which is no footing - s7 plate #19's 26 air columns hid behind it)
-        for (let y = nat - 1, n = 0; y > 2 && n < Li(60); y -= 1, n += 1) {
-          if (PW.getOwner(bg, x, y) === id && PW.mat.phase[PW.get(bg, x, y) & 63] === PW.PHASE.SOLID) { under = y; break; }
-        }
-        if (under < 0) continue;
-        record.blockCols += 1;
-        for (let y = under + 1; y < nat; y += 1) {
-          if (PW.getFlags(bg, x, y) & PW.FLAG.HOLLOW) continue;   // (never into a gallery or a duct)
-          record.blockFilled += 1;
-          PW.set(bg, x, y, M.FOUNDATION, Q);
-          PW.setLayer(bg, 'paint', x, y, PW.abgr(118, 116, 110));
-          PW.setOwner(bg, x, y, id);
-        }
-      }
-      (bg.held || (bg.held = new Set())).add(id);
-    }
+    // (the back-grid foundation block is GONE with the user's 12-12 plates ruling: the plate
+    // stamps into the middle in every mode now, so it stands in the ground itself - the old
+    // flag-off physics, PS's urbanised-ground judging and all)
     // the OUTER edge ramps: natural ground combed to each end's deck at RAMP_GRADE
-    if (!PW.BACK_GRID) for (const [edge, dir, level] of [[first.x0 - P.EDGE_T, -1, first.level], [last.x1 + P.EDGE_T, 1, last.level]]) {
+    for (const [edge, dir, level] of [[first.x0 - P.EDGE_T, -1, first.level], [last.x1 + P.EDGE_T, 1, last.level]]) {
       // (the ramp is built only if its whole run MEETS the land - within reach, before water or
       // anyone's cells. Over a drop to a lake it would bank soil out to the shore and stop there
       // in a sheer face, the cliff the user rules out; the plate's head wall is the edge instead)
@@ -374,23 +348,34 @@
       // read as a building's, it refused every ramp in a grown capital where the line runs
       // shallow between the lots - a head wall's step at each lot's end, hulls stopped, pw-vehicle)
       const works = (x, y) => { const o = PW.getOwner(world, x, y); return o > 0 && o < 60000; };
-      let meets = false;
-      for (let k = 1; k < Li(200); k += 1) {
-        const x = edge + dir * k;
-        if (x < 3 || x > world.width - 4) break;
-        const g = world.groundTop[x], want = Math.round(level - 1 + k * P.RAMP_GRADE);
-        if ((PW.get(world, x, g) & 63) === M.WATER || works(x, g)) break;
-        if (g <= want + 1) { meets = true; break; }
+      // (the user's 12-12 rule, behind the layers switch: if the gentle grade finds no land in
+      // reach - a grown town's cliffs - a STEEPER stepped bank goes instead, still under what
+      // a tank climbs; the live game keeps the one gentle grade it always had)
+      const grades = PW.BACK_GRID ? [P.RAMP_GRADE, 2.5] : [P.RAMP_GRADE];
+      let grade = 0;
+      for (const tryGrade of grades) {
+        for (let k = 1; k < Li(200); k += 1) {
+          const x = edge + dir * k;
+          if (x < 3 || x > world.width - 4) break;
+          const g = world.groundTop[x], want = Math.round(level - 1 + k * tryGrade);
+          if ((PW.get(world, x, g) & 63) === M.WATER || works(x, g)) break;
+          if (g <= want + 1) { grade = tryGrade; break; }
+        }
+        if (grade) break;
       }
-      if (!meets) continue;
+      if (!grade) continue;
       let want = level - 1;
-      for (let k = 1; k < Li(200); k += 1) {
+      // (from INSIDE the edge band outward, BEHIND THE SWITCH: the stamp's boundary carve can
+      // leave an unowned NOTCH at the works' very edge - ground read below the deck in a one-
+      // to-four column trench, the user's 12-12 cliff screenshots - and the band columns fill
+      // level first. The live game keeps its k=1 start, byte for byte.)
+      for (let k = PW.BACK_GRID ? -(P.EDGE_T + Li(4)) : 1; k < Li(200); k += 1) {
         const x = edge + dir * k;
-        if (x < 3 || x > world.width - 4) break;
+        if (x < 3 || x > world.width - 4) { if (k <= 0) continue; break; }
         PW.refreshGroundTop(world, x);
         const g = world.groundTop[x];
-        want = Math.round(level - 1 + k * P.RAMP_GRADE);
-        if (g <= want + 1) break;                                // the land meets the ramp (or stands above)
+        want = Math.round(level - 1 + Math.max(0, k) * grade);
+        if (g <= want + 1) { if (k <= 0) continue; break; }      // the land meets the ramp (or stands above)
         let filled = false;
         for (let y = want; y < g; y += 1) {
           if ((PW.get(world, x, y) & 63) === M.WATER) { filled = false; break; }
@@ -399,7 +384,70 @@
           PW.set(world, x, y, (y - want < Li(2) ? M.GRASS : M.SOIL) | ((PW.hash2(x, y) & 3) << 6), Q);
           filled = true;
         }
-        if (!filled) break;
+        if (!filled) { if (k <= 0) continue; break; }   // (a solid band column is no stop - the notch may sit beside it)
+        PW.refreshGroundTop(world, x);
+        if (world.surface0) world.surface0[x] = world.groundTop[x];
+      }
+    }
+    // THE USER'S 12-12 RULE, part two: the plates of one town CONNECT. Where another compound's
+    // deck stands within reach of an end, the gap between the two edges is combed to a walkable
+    // saddle - down from each deck at RAMP_GRADE, FILL ONLY, nature never cut - so units and
+    // hulls cross plate to plate instead of meeting a head wall's cliff. (Behind the layers
+    // switch with the rest of the redesign; the live game keeps today's lone outer ramps.)
+    if (PW.BACK_GRID) for (const [edge, dir, level] of [[first.x0 - P.EDGE_T, -1, first.level], [last.x1 + P.EDGE_T, 1, last.level]]) {
+      let other = null, oEdge = 0, oLevel = 0;
+      for (const ob of world.buildings) {
+        if (!ob || !ob.plate || ob.id === id || ob.takenUp || ob.dismantled || !ob.works || !ob.plates || !ob.plates.length) continue;
+        const [w0, w1] = ob.works;
+        // (a REPLATED town's compounds can overlap by a band - the Li(24) slack still pairs them)
+        if (dir < 0 && w1 <= edge + Li(24) && edge - w1 < Li(220) && (!other || w1 > oEdge)) { other = ob; oEdge = w1; oLevel = ob.plates[ob.plates.length - 1].level; }
+        if (dir > 0 && w0 >= edge - Li(24) && w0 - edge < Li(220) && (!other || w0 < oEdge)) { other = ob; oEdge = w0; oLevel = ob.plates[0].level; }
+      }
+      if (!other) continue;
+      const gapW = Math.abs(oEdge - edge), dLv = Math.abs(level - oLevel);
+      if (gapW < Li(40) && dLv > Li(8)) {
+        // ABUTTING decks at different heights (a replated town's benches): a stepped
+        // FOUNDATION wedge on the LOWER deck climbs to the higher at 2 rows a column -
+        // under what a tank climbs - so the junction is a step run, not a head wall.
+        const lowIsMine = level > oLevel;                      // (bigger y = the lower deck)
+        const lowLv = Math.max(level, oLevel), highLv = Math.min(level, oLevel);
+        const stepIn = lowIsMine ? -dir : dir;                 // from the junction onto the lower deck
+        const jx = lowIsMine ? edge : oEdge;
+        const ownerId = lowIsMine ? id : other.id;
+        for (let k = 0; ; k += 1) {
+          const top = highLv + Math.ceil(k * 2);
+          if (top >= lowLv) break;
+          const x = jx + stepIn * k;
+          if (x < 3 || x > world.width - 4) break;
+          for (let y = top; y < lowLv; y += 1) {
+            const o = PW.getOwner(world, x, y);
+            if (o && o !== ownerId) break;                     // (a seated building's wall: stop)
+            if (!o && (PW.get(world, x, y) & 63) !== M.AIR) break;   // (never cut standing ground)
+            if (PW.getFlags(world, x, y) & PW.FLAG.HOLLOW) break;    // (never into a gallery)
+            PW.set(world, x, y, M.FOUNDATION, Q);
+            PW.setLayer(world, 'paint', x, y, PW.abgr(118, 116, 110));
+            PW.setOwner(world, x, y, ownerId);
+          }
+          PW.refreshGroundTop(world, x);
+        }
+        continue;
+      }
+      const foreign = (x, y) => { const o = PW.getOwner(world, x, y); return o > 0 && o < 60000 && o !== id && o !== other.id; };
+      const lo = Math.min(edge, oEdge) + 1, hi = Math.max(edge, oEdge) - 1;
+      for (let x = lo; x <= hi; x += 1) {
+        if (x < 3 || x > world.width - 4) continue;
+        const kA = Math.abs(x - edge), kB = Math.abs(x - oEdge);
+        // (the saddle: the higher of the two decks' ramp lines - down from each at the grade)
+        const want = Math.round(Math.min(level - 1 + kA * P.RAMP_GRADE, oLevel - 1 + kB * P.RAMP_GRADE));
+        PW.refreshGroundTop(world, x);
+        const g = world.groundTop[x];
+        if (g <= want + 1) continue;      // nature (or the other end's ramp) already carries it
+        for (let y = want; y < g; y += 1) {
+          if ((PW.get(world, x, y) & 63) === M.WATER) break;   // never bank into water
+          if (foreign(x, y) || (PW.getFlags(world, x, y) & (PW.FLAG.TUNNEL | PW.FLAG.CARVED))) break;
+          if (PW.getOwner(world, x, y)) continue;   // (own and neighbour cells stay as laid)
+          PW.set(world, x, y, (y - want < Li(2) ? M.GRASS : M.SOIL) | ((PW.hash2(x, y) & 3) << 6), Q);
+        }
         PW.refreshGroundTop(world, x);
         if (world.surface0) world.surface0[x] = world.groundTop[x];
       }
@@ -503,7 +551,7 @@
       // 2. the ground back to the natural line: the carved gallery and any open air beneath it
       // refilled (soil, a grass skin), never over water, a tunnel, or anyone's cells
       const g = nat[i];
-      if (!PW.BACK_GRID) for (let y = g; y <= yBot; y += 1) {   // (three layers: nothing was carved, nothing refills)
+      for (let y = g; y <= yBot; y += 1) {   // (the plate carved the middle in every mode again - 12-12 - so take-up refills in every mode)
         const cur = PW.get(world, x, y) & 63;
         if (cur !== M.AIR) continue;
         if (PW.getOwner(world, x, y) || (PW.getFlags(world, x, y) & (PW.FLAG.TUNNEL | PW.FLAG.CARVED))) continue;
