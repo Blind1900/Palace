@@ -106,7 +106,10 @@
       tier: Math.max(1, spec.tier | 0 || 1),
       // (THREE LAYERS: the building whose back-grid cell stands where it is fired from - the one the
       // shooter stands in front of, or in: its rounds pass it - the plan's pass rule, PS's half)
-      pass: passAt(world, spec.x, spec.y) };
+      pass: passAt(world, spec.x, spec.y),
+      // (and fired by a man inside a building - its id: the round flies on the back grid's cells, its
+      // walls and slabs stop it, till it goes out of it by a window or a hole - see insideHit)
+      inside: spec.inside ?? ((spec.from && spec.from.inside) || 0) };
     (world.shots || (world.shots = [])).push(shot);
     stats.fired += 1;
     return shot;
@@ -281,12 +284,16 @@
   // it went all the way; where it stopped or glanced off, it is left there.)
   function travel(world, s, x1, y1) {
     const x0 = s.x, y0 = s.y;
+    const { mat, width: W, height: H } = world, back = world.backGrid || null;
+    // (a round inside a building meets only the men inside it - no vehicle, nothing in the street: see
+    // PW.troops' target)
+    const within = s.inside && back !== null;
     let unit = null;
     for (const t of targets) {
+      if (within && !(PW.troops && t === PW.troops.target)) continue;
       const h = t.hit(world, s, x0, y0, x1, y1);
       if (h && (!unit || h.f < unit.f)) { unit = h; unit.by = t; }
     }
-    const { mat, width: W, height: H } = world, back = world.backGrid || null;
     let cx = Math.floor(x0), cy = Math.floor(y0), lx = cx, ly = cy;
     const dx = x1 - x0, dy = y1 - y0, sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1;
     const tdx = dx ? Math.abs(1 / dx) : Infinity, tdy = dy ? Math.abs(1 / dy) : Infinity;
@@ -297,6 +304,14 @@
       if (unit && unit.f <= f) { strikeUnit(world, s, unit); return false; }
       if (cx < 1 || cx >= W - 1 || cy >= H - 1) { s.done = true; stats.gone += 1; return false; }
       if (cy < 0) { lx = cx; ly = cy; continue; }            // (over the top of the world: open sky)
+      // (inside a building: its cells, till it goes out of it - then a round in the street, from here)
+      if (s.inside && back !== null) {
+        const how = insideHit(world, back, s, cx, cy, lx, ly);
+        if (how === 'end') return false;
+        if (how === 'held') { s.x = lx + 0.5; s.y = ly + 0.5; return false; }
+        if (how === 'on') { lx = cx; ly = cy; continue; }
+        s.inside = 0;
+      }
       const i = cy * W + cx, id = mat[i] & ID_MASK;
       if (open[id]) {
         // (N117: a rifle round or a cannon round through a tree, or an enemy's ornament - see brush)
@@ -359,6 +374,36 @@
     if (id === M.STEEL && FENCE && (PW.getFlags(back, x, y) & FENCE)) return 'on';
     if (!PW.mat.stopsShots[id]) return 'on';
     stats.struck += 1; stats.struckBack = (stats.struckBack || 0) + 1;
+    if (s.k.blast) { burst(world, s, lx + 0.5, ly + 0.5); return 'end'; }
+    const how = bore(back, s, x, y, id);
+    if (how === 'on') return 'on';
+    if (how !== 'glance') s.done = true;
+    return 'held';
+  }
+  // A round fired inside a building (s.inside) flies on the back grid's cells: what is solid there - its
+  // walls, its slabs, a neighbour it bores on into - by the same rules as a cell in front, its own
+  // side's passing it (PW.game.cover); open there, the middle's ground under the building stops it as
+  // ground does. Into a cell of the back grid no building owns with no wall behind it - out of a broken
+  // window or a hole - it is out: 'out', and goes on as a round in the street from that cell.
+  function insideHit(world, back, s, x, y, lx, ly) {
+    const i = y * world.width + x, id = back.mat[i] & ID_MASK;
+    if (open[id]) {
+      if (PW.getOwner(back, x, y) === 0 && !PW.getLayer(back, 'back', x, y)) return 'out';
+      const mid = world.mat[i] & ID_MASK;
+      if (!PW.mat.terrain[mid] || !PW.mat.stopsShots[mid]) return 'on';
+      stats.struck += 1;
+      if (s.k.blast) { burst(world, s, lx + 0.5, ly + 0.5); return 'end'; }
+      const how = bore(world, s, x, y, mid);
+      if (how === 'on') return 'on';
+      if (how !== 'glance') s.done = true;
+      return 'held';
+    }
+    const owner = PW.getOwner(back, x, y);
+    if (owner > 0 && owner < 50000 && PW.game && PW.game.cover && PW.game.cover(s, owner, x, y) === true) { stats.covered = (stats.covered || 0) + 1; return 'on'; }
+    if (id === M.GLASS) { shatter(back, s, x, y); return 'on'; }
+    if (id === M.STEEL && FENCE && (PW.getFlags(back, x, y) & FENCE)) return 'on';
+    if (!PW.mat.stopsShots[id]) return 'on';
+    stats.struck += 1; stats.struckInside = (stats.struckInside || 0) + 1;
     if (s.k.blast) { burst(world, s, lx + 0.5, ly + 0.5); return 'end'; }
     const how = bore(back, s, x, y, id);
     if (how === 'on') return 'on';

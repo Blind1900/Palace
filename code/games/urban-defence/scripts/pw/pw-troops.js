@@ -1202,6 +1202,9 @@
       let best = null;
       for (const t of list) {
         if (t.dead || t === s.from) continue;
+        // (THREE LAYERS: a round inside a building meets the men inside it, one in the street the men
+        // in the street - see PW.shots' insideHit)
+        if ((t.inside || 0) !== (s.inside || 0)) continue;
         const h = heightOf(t), half = halfOf(t);
         // (where the round's path this tick crosses its body's box: the slab test - at least a cell
         // across, as HALF is 1 at k = 4; at k = 1 the box as before)
@@ -1273,7 +1276,7 @@
     // ground it is thrown along - as hard as an arm throws at most; lying, PRONE_THROW of that)
     const most = t.prone ? THROW * Math.sqrt(PRONE_THROW) : THROW;
     const dx = aim.x - m.x, a = -Math.PI / 4, sp = Math.min(most, Math.sqrt(Math.max(sc(8), Math.abs(dx) - 0.6 * (aim.y - m.y)) * G()));
-    const g = { x: m.x, y: m.y - uc(2), vx: Math.sign(dx || t.facing) * sp * Math.cos(a), vy: sp * Math.sin(a), fuse: FUSE, side: t.side };
+    const g = { x: m.x, y: m.y - uc(2), vx: Math.sign(dx || t.facing) * sp * Math.cos(a), vy: sp * Math.sin(a), fuse: FUSE, side: t.side, inside: t.inside || 0 };
     t.grenades -= 1; t.throwT = THROW_POSE;
     (world.grenades || (world.grenades = [])).push(g);
     return g;
@@ -1286,10 +1289,15 @@
       // (ignite: a fifth of what sets a room on fire - five grenades in a room light it; Q17)
       if (g.fuse <= 0) { list.splice(q, 1); if (PW.explode) PW.explode(world, world.particles, { x: g.x, y: g.y - 1, radius: sc(10), power: 0.8, ignite: 0.2 }); continue; }
       g.vy += G() * dt;
+      // (thrown inside a building, it bounces off its walls and slabs till it is out of it by a hole -
+      // see inside)
+      inside = g.inside && world.backGrid ? world.backGrid : null;
+      if (inside !== null && PW.getOwner(inside, Math.floor(g.x), Math.floor(g.y)) === 0 && !PW.getLayer(inside, 'back', Math.floor(g.x), Math.floor(g.y))) { g.inside = 0; inside = null; }
       const nx = g.x + g.vx * dt, ny = g.y + g.vy * dt;
       if (blocks(world, Math.floor(nx), Math.floor(g.y))) g.vx *= -0.4; else g.x = nx;
       // (it bounces low and rolls to a stop on the ground)
       if (blocks(world, Math.floor(g.x), Math.floor(ny))) { g.vy *= -0.3; g.vx *= 0.5; if (Math.abs(g.vy) < sc(20)) { g.vy = 0; g.vx *= Math.max(0, 1 - 8 * dt); } } else g.y = ny;
+      inside = null;
     }
   }
 

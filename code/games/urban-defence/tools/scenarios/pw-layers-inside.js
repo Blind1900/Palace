@@ -6,7 +6,10 @@
 // 2. a man in the street put there passes through the building and falls to the middle's ground;
 // 3. walking on, the man inside is stopped by its walls and stays inside;
 // 4. a hole blown through its wall there: he walks out of it, into the middle, and is out (t.inside 0);
-// 5. the room on fire: it burns the man inside it, not one in the street in front of it.
+// 5. the room on fire: it burns the man inside it, not one in the street in front of it;
+// 6. a round fired inside flies in the building: it strikes an enemy inside, passes a man in the street,
+//    stops at a wall, and fired at the hole goes out of it into the street;
+// 7. a grenade thrown inside bounces about in the building and stays in it.
 const { world } = pwApp;
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
@@ -81,6 +84,55 @@ else {
   const st = heat.rooms.of(b).st[room2];
   check(st >= 2 && man2.hp < hp0 && front.hp === hpF0,
     `5. the room on fire (state ${st}) burns the man inside it (${hp0} -> ${Math.round(man2.hp)}), not the man in the street in front of it (${hpF0} -> ${Math.round(front.hp)})`);
+}
+// 6. (rounds fired inside: a third room, a man inside at one end firing at an enemy inside at the
+// other, a man in the street held between them; then at the room's wall; then out of the holed room)
+if (PW.shots) {
+  // (its open run along the shooter's chest height, from its left end to the first solid cell - a wall
+  // or a partition: rx1 the last open column)
+  let room3 = -1, rx0 = 0, rx1 = 0, ry = 0;
+  const chest = Math.round(T.HEIGHT * 0.6);
+  for (let i = 0; i < f.g.rooms.length && room3 < 0; i += 1) {
+    if (i === room || i === room2) continue;
+    const q = f.g.rooms[i], y = b.oy + q.by1, x0 = b.ox + q.bx0;
+    if (q.by1 - q.by0 < T.HEIGHT + 2 || heat.rooms.of(b).st[i] !== 0) continue;
+    if (PW.mat.phase[back.mat[(y + 1) * W + x0 + T.HALF + 2] & 63] !== PW.PHASE.SOLID) continue;
+    let x = x0 + T.HALF + 2;
+    while (x < b.body.right && PW.mat.phase[back.mat[(y - chest) * W + x] & 63] < PW.PHASE.POWDER) x += 1;
+    if (x - x0 < T.HALF * 12) continue;
+    room3 = i; rx0 = x0; rx1 = x - 1; ry = y;
+  }
+  if (room3 < 0) check(false, '6. a third room to fire in (none)');
+  else {
+    const at = (u, x) => { u.x = x + 0.5; u.y = ry; u.vx = 0; u.vy = 0; u.walk = 0; };
+    const shooter = T.create(world, { x: rx0 + T.HALF + 2.5, y: ry, side: 'west', inside: b.id });
+    const enemy = T.create(world, { x: rx1 - T.HALF - 1.5, y: ry, side: 'east', inside: b.id });
+    const passer = T.create(world, { x: ((rx0 + rx1) >> 1) + 0.5, y: ry, side: 'east' });
+    const hold = () => { at(shooter, rx0 + T.HALF + 2); at(enemy, rx1 - T.HALF - 2); at(passer, (rx0 + rx1) >> 1); };
+    const fly = (s, n = 90) => { for (let t = 0; t < n && !s.done; t += 1) step(1, hold); };
+    const mz = () => ({ x: shooter.x + T.HALF + 1, y: shooter.y - Math.round(T.HEIGHT * 0.6) });
+    const e0 = enemy.hp, p0 = passer.hp;
+    const s1 = PW.shots.fire(world, { kind: 'bullet', x: mz().x, y: mz().y, dx: 1, dy: 0, side: 'west', from: shooter }); fly(s1);
+    const hitEnemy = enemy.hp < e0, passed = passer.hp === p0;
+    // (at the wall: the enemy out of the way)
+    enemy.dead = true;
+    const s2 = PW.shots.fire(world, { kind: 'bullet', x: mz().x, y: mz().y, dx: 1, dy: 0, side: 'west', from: shooter }); fly(s2);
+    const wall2 = rx1 + 1, stopped = s2.done && s2.x <= wall2 + sci(3) && s2.inside === b.id;
+    // (out of the holed room: fired at the hole from inside)
+    const out = T.create(world, { x: fx + 0.5 - T.HALF * 2, y: fy, side: 'west', inside: b.id });
+    out.x = b.ox + r.bx0 + T.HALF + 2.5; out.y = fy;
+    const s3 = PW.shots.fire(world, { kind: 'bullet', x: out.x + T.HALF + 1, y: fy - Math.round(T.HEIGHT * 0.6), dx: 1, dy: 0, side: 'west', from: out });
+    let maxX = s3.x; for (let t = 0; t < 60 && !s3.done; t += 1) { step(1, () => { out.x = b.ox + r.bx0 + T.HALF + 2.5; out.y = fy; out.vx = 0; out.vy = 0; }); maxX = Math.max(maxX, s3.x); }
+    check(hitEnemy && passed && stopped && s3.inside === 0 && maxX > b.body.right + sci(10),
+      `6. a round fired inside a building flies in it: it struck the enemy inside at the room's far end (${e0} -> ${Math.round(enemy.hp)}), past the man in the street between them (${p0} -> ${Math.round(passer.hp)}); at the room's wall it stopped (done ${s2.done} at column ${s2.x.toFixed(1)}, the wall ${wall2}, still inside ${s2.inside === b.id}); fired at the hole blown in the tower, it went out of it (inside ${s3.inside}) on to column ${maxX.toFixed(0)}, past the tower's side ${b.body.right}`);
+    // 7. (a grenade thrown at the room's wall from inside bounces off it and stays in the room)
+    const sc = PW.sc || ((n) => n);
+    const g = { x: shooter.x + T.HALF + 1, y: shooter.y - T.HEIGHT, vx: sc(150), vy: -sc(20), fuse: 1.5, side: 'west', inside: b.id };
+    (world.grenades || (world.grenades = [])).push(g);
+    let gmax = g.x, gin = g.inside; for (let t = 0; t < 80 && world.grenades.includes(g); t += 1) { step(1, hold); gmax = Math.max(gmax, g.x); gin = g.inside; }
+    check(gin === b.id && gmax < b.body.right && gmax > shooter.x + sci(4),
+      `7. a grenade thrown inside a building bounces about in it - off its walls, over a low partition - and stays in it: furthest at column ${gmax.toFixed(1)}, the tower's side ${b.body.right}; inside to the last (${gin === b.id})`);
+  }
 }
 world.backGrid = undefined;
 return { checks };
