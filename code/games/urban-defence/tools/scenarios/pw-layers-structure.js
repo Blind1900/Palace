@@ -7,7 +7,8 @@
 //    building of the world (their records shared by delegation), it changes none of theirs;
 // 3. the world's structure leaves a held building to the back's: told it was struck, it takes no note;
 // 4. a blast breaks cells in both grids, each shielded by its own, and the back's structure is told;
-// 6. a building's debris lands half in the back grid (resting on the middle's ground) and half in front.
+// 6. a building's debris lands half in the back grid (resting on the middle's ground) and half in front;
+// 7. a blast with fire in it heats the building behind, in the back grid's own heat (its fire run there).
 // 5. a round through open air in front strikes the building behind it in the back grid - not the one it
 //    was fired from in front of (its pass).
 const { world } = pwApp;
@@ -86,6 +87,18 @@ if (PW.createParticles && PW.debrisTo) {
   for (let x = copy.x0 - 80; x <= copy.x1 + 80; x += 1) for (let y = 2; y < world.height - 2; y += 1) { const id = back.mat[y * W + x] & 63; if (id && PW.mat.phase[id] >= PW.PHASE.POWDER && id !== PW.M.WATER && PW.getOwner(back, x, y) === 0) { rest += 1; const j = (y + 1) * W + x; if (!solidAt(back, j) && !solidAt(world, j)) deep += 1; if (ground0.has(y * W + x) && PW.mat.terrain[world.mat[y * W + x] & 63] && PW.mat.phase[world.mat[y * W + x] & 63] === PW.PHASE.SOLID) { sunk += 1; if (sunkAt.length < 4) sunkAt.push(`${x},${y} back ${id} middle ${world.mat[y * W + x] & 63} top ${world.groundTop[x]}`); } } }
   check(landedB > 0 && landedW > 0 && rest > 0 && sunk === 0 && deep <= Math.max(3, rest * 0.15),
     `6. a building's debris lands half behind the street and half on it: ${landedB} pieces came to rest in the back grid, ${landedW} in the middle; ${rest} cells of it lie in the back grid, none sunk into the middle's ground (${sunk}${sunkAt.length ? `: ${sunkAt.join('; ')}` : ''}), lying on what is solid in either grid but for a lump's overhang (${deep} cells, as loose stuff lies still in front)`);
+}
+// 7.
+if (PW.createHeat) {
+  back.heatSystem = PW.createHeat(back);
+  const hx = Math.round((b.body.left + b.body.right) / 2), hy = b.body.top + 30;
+  PW.explode(world, world.particles, { x: hx, y: hy, radius: sc(20), power: 1.5, ignite: 1 });
+  const warm = PW.heatAt(back, hx, hy + 2);
+  let burnt = 0;
+  for (let t = 0; t < 600; t += 1) { pwApp.stepWorld(1); if (back.particles) back.particles.step(1 / 60); back.heatSystem.step(1); burnt = Math.max(burnt, back.heatSystem.stats.burning || 0); }
+  const onTower = (back.fireByOwner && back.fireByOwner.get(b.id)) || 0;
+  check(warm > PW.AMBIENT + 50,
+    `7. a blast with fire in it heats the building behind in the back grid by its own heat (${Math.round(warm)} degrees by the burst), its fire run by the back grid's heat system: up to ${burnt} cells burning there over 10 s, ${onTower} on the tower`);
 }
 world.backGrid = undefined;
 return { checks };

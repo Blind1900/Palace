@@ -330,10 +330,14 @@
     // The fireball, its sparks and shrapnel, and its smoke (see fireball); its heat is real, so it
     // can scorch and ignite.
     if (world.heatSystem) world.heatSystem.heatDisc(cx, cy, r * 1.15, 380 + 420 * power);
+    // (THREE LAYERS: and the buildings behind, in the back grid, by its own heat - see carveGrid)
+    const backHeat = world.backGrid && Object.prototype.hasOwnProperty.call(world.backGrid, 'heatSystem') ? world.backGrid.heatSystem : null;
+    if (backHeat) backHeat.heatDisc(cx, cy, r * 1.15, 380 + 420 * power);
     // (a weapon's burst loads the rooms by it toward catching fire - spec.ignite, its share of what
     // lights a room: see pw-heat's room fires, the user's Q17. A blast with none - a lab's, a core's
     // death, a turret going up - lights no room of itself)
     if (spec.ignite > 0 && world.heatSystem && world.heatSystem.rooms) world.heatSystem.rooms.hit(cx, cy, r, spec.ignite);
+    if (spec.ignite > 0 && backHeat && backHeat.rooms) backHeat.rooms.hit(cx, cy, r, spec.ignite);
     sparks(world, particles, cx, cy, r, power, random);
     const open = fireball(world, particles, cx, cy, r, power, random);
     // (the smoke it drives into tunnels and rooms, where it is shut in: see smokeBurst)
