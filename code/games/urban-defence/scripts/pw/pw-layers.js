@@ -16,7 +16,10 @@
 (() => {
   const PW = window.PW;
   if (PW.BACK_GRID === undefined) PW.BACK_GRID = false;
-  if (PW.BACK_GRID_STRUCTURE === undefined) PW.BACK_GRID_STRUCTURE = false;   // (see step: on when group B closes)
+  // (ON with the flag since 12-12: group B closed the ownership gap, and PS's eyeball found no
+  // false condemnation - a peaceful flag-on world ruins 14/9/6 by minute 5 against today's 19/5/1,
+  // real collapses both; flags=BACK_GRID_STRUCTURE:0 holds it off for an A/B)
+  if (PW.BACK_GRID_STRUCTURE === undefined) PW.BACK_GRID_STRUCTURE = true;
   const CHUNK = 128, SHIFT = 7;
   // The world's one back grid, kept HERE and not on the world: world.backGrid would be a new key
   // on the fixed world shape (pw-core's V8 rule), and that list is PS's to amend. gridFor reads,
