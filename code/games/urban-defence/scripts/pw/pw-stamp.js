@@ -14,6 +14,11 @@
     const { width, height } = canvas;
     const owner = options.owner || 0;
     const quiet = { quiet: true, keepPaint: true };
+    // Three layers, stage 1 (flags=BACK_GRID): the building's every cell goes to the BACK GRID -
+    // the grid is world-shaped (pw-layers), so the same writes land there and the MIDDLE's terrain
+    // is never touched (the user's rule: buildings never alter terrain; they stand on it). Off,
+    // g IS the world and nothing changes. options.grid overrides (the gallery, a lab).
+    const g = options.grid || (PW.BACK_GRID && PW.layers ? PW.layers.ensure(world) : world);
     // (the standing neighbours' doorways, within this stamp's span: no other record's door may
     // be filled by this canvas's matter)
     const neighbourDoors = [];
@@ -40,16 +45,16 @@
             for (let k = 0; k < neighbourDoors.length; k += 1) { const d = neighbourDoors[k]; if (wx >= d.x0 && wx <= d.x1 && wy >= d.top && wy <= d.bottom) { blocked = true; break; } }
             if (blocked) continue;
           }
-          PW.set(world, wx, wy, mat, quiet);
-          PW.setLayer(world, 'paint', wx, wy, canvas.paint[i]);
+          PW.set(g, wx, wy, mat, quiet);
+          PW.setLayer(g, 'paint', wx, wy, canvas.paint[i]);
         } else if (canvas.back[i]) {
-          const current = world.mat[wy * world.width + wx] & 63;
-          if (current !== M.AIR && current !== M.WATER) PW.set(world, wx, wy, M.AIR, quiet);
+          const current = g.mat[wy * g.width + wx] & 63;
+          if (current !== M.AIR && current !== M.WATER) PW.set(g, wx, wy, M.AIR, quiet);
         }
-        if (canvas.back[i]) PW.setLayer(world, 'back', wx, wy, canvas.back[i]);
+        if (canvas.back[i]) PW.setLayer(g, 'back', wx, wy, canvas.back[i]);
         // Building deco replaces wild deco (grass) in the same cell.
-        if (canvas.deco[i] || mat) PW.setLayer(world, 'deco', wx, wy, canvas.deco[i]);
-        if (owner) PW.setOwner(world, wx, wy, owner);
+        if (canvas.deco[i] || mat) PW.setLayer(g, 'deco', wx, wy, canvas.deco[i]);
+        if (owner) PW.setOwner(g, wx, wy, owner);
       }
     }
     // Grated drain spans (N64): the cells are solid roof - and any coping or ridge course the
@@ -60,7 +65,7 @@
         if (wy < 0 || wy >= world.height) continue;
         for (let x = h.x0; x <= h.x1; x += 1) {
           const wx = ox + x;
-          if (wx >= 0 && wx < world.width && canvas.mat[y * width + x]) PW.setFlag(world, wx, wy, PW.FLAG.HATCH);
+          if (wx >= 0 && wx < world.width && canvas.mat[y * width + x]) PW.setFlag(g, wx, wy, PW.FLAG.HATCH);
         }
       }
     }
@@ -68,7 +73,7 @@
     for (const l of canvas.ladders || []) {
       for (let y = Math.max(0, l.y0); y <= Math.min(height - 1, l.y1); y += 1) for (let x = l.x0; x <= l.x1; x += 1) {
         const wx = ox + x, wy = oy + y;
-        if (wx >= 0 && wx < world.width && wy >= 0 && wy < world.height) PW.setFlag(world, wx, wy, PW.FLAG.LADDER);
+        if (wx >= 0 && wx < world.width && wy >= 0 && wy < world.height) PW.setFlag(g, wx, wy, PW.FLAG.LADDER);
       }
     }
     return { x: ox, y: oy, width, height, canvas };

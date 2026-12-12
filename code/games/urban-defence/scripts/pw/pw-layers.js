@@ -17,6 +17,12 @@
   const PW = window.PW;
   if (PW.BACK_GRID === undefined) PW.BACK_GRID = false;
   const CHUNK = 128, SHIFT = 7;
+  // The world's one back grid, kept HERE and not on the world: world.backGrid would be a new key
+  // on the fixed world shape (pw-core's V8 rule), and that list is PS's to amend. gridFor reads,
+  // ensure makes on first use - so the 21 MB is never allocated while the flag is off.
+  const grids = new WeakMap();
+  const gridFor = (world) => grids.get(world) || null;
+  const ensure = (world) => grids.get(world) || (() => { const g = createBackGrid(world); grids.set(world, g); return g; })();
   function createBackGrid(world) {
     const n = world.chunkCount;
     const back = Object.create(world);
@@ -116,8 +122,12 @@
     return canvas;
   }
   const populated = new Set();
+  let scanAt = 0;
   function draw(back, renderer) {
     if (!PW.BACK_GRID || !back) return;
+    // (the populated set re-read once a second: a null-check over the chunk arrays is trivial,
+    // and a building stamped mid-game shows up without anyone remembering to tell the pass)
+    if ((back.tick || 0) >= scanAt) { notePopulated(back); scanAt = (back.tick || 0) + 60; }
     const ctx = renderer.ctx, cam = renderer.camera, z = cam.zoom;
     ctx.imageSmoothingEnabled = false;
     for (const c of populated) {
@@ -131,5 +141,5 @@
     populated.clear();
     for (let c = 0; c < back.chunkCount; c += 1) if (back.owner[c] || back.paint[c]) populated.add(c);
   }
-  PW.layers = { createBackGrid, measure, copyBuilding, draw, notePopulated, _cache: cache, populated };
+  PW.layers = { createBackGrid, gridFor, ensure, measure, copyBuilding, draw, notePopulated, _cache: cache, populated };
 })();
