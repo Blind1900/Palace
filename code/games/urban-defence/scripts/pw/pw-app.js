@@ -828,29 +828,12 @@
       }
       try { PW.drawUnitsHook(renderer); } finally { for (const [list, all] of kept) world[list] = all; }
     }
-    // The user's 12-12 item 3: MILITARY structures draw in FRONT of the units - and a unit
-    // INSIDE a military building is then redrawn over it, so it stays visible (fog respected).
+    // The user's 12-12 item 3, as CORRECTED: only the DEFENCES - turret, launcher and
+    // interceptor mounts - draw in FRONT of the units; the military buildings themselves
+    // follow the normal back-layer rule, so no inside-redraw special case remains.
     if (PW.BACK_GRID && PW.layers && PW.layers.drawFront) {
       const backGrid = PW.layers.gridFor(world);
-      if (backGrid) {
-        PW.layers.drawFront(backGrid, renderer);
-        if (PW.drawUnitsHook) {
-          const fog = world.fogSide && PW.vision ? world.fogSide : null, kept = [];
-          let anyInside = false;
-          for (const list of ['troops', 'tanks', 'mechs', 'jets', 'defence']) {
-            const all = world[list];
-            if (!all || !all.length) continue;
-            kept.push([list, all]);
-            world[list] = all.filter((u) => {
-              const b = u.inside && (world.buildings || [])[u.inside - 1];
-              if (!b || b.type !== 'military') return false;
-              if (fog && u.side !== fog && !PW.vision.sees(world, fog, u.x, (u.y ?? 0) - Li(12))) return false;
-              anyInside = true; return true;
-            });
-          }
-          try { if (anyInside) PW.drawUnitsHook(renderer); } finally { for (const [list, all] of kept) world[list] = all; }
-        }
-      }
+      if (backGrid) PW.layers.drawFront(backGrid, renderer);
     }
     drawSelection(renderer);   // N78: the selected unit's bracket
     drawCrosshair(now);

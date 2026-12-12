@@ -111,18 +111,31 @@
     return { id, cells, x0: x0 + dx, x1: x1 + dx, yTop, yBot };
   }
   // The draw pass: one canvas a populated chunk, paint first, else the material in flat grey,
-  // else clear; redrawn only when the chunk's own version moves. MILITARY buildings' cells
-  // raster onto a SECOND canvas drawn in FRONT of the units (the user's 12-12 item 3), split
-  // by the cell's owner id; the set of military ids re-read with the populated scan, and the
-  // cache dropped when it changes.
+  // else clear; redrawn only when the chunk's own version moves. The DEFENCES' cells - the
+  // turret, launcher and interceptor plates and mounts, the user's 12-12 CORRECTION: only
+  // these, never whole military buildings - raster onto a SECOND canvas drawn in FRONT of
+  // the units, split by each building's device boxes; the boxes re-read with the populated
+  // scan, and the cache dropped when their count moves.
   const cache = new Map();   // c -> { version, canvas, front }
-  let milSet = new Set();
-  function refreshMilitary(back) {
-    const next = new Set();
-    for (const b of back.buildings || []) if (b && b.type === 'military') next.add(b.id);
-    if (next.size !== milSet.size) cache.clear();
-    else for (const id of next) if (!milSet.has(id)) { cache.clear(); break; }
-    milSet = next;
+  const DEFENCE_KINDS = new Set(['turret', 'launcher', 'interceptor']);
+  let defBoxes = new Map();   // building id -> [{x0,x1,y0,y1}...]
+  function refreshDefences(back) {
+    const next = new Map();
+    let count = 0;
+    const K2 = (PW.SCALE && PW.SCALE.K) || 2;
+    const m = Math.max(2, Math.round(6 / K2));
+    for (const b of back.buildings || []) {
+      if (!b || !b.devices || !b.devices.length) continue;
+      const boxes = [];
+      for (const d of b.devices) {
+        if (!d || !d.base || !DEFENCE_KINDS.has(d.kind)) continue;
+        boxes.push({ x0: d.base.x0 - 2, x1: d.base.x1 + 2, y0: d.base.y - m, y1: d.base.y + m });
+      }
+      if (boxes.length) { next.set(b.id, boxes); count += boxes.length; }
+    }
+    let old = 0; for (const a of defBoxes.values()) old += a.length;
+    if (count !== old) cache.clear();
+    defBoxes = next;
   }
   function drawChunk(back, c) {
     const e = cache.get(c);
@@ -147,7 +160,15 @@
         }
         if (!v) continue;
         const o = own ? own[lrow + lx] : 0;
-        if (o && milSet.has(o)) {
+        let front = false;
+        if (o) {
+          const boxes = defBoxes.get(o);
+          if (boxes) {
+            const wx = cx0 + lx, wy = cy0 + ly;
+            for (const bb of boxes) if (wx >= bb.x0 && wx <= bb.x1 && wy >= bb.y0 && wy <= bb.y1) { front = true; break; }
+          }
+        }
+        if (front) {
           if (!fpx) { fimg = new ImageData(CHUNK, CHUNK); fpx = new Uint32Array(fimg.data.buffer); }
           fpx[lrow + lx] = v;
         } else px[lrow + lx] = v;
@@ -169,7 +190,7 @@
     if (!PW.BACK_GRID || !back) return;
     // (the populated set re-read once a second: a null-check over the chunk arrays is trivial,
     // and a building stamped mid-game shows up without anyone remembering to tell the pass)
-    if ((back.tick || 0) >= scanAt) { notePopulated(back); refreshMilitary(back); scanAt = (back.tick || 0) + 60; }
+    if ((back.tick || 0) >= scanAt) { notePopulated(back); refreshDefences(back); scanAt = (back.tick || 0) + 60; }
     const ctx = renderer.ctx, cam = renderer.camera, z = cam.zoom;
     ctx.imageSmoothingEnabled = false;
     for (const c of populated) {
@@ -182,8 +203,9 @@
     if (back.fragments && back.fragments.draw) back.fragments.draw(renderer);   // (its falling pieces)
     if (back.heatSystem && back.heatSystem.draw) back.heatSystem.draw(renderer);   // (the back's fire glow)
   }
-  // The FRONT pass (the user's 12-12 item 3): military structures drawn OVER the units -
-  // the same chunk entries, their military canvases only, after the unit hook has run.
+  // The FRONT pass (the user's 12-12 item 3, as CORRECTED): the DEFENCES - turret, launcher
+  // and interceptor plates and mounts - drawn OVER the units; the buildings themselves stay
+  // behind. The same chunk entries, their defence canvases only, after the unit hook has run.
   function drawFront(back, renderer) {
     if (!PW.BACK_GRID || !back) return;
     const ctx = renderer.ctx, cam = renderer.camera, z = cam.zoom;
