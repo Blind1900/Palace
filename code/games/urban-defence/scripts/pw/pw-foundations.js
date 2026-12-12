@@ -1065,17 +1065,29 @@
     const follow = floorProfile(world, p, canvas, worldX);
     const lineAt = (x) => G + (follow ? follow.at(x) : 0);
     if (follow) canvas = applyFloorFollow(canvas, follow, worldX);
+    // Three layers, stage 1 (flags=BACK_GRID): the footprint CUT goes - buildings never alter the
+    // middle's terrain (the user's rule) - and the plinth becomes the FOUNDATION BLOCK in the back
+    // grid, standing on the ground instead of in it. Off, both are as they were.
+    const layered = !!(PW.BACK_GRID && PW.layers);
+    const fg = layered ? PW.layers.ensure(world) : world;
     // Clear plants over the lot, then cut the building's own footprint down to the floor's line -
     // within the follow budget that line IS the surface, and nothing is dug at all.
     for (let x = p.x0 - Li(2); x <= p.x1 + Li(2); x += 1) {
       const L = lineAt(Math.max(p.x0, Math.min(p.x1, x)));
       for (let y = Math.min(ground(world, x), L) - Li(240); y < Math.min(ground(world, x), L); y += 1) PW.setLayer(world, 'deco', x, y, 0);
-      for (let y = Math.min(ground(world, x), L); y < L; y += 1) dig(world, x, y);
+      if (!layered) for (let y = Math.min(ground(world, x), L); y < L; y += 1) dig(world, x, y);
     }
     // A plinth under the floor wherever the ground is only a little lower (on a level lot too).
     for (let x = p.x0; x <= p.x1; x += 1) {
       const g = p.natural(x), L = lineAt(x);
-      if (g > L && g <= L + PLINTH) for (let y = L; y < g + (g > L + FLAT ? EMBED : 0); y += 1) put(world, x, y, M.FOUNDATION, [118, 116, 110], owner);
+      if (g > L && g <= L + PLINTH) {
+        if (layered) {
+          // (the block: solid FOUNDATION in the back grid from the floor line down to the ground it
+          // stands on - no EMBED, nothing driven into the middle's soil)
+          for (let y = L; y < g; y += 1) { PW.set(fg, x, y, M.FOUNDATION, { quiet: true }); PW.setLayer(fg, 'paint', x, y, rgb([118, 116, 110])); if (owner) PW.setOwner(fg, x, y, owner); }
+          if (owner) (fg.held || (fg.held = new Set())).add(owner);
+        } else for (let y = L; y < g + (g > L + FLAT ? EMBED : 0); y += 1) put(world, x, y, M.FOUNDATION, [118, 116, 110], owner);
+      }
     }
     const walls = p.uphill.map((side) => retainingWall(world, p, side, owner)).filter(Boolean);
     const under = underStructure(world, p, owner);
