@@ -33,7 +33,11 @@ const offs = ['hm', 'sm', 'water'].map((k) => C.kindTest(k, (w, i) => sets[k].ha
 const line = (kind, x0, x1, y) => { const cells = []; for (let x = x0; x <= x1; x += 1) { sets[kind].add(at(x, y)); cells.push(at(x, y)); } return cells; };
 const band = (kind, x0, x1, y0, y1) => { for (let y = y0; y <= y1; y += 1) for (let x = x0; x <= x1; x += 1) sets[kind].add(at(x, y)); };
 const step = (n) => { for (let t = 0; t < n; t += 1) pwApp.stepWorld(1); };
-const settle = () => { for (let t = 0; t < 120 && !C.settled(world); t += 1) pwApp.stepWorld(1); };
+// (till the fields stand filled - 600 ticks at most: the world's own lines laid and re-laid meanwhile -
+// WGM's taps, a population main's every half minute or so, each its three kinds; new buildings, live
+// nodes from their founding - may keep a fill going past two seconds, and a mend told by its cells under
+// a fill is left to that fill)
+const settle = () => { for (let t = 0; t < 600 && !C.settled(world); t += 1) pwApp.stepWorld(1); };
 const arrivals = [];
 const taker = (key) => (w, side, kind, i, amount) => arrivals.push({ key, side, kind, i, tick: world.tick, amount });
 // (what the suite put in, against what came out at its takers, is held, was spilled)

@@ -590,7 +590,10 @@
       const S = scan(b);
       const { cls, at, gw, gh } = S;
       const report = { id: b.id, frame: 0, anchored: 0, detached: 0, failed: null, orphans: 0 };
-      if (S.fx1 < S.fx0) { b.health = 0; b.ruined = true; loosePanels(b); return report; }
+      // (no frame left: a ruin - but not a building still going up, its cores laid first and its frame
+      // to come: read as a wreck the moment its plate's laying stirred its lot, a fresh farm was ruined
+      // 14 ticks after its founding, its conduit node dead, the line to it taken up - s7, WGM's trace)
+      if (S.fx1 < S.fx0) { if (b.underConstruction) return report; b.health = 0; b.ruined = true; loosePanels(b); return report; }
       // Anchored frame: joined to ground or to structure the building does not own (8-connected).
       const state = grid('state', Uint8Array, gw * gh);   // 1 anchored frame
       [report.frame, report.anchored] = anchor(b, S, state);
@@ -787,7 +790,10 @@
       const was = b.health;
       b.health = Math.max(0, Math.min(1, standing / Math.max(1, bp.total)));
       b.calm = fail || report.detached || was === undefined || Math.abs(b.health - was) > 0.002 ? 0 : (b.calm || 0) + 1;
-      b.ruined = b.health < 0.25;
+      // (nor is one going up for the first time a ruin for standing short of its blueprint - it is built
+      // from nothing: read ruined below a quarter, every new building's conduit node died at its first
+      // looks and its fresh line was taken up behind it - s7's farms and first ring lots)
+      b.ruined = b.health < 0.25 && !b.underConstruction;
       // (all but whole, and no longer being worked: a building like any other again)
       if ((site || b.siteWanted) && b.health >= SITE_DONE && !PW.isGrowing(world, b)) { b.site = false; b.siteWanted = false; b.asBuilt = null; b.grownAnchored = undefined; b.grownFrame = undefined; b.mostSupport = null; }
       if (b.health < 1) loosePanels(b);
