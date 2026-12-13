@@ -631,8 +631,16 @@
   }
   // (still on its base: enough of the base's cells standing - or, with no base given, of the face
   // under its ring)
+  // (THREE LAYERS: a gun mounted on a building stands on the building's cells - in the building's grid,
+  // behind the street, PW.gridOf - and its base is solid there or in the street's grid. Read in the
+  // street's alone, a roof turret found air under it, fell off at the match's first tick and its
+  // wrecked head - 341 cells of steel - killed its own side's first men out of their deploy pads:
+  // WGM's trace, the flip's s7)
   function onBase(world, u) {
-    const solid = (x, y) => x >= 0 && y >= 0 && x < world.width && y < world.height && PW.mat.phase[world.mat[y * world.width + x] & ID_MASK] === PW.PHASE.SOLID;
+    const rec = u.building && world.buildings ? world.buildings[u.building - 1] : null;
+    const G = rec && PW.gridOf ? PW.gridOf(world, rec) : world;
+    const solidIn = (g, x, y) => PW.mat.phase[g.mat[y * world.width + x] & ID_MASK] === PW.PHASE.SOLID;
+    const solid = (x, y) => x >= 0 && y >= 0 && x < world.width && y < world.height && (solidIn(world, x, y) || (G !== world && solidIn(G, x, y)));
     let n = 0, all = 0;
     if (u.base) {
       const b = u.base, y0 = b.y0 ?? b.y, y1 = b.y1 ?? (u.face === 'wall' ? b.y + sci(6) : b.y), ya = u.face === 'wall' && b.y0 === undefined ? b.y - sci(6) : y0;
