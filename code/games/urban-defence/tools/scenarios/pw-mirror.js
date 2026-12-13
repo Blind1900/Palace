@@ -15,10 +15,19 @@ for (let i = 0; i + 1 < placed.length; i += 2) {
   // Shape: solid cells of A mirrored about the body must match B's solid cells.
   let same = 0, total = 0;
   const bodyA = ca.body, bodyB = cb.body;
+  // (the SPINE snaps to the building's core, and an even-width lot mirrors that integer
+  // centre a half cell off - a one-column numeric shift, not an unmirrored drawing; inside
+  // the spine's own span the compare allows that one column)
+  const spansA = [ca.spine, ...(ca.ducts || [])].filter(Boolean);
+  const inSpineA = (x, y) => spansA.some((sp) => x >= sp.x0 - 3 && x <= sp.x1 + 3 && y >= sp.yTop && y <= sp.yBottom + 1);
   for (let y = 0; y < Math.min(ca.height, cb.height); y += 1) {
     for (let x = bodyA.left; x <= bodyA.right; x += 1) {
       const mxB = bodyB.left + (bodyA.right - x);
-      const sa = ca.mat[y * ca.width + x] !== 0, sb = mxB >= 0 && mxB < cb.width && cb.mat[y * cb.width + mxB] !== 0;
+      const sa = ca.mat[y * ca.width + x] !== 0;
+      let sb = mxB >= 0 && mxB < cb.width && cb.mat[y * cb.width + mxB] !== 0;
+      if (sa !== sb && inSpineA(x, y)) {
+        sb = [mxB - 1, mxB + 1].some((mx2) => mx2 >= 0 && mx2 < cb.width && (cb.mat[y * cb.width + mx2] !== 0) === sa) ? sa : sb;
+      }
       if (sa || sb) { total += 1; if (sa === sb) same += 1; }
     }
   }

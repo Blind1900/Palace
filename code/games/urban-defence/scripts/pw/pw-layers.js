@@ -12,10 +12,12 @@
 // populated chunk, redrawn when that chunk's own version moves. (The real build folds the back
 // wall into the base raster's wallBehind so a hill still hides a building behind it; the pass
 // here measures the cost shape - one extra drawImage per populated visible chunk.)
-// Behind flags=BACK_GRID:1. Lab and measurement only; no game system reads the grid yet.
+// THE DEFAULT since 12-12 (the user's ruling, after a day of live play on the flag): the
+// THREE LAYERS ARE THE GAME - everywhere, game, labs and tests. flags=BACK_GRID:0 remains
+// as the manual emergency switch only; nothing gates on the off side any more.
 (() => {
   const PW = window.PW;
-  if (PW.BACK_GRID === undefined) PW.BACK_GRID = false;
+  if (PW.BACK_GRID === undefined) PW.BACK_GRID = true;
   // (ON with the flag since 12-12: group B closed the ownership gap, and PS's eyeball found no
   // false condemnation - a peaceful flag-on world ruins 14/9/6 by minute 5 against today's 19/5/1,
   // real collapses both; flags=BACK_GRID_STRUCTURE:0 holds it off for an A/B)

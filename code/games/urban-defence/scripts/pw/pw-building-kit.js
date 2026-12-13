@@ -747,7 +747,10 @@
           if (c.mat[i] || !c.back[i]) continue;
           const rise = c.ground - y;
           let m = 1;
-          if (style === 'gothic') m = (x % 24) < 2 ? 0.82 : 1;
+          // (mirror-true: the shadow bands phase off the canvas's own facing, so a lot and
+          // its mirror wear the same coat - the mirror gallery's 3%)
+          const fcx = (c.meta && c.meta.facing) < 0 ? (c.width - 1 - x) : x;
+          if (style === 'gothic') m = (fcx % 24) < 2 ? 0.82 : 1;
           else if (style === 'asian') m = (fy - y) > S.FLOOR - 5 ? 1.12 : 1;
           else m = (k % 2) ? 0.92 : 1.05;
           if (m !== 1) c.back[i] = pack(tone(backWallColor(style, x, y, rise, f.left, f.right), m));
@@ -800,11 +803,11 @@
       for (let k = 1; (ground - k * S.FLOOR) > yTop; k += 1) {
         const fy = ground - k * S.FLOOR;
         for (let x = x0 - 5; x <= x1 + 5; x += 1) solidIfEmpty(c, x, fy - S.FLOOR + 3, M.WOOD, P.ornament, ROLE.ORNAMENT);   // (a little eave over each entry)
-        for (let x = x0 + 1; x <= x1 - 1; x += 2) back(c, x, fy - 4, [140, 106, 60]);   // (lattice)
+        { const fc0 = ((c.meta && c.meta.facing) || 1) > 0; for (let x = fc0 ? x0 + 1 : x1 - 1; fc0 ? x <= x1 - 1 : x >= x0 + 1; x += fc0 ? 2 : -2) back(c, x, fy - 4, [140, 106, 60]); }   // (lattice, mirror-true)
       }
     } else {
       for (let y = yTop; y < ground; y += 3) { back(c, x0, y, [51, 70, 90]); back(c, x1, y, [51, 70, 90]); }   // (mullions)
-      for (let y = yTop; y < ground; y += 1) back(c, cx + 3, y, [136, 153, 170]);   // (the cable)
+      { const fcb = ((c.meta && c.meta.facing) || 1); for (let y = yTop; y < ground; y += 1) back(c, cx + 3 * fcb, y, [136, 153, 170]); }   // (the cable, mirror-true)
     }
     // the EMITTER: the lit vent on the core's lid - the same in every style (with the main
     // core found, literally its lid; otherwise the rows over the street floor as before)

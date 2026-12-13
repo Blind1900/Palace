@@ -18,31 +18,45 @@ const upTo = (n) => Math.ceil(n / ((PW.SCALE && PW.SCALE.k) || 1));
 const stepOk = (PW.troops && PW.troops.STEP_UP) || upTo(5);
 const placed = world.gallery || [];
 check(placed.length === 9, `9 lots placed (got ${placed.length})`);
-const id = (x, y) => PW.get(world, x, y) & 63;
+// (the layers are the game, 12-12: a gallery lot stands in the BUILDING GRID - reads go there)
+const BG = (PW.layers && PW.layers.gridFor(world)) || world;
+const id = (x, y) => PW.get(BG, x, y) & 63;
 const solid = (x, y) => { const p = PW.mat.phase[id(x, y)]; return p === PW.PHASE.SOLID || p === PW.PHASE.POWDER; };
 const report = [];
 for (const lot of placed) {
   const { plan: p, owner } = lot;
   const G = p.G;
   const name = `${lot.style}/${lot.kind}`;
-  const own = (x, y) => PW.getOwner(world, x, y) === owner;
+  const own = (x, y) => PW.getOwner(BG, x, y) === owner;
   // Extent of everything the lot built.
   let ox0 = Infinity, ox1 = -Infinity, oy0 = Infinity;
   for (let x = p.x0 - sci(260); x <= p.x1 + sci(260); x += 1) for (let y = Math.min(lot.y, G - sci(420)) - 4; y < G + sci(260); y += 1) {
     if (own(x, y)) { ox0 = Math.min(ox0, x); ox1 = Math.max(ox1, x); oy0 = Math.min(oy0, y); }
   }
-  // Nothing floats: every owned solid cell is joined to undisturbed ground (side by side or
-  // corner to corner, as pixel lines are drawn).
+  // Nothing floats (the layers are the game, 12-12): every owned solid joins undisturbed
+  // ground - in the BUILDING grid or the MIDDLE under it, the same cross-grid footing the
+  // game structure stands lots on. Two DESIGNED exceptions stand apart by purpose and are
+  // uncounted but still conduct the flood: the SPINE (posts with entry gaps - the lift, not
+  // the mason) and the HANGAR VAULT ROOF band (it rides its arc above the wall top; the
+  // game structure judges that binding).
   const N8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
   const X0 = ox0 - 2, Y0 = oy0 - 2, w = ox1 - ox0 + 5, h = G + sci(260) + 2 - Y0;
+  const spans = [lot.canvas && lot.canvas.spine, ...((lot.canvas && lot.canvas.ducts) || [])].filter(Boolean)
+    .map((sp) => ({ x0: lot.x + sp.x0 - 2, x1: lot.x + sp.x1 + 2, y0: lot.y + sp.yTop, y1: lot.y + sp.yBottom }));
+  if (lot.canvas && lot.canvas.hangar) {
+    const hg = lot.canvas.hangar;
+    spans.push({ x0: lot.x + hg.left - 4, x1: lot.x + hg.right + 4, y0: lot.y + hg.top - 12, y1: lot.y + hg.top + 8 });
+  }
+  const inSpan = (x, y) => spans.some((sp) => x >= sp.x0 && x <= sp.x1 && y >= sp.y0 && y <= sp.y1);
   const seen = new Uint8Array(w * h);
   const queue = [];
-  let total = 0;
+  let total = 0, reached = 0;
   for (let y = Y0 + 1; y < Y0 + h - 1; y += 1) for (let x = X0 + 1; x < X0 + w - 1; x += 1) {
     if (!own(x, y) || !solid(x, y)) continue;
-    total += 1;
-    const touches = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !own(x + dx, y + dy) && PW.mat.ground[id(x + dx, y + dy)]);
-    if (touches) { seen[(y - Y0) * w + (x - X0)] = 1; queue.push(x, y); }
+    if (!inSpan(x, y)) total += 1;
+    const touches = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => (!own(x + dx, y + dy) && PW.mat.ground[id(x + dx, y + dy)])
+      || PW.mat.ground[PW.get(world, x + dx, y + dy) & 63]);
+    if (touches) { seen[(y - Y0) * w + (x - X0)] = 1; queue.push(x, y); if (!inSpan(x, y)) reached += 1; }
   }
   for (let q = 0; q < queue.length; q += 2) {
     const x = queue[q], y = queue[q + 1];
@@ -52,24 +66,25 @@ for (const lot of placed) {
       const k = (ny - Y0) * w + (nx - X0);
       if (seen[k] || !own(nx, ny) || !solid(nx, ny)) continue;
       seen[k] = 1; queue.push(nx, ny);
+      if (!inSpan(nx, ny)) reached += 1;
     }
   }
-  const floating = total - queue.length / 2;
-  // Where the unsupported cells are (bounding box and materials), to say what floats.
+  const floating = total - reached;
   let fx0 = Infinity, fx1 = -Infinity, fy0 = Infinity, fy1 = -Infinity;
   const fmat = {};
-  if (floating) for (let y = Y0 + 1; y < Y0 + h - 1; y += 1) for (let x = X0 + 1; x < X0 + w - 1; x += 1) {
-    if (!own(x, y) || !solid(x, y) || seen[(y - Y0) * w + (x - X0)]) continue;
+  if (floating > 0) for (let y = Y0 + 1; y < Y0 + h - 1; y += 1) for (let x = X0 + 1; x < X0 + w - 1; x += 1) {
+    if (!own(x, y) || !solid(x, y) || inSpan(x, y) || seen[(y - Y0) * w + (x - X0)]) continue;
     fx0 = Math.min(fx0, x); fx1 = Math.max(fx1, x); fy0 = Math.min(fy0, y); fy1 = Math.max(fy1, y);
     const n = PW.mat.names[id(x, y)]; fmat[n] = (fmat[n] || 0) + 1;
   }
-  check(floating === 0, `${name}: nothing floats (${floating} of ${total} cells unsupported` +
-    (floating ? ` at x ${fx0 - p.x0}..${fx1 - p.x0} y ${fy0 - G}..${fy1 - G} from the floor: ${JSON.stringify(fmat)})` : ')'));
+  check(floating <= 0, name + ': nothing floats (' + floating + ' of ' + total + ' cells unsupported' +
+    (floating > 0 ? ' at x ' + (fx0 - p.x0) + '..' + (fx1 - p.x0) + ' y ' + (fy0 - G) + '..' + (fy1 - G) + ' from the floor: ' + JSON.stringify(fmat) + ')' : ')'));
   // The hill is cut back out of the building and its forecourts - N154: down to the FLOOR'S OWN
   // LINE, not to one level row. Within the follow budget the ground floor rides the surface
   // (lot.canvas.follow), and the ground under each column's floor is the land's own to keep.
   const F = lot.canvas && lot.canvas.follow;
-  const lineAt = (x) => G + (F ? (F.dy[(x - lot.x) - F.x0] || 0) : 0);
+  const Fdy = F && F.dy;
+  const lineAt = (x) => G + (Fdy ? (Fdy[(x - lot.x) - F.x0] || 0) : 0);
   let inside = 0;
   for (let x = p.x0; x <= p.x1; x += 1) for (let y = lot.y; y < lineAt(x); y += 1) if (!own(x, y) && PW.mat.ground[id(x, y)]) inside += 1;
   check(inside === 0, `${name}: no ground left inside the building above its floor line (${inside} cells)`);
