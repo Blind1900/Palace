@@ -286,6 +286,13 @@
     // Throw loose cells that land on a core that stands in the open off it, outward from the
     // building.
     function sweep(b, core) {
+      // (12-13, PS's trace on the s11 ruin: a settled ball's lid pokes out at STREET LEVEL, in a
+      // pocket - a pebble swept off it hits the kerb a cell away and rolls straight back, and the
+      // field threw the same stone for 280 s. Every flight stamps the work gate's debris, so the
+      // crews next door never started. A sweep that keeps finding only the same grain or two goes
+      // TIRED: after 8 such in a row the field lets the pebble lie a while - a stone resting on
+      // the lid buries nothing, and exposed() still frees the ball again if real cover comes.)
+      if (tick < (core.sweepRest || 0)) return;
       const c = columnOf(core), mid = (b.body.left + b.body.right) / 2;
       let moved = 0;
       for (let y = c.top - Li(6); y <= c.bottom && moved < PER_SWEEP; y += 1) {
@@ -300,6 +307,10 @@
           }
         }
       }
+      if (moved > 0 && moved <= 2) {
+        core.sweepTired = (core.sweepTired || 0) + 1;
+        if (core.sweepTired >= 8) { core.sweepRest = tick + 60 * 30; core.sweepTired = 0; }
+      } else core.sweepTired = 0;
       stats.cleared += moved;
     }
     // Does the bed still stand under the home - enough of the building's own cells in the bed

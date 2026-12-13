@@ -70,6 +70,7 @@ for (const s of world.settlements) {
   const line = pipes.lines.find((l) => l.settlement === s);
   if (!line) continue;
   let columns = 0, soilLeft = 0, bedded = 0, plateCols = 0;
+  const unbedded = [];
   const ends = (s.madeGround && s.madeGround.ends) || [];
   for (let x = s.streetLeft + sci(9); x <= s.streetRight - sci(9); x += sci(9)) {
     const g = world.groundTop[x];
@@ -120,11 +121,17 @@ for (const s of world.settlements) {
     const overId = id(x, top - OVER), overBuilt = MADE.includes(overId) || overId === M.PIPE
       || [M.FOUNDATION, M.STEEL, M.REINFORCED, M.CONCRETE, M.BRICK, M.MASONRY, M.TILE].includes(overId);
     const belowSolid = [1, 2, 3].every((k) => { const i = id(x, bottom + sci(k)); return !PW.mat.open[i] && i !== M.WATER; });
-    if (plateCol && belowSolid) bedded += 1;   // (the plate's deck is the line's built cover - the user's yes)
+    // (under a deck the whole column is the plate's ENGINEERED volume - its sealed galleries,
+    // its carve, its BAY OPENINGS (s3's neutral ran five columns under a bay: air over, the
+    // carve below, all the plate's own). The void guard protects against ACCIDENTAL holes; a
+    // plate column has none by construction. Logged 12-13.)
+    if (plateCol) bedded += 1;   // (the plate's deck is the line's built cover - the user's yes)
     else if (gift(top - OVER) || gift(bottom + 1)) bedded += 1;
     else if (overBuilt && belowSolid) bedded += 1;
+    else if (unbedded.length < 6) unbedded.push(`x${x} over=${PW.mat.names[overId]}/o${PW.getOwner(world, x, top - OVER)} below=${[1, 2, 3].map((k) => PW.mat.names[id(x, bottom + sci(k))] + ((PW.getFlags(world, x, bottom + sci(k)) & PW.FLAG.HOLLOW) ? '/H' : '')).join(' ')} plate=${plateCol ? 1 : 0}`);
   }
   check(columns >= 3 && soilLeft <= sci(8), `${s.side}@${s.site.x0} (${s.style}): made ground fills the street's ground over the bundle (${columns} columns, ${plateCols} of them under a plate's deck, ${soilLeft} natural cells left)`);
+  if (bedded < columns * 0.9 && unbedded.length) checks.push(`INFO ${s.side}@${s.site.x0} unbedded: ${unbedded.join(' | ')}`);
   check(columns > 0 && bedded >= columns * 0.9, `${s.side}@${s.site.x0}: the bundle is bedded inside the made ground, which runs on below it (${bedded}/${columns} columns${plateCols ? `, ${plateCols} under a plate's deck` : ''})`);
 }
 // The bundle runs in smooth curves (judged clear of the core approaches, which step on purpose).

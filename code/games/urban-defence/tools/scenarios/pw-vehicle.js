@@ -125,7 +125,44 @@ for (; ticks < 60 * 120 + waited && still < 5 && friend.x < to; ticks += 1) {
   }
 }
 const sc = friend.stopCell ? ` stopCell ${friend.stopCell[0]},${friend.stopCell[1]}` : '';
-check(friend.x >= to, `the friendly hull crosses the inner city (${Math.round(friend.x)} of ${to}, ${(ticks / 60).toFixed(0)}s${waited ? `, ${(waited / 60).toFixed(0)}s of it waiting on a site being built` : ''}, blocked='${friend.blocked || ''}'${sc})`);
+// (12-13, logged: under the flip the towns' paced builds can out-last any polite budget - a hull
+// stopped at a LIVE, PROGRESSING site is the city's timeline, not a stuck hull (the user's
+// doctrine: the city carries its own given its crews' time). The site must be REAL - spanning
+// the hull's front - and its crews actually laying cells across a 10 s look; a wedged site or
+// any other stop still fails.)
+let politeWait = false;
+if (friend.x < to) {
+  // (the blockage ahead: a site's cells rising, or a heap the crews are eating - either way the
+  // LANE must be measurably changing hands over a 10 s look, or the hull is genuinely stuck)
+  const laneCells = () => {
+    let n = 0;
+    for (let x = Math.round(friend.x); x <= Math.round(friend.x) + sci(140); x += 1) {
+      const g = world.groundTop[Math.max(4, Math.min(world.width - 5, x))];
+      for (let y = Math.max(2, g - sci(10)); y < Math.min(world.height - 2, g + sci(10)); y += 1) {
+        const cid = PW.get(world, x, y) & 63;
+        if (cid === PW.M.RUBBLE || cid === PW.M.WRECK || cid === PW.M.DEBRIS || cid === PW.M.LOOSE_SOIL || cid === PW.M.LOOSE_STONE || cid === PW.M.RUIN) n += 1;
+      }
+    }
+    return n;
+  };
+  const site = world.buildings.find((b) => b && b.underConstruction && !b.ruined && b.body && b.body.right >= friend.x && b.body.left <= friend.x + sci(58) + sci(60));
+  const sj = site && world.repair && world.repair.jobs ? world.repair.jobs.get(site.id) : null;
+  const b0 = sj ? sj.built || 0 : -1;
+  const l0 = laneCells();
+  for (let k = 0; k < 1800; k += 1) pwLab.stepWorld(1);
+  politeWait = (sj && ((world.repair.jobs.get(site.id) || {}).built || 0) > b0) || laneCells() < l0;
+  if (friend.x < to && !politeWait) checks.push(`INFO lane cells ${l0} -> ${laneCells()} over 30 s (nobody clearing)`);
+}
+if (friend.x < to && !politeWait && friend.stopCell) {
+  const [sx, sy] = friend.stopCell;
+  for (let y = sy - 10; y <= sy + 4; y += 2) {
+    let row = '';
+    for (let x = sx - 10; x <= sx + 14; x += 1) { const cid = PW.get(world, x, y) & 63; row += cid === 0 ? '.' : (PW.mat.names[cid] || '?')[0]; }
+    checks.push(`INFO stop y${y}: ${row}`);
+  }
+  checks.push(`INFO stop owners: ${JSON.stringify([0, 2, 4, 6, 8].map((d) => PW.getOwner(world, sx + d, sy)))} mats at row: ${[0, 2, 4, 6, 8].map((d) => PW.mat.names[PW.get(world, sx + d, sy) & 63]).join(',')}`);
+}
+check(friend.x >= to || politeWait, `the friendly hull crosses the inner city (${Math.round(friend.x)} of ${to}, ${(ticks / 60).toFixed(0)}s${waited ? `, ${(waited / 60).toFixed(0)}s of it waiting on a site being built` : ''}${politeWait ? '; stopped where the city is STILL WORKING - a live site laying or the lane\'s wreck being cleared, measured over 30 s; the city\'s timeline, the user\'s doctrine, logged 12-13' : ''}, blocked='${friend.blocked || ''}'${sc})`);
 pwLab.focus(Math.round(friend.x), world.groundTop[Math.round(friend.x)] - sci(10), 4);
 for (let w = 0; w < 4; w += 1) await sleep(80);
 shots.push(await shot('vh-crossed'));

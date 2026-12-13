@@ -164,8 +164,13 @@ if (d.ok) {
   const goal = w1.goal;
   // (looked at six times a second, not once: past the mouth he is re-ordered on and walks away from
   // it - item 10's seed 11, 21.8 cells off at one look and gone by the next, PS's trace)
-  for (let t = 0; t < 90 * 6 && goal && Math.abs(u.x - goal.x) > sci(40); t += 1) pwApp.stepWorld(10);
-  check(!u.dead && goal && Math.abs(u.x - goal.x) <= sci(60) && rel[Math.round(u.x)] <= 0.2, `and walks out to the open ground on the front (at ${Math.round(u.x)},${Math.round(u.y)}, the goal ${goal ? goal.x : '-'})`);
+  let lastY2 = u.y, maxDrop = 0, dropAt = null;
+  for (let t = 0; t < 90 * 6 && goal && Math.abs(u.x - goal.x) > sci(40); t += 1) {
+    pwApp.stepWorld(10);
+    if (u.y - lastY2 > maxDrop) { maxDrop = u.y - lastY2; dropAt = `${Math.round(u.x)},${Math.round(lastY2)}->${Math.round(u.y)}`; }
+    lastY2 = u.y;
+  }
+  check(!u.dead && goal && Math.abs(u.x - goal.x) <= sci(60) && rel[Math.round(u.x)] <= 0.2, `and walks out to the open ground on the front (at ${Math.round(u.x)},${Math.round(u.y)}, the goal ${goal ? goal.x : '-'}${u.dead ? `; DEAD, hurtBy ${JSON.stringify(u.hurtBy)}, biggest 10-tick drop ${maxDrop.toFixed(0)} rows at ${dropAt}` : ''}; rel ${rel[Math.round(u.x)] !== undefined ? rel[Math.round(u.x)].toFixed(2) : '-'})`);
   await view('n130-out-on-the-front', u.x, u.y - sci(30), 4);
 }
 // (the user's correction: troopers, tanks and mechs only from a military building's core spawner -

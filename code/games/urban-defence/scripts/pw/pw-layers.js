@@ -61,12 +61,13 @@
     back.activeList = [];
     // module state of its own tenants: shadowed, so nothing shares the world's by accident
     back.structure = back.stability = back.heatSystem = back.fragments = undefined;
-    // THE BACK GRID HAS NO UNITS (the user's three layers: exteriors only, nobody enters a
-    // building) - the street's troops, mechs, tanks and jets are the WORLD'S, and the prototype
-    // chain was handing them to the back's tenants: a back tower's falling piece struck the man
-    // WALKING IN FRONT of it through the layer (fragments' glance - 100 hp in one blow at the
-    // hangar door, 12-12). Shadowed empty, a back tenant that asks finds nobody there.
-    back.troops = []; back.mechs = []; back.tanks = []; back.jets = [];
+    // (12-13, REVERTED the same night: the back grid shares the world's unit lists through the
+    // prototype ON PURPOSE - PS's tenants filter by t.inside themselves (the fire burns only
+    // `t.inside === b.id` on a behind floor). A blanket empty shadow here blinded the fire to
+    // the men ON an engulfed floor - pw-fire red on every seed. The match-start deploy killer
+    // was never a through-the-layer strike but the falling turret heads, fixed in pw-defence;
+    // if a back piece is ever seen striking a street unit through the layer, the fix is an
+    // inside filter in fragments' glance - PS's pattern, PS's file - not an empty list.)
     // its own particles (PS's debris 50/50: debrisTo sends half a broken building's pieces here,
     // resting on the back's solids or the middle's ground), its own heat (PS's fire on the back
     // grid; the smoke goes to the world's, FRONT), and its own falling pieces (PS's back-grid

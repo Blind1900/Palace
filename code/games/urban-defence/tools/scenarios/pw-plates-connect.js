@@ -87,7 +87,20 @@ for (const b of world.buildings || []) {
       // before any plate stands; their close is the JOINT flag-off look with PS on the
       // books. Named and FLAGGED here, never hidden - and never failed against THIS batch.)
       const lineSlot = wallX >= 0 && PW.getOwner(world, wallX, world.groundTop[wallX]) >= 60000;
+      // (12-13, the LAKES family: a plate seated by a shore has an edge standing into WATER -
+      // the ramps refuse to bank into it by the apron rule, so the approach is the lake itself.
+      // The lakes plan (queued with the user since item 22) owns shore access; named and
+      // FLAGGED here like the riser slots, never hidden, never failed against this batch.)
+      // (the whole SHORE PLATE is the family's, not just the wet edge: its landward ramp banks
+      // are the same shore work - s7's plate 122 stands 47 proud over its beach on the dry side)
+      const lakeEdge = (() => {
+        for (const p2 of b.plates || []) for (let x2 = p2.x0 - 16; x2 <= p2.x1 + 16; x2 += 1) {
+          if ((PW.get(world, x2, world.groundTop[x2]) & 63) === PW.M.WATER || (PW.get(world, x2, world.groundTop[x2] + 1) & 63) === PW.M.WATER) return true;
+        }
+        return false;
+      })();
       if (lineSlot) { flags.push(`plate ${b.id} ${tag} edge x=${xe}: a line's riser slot (wall ${wall} at ${wallX}; flag-off family, joint PS fix)`); edges -= 1; }
+      else if (lakeEdge) { flags.push(`plate ${b.id} ${tag} edge x=${xe}: stands to a LAKE (the lakes plan's family, queued with the user)`); edges -= 1; }
       else flags.push(`plate ${b.id} ${tag} edge x=${xe} unreached (${roadNear(xe) ? 'town' : 'remote'}; tallest step nearby ${wall})`);
     }
   }

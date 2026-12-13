@@ -2627,11 +2627,28 @@
     function portOf(building, resource = 'hm') {
       if (building && typeof building === 'object') building = building.id;
       const lane = LANE_OF[resource];
+      // (12-13, PS's s3 trace: a port can sit on a LANE-LESS DEAD END of the trunk - a stub cut
+      // or re-laid under the layers, open bore, lanes off, conducting nowhere - and everything
+      // steered at it delivers into a wall. A port ANSWERS ONLY IF IT CONDUCTS; a dead stub
+      // falls back to the line's nearest LIVE in-riser: the system's real mouth by this
+      // building, which is what every caller actually wants of a port.)
+      const live = (cell) => cell >= 0 && (!PW.conduct || !PW.conduct.conducts || PW.conduct.conducts(world, cell, resource));
       for (const line of lines) {
         const r = line.risers.find((q) => q.building === building && q.flow === 'in');
-        if (r) return riserPath(line, r, lane)[0];
         const core = line.cores.find((c) => c.building === building);
-        if (core && throughAt(line, core.x)) return portCells(line, core, lane)[0];
+        if (!r && !core) continue;
+        if (r) { const p = riserPath(line, r, lane)[0]; if (live(p)) return p; }
+        if (core && throughAt(line, core.x)) { const p = portCells(line, core, lane)[0]; if (live(p)) return p; }
+        const bx = r ? r.x : core.x;
+        let best = -1, bestD = Infinity;
+        for (const q of line.risers) {
+          if (q.flow !== 'in') continue;
+          const p = riserPath(line, q, lane)[0];
+          if (!live(p)) continue;
+          const d = Math.abs(q.x - bx);
+          if (d < bestD) { best = p; bestD = d; }
+        }
+        if (best >= 0) return best;
       }
       return -1;
     }
