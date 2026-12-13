@@ -635,6 +635,10 @@
           const r = seated.record;
           res = { stamp: { canvas, x: r.ox, y: r.oy, width: canvas.width, height: canvas.height }, works: host.works, grown: grow, plate: host };
           lot.plate = host.id;
+          // (12-13: a late plate bridges to each standing neighbour - the playtest cliff-belt fix)
+          if (PW.plates.bridgeTo) PW.plates.bridgeTo(world, host);
+          // (and the NEIGHBOURHOOD re-banks its stale edges against the changed ground)
+          if (PW.plates.regrade) for (const r2 of world.buildings) { if (r2 && r2.plate && r2.plates && r2.plates.length && !r2.takenUp && !r2.dismantled && Math.abs((r2.plates[0].x0 + r2.plates[r2.plates.length - 1].x1) / 2 - centerX) < Li(400)) PW.plates.regrade(world, r2); }
         } else for (const r of recs) PW.plates.takeUp(world, r);
       }
       if (!res) res = PW.foundations.place(world, canvas, worldX, { style: city.style, owner: lot.owner, grow });

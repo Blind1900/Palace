@@ -352,17 +352,22 @@
       // reach - a grown town's cliffs - a STEEPER stepped bank goes instead, still under what
       // a tank climbs; the live game keeps the one gentle grade it always had)
       const grades = PW.BACK_GRID ? [P.RAMP_GRADE, 2.5] : [P.RAMP_GRADE];
-      let grade = 0;
+      let grade = 0, why = '';
       for (const tryGrade of grades) {
         for (let k = 1; k < Li(200); k += 1) {
           const x = edge + dir * k;
-          if (x < 3 || x > world.width - 4) break;
+          if (x < 3 || x > world.width - 4) { why = `g${tryGrade}:world-edge@${x}`; break; }
           const g = world.groundTop[x], want = Math.round(level - 1 + k * tryGrade);
-          if ((PW.get(world, x, g) & 63) === M.WATER || works(x, g)) break;
+          if ((PW.get(world, x, g) & 63) === M.WATER) { why = `g${tryGrade}:water@${x}`; break; }
+          if (works(x, g)) { why = `g${tryGrade}:works@${x}(o${PW.getOwner(world, x, g)})`; break; }
           if (g <= want + 1) { grade = tryGrade; break; }
+          if (k === Li(200) - 1) why = `g${tryGrade}:no-land-in-${Li(200)}`;
         }
         if (grade) break;
       }
+      // (the ramp's verdicts, kept on the record - the playtest's cliff hunt reads them;
+      // pipes.tapWhy's pattern, 12-13)
+      (record.rampWhy = record.rampWhy || []).push(`${dir < 0 ? 'L' : 'R'}@${edge}:${grade ? `laid g${grade}` : why || 'refused'}`);
       if (!grade) continue;
       let want = level - 1;
       // (from INSIDE the edge band outward, BEHIND THE SWITCH: the stamp's boundary carve can
@@ -559,6 +564,125 @@
   // ---- take-up: a compound's plate lifted as a unit, the ground restored beneath ---------------
   // (a re-seat or a fallen compound: PS's note - restore the ground, or the plate leaves a pit
   // and the faces bring back the loose skin.) Refused while any building still stands on it.
+  // (12-13, THE PLAYTEST'S HEADLINE FIX: a MID-RUN plate seats beside a STANDING one - gen's
+  // joints only pair plates planned together, so the boundary grew a head-wall cliff no tank
+  // takes (80 and 103 rows on s7's right belt at x14986) and the AI's whole army jammed against
+  // its own town. The late plate BRIDGES to each standing neighbour: a stepped bank at the
+  // fallback grade, laid from the LOWER deck's edge up against the higher one, owned by the
+  // LOWER record - the joint's effect without re-carving a deck that already bears a building.
+  // Never over water, a tunnel, or anyone else's cells; groundTop re-read per column.)
+  function bridgeTo(world, record) {
+    if (!record || !record.plates || !record.plates.length) return 0;
+    const GRADE = 2.5, LEDGE = Li(21);
+    let banked = 0;
+    for (const other of world.buildings || []) {
+      if (!other || !other.plate || other.id === record.id || other.takenUp || other.dismantled || !other.plates || !other.plates.length) continue;
+      for (const dir of [-1, 1]) {
+        const mine = dir < 0 ? record.plates[0] : record.plates[record.plates.length - 1];
+        const theirs = dir < 0 ? other.plates[other.plates.length - 1] : other.plates[0];
+        const gap = dir < 0 ? mine.x0 - theirs.x1 : theirs.x0 - mine.x1;
+        if (gap < -Li(4) || gap > Li(20)) continue;
+        const d = Math.abs(mine.level - theirs.level);
+        if (d <= LEDGE) continue;
+        // (bigger y = lower deck; the bank climbs from the lower deck's edge toward the higher)
+        const lowMine = mine.level > theirs.level;
+        const low = lowMine ? mine : theirs, high = lowMine ? theirs : mine;
+        const lowRec = lowMine ? record : other;
+        const boundary = dir < 0 === lowMine ? low.x0 : low.x1;   // (the lower deck's edge facing the gap)
+        const into = dir < 0 === lowMine ? 1 : -1;                // (the bank runs INTO the lower deck)
+        const cols = Math.ceil(d / GRADE) + Li(4);
+        let laid = 0;
+        for (let k = 0; k < cols; k += 1) {
+          // (the gap's columns first - from the high side's edge to the lower deck's - then on
+          // INTO the lower deck as the bank descends)
+          const col = k <= Math.abs(gap) ? boundary - into * (Math.abs(gap) - k) : boundary + into * (k - Math.abs(gap));
+          if (col < 3 || col > world.width - 4) break;
+          const top = Math.round(high.level + k * GRADE);
+          if (top >= low.level + P.DECK_T) break;   // (met the lower deck)
+          let blocked = false;
+          for (let y = top; y <= Math.min(low.level + P.DECK_T, world.height - 3); y += 1) {
+            const cid = PW.get(world, col, y) & 63;
+            const o = PW.getOwner(world, col, y);
+            if (cid === M.WATER || (PW.getFlags(world, col, y) & (PW.FLAG.TUNNEL | PW.FLAG.CARVED))) { blocked = true; break; }
+            if (o && o !== lowRec.id && o !== record.id && o !== other.id) { blocked = true; break; }
+          }
+          if (blocked) break;
+          for (let y = top; y <= Math.min(low.level + P.DECK_T, world.height - 3); y += 1) {
+            const cid = PW.get(world, col, y) & 63;
+            if (cid !== 0 && PW.mat.phase[cid] > PW.PHASE.GAS && PW.getOwner(world, col, y)) continue;   // (standing deck courses keep)
+            PW.set(world, col, y, M.FOUNDATION, { quiet: true });
+            PW.setLayer(world, 'paint', col, y, PW.abgr(112, 110, 104, 255));
+            PW.setOwner(world, col, y, lowRec.id);
+            laid += 1;
+          }
+          PW.refreshGroundTop(world, col);
+          if (world.surface0) world.surface0[col] = world.groundTop[col];
+        }
+        if (laid) { banked += 1; if (world.stability && world.stability.disturb) world.stability.disturb(Math.min(boundary, boundary + into * cols) - 4, high.level - Li(8), Math.max(boundary, boundary + into * cols) + 4, low.level + P.DECK_T + Li(8)); }
+      }
+    }
+    return banked;
+  }
+  // (12-13, the belt's second half: ramps LAY at seat time and then the NEXT mid-run seat
+  // changes the ground around them - stale banks, cross-refusals, a strip of staggered plates
+  // each walling the last (the rampWhy ledgers on s7's right belt). regrade() re-walks a
+  // record's edges against the ground AS IT STANDS NOW and re-banks any single step over the
+  // tank ledge at the steeper stepped grade - the same fill rules as the ramps: never water,
+  // never a tunnel's flag, a line's columns passed, foreign solids end the walk. Gen's gentle
+  // ramps are untouched; this is the LATE seats' housekeeping, run over the neighbourhood
+  // after each one.)
+  function regrade(world, record) {
+    if (!record || !record.plates || !record.plates.length || record.takenUp || record.dismantled) return 0;
+    const GRADE = 2.5, LEDGE = Li(21), Q = { quiet: true };
+    const works = (x, y) => { const o = PW.getOwner(world, x, y); return o > 0 && o < 60000 && o !== record.id; };
+    let banked = 0;
+    for (const [edge, dir, level] of [[record.plates[0].x0 - P.EDGE_T, -1, record.plates[0].level], [record.plates[record.plates.length - 1].x1 + P.EDGE_T, 1, record.plates[record.plates.length - 1].level]]) {
+      // the worst single step on the approach, as it stands NOW
+      let worst = 0, last = level;
+      for (let k = 1; k <= Li(40); k += 1) {
+        const x = edge + dir * k;
+        if (x < 3 || x > world.width - 4) break;
+        PW.refreshGroundTop(world, x);
+        const g = world.groundTop[x];
+        worst = Math.max(worst, Math.abs(g - last)); last = g;
+      }
+      if (worst <= LEDGE) continue;
+      let want = level - 1, laidAny = false;
+      for (let k = 1; k < Li(120); k += 1) {
+        const x = edge + dir * k;
+        if (x < 3 || x > world.width - 4) break;
+        PW.refreshGroundTop(world, x);
+        const g = world.groundTop[x];
+        want = Math.round(level - 1 + k * GRADE);
+        if (g <= want + 1) break;   // (the land meets the bank)
+        let filled = false, stop = false;
+        for (let y = want; y < g; y += 1) {
+          if ((PW.get(world, x, y) & 63) === M.WATER) { stop = true; break; }
+          if ((PW.getFlags(world, x, y) & PW.FLAG.TUNNEL)) { stop = true; break; }
+          if (works(x, y)) { stop = true; break; }
+          if (PW.getOwner(world, x, y)) { filled = true; continue; }   // (a line's column is passed, not a stop)
+          PW.set(world, x, y, (y - want < Li(2) ? M.GRASS : M.SOIL) | ((PW.hash2(x, y) & 3) << 6), Q);
+          filled = true;
+        }
+        if (stop || !filled) break;
+        laidAny = true;
+        PW.refreshGroundTop(world, x);
+        if (world.surface0) world.surface0[x] = world.groundTop[x];
+      }
+      if (laidAny) { banked += 1; (record.rampWhy = record.rampWhy || []).push(`${dir < 0 ? 'L' : 'R'}@${edge}:regraded g${GRADE}`); }
+    }
+    return banked;
+  }
+  // (12-13 housekeeping: ANY late change - a seat, an apron, an erase, a collapse - can stale a
+  // plate's banks, not just a neighbour plate's seat. One record re-walked per call, round-robin;
+  // the measure is a 40-column look and costs nothing when the edges are sound. Called from the
+  // app loop every few seconds.)
+  function housekeep(world) {
+    const recs = (world.buildings || []).filter((r) => r && r.plate && r.plates && r.plates.length && !r.takenUp && !r.dismantled);
+    if (!recs.length) return;
+    world.plateSweepN = ((world.plateSweepN || 0) + 1) % recs.length;
+    regrade(world, recs[world.plateSweepN]);
+  }
   function takeUp(world, record) {
     if (!record || !record.plate) return { ok: false, why: 'not a plate' };
     const standing = (world.buildings || []).some((b) => b && b.onPlate === record.id && !b.dismantled && !b.takenUp);
@@ -604,5 +728,5 @@
     return { ok: true, why: null };
   }
 
-  PW.plates = { P, plan, planAround, groupsOf, compoundCanvas, build, seat, reseal, takeUp, deckRow, levelUnder };
+  PW.plates = { P, plan, planAround, groupsOf, compoundCanvas, build, seat, reseal, takeUp, deckRow, levelUnder, bridgeTo, regrade, housekeep };
 })();

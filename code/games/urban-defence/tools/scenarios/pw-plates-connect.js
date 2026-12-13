@@ -101,7 +101,7 @@ for (const b of world.buildings || []) {
       })();
       if (lineSlot) { flags.push(`plate ${b.id} ${tag} edge x=${xe}: a line's riser slot (wall ${wall} at ${wallX}; flag-off family, joint PS fix)`); edges -= 1; }
       else if (lakeEdge) { flags.push(`plate ${b.id} ${tag} edge x=${xe}: stands to a LAKE (the lakes plan's family, queued with the user)`); edges -= 1; }
-      else flags.push(`plate ${b.id} ${tag} edge x=${xe} unreached (${roadNear(xe) ? 'town' : 'remote'}; tallest step nearby ${wall})`);
+      else flags.push(`plate ${b.id} ${tag} edge x=${xe} unreached (${roadNear(xe) ? 'town' : 'remote'}; tallest step nearby ${wall}; ramps: ${(b.rampWhy || []).join(';') || 'no ledger'})`);
     }
   }
 }

@@ -728,6 +728,7 @@
       // (N77 rounds step inside PW.tanks.step - the suites' scenarios manual-step it, so
       // the loop does not claim them with the looped flag; PS's default stands)
       if (PW.streetProps) PW.streetProps.step(world, particles);
+      if (PW.PLATES && PW.plates && PW.plates.housekeep && (world.tick % 60) === 30) PW.plates.housekeep(world);   // (12-13: one plate record re-banked per 5 s, round-robin - late ground changes stale the ramps)
       if (PW.flora && PW.flora.step) PW.flora.step(world, particles);
       if (cores) cores.step();
       charge('services');
