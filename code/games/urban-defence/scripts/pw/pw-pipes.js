@@ -2782,9 +2782,14 @@
           if (t) {
             // A STANDING tap is kept, never re-dug: a full relay each time its lane blinked
             // dug a new channel beside the old owned one, deeper every pass - P drifted down
-            // under a sea of dead pipe (the s7 dump at #26). Re-MARK the same cells instead;
-            // a relay happens only when the join truly moved columns.
-            if (Math.abs((join % W) - (t.join % W)) > 2) { clearTap(id); }
+            // under a sea of dead pipe (the s7 dump at #26). And the KEEP TEST is the real
+            // criterion - P CONDUCTS - not the join column, which jitters with every riser
+            // re-anchor (PS counted 8-11 re-digs per tap in 4 minutes from that drift, each
+            // one dirtying all three kinds into the mend window). Two cold looks in a row
+            // before any relay; re-MARK the same cells otherwise.
+            const conducts = PW.conduct && PW.conduct.conducts && PW.conduct.conducts(world, t.port.y * W + t.port.x, 'hm');
+            t.cold = conducts ? 0 : (t.cold || 0) + 1;
+            if (t.cold >= 2) { clearTap(id); }
             else {
               if (!b.rootPort) b.rootPort = t.port;
               let dirty = false;
