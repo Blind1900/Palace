@@ -2632,7 +2632,20 @@
       // steered at it delivers into a wall. A port ANSWERS ONLY IF IT CONDUCTS; a dead stub
       // falls back to the line's nearest LIVE in-riser: the system's real mouth by this
       // building, which is what every caller actually wants of a port.)
-      const live = (cell) => cell >= 0 && (!PW.conduct || !PW.conduct.conducts || PW.conduct.conducts(world, cell, resource));
+      // (and the test must not be fooled by a JUNCTION: conducts() answers true for any cell a
+      // junction feeds - including the dead stub the junction itself was laid to - so the port's
+      // own junction entry is set aside for the look and put straight back. Wire truth only.)
+      const live = (cell) => {
+        if (cell < 0) return false;
+        if (!PW.conduct || !PW.conduct.conducts) return true;
+        const S = PW.conduct.state ? PW.conduct.state(world) : null;
+        const j = S && S.junc ? S.junc.get(cell) : null;
+        if (!j) return PW.conduct.conducts(world, cell, resource);
+        S.junc.delete(cell);
+        const ok = PW.conduct.conducts(world, cell, resource);
+        S.junc.set(cell, j);
+        return ok;
+      };
       for (const line of lines) {
         const r = line.risers.find((q) => q.building === building && q.flow === 'in');
         const core = line.cores.find((c) => c.building === building);

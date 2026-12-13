@@ -36,6 +36,9 @@ pwLab.setSpeed(1);
 check(built(), `the capital's main stands (${city ? `at ${city.x}, level ${city.level}` : 'no city'})`);
 for (let s = 0; s < 60 && !R.systems.length; s += 1) pwLab.stepWorld(30);
 const sys = R.systems[0];
+const riserTrail = [];
+const riserNote = (tag) => riserTrail.push(`${tag}:${((world.pipes && world.pipes.lines) || []).map((l) => l.risers.length).join('/') || '-'}`);
+riserNote('start');
 check(!!sys, `its roots start under its main core (${sys ? `at ${sys.ox},${sys.oy}, ${world.groundTop[sys.ox] ? sys.oy - world.groundTop[sys.ox] : '?'} rows down` : 'none'})`);
 if (!sys) return { checks, shots };
 await view('roots-0-start', sys.ox, sys.oy - sc(40), 5);
@@ -254,6 +257,16 @@ if (PW.conduct) {
   const took = R.stats.hm - took0, put = R.stats.put - put0, arrived = cameIn() - in0, wait = owed() - wait0;
   const q = grip || sys.tips.find((t) => t.grip);
   if (q) await view('roots-7-carrying', q.x, q.y, 5);
+  riserNote('at-check');
+  if (!(arrived > 0)) {
+    checks.push(`INFO riser trail: ${riserTrail.join(' ')}`);
+    const mrec = sys.city && sys.city.main ? world.buildings[sys.city.main.owner - 1] : null;
+    checks.push(`INFO capital rec: ${mrec ? `id=${mrec.id} type=${mrec.type} orb=${!!(mrec.cores || []).find((c) => c.orb)} pit=${JSON.stringify(mrec.pit || null)} ruined=${!!mrec.ruined}` : 'none'}`);
+    const S2 = PW.conduct.state(world);
+    const wire = (cell) => { if (cell === undefined || cell < 0) return 'n/a'; const j = S2.junc.get(cell); if (!j) return PW.conduct.conducts(world, cell, 'hm'); S2.junc.delete(cell); const ok = PW.conduct.conducts(world, cell, 'hm'); S2.junc.set(cell, j); return ok + '(junc)'; };
+    const main = sys.city && sys.city.main;
+    checks.push(`INFO no-arrival dbg: port=${sys.port}${sys.port >= 0 ? ` at ${sys.port % W},${(sys.port / W) | 0} wire=${wire(sys.port)}` : ''} portOf(now)=${main && world.pipes && world.pipes.portOf ? world.pipes.portOf(main.owner, 'hm') : 'n/a'} sig=${sys.sinkSig} lines=${((world.pipes && world.pipes.lines) || []).map((l) => `x${l.x0}..${l.x1} risers ${l.risers.map((r) => r.building + '@' + r.x + ':' + r.flow).join(',')}`).join(' | ')}`);
+  }
   check(took > 0 && arrived > 0 && most > 0 && took === put + wait,
     `under the conducting system its HM goes home through the root${sys.tee !== undefined ? ', branching off its trunk at a tee' : sys.port >= 0 ? ', its end joined to the capital\'s HM port' : ', taken at its core'}: ${took} HM taken at its tips = ${put} put into the root + ${wait >= 0 ? '+' : ''}${wait} waiting to go in; ${most} in the root at the most; its side's HM in from the wires ${arrived}, the first after ${firstIn.toFixed(1)} s`);
   PW.PIPE_WAVE = wave0;
