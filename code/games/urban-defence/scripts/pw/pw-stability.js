@@ -71,6 +71,11 @@
   ROCK[M.STONE] = 1; ROCK[M.ORE] = 1;
   const PAVING = new Uint8Array(64);
   PAVING[M.ASPHALT] = 1; PAVING[M.ROADBED] = 1;
+  // (and a town's paving - the concrete skin the urban works lay over its ground, two rows deep, no
+  // one's (pw-settlements' urbanSkin): no ground of the rules', it was never judged, and a crust of it
+  // stood in the air wherever the ground went from under it - 294 cells of it over open air on s3 by
+  // minute 15, a roof over the tanks' way and a lip over the men's pits)
+  PAVING[M.CONCRETE] = 1;
   const SLENDER_ABOVE = sci(300), SLENDER_SIDE = sci(40);   // how far round a disturbance columns are looked for
   // Ground over a hollow - a cave or a blasted void shut in under a thick cover of ground - does not
   // cave in as a chimney: it sags. The ground over it sinks into it column by column, the most over

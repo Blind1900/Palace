@@ -276,7 +276,8 @@
   // height over the ground the rest of the heap is pressed down to, 'drop'. (Unowned only: a
   // building's own is the building's - see meets.)
   const LIES = new Uint8Array(64);
-  for (const id of [M.ASPHALT, M.ROADBED, M.RUBBLE]) if (id !== undefined) LIES[id] = 1;
+  // (a town's paving too - its concrete skin, no one's: see pw-stability's PAVING)
+  for (const id of [M.ASPHALT, M.ROADBED, M.RUBBLE, M.CONCRETE]) if (id !== undefined) LIES[id] = 1;
   const HEAP_GAP = bci(3), HEAP_SLAB = bci(8);
   function onHeap(world, x, y, id) {
     const { mat, width: W, height: H } = world;
