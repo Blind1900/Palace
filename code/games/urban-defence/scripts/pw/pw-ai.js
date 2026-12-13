@@ -321,7 +321,12 @@
       for (const u of G.unitsOf(match, side)) {
         if (!field(u) || u.kind === 'jet' || !u.game) continue;
         const o = u.game.order.type;
-        if (o === 'hack' || o === 'manual') continue;
+        // (THE PERSON'S ORDERS HOLD: the brain's own orders reset themselves to 'auto' the
+        // moment they are given - 'defend' and the focus below - so any PERSISTENT explicit
+        // order on a unit is the player's (or a test's) by construction, and the hand must
+        // not stomp it. Under the flip's hotter wars the old hack/manual-only skip let the
+        // focus re-aim a player's attack and retreat a player's move - 12-12.)
+        if (o !== 'auto' && o !== 'gather') continue;
         const near = enemies.filter((e) => Math.abs(e.x - u.x) < REACH && Math.abs(e.y - u.y) < PW.sc(220));
         if (!near.length) continue;
         const g = u.game;

@@ -1028,7 +1028,7 @@
     // by the computer's eyes: PS's quiet move; any other spot is on the ground there)
     // (three layers: the hacker RIDES the column to the panel's storey - the stairs are drawn,
     // never walked, and the building is not in the middle for a route to find)
-    if (PW.BACK_GRID && o.type === 'hack' && o.target && o.target.building && PW.troops && PW.troops.rideTo) {
+    if (PW.BACK_GRID && o.type === 'hack' && u.game && u.game.kind === 'trooper' && o.target && o.target.building && PW.troops && PW.troops.rideTo) {
       const hb = o.target.building.id ? o.target.building : (world.buildings || [])[o.target.building - 1];
       if (hb) { PW.troops.rideTo(world, u, hb.id, o.y - 1, o.x); return; }
     }

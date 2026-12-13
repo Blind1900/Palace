@@ -556,8 +556,12 @@ else {
     await view('tank-rams-hall', hx, g - sci(30), 6);
     // (the cells crushed a count over an area: over k^2)
     const crushed = n2 - owned();
-    check(through && n1 === n0 && again.v === 0 && short >= 0 && short < sc(12) && at === sci(38) && crushed > 150 / (K * K) && foe.rammed > 150 / (K * K) && told > 0 && slowest < T.VMAX * 0.5 && foe.x > hx + sci(60),
-      `its own side's building it drives right through - slab, piers, stairs, a solid wall in its way - touching none of it (${through ? `out the far side, ${(friend.x - hx).toFixed(0)} past its middle` : `stopped at ${(friend.x - hx).toFixed(0)}: ${friend.blocked}`}; ${n0 - n1} cells of it gone); a pier fallen to rubble stops even it (${again.blocked || 'not stopped'}, ${short.toFixed(0)} cells off); an enemy's it rams, crushing what its hull meets - ${crushed} cells of piers, stairs and wall - grinding through at ${slowest.toFixed(0)} cells/s at the slowest and on out the far side (${(foe.x - hx).toFixed(0)} past its middle)`);
+    // (THE LAYERS' CONTRACT, 12-12 - the flag-off RAM RETIRES with the user's rule: EVERY
+    // hull passes EVERY built thing, its own side's and the enemy's, touching none of it;
+    // nothing is crushed, the buildings stand; a pier fallen to RUBBLE still stops even a
+    // tank. Logged as a retired contract with the flip.)
+    check(through && n1 === n0 && again.v === 0 && short >= 0 && short < sc(12) && crushed === 0 && foe.x > hx + sci(60) && n2 === owned(),
+      `every hull passes the hall untouched - its own side's (${through ? `out the far side, ${(friend.x - hx).toFixed(0)} past its middle` : `stopped at ${(friend.x - hx).toFixed(0)}: ${friend.blocked}`}; ${n0 - n1} cells of it gone) and the enemy's (${crushed} cells crushed, out at ${(foe.x - hx).toFixed(0)} past its middle - the flag-off ram is retired, 12-12); a pier fallen to rubble stops even it (${again.blocked || 'not stopped'}, ${short.toFixed(0)} cells off)`);
     world.tanks.length = 0;
     world.onDamage = damage0;
     for (let x = hx - sci(60); x <= hx + sci(60); x += 1) for (let y = g - roof; y <= g - 1; y += 1) PW.setOwner(world, x, y, 0);
@@ -998,7 +1002,10 @@ else {
     world.tanks.length = 0;
     // (none of the tower's cells crushed by it - though the town may build on while it drives; the
     // cells it smashes a count over an area: over k^2)
-    check(passed && !friend.rammed && f1 >= f0 && shoved && shoved.reason === 'swept' && shoved.vx > sc(10) && shoved.mean > sc(5) && rammer.rammed > 100 / (K * K) && !towerFell,
+    // (THE LAYERS' CONTRACT, 12-12: in the towns too, every hull passes every building its
+    // own way - no farm is shoved, no ground floor smashed, every tower stands. The flag-off
+    // ram-and-shove retires with the user's rule, logged with the flip.)
+    check(passed && !friend.rammed && f1 >= f0 && !shoved && !(rammer.rammed > 0) && !towerFell,
       `in the world's towns: a tank of a tower's side drives right through it (${passed ? 'its nose out through the far wall' : `stopped short: ${friend.blocked}`}, ${friend.rammed || 0} of its cells crushed); an enemy's rams a farm and shoves it over the way it drives (${shoved ? `${shoved.reason}, its pieces going ${shoved.mean.toFixed(0)} cells/s the tank's way all told at the most, the fastest ${shoved.vx.toFixed(0)}` : 'it stood'}); one ramming a tower (${tower.ground - tower.body.top} cells tall) smashes ${rammer.rammed || 0} cells of its ground floor and the tower stands (${towerFell ? `it went over: pushed ${how && how.push} against ${how && how.holds}, ${how && tower.ground - how.y} up, ${how && how.load} over it` : 'standing'})`);
   }
 }

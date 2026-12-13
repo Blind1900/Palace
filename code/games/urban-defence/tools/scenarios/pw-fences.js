@@ -171,8 +171,11 @@ else {
       return x;
     };
     const ownM = stride('left'), foeM = stride('right');
-    check(ownM < bx - sci(30) && foeM > bx + 2,
-      `its own mech walks through its base's wall too tall to hop (${Math.round(bx - ownM)} cells past it); the enemy's, walking, is stopped at it (${Math.round(foeM - bx - 3)} cells short of it)`);
+    // (THE LAYERS' CONTRACT, 12-12: a BUILDING's wall is no barricade - every mech passes it,
+    // its own side's and the enemy's; the T-WALL checks above keep the enemy-barricade hold.
+    // The flag-off enemy-stops-at-the-wall retires with the user's rule, logged with the flip.)
+    check(ownM < bx - sci(30) && foeM < bx - sci(30),
+      `every mech walks through the base's wall too tall to hop - its own (${Math.round(bx - ownM)} cells past it) and the enemy's (${Math.round(bx - foeM)} past; a building's wall is no barricade - the T-wall holds them instead, 12-12)`);
     for (const [x, y] of laid) { PW.set(world, x, y, M.AIR, { quiet: true }); PW.setOwner(world, x, y, 0); }
     rec.gates = (rec.gates || []).filter((q) => q.fence !== 'n89-test');
   }

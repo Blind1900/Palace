@@ -223,7 +223,14 @@
     const x = Math.round(core.x), y = Math.round(core.y);
     const rec = b && (b.cores || []).find((c) => Math.abs(c.x - x) <= CORE_AT_X && Math.abs(Math.round(c.y) - y) <= CORE_AT_Y);
     if (rec && (rec.dead || rec.lost)) return true;
-    for (let dy = -CORE_LOOK; dy <= CORE_LOOK; dy += 1) for (let dx = -CORE_LOOK; dx <= CORE_LOOK; dx += 1) if ((PW.get(world, x + dx, y + dy) & ID_MASK) === PW.M.CORE) return false;
+    // (the layers are the game: a living core's cells sit in ITS BUILDING'S GRID, and a freed
+    // ball stands in the middle - read both, as livingCore does; the middle-only read called
+    // every layered core 'gone' and the attack order completed before a single round)
+    const g = b && PW.gridOf ? PW.gridOf(world, b) : world;
+    for (let dy = -CORE_LOOK; dy <= CORE_LOOK; dy += 1) for (let dx = -CORE_LOOK; dx <= CORE_LOOK; dx += 1) {
+      if ((PW.get(g, x + dx, y + dy) & ID_MASK) === PW.M.CORE) return false;
+      if (g !== world && (PW.get(world, x + dx, y + dy) & ID_MASK) === PW.M.CORE) return false;
+    }
     return true;
   }
   function atCore(world, u, o) {
