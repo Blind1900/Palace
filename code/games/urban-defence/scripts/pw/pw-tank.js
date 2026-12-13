@@ -954,7 +954,9 @@
       // for each place it is held up at: a rock face or a roof it does not move)
       if (t.blocked === 'no room' && t.stopCell && world.stability && (world.tick || 0) - (t.nudgedAt ?? -1e9) > 60) {
         const [sx, sy] = t.stopCell, key = sy * world.width + sx;
-        if (key !== t.nudgedCell && !PW.getOwner(world, sx, sy) && LIES[PW.get(world, sx, sy) & ID_MASK]) {
+        // (whatever no one owns: a wreck lodged in a heap over a pocket the tank stood in - the heap
+        // never looked at again, its sag never begun - held it there for good, s11 round 2)
+        if (key !== t.nudgedCell && !PW.getOwner(world, sx, sy)) {
           t.nudgedAt = world.tick || 0; t.nudgedCell = key;
           world.stability.disturb(sx - sci(8), sy - sci(8), sx + sci(8), sy + sci(8));
         }
