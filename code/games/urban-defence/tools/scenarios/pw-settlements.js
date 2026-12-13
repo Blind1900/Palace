@@ -77,8 +77,11 @@ for (const s of settlements) {
       // bearers, an eave column past the floor's edge - is the design, not a hole: the flat probe
       // used to land on the levelled cut there; the followed one lands in the opening.)
       const fy = PW.foundations.floorLineAt(b, x);
+      // (the flip: the building's own floor lies in ITS grid, the ground and the plates in the
+      // middle - a column stands if either grid holds it)
       const id = PW.get(world, x, fy) & 63;
-      if (PW.mat.ground[id] || PW.mat.structural[id]) continue;
+      const idB = PW.get(PW.gridOf(world, b), x, fy) & 63;
+      if (PW.mat.ground[id] || PW.mat.structural[id] || PW.mat.ground[idB] || PW.mat.structural[idB]) continue;
       const c = b.canvas, rel = x - b.ox, cfy = fy - b.oy;
       const drawn = c && rel >= 0 && rel < c.width && cfy >= 0 && cfy < c.height && c.mat[cfy * c.width + rel];
       if (drawn) floating += 1;

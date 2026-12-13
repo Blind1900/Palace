@@ -12,14 +12,23 @@ const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
 const shots = [];
 const view = async (name, x, y, zoomIndex) => { pwApp.focus(x, y, zoomIndex); for (let t = 0; t < 6; t += 1) await sleep(80); shots.push(await shot(name)); };
 pwApp.setPaused(true);
-const solidAt = (x, y) => PW.mat.phase[PW.get(world, x, y) & PW.ID_MASK] === PW.PHASE.SOLID;
-const own = (b, x, y) => PW.getOwner(world, x, y) === b.id && solidAt(x, y);
+// (one stepped tick first: the back grid raises its OWN works lazily on its first step - asked
+// before any step, a held tower has no structure to ask)
+pwApp.stepWorld(1);
+// (the flip: a standing building, its frame and its roof, lives in its own grid - every look
+// and every cut here goes through the building's grid, not the middle)
+const GB = (b) => PW.gridOf(world, b);
+// (and a held grid keeps its OWN works - world.structure only relays notify; urgent, analyse
+// and the stats are asked of the building's grid's structure)
+const SB = (b) => GB(b).structure || S;
+const solidAt = (g, x, y) => PW.mat.phase[PW.get(g, x, y) & PW.ID_MASK] === PW.PHASE.SOLID;
+const own = (b, x, y) => PW.getOwner(GB(b), x, y) === b.id && solidAt(GB(b), x, y);
 // (the rescale: today's lengths over k and today's cell counts over k^2, whole cells)
 const K = (PW.SCALE && PW.SCALE.k) || 1;
 const sci = (n) => (K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / K)));
 const area = (n) => (K === 1 ? n : Math.max(1, Math.round(n / (K * K))));
 // (a building made a site being worked, the works kept on it all the while)
-const site = (b) => { b.site = true; b.siteWanted = false; b.grewAt = world.tick || 0; S.analyse(b); b.grewAt = world.tick || 0; S.analyse(b); };
+const site = (b) => { b.site = true; b.siteWanted = false; b.grewAt = world.tick || 0; SB(b).analyse(b); b.grewAt = world.tick || 0; SB(b).analyse(b); };
 const steps = (b, secs) => { for (let k = 0; k < secs * 60; k += 1) { b.grewAt = world.tick || 0; pwApp.stepWorld(1); } };
 const whole = world.buildings.filter((b) => b && b.body && b.canvas && b.type === 'population' && !b.ruined && (b.health ?? 1) >= 1)
   .sort((a, b) => (b.ground - b.body.top) - (a.ground - a.body.top));
@@ -53,12 +62,12 @@ const used = new Set();
     await view('crown-on-its-roof', (T.body.left + T.body.right) / 2, roof - sci(20), 5);
     // (its neck broken through - a blow: see PW structure's urgent)
     let cut = 0;
-    for (let x = crown.x0; x <= crown.x1; x += 1) for (let y = roof; y <= roof + sci(2) - 1; y += 1) if (own(T, x, y)) { PW.set(world, x, y, PW.M.AIR); PW.setLayer(world, 'back', x, y, 0); cut += 1; }
+    for (let x = crown.x0; x <= crown.x1; x += 1) for (let y = roof; y <= roof + sci(2) - 1; y += 1) if (own(T, x, y)) { PW.set(GB(T), x, y, PW.M.AIR); PW.setLayer(GB(T), 'back', x, y, 0); cut += 1; }
     // (looked at straight after the blow: what the works hold up of it, what comes away)
-    const before = crownCells(), held0 = S.stats.scaffolded || 0;
-    S.urgent(T.id);
-    const rep = S.analyse(T);
-    const held = (S.stats.scaffolded || 0) - held0;
+    const before = crownCells(), held0 = SB(T).stats.scaffolded || 0;
+    SB(T).urgent(T.id);
+    const rep = SB(T).analyse(T);
+    const held = (SB(T).stats.scaffolded || 0) - held0;
     steps(T, 3);
     await view('crown-come-down', (T.body.left + T.body.right) / 2, roof - sci(20), 5);
     check(cut > 0 && cut < area(60) + (K > 1 ? 2 : 0) && before >= area(40) && held === 0 && rep.detached >= before * 0.8 && !rep.failed && (T.health ?? 0) > 0.8,
@@ -76,13 +85,13 @@ const used = new Set();
     // (its middle storeys out: frame and back wall, all but the strip)
     let cut = 0;
     for (let y = roofBottom; y < keep; y += 1) for (let x = T.body.left - sci(2); x <= T.body.right + sci(2); x += 1) {
-      if (PW.getOwner(world, x, y) !== T.id || (x >= mid && x <= mid + sci(2) - 1)) continue;
-      if (!PW.mat.open[PW.get(world, x, y) & PW.ID_MASK]) { PW.set(world, x, y, PW.M.AIR); cut += 1; }
-      PW.setLayer(world, 'back', x, y, 0);
-      PW.setLayer(world, 'deco', x, y, 0);
+      if (PW.getOwner(GB(T), x, y) !== T.id || (x >= mid && x <= mid + sci(2) - 1)) continue;
+      if (!PW.mat.open[PW.get(GB(T), x, y) & PW.ID_MASK]) { PW.set(GB(T), x, y, PW.M.AIR); cut += 1; }
+      PW.setLayer(GB(T), 'back', x, y, 0);
+      PW.setLayer(GB(T), 'deco', x, y, 0);
     }
     await view('roof-on-a-strip', mid, roofBottom - sci(10), 3);
-    S.urgent(T.id); S.notify(T.id);
+    SB(T).urgent(T.id); SB(T).notify(T.id);
     // (what of it is left high up: cells of its own, solid, over where its storeys were cut)
     const high = () => { let n = 0; for (let y = T.body.top - sci(40); y < roofBottom - sci(4); y += 1) for (let x = T.body.left - sci(4); x <= T.body.right + sci(4); x += 1) if (own(T, x, y)) n += 1; return n; };
     const before = high();

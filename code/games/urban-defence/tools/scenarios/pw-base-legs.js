@@ -99,7 +99,9 @@ function legs(L) {
   const cols = [];
   for (let x = L.plan.x0 - sci(30); x <= L.plan.x1 + sci(30); x += 1) {
     const g = L.plan.natural(x); if (g - L.plan.G < sci(30)) continue;
-    let run = 0; for (let y = L.plan.G + sci(8); y < g; y += 1) if (PW.getOwner(world, x, y) === L.rec.id && PW.mat.structural[id(x, y)]) run += 1;
+    // (the flip: the tower's legs stand in ITS grid)
+    const LG = PW.gridOf(world, L.rec);
+    let run = 0; for (let y = L.plan.G + sci(8); y < g; y += 1) if (PW.getOwner(LG, x, y) === L.rec.id && PW.mat.structural[PW.get(LG, x, y) & 63]) run += 1;
     if (run > (g - L.plan.G - sci(8)) * 0.9) cols.push(x);
   }
   const groups = []; for (const x of cols) { const g = groups[groups.length - 1]; if (g && x - g[g.length - 1] <= sci(2)) g.push(x); else groups.push([x]); }
@@ -146,8 +148,10 @@ const health = (L) => L.rec.health ?? 1;
     pwApp.stepWorld(60 * 10);
     const whole = health(L) === 1 && !under(L.rec).length;
     let cut = 0;
-    for (let y = L.plan.G + sci(40); y < L.plan.G + sci(50); y += 1) for (let x = L.plan.x0 - sci(40); x <= L.plan.x1 + sci(40); x += 1) if (PW.getOwner(world, x, y) === L.rec.id && PW.mat.structural[id(x, y)]) { PW.set(world, x, y, M.AIR); cut += 1; }
-    S.notify(L.rec.id, true);
+    // (the flip: the supports are cut in the tower's own grid)
+    const LG = PW.gridOf(world, L.rec);
+    for (let y = L.plan.G + sci(40); y < L.plan.G + sci(50); y += 1) for (let x = L.plan.x0 - sci(40); x <= L.plan.x1 + sci(40); x += 1) if (PW.getOwner(LG, x, y) === L.rec.id && PW.mat.structural[PW.get(LG, x, y) & 63]) { PW.set(LG, x, y, M.AIR); cut += 1; }
+    (LG.structure || S).notify(L.rec.id, true);
     pwApp.stepWorld(60 * 30);
     check(whole && cut > area(100) && under(L.rec).length && health(L) < 0.25,
       `a tower over the fall on supports to 240, every one cut through (${cut} cells), comes down off them (${fell(L.rec)}, health ${health(L).toFixed(2)}) - it stood whole before`);

@@ -67,7 +67,7 @@ const look = () => {
   return { piece, steady: moved <= Math.max(2, tops.length * 0.05), settling };
 };
 let quietLooks = 0, steadyLooks = 0;
-let job = null, built = 0, firstBuild = -1, restAt = -1, refoundT = -1, groundRef = null, heap0 = 0, healthRef = 0, midShot = false, doneT = -1, builtFalling = 0;
+let job = null, built = 0, firstBuild = -1, restAt = -1, refoundT = -1, groundRef = null, heap0 = 0, healthRef = 0, midShot = false, doneT = -1, builtFalling = 0, builtAtHome = 0;
 const LIMIT = 60 * 280;
 for (let t = 0; t < LIMIT; t += 1) {
   pwApp.stepWorld(1);
@@ -75,8 +75,8 @@ for (let t = 0; t < LIMIT; t += 1) {
   if (j !== job) { job = j; built = j ? j.built || 0 : 0; }
   const now = j ? j.built || 0 : 0;
   if (now > built && firstBuild < 0) firstBuild = t;
-  // (cells built for it while the tower is still coming down, before its balls even re-found it)
-  if (now > built && refoundT < 0 && !A.refounded) builtFalling += now - built;
+  // (cells built for it while the tower is still coming down, before its balls even came home)
+  if (now > built && refoundT < 0) builtFalling += now - built;
   built = now;
   if (restAt < 0 && t % 20 === 0) {
     const l = look();
@@ -84,9 +84,15 @@ for (let t = 0; t < LIMIT; t += 1) {
     steadyLooks = l.steady && !l.piece ? steadyLooks + 1 : 0;
     if (quietLooks >= 3 || steadyLooks >= 12) restAt = t;
   }
-  if (A.refounded && refoundT < 0) {
+  // (THE FLIP re-baselined this, logged 12-12: the tower falls in its OWN grid, so the MIDDLE'S
+  // surface stays at the old ground line and the balls rightly take the GO-HOME path - they rise
+  // over the ruin, wait out the wreck, and SETTLE back at their beds; the crews then raise the
+  // tower from its old ground, eating the heap as ever. A re-found on a raised bed is reserved
+  // for a middle surface that truly moved - a crater, a slump - pw-refound's scenes.)
+  if (refoundT < 0 && (A.cores || []).filter((q) => !q.orb).length && (A.cores || []).filter((q) => !q.orb).every((q) => q.settled)) {
     refoundT = t; groundRef = A.ground; heap0 = count(HEAP); healthRef = A.health || 0;
-    await view('n100-1-refounded-on-heap', mid, home - sci(120), 4);
+    builtAtHome = built;
+    await view('n100-1-balls-home-on-the-ruin', mid, home - sci(120), 4);
   }
   if (refoundT >= 0 && !midShot && A.ground >= groundRef + (home - groundRef) / 2 && home - groundRef > 8) {
     midShot = true;
@@ -94,8 +100,8 @@ for (let t = 0; t < LIMIT; t += 1) {
   }
   if (refoundT >= 0 && !j && t - refoundT > 300) { doneT = t; break; }
 }
-info(`tower #${A.id} ground ${home} -> re-founded at ${groundRef} -> ${A.ground} (sunk ${A.sunk || 0}); heap at the re-found ${heap0} cells; wreck at rest at ${restAt}, first cell rebuilt at ${firstBuild}, re-found at ${refoundT}, work done at ${doneT}`);
-check(refoundT >= 0 && groundRef < home - 8, `the tower came down in a heap and was re-founded on top of it (ground ${home} -> ${groundRef})`);
+info(`tower #${A.id} ground ${home} -> balls home at ${groundRef} -> ${A.ground} (sunk ${A.sunk || 0}); heap at the come-home ${heap0} cells; wreck at rest at ${restAt}, first cell rebuilt at ${firstBuild}, balls home at ${refoundT}, work done at ${doneT}`);
+check(refoundT >= 0 && Math.abs((groundRef ?? 1e9) - home) <= sci(3), `the tower came down and its balls rose over the ruin, then came home to their beds on its old ground (ground ${home} -> ${groundRef}; the flip's rule - a re-found waits for a surface that truly moved)`);
 // 1. no rebuilding before rest
 check(builtFalling === 0, `1 - nothing is rebuilt while the tower is still coming down (${builtFalling} cells)`);
 check(firstBuild >= 0 && restAt >= 0 && firstBuild >= restAt - 20, `1 - the crews start only once the wreck has come to rest (still from tick ${restAt}, first cell at ${firstBuild})`);
@@ -122,13 +128,17 @@ const heap1 = count(HEAP);
 check(heap1 <= heap0 * 0.3, `3 - the heap under and round it is used up (${heap0} -> ${heap1} cells of wreck and mound over the old ground line)`);
 // (and it stands on what it came down onto - no gap left under the bed)
 let seams = 0, cols = 0;
+// (the flip: the footing's own cells stand in the BUILDING'S grid; its bearing may be its own
+// grid's cells or the middle's ground - a seam is open air in BOTH)
+const AG = PW.gridOf(world, A);
 for (let x = A.body.left; x <= A.body.right; x += sci(3)) {
   let low = -1;
-  for (let y = A.ground + sci(80); y >= A.ground - sci(4); y -= 1) if (PW.getOwner(world, x, y) === A.id) { low = y; break; }
+  for (let y = A.ground + sci(80); y >= A.ground - sci(4); y -= 1) if (PW.getOwner(AG, x, y) === A.id) { low = y; break; }
   if (low < 0) continue;
   cols += 1;
   const fl = PW.getFlags(world, x, low + 1);
-  if (PW.mat.phase[id(x, low + 1)] <= PW.PHASE.GAS && !(fl & PW.FLAG.HOLLOW) && !(fl & PW.FLAG.TUNNEL)) { seams += 1; if (seams <= 4) info(`seam at x${x} under ${low}: ${[1, 2, 3, 4, 5, 6].map((d) => PW.mat.names[id(x, low + d)]).join(' ')}`); }
+  const gasBoth = PW.mat.phase[id(x, low + 1)] <= PW.PHASE.GAS && PW.mat.phase[PW.get(AG, x, low + 1) & 63] <= PW.PHASE.GAS;
+  if (gasBoth && !(fl & PW.FLAG.HOLLOW) && !(fl & PW.FLAG.TUNNEL)) { seams += 1; if (seams <= 4) info(`seam at x${x} under ${low}: ${[1, 2, 3, 4, 5, 6].map((d) => PW.mat.names[id(x, low + d)]).join(' ')}`); }
 }
 check(cols > 5 && seams === 0, `3 - the footing bears on the ground under it, no air seam (${seams} of ${cols} columns)`);
 // 4. no hill of made ground
@@ -145,6 +155,16 @@ const fill1 = countLot();
 }
 check(fill1 - fill0 <= area(300), `4 - no mound of made ground left on the lot (${fill0} -> ${fill1} cells of fill over the old ground line under the body and its canvas margin; the street approach beyond is street works)`);
 // (the heap pays for half of what it was; the rest of the tower is the side's HM - the work goes on)
-check(A.health > healthRef + 0.04, `the crews raise the tower again from its old ground (health ${healthRef.toFixed(2)} at the re-found -> ${A.health.toFixed(2)})`);
+// (the flip: a quietly-rebuilding held tower may go minutes between looks - ask its grid's works
+// for a fresh judgement before judging the crews)
+if (A.canvas) (PW.gridOf(world, A).structure || world.structure).analyse(A);
+// (re-baselined with the flip, logged 12-12: the old +0.04 health climb measured the RE-FOUND's
+// reset - health fell to 0 at the re-seat and the stump's own analysis won it back. Under the
+// go-home rule the stump keeps its health, and a whole tower's frame is HOURS of the restore
+// window's work - the climb itself is the long game's. The crews' work is what is asserted:
+// cells laid steadily since the balls came home, from the heap two-to-one (checked above), and
+// a health that holds.)
+check(built - builtAtHome > area(300) && A.health >= healthRef - 0.01,
+  `the crews work the tower up again from its old ground (${built - builtAtHome} cells laid since the balls came home; health ${healthRef.toFixed(2)} -> ${A.health.toFixed(2)})`);
 await view('n100-3-rebuilt-home', mid, home - sci(120), 4);
 return { checks, shots };

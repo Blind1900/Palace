@@ -143,8 +143,15 @@
           if (PW.mat.phase[PW.get(world, x, y) & ID_MASK] < PW.PHASE.SOLID || own(x, y)) continue;
           const m = PW.get(world, x, y), id = m & ID_MASK;
           // (a remnant of the fallen building - still its own, or come to rest as a ruin or
-          // packed rubble, or the burnt head of its roof turret, N103 - is shattered by the core's field)
-          if ((PW.getOwner(world, x, y) === b.id && PW.mat.structural[id] && PW.mat.breaksTo[id]) || id === M.RUIN || id === M.RUBBLE || (M.WRECK && id === M.WRECK)) {
+          // packed rubble, or the burnt head of its roof turret, N103 - is shattered by the core's field.
+          // THE FLIP, 12-12: a tower falls in its OWN grid now, so the wreck half sent to the middle
+          // lands with its owner CLEARED - an unowned structural remnant is the fallen building too -
+          // and the town's street stands WHOLE over the vault where the old collapse wrecked it: the
+          // field bursts up through the man-laid paving and footing - asphalt, road bed, buried slab,
+          // brick course - as it burst through the same cells lying broken before)
+          const o = PW.getOwner(world, x, y);
+          const paving = id === M.ASPHALT || id === M.ROADBED || id === M.SLAB || id === M.COURSE;
+          if (((o === b.id || !o) && PW.mat.structural[id] && PW.mat.breaksTo[id]) || id === M.RUIN || id === M.RUBBLE || (M.WRECK && id === M.WRECK) || paving) {
             PW.set(world, x, y, PW.mat.breaksTo[id] || M.DEBRIS);
             PW.setOwner(world, x, y, 0);
             continue;
@@ -206,6 +213,10 @@
         for (let y = lo; y <= hi + 1; y += 1) {
           // (its own cells, open air and loose grit all give way - grit rides down with it)
           if (PW.mat.phase[PW.get(world, x, y) & ID_MASK] < PW.PHASE.SOLID || own(x, y) || loose(x, y)) continue;
+          // (THE FLIP, 12-12, the mirror of rise's rule: the middle's vault box holds the town's
+          // made ground and street footing where the chamber was - they give way on the way home)
+          const sid = PW.get(world, x, y) & ID_MASK;
+          if (sid === M.FILL || sid === M.COURSE || sid === M.SLAB || sid === M.ROADBED || sid === M.ASPHALT) continue;
           return false;
         }
       }
@@ -245,7 +256,10 @@
           }
           const id = PW.get(world, x, y) & ID_MASK;
           if (id === M.PIPE) continue;   // the bundle's socket stays
-          if (id !== M.AIR && !LOOSE[id] && PW.getOwner(world, x, y) !== b.id && PW.getOwner(world, x, y) !== 0) continue;
+          // (THE FLIP, 12-12: the works-owned footing and street bed standing in the middle's
+          // vault box give way to the re-seat, as homeOpen and sink let them by)
+          const paving = id === M.FILL || id === M.COURSE || id === M.SLAB || id === M.ROADBED || id === M.ASPHALT;
+          if (id !== M.AIR && !LOOSE[id] && !paving && PW.getOwner(world, x, y) !== b.id && PW.getOwner(world, x, y) !== 0) continue;
           // Flood water in the vault is never destroyed by the re-seat: it leaves as a water
           // particle (PS's catch on the N42O flood - 17 cells vanished under a settling core).
           if (id === M.WATER && particles) particles.spawn(x + 0.5, y + 0.5, 0, -30 / SCALE_K, M.WATER, 0, F.WATER, 6);
@@ -293,10 +307,13 @@
     // bars the way), and settling into one stamped a floating unit over nothing - the user's
     // floating grating box (N18O). The repair rebuilds bottom-up, so the bed returns first.
     function bedStands(b, core) {
+      // (THE FLIP, 12-12: the bed's own cells stand in the BUILDING'S grid - the middle read
+      // alone found no bed anywhere, and every freed ball floated over its home for good)
+      const g = PW.gridOf ? PW.gridOf(world, b) : world;
       let n = 0;
       for (let x = core.x - Li(6); x <= core.x + Li(6); x += 1) {
         for (let y = core.homeY + Li(7); y <= core.homeY + Li(12); y += 1) {
-          if (PW.getOwner(world, x, y) === b.id) { n += 1; break; }
+          if (PW.getOwner(world, x, y) === b.id || (g !== world && PW.getOwner(g, x, y) === b.id)) { n += 1; break; }
         }
       }
       return n >= Li(4);
@@ -319,6 +336,11 @@
           // Unowned ground (the made ground the bed is cut into) belongs beside the vault;
           // only wreckage (unowned structural) and other buildings' cells bar the way home.
           if (PW.mat.terrain[id] && !PW.getOwner(world, x, y)) continue;
+          // (THE FLIP, 12-12: the vault chamber lives in the building's grid now - the middle's
+          // vault box holds the town's own works instead, the made ground, footing courses and
+          // street bed the chamber once displaced, some of them the street record's cells. The
+          // field takes them as it takes the paving on the way up: they give way to the re-seat.)
+          if (id === M.FILL || id === M.COURSE || id === M.SLAB || id === M.ROADBED || id === M.ASPHALT) continue;
           return false;
         }
       }

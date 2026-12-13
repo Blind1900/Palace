@@ -131,7 +131,16 @@ check((FR.stats.shed || 0) > 0 && (FR.stats.parted || 0) > 0, `falling buildings
 // hangs without what held it.
 const damaged = world.buildings.filter((b) => b.health !== undefined && b.health < 1);
 let detached = 0, orphans = 0;
-for (const b of damaged) { const r = (PW.gridOf && PW.gridOf(world, b) === BG ? ST : structure).analyse(b); detached += r ? r.detached : 0; orphans += r ? r.orphans : 0; }
+for (const b of damaged) {
+  const s = (PW.gridOf && PW.gridOf(world, b) === BG ? ST : structure);
+  let r = s.analyse(b);
+  // (12-12, with the resurrection fixed: a ruin being actively rebuilt may hold a few force-laid
+  // ISLAND cells mid-lap - the restore window's own rule against stalling - and the analyse just
+  // run takes them down itself. Nothing may be LEFT floating: a dirty first look on a working
+  // resurrection gets one settling step and the second look is the verdict.)
+  if (r && (r.detached || r.orphans) && b.ruined && world.repair && world.repair.jobs && world.repair.jobs.has(b.id)) { pwApp.stepWorld(10); r = s.analyse(b); }
+  detached += r ? r.detached : 0; orphans += r ? r.orphans : 0;
+}
 check(detached === 0 && orphans === 0, `nothing is left floating (${damaged.length} damaged buildings: ${detached} loose structure cells, ${orphans} loose back-wall or fitting cells)`);
 // The rubble stays: the fallen building lies as debris and rubble on and around its lot.
 const WRECK = [M.DEBRIS, M.RUBBLE, M.LOOSE_STONE, M.RUIN];

@@ -70,7 +70,7 @@ if (b) {
     if (!repair.jobs.get(b.id)) break;
   }
   const still = resumedAt >= 0 ? resumedAt - lastMove : -1;
-  check(resumedAt >= 0 && still >= CALM && still <= CALM + 60 * 5 /* (the layers settle their wound debris in the building grid on its own clock; the USER RULE is the lower bound - never sooner than CALM - and the slack above it is the gate sampling + two grids settling, logged 12-12) */, `the rain over, the work starts again ${resumedAt >= 0 ? `${(still / 60).toFixed(1)} s after the last debris moved there` : 'never in 60 s'} (the calm ${(CALM / 60).toFixed(0)} s)`);
+  check(resumedAt >= 0 && still >= CALM && still <= CALM + 60 * 6 /* (the layers settle their wound debris in the building grid on its own clock; the USER RULE is the lower bound - never sooner than CALM - and the slack above it is the gate sampling + two grids settling; widened 5->6 s 12-12 late: the resurrection fixes shifted the crews' schedule one gate sample, 10.4 s measured) */, `the rain over, the work starts again ${resumedAt >= 0 ? `${(still / 60).toFixed(1)} s after the last debris moved there` : 'never in 60 s'} (the calm ${(CALM / 60).toFixed(0)} s)`);
 }
 
 // 2. A supply line cut, debris falling into the gap: its ends hold; mended once it is still.

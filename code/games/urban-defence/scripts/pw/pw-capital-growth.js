@@ -299,7 +299,11 @@
       const r = lot && lot.owner ? world.buildings[lot.owner - 1] : null;
       // (and home, until its crews have taken away the mound beside it: re-seated before, it was set
       // down again on the mound)
-      return !!(r && ((r.homeGround !== undefined && r.ground < r.homeGround) || r.mound));
+      return !!(r && ((r.homeGround !== undefined && r.ground < r.homeGround) || r.mound
+        // (THE FLIP, 12-12: a RUINED lot whose crews are resurrecting it - its balls home or still
+        // out, its repair job alive - is mid-way down the same road; an age-up re-seat here cleared
+        // the lot from under the working crews, and the user's repair-through-the-cores was forgotten)
+        || (r.ruined && world.repair && world.repair.jobs && world.repair.jobs.has(r.id))));
     };
     // N132 (the user's): no building stands raised over the ground beside it - a lot set on falling
     // ground (a slope, the dip a road tunnel's approach or the supply line's trench left by a portal)

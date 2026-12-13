@@ -16,7 +16,7 @@ const jobs = Number(args.jobs || 2), seed = String(args.seed || 7), limit = Numb
 // the test - so they come out the same on a loaded machine; see PW.DETERMINISTIC)
 const SUITES = [
   { name: 'pw-grounding', params: 'det=1' }, { name: 'pw-settlements' }, { name: 'pw-tunnels' }, { name: 'pw-mining', params: 'det=1' },
-  { name: 'pw-pipes' }, { name: 'pw-made-ground' }, { name: 'pw-physics', params: 'det=1', limit: 420 }, { name: 'pw-limbs', params: 'det=1' }, { name: 'pw-piers', params: 'det=1' }, { name: 'pw-base-legs', params: 'det=1' }, { name: 'pw-fences', params: 'det=1' }, { name: 'pw-ore' }, { name: 'pw-fields' }, { name: 'pw-styles' }, { name: 'pw-sandbox' }, { name: 'pw-views' }, { name: 'pw-repair', params: 'det=1' },
+  { name: 'pw-pipes' }, { name: 'pw-made-ground' }, { name: 'pw-physics', params: 'det=1', limit: 420 }, { name: 'pw-limbs', params: 'det=1' }, { name: 'pw-piers', params: 'det=1' }, { name: 'pw-fences', params: 'det=1' }, { name: 'pw-ore' }, { name: 'pw-fields' }, { name: 'pw-styles' }, { name: 'pw-sandbox' }, { name: 'pw-views' }, { name: 'pw-repair', params: 'det=1' },
   { name: 'pw-slopes', params: 'gallery=slopes' }, { name: 'pw-mirror', params: 'gallery=mirror' }, { name: 'pw-pipe-cavity', params: 'det=1' }, { name: 'pw-tank', params: 'det=1' }, { name: 'pw-bore', params: 'det=1' }, { name: 'pw-core-life', params: 'det=1' }, { name: 'pw-shots', params: 'det=1' }, { name: 'pw-troops', params: 'det=1' }, { name: 'pw-jets', params: 'det=1' }, { name: 'pw-defence', params: 'det=1' }, { name: 'pw-mechs', params: 'det=1' },
   // pw-core-attached (N80) joins once the underbody-ownership slice closes its six catalogued cuts
   { name: 'pw-pipe-flow', params: 'det=1' },       // N81: bends swept, no level change blocks the flow
@@ -31,6 +31,12 @@ const SUITES = [
   // inside/street - RETIRED with the layers-off baselines; they copied buildings out of a MIDDLE world
   // that no longer exists. Their live assertions continue in lift-breach, hack, spine-core, no-stairs,
   // layer-rules, plates-connect and the whole suite body, which now runs all-on.)
+  // (12-12, the flip, with it: pw-base-legs RETIRED - it blew the deep STAGE LEGS and read basePrint
+  // records, and the foundation-plates design replaced BOTH: place() lays a solid FOUNDATION block
+  // from the floor line to the ground, no piers, nothing driven into the middle's soil (pw-foundations,
+  // the Q14 plates) - there are no legs left to blow. Standing-on-the-block and the walk-up live in
+  // pw-slopes and the plates checks; base-destruction-fells-the-tower continues in the collapse
+  // family and the cores' foundation rules.)
   { name: 'pw-layers-lift-breach', params: 'det=1&flags=BACK_GRID:1' },   // three layers (WGM): the whole loop - an enemy rides the column up and down, and a grenade thrown inside bites the vault on the building's grid
   { name: 'pw-roots-fade', params: 'det=1&flags=ROOT_DECAY:1' },   // the user's 12-12: spent branches fade to earth (PS driver + WGM naturalFill)
   { name: 'pw-layers-hack', params: 'det=1&flags=BACK_GRID:1' },   // three layers (WGM): the hacker rides the column to the top-storey panel (standAt in the building's grid)

@@ -308,6 +308,24 @@
         PW.set(world, x, y, M.AIR, { quiet: true });
         took += 1; stats.eaten = (stats.eaten || 0) + 1;
       }
+      // (THE FLIP, 12-12: the tower falls in its OWN grid now - half its heap rests there, on the
+      // middle's ground line. The crews eat that half too, from the top of each back column over
+      // the home ground, where it is wreck and no one's; the middle's mound keeps its own rule.)
+      const g = G(b);
+      if (g !== world && took < n) {
+        for (let k = 0; k < w && took < n; k += 1) {
+          const x = x0 + (job.eatBack = ((job.eatBack || 0) + 1) % w);
+          for (let y = Math.max(2, home - Li(400)); y < home; y += 1) {
+            const bid = PW.get(g, x, y) & ID_MASK;
+            if (bid === M.AIR || PW.mat.phase[bid] <= PW.PHASE.GAS) continue;
+            if (HEAP[bid] === 1 && !PW.getOwner(g, x, y) && beside(b, x, y)) {
+              PW.set(g, x, y, M.AIR, { quiet: true });
+              took += 1; stats.eaten = (stats.eaten || 0) + 1;
+            }
+            break;   // (only the heap's surface: the first solid of the column, as the mound's rule eats from the top)
+          }
+        }
+      }
       // (none left within reach: look again in a while, not every cell)
       if (!took) job.heapIdleUntil = tick + 300;
       return took;
@@ -465,8 +483,14 @@
     const EMPTY_PRINT = [];
     const coresAlive = (b) => (b.cores || []).filter((core) => {
       // A core is alive while any of its own heart cells still stands.
+      // (the livingCore rule, 12-12: an exposed, risen or settled-home ball is a MIDDLE thing -
+      // expose swaps it out of the building's grid and settle redraws it in the world - so the
+      // heart is looked for in BOTH; read building-grid-only, every ruin's crews counted their
+      // own cores dead and no resurrection ever worked)
+      const g = G(b);
       for (let dy = -Li(2); dy <= Li(2); dy += 1) for (let dx = -Li(2); dx <= Li(2); dx += 1) {
-        if ((PW.get(G(b), core.x + dx, core.y + dy) & ID_MASK) === M.CORE) return true;
+        if ((PW.get(g, core.x + dx, core.y + dy) & ID_MASK) === M.CORE) return true;
+        if (g !== world && (PW.get(world, core.x + dx, core.y + dy) & ID_MASK) === M.CORE) return true;
       }
       return false;
     }).length;
@@ -701,6 +725,7 @@
           PW.setLayer(G(b), 'back', cell.x, cell.y, cell.print ? cell.print.back : c.back[i]);
           PW.setOwner(G(b), cell.x, cell.y, b.id);
           stats.backRestored += 1;
+          job.built = (job.built || 0) + 1;   // (a laid back-wall cell is the job's work too - the counter read front-only)
           job.passProgress = (job.passProgress || 0) + 1;
           kill(idx, cell);
           return true;

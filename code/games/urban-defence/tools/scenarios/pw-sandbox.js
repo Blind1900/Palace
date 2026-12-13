@@ -109,7 +109,14 @@ if (flatX !== null) {
 const tower = world.buildings.find((b) => b.type === 'population');
 const roofY = tower.body.top - 1;
 const roofX = Math.round((tower.body.left + tower.body.right) / 2) - sci(40);
-pwApp.paint(roofX, roofY - sci(8), sci(5), M.DEBRIS);
+// (the flip: the tower and its roof live in the building's own grid - debris painted into the
+// middle has no roof under it there and falls clean through; the wreck is laid in ITS grid)
+const TG = PW.gridOf(world, tower);
+for (let dy = -sci(5); dy <= sci(5); dy += 1) for (let dx = -sci(5); dx <= sci(5); dx += 1) {
+  if (dx * dx + dy * dy > sci(5) * sci(5)) continue;
+  const x = roofX + dx, y = roofY - sci(8) + dy;
+  if ((PW.get(TG, x, y) & 63) === M.AIR && !PW.getOwner(TG, x, y)) PW.set(TG, x, y, M.DEBRIS, { quiet: true });
+}
 // (on the level pad where there is one; otherwise on genuinely natural, unclaimed surface -
 // under adoption the towns pave and claim outward while the test runs, and debris on a
 // street or a city's works is not the "open ground" this check is about)
@@ -143,8 +150,10 @@ run(60 * 13);
 const countIn = (x0, y0, x1, y1, id) => { let n = 0; for (let y = y0; y <= y1; y += 1) for (let x = x0; x <= x1; x += 1) if ((PW.get(world, x, y) & 63) === id) n += 1; return n; };
 const groundRubble = countIn(groundX - sci(20), groundY - sci(10), groundX + sci(20), groundY + sci(20), M.RUBBLE);
 const groundDebris = countIn(groundX - sci(20), groundY - sci(10), groundX + sci(20), groundY + sci(20), M.DEBRIS);
-const roofDebris = countIn(roofX - sci(30), roofY - sci(30), roofX + sci(30), roofY + sci(2), M.DEBRIS);
-const roofRubble = countIn(roofX - sci(30), roofY - sci(30), roofX + sci(30), roofY + sci(2), M.RUBBLE);
+// (read in the tower's grid, where the roof and its debris are)
+const countG = (g, x0, y0, x1, y1, id) => { let n = 0; for (let y = y0; y <= y1; y += 1) for (let x = x0; x <= x1; x += 1) if ((PW.get(g, x, y) & 63) === id) n += 1; return n; };
+const roofDebris = countG(TG, roofX - sci(30), roofY - sci(30), roofX + sci(30), roofY + sci(2), M.DEBRIS);
+const roofRubble = countG(TG, roofX - sci(30), roofY - sci(30), roofX + sci(30), roofY + sci(2), M.RUBBLE);
 check(groundRubble > 0 && groundDebris === 0, `ground debris compacted into rubble (${groundRubble} rubble, ${groundDebris} loose${groundDebris ? ` - at ${groundX}, on ${PW.get(world, groundX, world.groundTop[groundX]) & 63}, the ground round it ${[-20, -10, 0, 10, 20].map((d) => world.groundTop[groundX + Math.round(sc(d))] - world.groundTop[groundX]).join("/")}, ${flatX === null ? "no pad" : "pad at " + flatX}` : ""})`);
 check(roofDebris > 0 && roofRubble === 0, `roof debris stays loose (${roofDebris} loose, ${roofRubble} rubble)`);
 await view('sb-roof-debris', roofX, roofY - sci(20), 6);
