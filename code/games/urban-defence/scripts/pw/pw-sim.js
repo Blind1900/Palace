@@ -834,19 +834,37 @@
       // A heap of most stuff stands flatter than 45 degrees (its angle of repose: `rise` cells down
       // over `run` cells out - see PW.mat): a slope falling away more steeply than that farther
       // out runs it off too, a cell along it at a time.
+      // (open both ways - a grain on a ledge narrower than its reach - it goes the way its edge is
+      // nearer, the ground under its way out falling away first. And it never steps to a cell this
+      // same rule would send it straight back from - its way on shut there by what stands a reach
+      // beyond, the way back open, nothing under it to fall into: there it rests. A grain on a core's
+      // flat top four wide, walls six cells out either side, saw the drop past the one wall from one
+      // cell and past the other from the next - a cell one way and back the other, forty times in
+      // 300 ticks, for good: the flip's s11 ruin, the work gate never calm, its crews waiting for ever,
+      // WGM's trace)
       const rise = REPOSE_RISE[id], reach = REPOSE_RUN[id];
       if (reach > 1 && y + rise < H) {
+        // (its way on from cell j toward d - the cell it leaves counted open)
+        const openFrom = (j, d) => {
+          const jx = j % W + reach * d;
+          if (jx < 0 || jx >= W) return false;
+          for (let s = 1; s <= reach; s += 1) { const q = j + s * d; if (q !== i && !lighterAt(q, w)) return false; }
+          for (let s = 1; s <= rise; s += 1) { const q = j + s * W + reach * d; if (q !== i && !lighterAt(q, w)) return false; }
+          return true;
+        };
+        let go = 0, goAt = Infinity;
         for (let k = 0; k < 2; k += 1) {
-          const d = k ? -dir : dir, nx = x + reach * d;
-          if (nx < 0 || nx >= W) continue;
-          let open = true;
-          for (let s = 1; s <= reach && open; s += 1) open = lighterAt(i + s * d, w);
-          for (let s = 1; s <= rise && open; s += 1) open = lighterAt(i + s * W + reach * d, w);
-          if (open) {
-            if (slides) { move(i, x, y, i + d, x + d, y); PW.stir(world, x + d, y, x + d, y); return true; }
-            PW.wakeCell(world, x, y);
-            return false;
-          }
+          const d = k ? -dir : dir;
+          if (!openFrom(i, d)) continue;
+          let edge = reach;
+          for (let s = 1; s < reach; s += 1) if (lighterAt(i + W + s * d, w)) { edge = s; break; }
+          if (edge < goAt) { goAt = edge; go = d; }
+        }
+        if (go && !lighterAt(i + go + W, w) && !openFrom(i + go, go) && openFrom(i + go, -go)) go = 0;
+        if (go) {
+          if (slides) { move(i, x, y, i + go, x + go, y); PW.stir(world, x + go, y, x + go, y); return true; }
+          PW.wakeCell(world, x, y);
+          return false;
         }
       }
       return false;
