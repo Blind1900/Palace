@@ -27,10 +27,10 @@ const SUITES = [
   { name: 'pw-refound', params: 'det=1' },         // N86/N87: 50 clear, down at the rise's pace, the bed re-laid at the surface
   { name: 'pw-heap-rebuild', params: 'det=1' },    // N100: no work till the wreck rests; the heap eaten two to one, the tower down with it
   { name: 'pw-work-gate', params: 'det=1' },       // Q18: crews, a cut line and a seed wait while debris moves, and work on once it is still
-  { name: 'pw-layers-structure', params: 'det=1' },   // three layers, stage 1 (PS): structure on the back grid, cross-grid support, one-grid judgement
-  { name: 'pw-layers-air-column', params: 'det=1' },   // three layers (PS): the lift's air column - smoke out, sand up, stone down, choke, breach, fade
-  { name: 'pw-layers-inside', params: 'det=1' },       // three layers (PS): a man inside moves on the back grid; walls bar him; holes let him out; room fire burns him alone
-  { name: 'pw-layers-street', params: 'det=1' },       // three layers (PS): a street man passes every built thing in the middle; ground, FOUNDATION, plates and enemy barricades hold
+  // (12-12, the user's flip: the four synthetic-transition harnesses - layers-structure/air-column/
+  // inside/street - RETIRED with the layers-off baselines; they copied buildings out of a MIDDLE world
+  // that no longer exists. Their live assertions continue in lift-breach, hack, spine-core, no-stairs,
+  // layer-rules, plates-connect and the whole suite body, which now runs all-on.)
   { name: 'pw-layers-lift-breach', params: 'det=1&flags=BACK_GRID:1' },   // three layers (WGM): the whole loop - an enemy rides the column up and down, and a grenade thrown inside bites the vault on the building's grid
   { name: 'pw-roots-fade', params: 'det=1&flags=ROOT_DECAY:1' },   // the user's 12-12: spent branches fade to earth (PS driver + WGM naturalFill)
   { name: 'pw-layers-hack', params: 'det=1&flags=BACK_GRID:1' },   // three layers (WGM): the hacker rides the column to the top-storey panel (standAt in the building's grid)
@@ -63,7 +63,7 @@ const SUITES = [
   // N102: the unit in hand - stands unless its keys are held, jumps, fires where the mouse is
   { name: 'pw-game-hand', params: 'mode=game&start=versus&side=left&det=1&towns=1' },
   // N103: turrets on their bases - on the roofs, the land and the tunnel rooms; set down by a click
-  { name: 'pw-turret-mounts', params: 'mode=game&start=versus&side=left&det=1&towns=1' },
+  { name: 'pw-turret-mounts', params: 'mode=game&start=versus&side=left&det=1&towns=1&test=1' },
   // N111: the spawn pad in every hangar floor over the base's armoured core; units come up on it
   { name: 'pw-spawn-pad', params: 'mode=game&start=versus&side=left&det=1&towns=1' },
   { name: 'pw-group-advance', params: 'mode=game&start=versus&side=left&det=1&towns=1' },

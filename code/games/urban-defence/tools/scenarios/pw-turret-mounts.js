@@ -15,7 +15,21 @@ const open = (x, y) => PW.mat.phase[id(x, y)] <= PW.PHASE.GAS;
 const sci = ((n) => { const k = (PW.SCALE && PW.SCALE.k) || 1; return k === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / k)); });   // (the rescale: today's cells over k, whole cells)
 const view = async (name, x, y, z) => { pwApp.focus(x, y, z); for (let t = 0; t < 6; t += 1) await sleep(100); shots.push(await shot(name)); };
 const centre = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
-pwApp.stepWorld(90);
+// (the layers' roofs raise with their buildings, and each plate seats its turret once it
+// stands - the old fixed 1.5 s sampled a town still being built. Wait until every plate
+// that STANDS carries its turret, bounded at four minutes; war may ruin an owner meanwhile,
+// and a ruined owner's plate is nobody's to seat.)
+pwApp.stepWorld(60 * 8);
+for (let m = 0; m < 28; m += 1) {
+  const seatedB = (world.defence || []).filter((u) => (u.mount || '').startsWith('b') && !u.dead).length;
+  let standing = 0;
+  for (const b of world.buildings || []) {
+    if (!b || b.ruined || b.coresOpen || !b.devices) continue;
+    for (const d of b.devices) if (d.kind === 'turret' && d.base && PW.mounts.intact(world, d.base, b.id)) standing += 1;
+  }
+  if (standing > 0 && seatedB >= standing) break;
+  pwApp.stepWorld(60 * 8);
+}
 const ROLE_DEVICE = PW.buildingKit.ROLE.DEVICE;
 const unitOn = (rec) => (world.defence || []).find((u) => !u.dead && u.type === 'turret' && Math.abs(u.x - rec.x) < 1 && u.y === rec.y);
 

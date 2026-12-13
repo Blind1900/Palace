@@ -198,9 +198,12 @@
     // (a roof's plate is drawn with the building, at today's six rows reduced; one laid on the land
     // or a room's floor is BASE_H)
     const rows = owner ? Li(6) : BASE_H;
+    // (the layers are the game, 12-12: a building's plate lives in ITS OWN GRID - read there,
+    // or roof turrets never seat and every roof plate reads broken)
+    const g = owner && PW.gridOf ? PW.gridOf(world, (world.buildings || [])[owner - 1] || null) : world;
     for (let y = base.y; y < base.y + rows; y += 1) for (let x = base.x0; x <= base.x1; x += 1) {
       n += 1;
-      if (owner ? PW.getOwner(world, x, y) === owner : idAt(world, x, y) === M.FOUNDATION) have += 1;
+      if (owner ? PW.getOwner(g, x, y) === owner : idAt(world, x, y) === M.FOUNDATION) have += 1;
     }
     return have >= n * INTACT;
   }
