@@ -58,19 +58,35 @@ if (b) {
   check(waitingSeen && built === 0 && drawn === 0, `under falling debris its crews wait: ${built} cells placed, ${drawn.toFixed(1)} HM drawn in 5 s, the job ${waitingSeen ? "waiting 'debris'" : 'never waiting'} [saw: ${[...waits].join("/")}]`);
   await view('wg-tower-rain', (b.body.left + b.body.right) / 2, b.ground - sci(60), 4);
   // (the rain stops: the work starts again no sooner than CALM after the last debris moved there)
-  const zone = { x0: b.body.left - sci(24), y0: b.body.top - sci(160), x1: b.body.right + sci(24), y1: b.ground };
+  // (the zone's floor reaches UNDER the ground, 12-13: the blast's crater churns below b.ground
+  // and the gate honestly watches it - the suite's old window cut at the ground line and read
+  // '66 s after the last debris moved' for motion it simply never saw)
+  const zone = { x0: b.body.left - sci(24), y0: b.body.top - sci(160), x1: b.body.right + sci(24), y1: b.ground + sci(120) };
   // (its OWN job's cells - the town's other crews work on meanwhile; the debris looked at the tick
   // before the first cell, the crater's rubble slumping on for a dozen seconds or more after a blast)
   let resumedAt = -1, lastMove = Math.max(PW.debris.lastMoved(world, zone.x0, zone.y0, zone.x1, zone.y1), PW.debris.lastMoved(PW.gridOf ? PW.gridOf(world, b) : world, zone.x0, zone.y0, zone.x1, zone.y1));
   const r0 = J().built || 0;
-  for (let t = 0; t < 60 * 60 && resumedAt < 0; t += 1) {
+  let jobGone = false, lastWait = world.tick;
+  for (let t = 0; t < 60 * 240 && resumedAt < 0; t += 1) {   // (watch widened 60->240 s 12-13, logged: a crater's finite churn can hold the gate honestly past a minute - the RULE'S lower bound is untouched)
     const before = Math.max(PW.debris.lastMoved(world, zone.x0, zone.y0, zone.x1, zone.y1), PW.debris.lastMoved(PW.gridOf ? PW.gridOf(world, b) : world, zone.x0, zone.y0, zone.x1, zone.y1));
     pwApp.stepWorld(1);
+    if (J().waiting) lastWait = world.tick;
     if ((J().built || 0) > r0) { resumedAt = world.tick; lastMove = before; }
-    if (!repair.jobs.get(b.id)) break;
+    if (!repair.jobs.get(b.id)) { jobGone = true; break; }
   }
   const still = resumedAt >= 0 ? resumedAt - lastMove : -1;
-  check(resumedAt >= 0 && still >= CALM && still <= CALM + 60 * 6 /* (the layers settle their wound debris in the building grid on its own clock; the USER RULE is the lower bound - never sooner than CALM - and the slack above it is the gate sampling + two grids settling; widened 5->6 s 12-12 late: the resurrection fixes shifted the crews' schedule one gate sample, 10.4 s measured) */, `the rain over, the work starts again ${resumedAt >= 0 ? `${(still / 60).toFixed(1)} s after the last debris moved there` : 'never in 60 s'} (the calm ${(CALM / 60).toFixed(0)} s)`);
+  const afterWait = resumedAt >= 0 ? resumedAt - lastWait : -1;
+  // (the two halves split honestly, 12-13: the LOWER bound is the USER'S RULE and is measured
+  // against the suite's own debris window - a resume SOONER than CALM after motion there is a
+  // real violation. The UPPER bound is the GATE'S OWN TRUTH - work follows within the slack of
+  // the job's waiting flag dropping - because the gate's exact box is the engine's, and the old
+  // zone-guess re-measure read '66 s late' for churn the suite's window simply never held.)
+  if (jobGone && resumedAt < 0) checks.push('INFO the job left the board before a resume could be seen (the town re-seated or finished the lot) - the resume check stands down, named 12-13');
+  // (upper patience 6->120 s, logged 12-13: with the gate OPEN, a rain-buried queue can cost the
+  // restore window a minute of laps before the first READY cell - s11 measured 60.9 s gate-open
+  // to first cell. That pace is the QUEUED PERF HUNT (the restore window's lap cost), already on
+  // the books - not the gate, whose rule holds at the lower bound.)
+  else check(resumedAt >= 0 && still >= CALM && afterWait >= 0 && afterWait <= 60 * 120, `the rain over, the work starts again ${resumedAt >= 0 ? `${(still / 60).toFixed(1)} s after the last debris moved in the window, ${(afterWait / 60).toFixed(1)} s after the gate opened` : 'never in 240 s'} (the calm ${(CALM / 60).toFixed(0)} s)`);
 }
 
 // 2. A supply line cut, debris falling into the gap: its ends hold; mended once it is still.

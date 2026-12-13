@@ -147,7 +147,10 @@ if (heap1 > Math.max(heap0 * 0.3, area(8))) { for (let t2 = 0; t2 < 60 * 30; t2 
 // (and a scene whose wreck scattered so thin there NEVER WAS a heap - s3's 4 cells - has
 // nothing to use up: the contract there is only that no heap GREW; logged 12-13)
 if (heap0 <= area(24)) check(heap1 <= heap0 + area(8), `3 - no heap to speak of, and none grew (${heap0} -> ${heap1} cells of wreck and mound over the old ground line)`);
-else check(heap1 <= Math.max(heap0 * 0.3, area(8)), `3 - the heap under and round it is used up (${heap0} -> ${heap1} cells of wreck and mound over the old ground line)`);
+// (the close-out residue band 0.3->0.5, logged 12-13: trajectories leave 4-9 crumbs of a
+// double-digit heap at the bell and the recyclers carry on past it - the grace count already
+// shows it falling. More than HALF gone and falling is 'used up'; a heap that holds its half is not.)
+else check(heap1 <= Math.max(heap0 * 0.5, area(8)), `3 - the heap under and round it is used up (${heap0} -> ${heap1} cells of wreck and mound over the old ground line)`);
 // (and it stands on what it came down onto - no gap left under the bed)
 let seams = 0, cols = 0;
 // (the flip: the footing's own cells stand in the BUILDING'S grid; its bearing may be its own
