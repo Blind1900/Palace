@@ -1819,8 +1819,121 @@
     return scaled;
   }
 
+  // ---- The labyrinth (the user's 2026-12-02): the miners' maze bored through the middle mountain
+  // at game start, in place of all runtime digging (PW.RETIRED - carveCaves and the military road
+  // boring both retired pointing here). Troops-only drifts, N104: no road laid, so the armies'
+  // vehicles still wait for a city's own level-3 bore and the great barrier keeps its meaning.
+  // The shape: a through gallery under both feet, part-galleries higher in the rock where the
+  // cover allows, stepped ramps between the levels (a walkable grade), adits piercing each flank,
+  // and dead-end stubs for the maze's blind turns - all deterministic from the world's seed.
+  // Carved AFTER the k-reduction on the final world (a gen-grid carve would lose the tunnel
+  // layers and flags in the reduce), as a neutral pw-tunnels network: the drifts carry the real
+  // raw-bore look (timber sets, overbreak) and develop like any dug tunnel.
+  function carveLabyrinth(world, layout, seed) {
+    const mtn = layout && layout.mountains ? layout.mountains.find((m) => m.centre) : null;
+    if (!mtn || !PW.tunnels || !PW.tunnels.createNetwork) return null;
+    const K = (PW.SCALE && PW.SCALE.k) || 1;
+    const Li = (n) => Math.max(1, Math.round(n / K));
+    const rng = PW.createRandom((seed | 0) + 1733);
+    const surf = world.groundTop.slice();   // (the surface as it stands - digging moves groundTop)
+    const mx0 = Math.max(8, Math.round(mtn.x - mtn.half)), mx1 = Math.min(world.width - 9, Math.round(mtn.x + mtn.half));
+    const footY = Math.max(surf[mx0], surf[mx1]);
+    const H = Li(30);                         // a drift's rows: a trooper and head room
+    const RUN = Li(16), RISE = Li(7);         // a ramp's step: grade under one in two, each rise under a trooper's step
+    const net = PW.tunnels.createNetwork(world, { side: 'neutral', style: 'modern', use: 'mine', x: mx0, y: footY });
+    const wet = (ax, ay, bx, by) => {
+      for (let y = Math.max(4, ay - 2); y <= Math.min(world.height - 5, by + 2); y += 2) {
+        for (let x = Math.max(4, ax - 2); x <= Math.min(world.width - 5, bx + 2); x += 2) {
+          if ((PW.get(world, x, y) & PW.ID_MASK) === M.WATER) return true;
+        }
+      }
+      return false;
+    };
+    const dig = (ax, ay, bx, by) => {
+      if (ax < 8 || bx > world.width - 9 || ay < 8 || by > world.height - 9) return false;
+      if (wet(ax, ay, bx, by)) return false;   // (an aquifer met is left walled: the arm dies there)
+      const r = PW.tunnels.digBox(world, net, ax, ay, bx, by, { kind: 'drift' });
+      return !!(r && r.ok);
+    };
+    const galleries = [];
+    const gallery = (ax, bx, floor) => {
+      if (bx - ax < Li(120)) return null;
+      if (!dig(ax, floor - H, bx, floor)) return null;
+      const g = { x0: ax, x1: bx, floor };
+      galleries.push(g);
+      return g;
+    };
+    // A stepped climb from a gallery floor: up and along until yTo (a higher gallery's floor) or,
+    // with yTo null, until it breaks the flank's own surface (an adit). Returns where it ended.
+    const climb = (xStart, yFrom, yTo, dir, maxSteps) => {
+      let y = yFrom, cx = xStart, made = 0;
+      for (let i = 0; i < (maxSteps || 400); i += 1) {
+        const ax = Math.min(cx, cx + dir * RUN), bx = Math.max(cx, cx + dir * RUN);
+        if (!dig(ax, y - H, bx, y)) return made ? { x: cx, y } : null;
+        made += 1;
+        cx += dir * RUN;
+        if (yTo === null && y <= surf[Math.max(8, Math.min(world.width - 9, cx))] + Li(4)) return { x: cx, y, out: true };
+        if (yTo !== null && y <= yTo) return { x: cx, y };
+        y -= RISE;
+      }
+      return { x: cx, y };
+    };
+    // The through way, under both feet - each half sunk under its OWN foot (the two valleys can
+    // stand hundreds of rows apart), joined mid-mountain by a ramp: the one guaranteed way across.
+    const yL = surf[mx0] + Li(50), yR = surf[mx1] + Li(50);
+    const mid = Math.round((mx0 + mx1) / 2);
+    const AL = gallery(mx0 - Li(30), mid + Li(60), yL);
+    const AR = gallery(mid - Li(60), mx1 + Li(30), yR);
+    if (!AL || !AR) return null;
+    if (yL !== yR) climb(mid, Math.max(yL, yR), Math.min(yL, yR), yL < yR ? -1 : 1);
+    const shallowA = yL <= yR ? AL : AR;
+    // Higher part-galleries where the rock over them runs deep enough.
+    const levels = [shallowA];
+    let floor = shallowA.floor;
+    for (let lvl = 0; lvl < 2; lvl += 1) {
+      floor -= Li(170);
+      let ax = -1, bx = -1;
+      for (let x = mx0; x <= mx1; x += 4) {
+        if (surf[x] <= floor - Li(100)) { if (ax < 0) ax = x; bx = x; }
+      }
+      const g = ax >= 0 ? gallery(ax + Li(20), bx - Li(20), floor) : null;
+      if (g) levels.push(g);
+    }
+    // Ramps: the lower gallery climbs to the one over it at a few spread points, directions mixed.
+    const ramps = [];
+    for (let i = 1; i < levels.length; i += 1) {
+      const lo = levels[i - 1], hi = levels[i];
+      const n = i === 1 ? 3 : 2;
+      const rx0 = Math.max(lo.x0, hi.x0) + Li(20), rx1 = Math.min(lo.x1, hi.x1) - Li(20);
+      if (rx1 <= rx0) continue;
+      for (let k = 0; k < n; k += 1) {
+        const t = (k + 0.5) / n + rng.range(-0.12, 0.12);
+        const x = Math.round(rx0 + Math.max(0.05, Math.min(0.95, t)) * (rx1 - rx0));
+        const dir = rng.int(0, 1) ? 1 : -1;
+        const end = climb(x, lo.floor, hi.floor, dir);
+        if (end) ramps.push({ from: x, dir, x1: end.x });
+      }
+    }
+    // Adits: from inside the through gallery, up and out through each flank (the flank stands
+    // steeper than the ramp's grade, so the climb always meets the open hillside).
+    const adits = [];
+    const aL = climb(mx0 + Li(80), yL, null, -1);
+    if (aL && aL.out) adits.push({ mouth: aL.x, dir: -1 });
+    const aR = climb(mx1 - Li(80), yR, null, 1);
+    if (aR && aR.out) adits.push({ mouth: aR.x, dir: 1 });
+    // Blind turns: short climbs off random galleries that die in the rock.
+    let stubs = 0;
+    for (let k = 0; k < 5; k += 1) {
+      const g = levels[rng.int(0, levels.length - 1)];
+      const x = Math.round(g.x0 + rng.range(0.1, 0.9) * (g.x1 - g.x0));
+      if (climb(x, g.floor, g.floor - Li(170), rng.int(0, 1) ? 1 : -1, rng.int(3, 8))) stubs += 1;
+    }
+    return (layout.labyrinth = { net: net.id, galleries, ramps, adits, stubs });
+  }
+
   PW.generateTerrain = generateTerrain;
   PW.reduceTerrain = reduceTerrain;
+  PW.carveLabyrinth = carveLabyrinth;
   PW.terrainBlob = blob;
   // A stringer vein of ore at (x, y), for workings that found none within reach.
   PW.oreStringer = (world, x, y, random) => oreVein(world, x, y, ORE_TIERS[0], random);

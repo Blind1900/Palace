@@ -1066,6 +1066,114 @@
     for (let k = 0; k < 300 && wet(gx); k += 1) gx = Math.max(Li(8), Math.min(world.width - Li(8), gx + dir * Li(10)));
     return wet(gx) ? x : gx + dir * Li(30);
   }
+  // ---- THE MOUNTAIN CROSSING (12-13, the user's second round; PS's stall trace) ------------------
+  // Neither army ever crossed the central massif: advance() asks for plan()-sized stretches at the
+  // front, and the miners' maze's mouths and deep passages lie outside any such box - so nobody
+  // crossed, nobody saw an enemy panel, nobody hacked, nobody won. The maze IS the way across for
+  // TROOPS (the user's labyrinth design; miners' tunnels are troops-only, N104). It becomes a
+  // GRAPH - segments as nodes, touching rects as edges, surface-breaking segments as MOUTHS - and
+  // an auto trooper whose way lies over the massif walks it by WAYPOINTS: near mouth, junctions,
+  // far mouth, each leg short enough for PW.troops' own way-finding (PS hardens the legs).
+  // (the maze is carved as TUNNEL-FLAGGED CELLS by the generation, not as pw-tunnels segments -
+  // so the graph is a coarse NAV GRID over the massif's box, built once per match: a sample is
+  // open where it is passable AND either tunnel-flagged nearby (a passage) or above the ground
+  // (the open approach to a mouth); mouths are where the two kinds meet)
+  function mazeGraph(match) {
+    const world = match.world;
+    if (match.maze) return match.maze;
+    const L = world.layout, MM = L && L.mountains ? L.mountains.find((q) => q.centre) : null;
+    if (!MM) return (match.maze = { ok: false, x0: 0, x1: 0 });
+    const G2 = Math.max(2, Li(8));
+    // (the box spans the carved labyrinth itself when there is one - an adit chasing a deep
+    // valley floor can surface well past the massif's own feet, 12-13)
+    const lab = world.layout.labyrinth;
+    let lx0 = MM.x - MM.half - Li(200), lx1 = MM.x + MM.half + Li(200);
+    if (lab) {
+      for (const q of lab.galleries) { lx0 = Math.min(lx0, q.x0 - Li(40)); lx1 = Math.max(lx1, q.x1 + Li(40)); }
+      for (const q of lab.adits) { lx0 = Math.min(lx0, q.mouth - Li(80)); lx1 = Math.max(lx1, q.mouth + Li(80)); }
+    }
+    const bx0 = Math.max(4, Math.round(lx0)), bx1 = Math.min(world.width - 5, Math.round(lx1));
+    let topMost = Infinity, botMost = 0;
+    for (let x = bx0; x <= bx1; x += G2) { topMost = Math.min(topMost, world.groundTop[x]); botMost = Math.max(botMost, world.groundTop[x]); }
+    // (the box spans peak to WELL BELOW the valley floors - the maze's deep passages run
+    // hundreds of rows under them; a fixed depth from the peak missed the whole thing, 12-13)
+    const by0 = Math.max(4, topMost - Li(40)), by1 = Math.min(world.height - 5, botMost + Li(400));
+    const gw = Math.floor((bx1 - bx0) / G2) + 1, gh = Math.floor((by1 - by0) / G2) + 1;
+    const crestTop = Number.isFinite(L.baseY) && MM.height ? L.baseY - 0.55 * MM.height : -Infinity;
+    const open = new Uint8Array(gw * gh);   // 0 shut, 1 passage, 2 sky
+    const tunnelNear = (x, y) => {
+      for (let dy = -G2; dy <= G2; dy += 2) for (let dx = -G2; dx <= G2; dx += 2) {
+        if (PW.getFlags(world, Math.max(2, Math.min(world.width - 3, x + dx)), Math.max(2, Math.min(world.height - 3, y + dy))) & PW.FLAG.TUNNEL) return true;
+      }
+      return false;
+    };
+    for (let gy = 0; gy < gh; gy += 1) for (let gx2 = 0; gx2 < gw; gx2 += 1) {
+      const x = bx0 + gx2 * G2, y = by0 + gy * G2;
+      const id = PW.get(world, x, y) & 63;
+      const passable = id === 0 || PW.mat.phase[id] <= PW.PHASE.GAS || PW.mat.passable[id];
+      if (!passable) continue;
+      // (SKY nodes only in the walking layer over the ground, and only where the ground stands
+      // under N124's crest bar - pw-troops' rule, CREST 0.55 of the mountain's height over the
+      // land's level: the approaches and the lower flanks are a way (the labyrinth's adits open
+      // onto them), the open crest is not - without the bar the route contour-walked the flank
+      // at altitude instead of diving into the maze)
+      if (y <= world.groundTop[x]) {
+        if (y >= world.groundTop[x] - Li(60) && world.groundTop[x] >= crestTop) open[gy * gw + gx2] = 2;
+      } else if (tunnelNear(x, y)) open[gy * gw + gx2] = 1;
+    }
+    return (match.maze = { ok: true, x0: MM.x - MM.half, x1: MM.x + MM.half, bx0, by0, G2, gw, gh, open });
+  }
+  function mazeRoute(match, fromX, toX) {
+    const world = match.world;
+    const g = mazeGraph(match);
+    if (!g.ok) return null;
+    const { bx0, by0, G2, gw, gh, open } = g;
+    const nodeNear = (x) => {
+      const gx2 = Math.max(0, Math.min(gw - 1, Math.round((x - bx0) / G2)));
+      const gy0 = Math.max(0, Math.min(gh - 1, Math.round((world.groundTop[Math.max(4, Math.min(world.width - 5, Math.round(x)))] - Li(4) - by0) / G2)));
+      for (let r = 0; r < Math.max(gw, gh); r += 1) {
+        for (let dy = -r; dy <= r; dy += 1) for (let dx = -r; dx <= r; dx += 1) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const nx = gx2 + dx, ny = gy0 + dy;
+          if (nx >= 0 && ny >= 0 && nx < gw && ny < gh && open[ny * gw + nx]) return ny * gw + nx;
+        }
+      }
+      return -1;
+    };
+    const a = nodeNear(fromX), b = nodeNear(toX);
+    if (a < 0 || b < 0 || a === b) return null;
+    const prev = new Int32Array(gw * gh).fill(-2);
+    prev[a] = -1;
+    const q = [a];
+    let qi = 0;
+    while (qi < q.length) {
+      const i = q[qi]; qi += 1;
+      if (i === b) break;
+      const ix = i % gw, iy = (i / gw) | 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const nx = ix + dx, ny = iy + dy;
+        if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+        const j = ny * gw + nx;
+        if (prev[j] !== -2 || !open[j]) continue;
+        prev[j] = i; q.push(j);
+      }
+    }
+    if (prev[b] === -2) return null;
+    const cells = [];
+    for (let i = b; i !== -1; i = prev[i]) cells.unshift(i);
+    // waypoints every ~Li(60), y dropped to the local floor
+    const every = Math.max(1, Math.round(Li(60) / G2));
+    const wps = [];
+    for (let k = every; k < cells.length; k += every) {
+      const i = cells[k], x = bx0 + (i % gw) * G2;
+      let y = by0 + ((i / gw) | 0) * G2;
+      for (let d = 0; d < Li(16); d += 1) { const id2 = PW.get(world, x, y + d + 1) & 63; if (id2 && PW.mat.phase[id2] >= PW.PHASE.POWDER && !PW.mat.passable[id2]) { y = y + d; break; } }
+      wps.push({ x, y });
+    }
+    const li = cells[cells.length - 1];
+    wps.push({ x: bx0 + (li % gw) * G2, y: by0 + ((li / gw) | 0) * G2 });
+    return wps.length ? wps : null;
+  }
   // The units on their own ('auto'): every few seconds each heads for the nearest thing of the
   // enemy's its side can see ahead of it - a unit, then a building - or else the enemy's front.
   function advance(match) {
@@ -1117,6 +1225,28 @@
         const leg = LEG / (1 + Math.min(3, g.stalls));
         let x = best ? best.t.x - dir * (best.t.building ? Li(160) : Li(90))
           : (front - u.x) * dir > leg + Li(300) ? u.x + dir * leg : front - dir * Li(300);
+        // (THE CROSSING: a trooper whose way lies over the central massif walks the miners'
+        // maze by waypoints - mouth, junctions, far mouth; a leg that makes no progress for
+        // 45 s lets the path go and the normal hand resumes)
+        if (u.game.kind === 'trooper') {
+          const mg = mazeGraph(match);
+          const across = mg.x1 > mg.x0 && ((u.x < mg.x0 && x > mg.x1) || (u.x > mg.x1 && x < mg.x0));
+          if (across || (g.mazePath && g.mazePath.length)) {
+            if (!g.mazePath || !g.mazePath.length) { g.mazePath = mazeRoute(match, u.x, x); g.mazeAt = match.clock; g.mazeX = u.x; }
+            if (g.mazePath && g.mazePath.length) {
+              if (Math.abs(u.x - g.mazePath[0].x) < Li(40) && Math.abs(u.y - g.mazePath[0].y) < Li(60)) { g.mazePath.shift(); g.mazeAt = match.clock; g.mazeX = u.x; }
+              const wp = g.mazePath[0];
+              if (!wp) { g.mazePath = null; }
+              else if (Math.abs(u.x - (g.mazeX ?? u.x)) < Li(8) && match.clock - (g.mazeAt || 0) > 45) { g.mazePath = null; }
+              else {
+                if (Math.abs(u.x - (g.mazeX ?? u.x)) >= Li(8)) { g.mazeAt = match.clock; g.mazeX = u.x; }
+                carry(world, u, { type: 'move', x: wp.x, y: wp.y });
+                g.order = { type: 'auto' };
+                continue;
+              }
+            } else g.mazePath = null;
+          }
+        }
         if (stalled && best) x = u.x + dir * leg;   // (no way to the target from here: closer first)
         // (a leg ending in a lake goes on to its far shore: men swim across, nobody stands on water)
         x = dryAhead(world, Math.round(x), dir);
@@ -1204,7 +1334,7 @@
     return r.ok ? { ok: true, note: r.queued ? `${kind} waiting: debris` : `${kind} planted`, city: r.city, queued: !!r.queued } : { ok: false, note: r.note || 'refused' };
   }
 
-  PW.game = { create, step, alert, takeOver, handBack, purse, frontOf, seed, ownerOf, other, SIDES,
+  PW.game = { create, step, alert, takeOver, handBack, purse, frontOf, seed, ownerOf, other, SIDES, mazeGraph, mazeRoute,
     UNIT_KINDS, bases, unitsOf, kindOf, fielded, armyCap, canDeploy, deploy, order, standing, ruinsAt, buildingsOf, livingCore,
     GROUPS, groupPlan, canDeployGroup, deployGroup,   // N142: whole groups in one press
     HACK_TIME, HACK_REACH, rules, cover, standAt, TURRET, canTurret, placeTurret, turretCap, adopt, current: () => current,

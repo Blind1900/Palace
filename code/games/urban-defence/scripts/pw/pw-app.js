@@ -81,6 +81,12 @@
           layout = PW.reduceTerrain(big, world, k, PW.generateTerrain(big, seed));
         } else layout = gallery ? PW.generateGallery(world, seed, gallerySet) : PW.generateTerrain(world, seed);
       } },
+      // The labyrinth (the user's 2026-12-02): the miners' maze bored through the middle mountain
+      // at game start - the retirement's replacement for the caves and the runtime digging. On the
+      // final world, after the reduce (a gen-grid carve would lose the tunnel layers in it).
+      { name: 'labyrinth', label: 'Boring the labyrinth', when: () => wild() && !gallery && PW.RETIRED && PW.carveLabyrinth, run() {
+        PW.carveLabyrinth(world, layout, seed);
+      } },
       // Settlements first (pads, buildings, mines), then wild growth on the final ground, then cave
       // formations.
       { name: 'settlements', label: 'Founding the towns', when: () => wild() && PW.generateSettlements, run() {
