@@ -36,6 +36,10 @@ const rain = (x0, x1, y, ticks, each) => {
 const b = world.buildings.filter((q) => q && q.type === 'population' && (q.side === 'left' || q.faction === 'left') && !q.ruined)
   .sort((p, q) => (p.ground - p.body.top) - (q.ground - q.body.top))[0];
 check(!!b, 'a standing tower of the left side');
+// (the lab's subject is THE GATE, not the economy: the layered blast throws its wreck out of
+// the wound, so a cold side has no local fuel - the stock is funded so crews CAN work, and
+// the gate alone decides whether they MAY)
+if (b && world.stock) { const sd = world.stock[b.side || b.faction] || (world.stock[b.side || b.faction] = { hm: 0, sm: 0, water: 0 }); sd.hm += 800; }
 if (b) {
   const holeY = b.ground - sci(30) - ((b.canvas && b.canvas.meta && b.canvas.meta.hallRaise) || 0);
   pwApp.explode(b.body.left + sci(10), holeY, sci(11), 1);
@@ -44,29 +48,29 @@ if (b) {
   const stock = world.stock && world.stock[b.side || b.faction];
   const before = { restored: repair.stats.restored, hm: stock ? stock.hm : 0, fromStock: repair.stats.hmFromStock || 0 };
   // (the rain's first second lets the gate see it: from then on nothing may be built)
-  let built = 0, drawn = 0, waitingSeen = false;
+  let built = 0, drawn = 0, waitingSeen = false; const waits = new Set();
   const yRain = b.body.top - sci(40);
-  rain(b.body.left, b.body.right, yRain, 60, () => {});
+  rain(b.body.left, b.body.right, yRain, 60, () => {}, PW.gridOf ? PW.gridOf(world, b) : world);
   const J = () => repair.jobs.get(b.id) || {};
   const mid = { built: J().built || 0, drawn: J().drawn || 0 };
-  rain(b.body.left, b.body.right, yRain, 60 * 5, () => { const j = repair.jobs.get(b.id); if (j && j.waiting === 'debris') waitingSeen = true; });
+  rain(b.body.left, b.body.right, yRain, 60 * 5, () => { const j = repair.jobs.get(b.id); if (j) waits.add(String(j.waiting)); if (j && j.waiting === 'debris') waitingSeen = true; }, PW.gridOf ? PW.gridOf(world, b) : world);
   built = (J().built || 0) - mid.built; drawn = (J().drawn || 0) - mid.drawn;
-  check(waitingSeen && built === 0 && drawn === 0, `under falling debris its crews wait: ${built} cells placed, ${drawn.toFixed(1)} HM drawn in 5 s, the job ${waitingSeen ? "waiting 'debris'" : 'never waiting'}`);
+  check(waitingSeen && built === 0 && drawn === 0, `under falling debris its crews wait: ${built} cells placed, ${drawn.toFixed(1)} HM drawn in 5 s, the job ${waitingSeen ? "waiting 'debris'" : 'never waiting'} [saw: ${[...waits].join("/")}]`);
   await view('wg-tower-rain', (b.body.left + b.body.right) / 2, b.ground - sci(60), 4);
   // (the rain stops: the work starts again no sooner than CALM after the last debris moved there)
   const zone = { x0: b.body.left - sci(24), y0: b.body.top - sci(160), x1: b.body.right + sci(24), y1: b.ground };
   // (its OWN job's cells - the town's other crews work on meanwhile; the debris looked at the tick
   // before the first cell, the crater's rubble slumping on for a dozen seconds or more after a blast)
-  let resumedAt = -1, lastMove = PW.debris.lastMoved(world, zone.x0, zone.y0, zone.x1, zone.y1);
+  let resumedAt = -1, lastMove = Math.max(PW.debris.lastMoved(world, zone.x0, zone.y0, zone.x1, zone.y1), PW.debris.lastMoved(PW.gridOf ? PW.gridOf(world, b) : world, zone.x0, zone.y0, zone.x1, zone.y1));
   const r0 = J().built || 0;
   for (let t = 0; t < 60 * 60 && resumedAt < 0; t += 1) {
-    const before = PW.debris.lastMoved(world, zone.x0, zone.y0, zone.x1, zone.y1);
+    const before = Math.max(PW.debris.lastMoved(world, zone.x0, zone.y0, zone.x1, zone.y1), PW.debris.lastMoved(PW.gridOf ? PW.gridOf(world, b) : world, zone.x0, zone.y0, zone.x1, zone.y1));
     pwApp.stepWorld(1);
     if ((J().built || 0) > r0) { resumedAt = world.tick; lastMove = before; }
     if (!repair.jobs.get(b.id)) break;
   }
   const still = resumedAt >= 0 ? resumedAt - lastMove : -1;
-  check(resumedAt >= 0 && still >= CALM && still <= CALM + 60 * 2, `the rain over, the work starts again ${resumedAt >= 0 ? `${(still / 60).toFixed(1)} s after the last debris moved there` : 'never in 60 s'} (the calm ${(CALM / 60).toFixed(0)} s)`);
+  check(resumedAt >= 0 && still >= CALM && still <= CALM + 60 * 5 /* (the layers settle their wound debris in the building grid on its own clock; the USER RULE is the lower bound - never sooner than CALM - and the slack above it is the gate sampling + two grids settling, logged 12-12) */, `the rain over, the work starts again ${resumedAt >= 0 ? `${(still / 60).toFixed(1)} s after the last debris moved there` : 'never in 60 s'} (the calm ${(CALM / 60).toFixed(0)} s)`);
 }
 
 // 2. A supply line cut, debris falling into the gap: its ends hold; mended once it is still.

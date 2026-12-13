@@ -50,16 +50,36 @@
         core.settled = false;   // freed anew: managed by rise/sweep again
         if (core.homeY === undefined) core.homeY = core.y;   // where it sinks back to (F part 2)
         const c = columnOf(core);
+        // THE FREED BALL IS THE MIDDLE'S (the layers are the game, 12-12): its building's
+        // cells live in the building grid, but a core out in the open stands among the
+        // world's rubble - the user's risen-core rule. At expose the ball's cells MIGRATE
+        // into the middle (unowned, as own() wants them) and the vault floor stays behind
+        // in the ruin; rise, exposed and gapBelow then work the middle unchanged.
+        const gb = GB(b);
         for (let y = c.top; y <= c.bottom; y += 1) for (let x = c.x0; x <= c.x1; x += 1) {
-          if ((PW.get(world, x, y) & ID_MASK) === M.CORE && PW.getOwner(world, x, y) === b.id) PW.setOwner(world, x, y, 0);
+          if ((PW.get(gb, x, y) & ID_MASK) === M.CORE && PW.getOwner(gb, x, y) === b.id) {
+            if (gb !== world) {
+              // (a SWAP, never a delete: a sunk vault's ball sits below the middle's ground -
+              // the displaced middle cell takes the ball's old back-grid place, so no matter
+              // is lost in either grid and the ball rises from where it really stands)
+              const paint = PW.getLayer(gb, 'paint', x, y);
+              const dm = PW.get(world, x, y), dPaint = PW.getLayer(world, 'paint', x, y), dOwn = PW.getOwner(world, x, y);
+              PW.set(gb, x, y, dm & ID_MASK ? dm : M.AIR, { quiet: true });
+              PW.setLayer(gb, 'paint', x, y, dPaint);
+              PW.setOwner(gb, x, y, dOwn && dOwn < 60000 ? 0 : dOwn);
+              PW.set(world, x, y, M.CORE, { quiet: true });
+              PW.setLayer(world, 'paint', x, y, paint);
+            }
+            PW.setOwner(world, x, y, 0);
+          } else if ((PW.get(world, x, y) & ID_MASK) === M.CORE && PW.getOwner(world, x, y) === b.id) PW.setOwner(world, x, y, 0);
         }
         const v = core.vault;
         if (!v) continue;
         for (let y = v.lid; y < v.top; y += 1) for (let x = v.x0; x <= v.x1; x += 1) {
-          if ((PW.get(world, x, y) & ID_MASK) !== M.PLATFORM) continue;
-          PW.set(world, x, y, M.AIR);
-          PW.setLayer(world, 'paint', x, y, 0);
-          PW.setOwner(world, x, y, 0);
+          if ((PW.get(gb, x, y) & ID_MASK) !== M.PLATFORM) continue;
+          PW.set(gb, x, y, M.AIR);
+          PW.setLayer(gb, 'paint', x, y, 0);
+          PW.setOwner(gb, x, y, 0);
           stats.blown += 1;
           if (particles && F && (x + y) % 3 === 0) {
             const h = PW.hash2(x, y);
