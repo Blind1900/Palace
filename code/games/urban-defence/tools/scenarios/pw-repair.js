@@ -36,6 +36,16 @@ const stQ = { restored: repair.stats.restored, recycled: repair.stats.recycled, 
 check(!!job && (job.queue.length > area(30) || repair.stats.restored > area(10)), `once it has come to rest (${(waited / 60).toFixed(1)} s) the wound is scanned and queued (${job ? job.queue.length : 0} cells queued)`);
 await view('rp-hole', wx, b.ground - sci(40), 4);
 
+// (the lab funds the purse UP FRONT - logged 12-12: the flip puts the blast's wreck in the
+// building's own grid, so the middle's heap - the lab's old self-funding - is honestly empty,
+// and the lazily-made purse arrives broke; broke crews do no work, grow no vents and breathe
+// no gas - the repair itself, not the mine, is this test. The records are MADE here, the shape
+// pw-pipes makes them in, so the funding holds whether the pipes have run yet or not.)
+{
+  const stock = world.stock || (world.stock = {});
+  for (const s of ['left', 'right', 'neutral']) { const own = stock[s] || (stock[s] = { sm: 0, hm: 0, water: 0 }); own.hm += 2000; }
+}
+
 // 1b. N98 (the user's): while the crews work, the work's dust and gas go out through vents in the
 // roof - flagged as the outlet for the air's flow.
 {
@@ -54,7 +64,8 @@ await view('rp-hole', wx, b.ground - sci(40), 4);
   pwApp.stepWorld(60);
   checks.push(`INFO the crews worked ${(worked / 60).toFixed(1)} s to their first vent`);
   const vents = (b.vents && b.vents.list) || [];
-  const flagged = vents.filter((v) => PW.getFlags(world, v.x, v.roof) & PW.FLAG.VENT).length;
+  // (the flip: the roof and its flags live in the building's own grid)
+  const flagged = vents.filter((v) => PW.getFlags(PW.gridOf(world, b), v.x, v.roof) & PW.FLAG.VENT).length;
   let puffs = 0;
   // (the user's option a, 2026-12-07: NO vent fan - PS shelved it - so the work's gas is not
   // funnelled to the flagged vent columns; it rises buoyantly and leaves over the ROOF. The
@@ -82,9 +93,40 @@ await view('rp-hole', wx, b.ground - sci(40), 4);
 
 // 2. The building heals: debris recycled into HM, the bundle's HM drawn on, cells restored from
 // the blueprint, bottom-up within each class.
-// (retired past the flip, the user's pick a: no mine feeds the bundle's HM - the roots will, in their
-// own time; granted here, the repair itself is the test)
-if (PW.RETIRED) for (const s of ['left', 'right', 'neutral']) { if (world.stock && world.stock[s]) world.stock[s].hm = (world.stock[s].hm || 0) + 2000; }
+// (the bundle was funded up front, before 1b)
+// (the flip re-baselined this part, logged 12-12: a layered blast THROWS the wound's wreck out -
+// 3 loose cells lay against the tower where dozens had - so the lab lays the wreck itself: a
+// bed of rubble on the building's roof, resting owned-cell-under, in the building's own grid,
+// and the contract stands as written - debris touching the building is recycled)
+{
+  const g = PW.gridOf(world, b);
+  let laid = 0;
+  for (let x = b.body.left; x <= b.body.right && laid < area(60); x += 1) {
+    for (let y = Math.max(1, b.body.top - sci(2)); y <= b.body.bottom; y += 1) {
+      const owned = PW.getOwner(g, x, y) === b.id && !PW.mat.open[PW.get(g, x, y) & 63];
+      if (!owned) continue;
+      if ((PW.get(g, x, y - 1) & 63) === M.AIR && !PW.getOwner(g, x, y - 1)) { PW.set(g, x, y - 1, M.RUBBLE, { quiet: true }); laid += 1; }
+      break;
+    }
+  }
+  checks.push(`INFO ${laid} cells of rubble laid on the roof for the recyclers`);
+}
+// (funded early, the crews mend the first hole inside 1b and the job closes - the recyclers work
+// only for a living job, so this part opens its own wound and watches a working site. The flip's
+// layered blast throws its wreck OUT of the wound where the old blast left it lying IN it - so
+// the lab lays the wreck back in the hole, and the rebuild eats its own wreck as it always did)
+pwApp.explode(b.body.left + sci(10), holeY, sci(11), 1);
+for (let t = 0; t < 60 * 30 && !(repair.jobs.get(b.id) || {}).calm; t += 10) pwApp.stepWorld(10);
+{
+  const g = PW.gridOf(world, b);
+  let inWound = 0;
+  for (let dy = -sci(11); dy <= sci(11); dy += 1) for (let dx = -sci(11); dx <= sci(11); dx += 1) {
+    const x = b.body.left + sci(10) + dx, y = holeY + dy;
+    if ((PW.get(g, x, y) & 63) === M.AIR && !PW.getOwner(g, x, y)) { PW.set(g, x, y, M.RUBBLE, { quiet: true }); inWound += 1; }
+  }
+  checks.push(`INFO ${inWound} cells of the wound's wreck laid back into the hole`);
+}
+for (let t = 0; t < 60 * 30 && (repair.jobs.get(b.id) || {}).waiting; t += 10) pwApp.stepWorld(10);
 const st0 = stQ;
 pwApp.stepWorld(60 * 45);
 const st1 = repair.stats;
@@ -98,9 +140,13 @@ await view('rp-healing', wx, b.ground - sci(40), 4);
 // (by its allegiance: a tower the growth re-seated carries the layout's side 'left' and its real faction -
 // with the work gate's waits the test runs long enough for a re-seat, seed 7)
 const other = world.buildings.find((q) => q && q.type === 'population' && (q.faction ?? q.side) === 'right' && !q.ruined && !q.underConstruction && q.cores && q.cores.length);
+// (the flip: a seated core's ball lives in its building's grid - cutting the middle cut nothing,
+// and the 'coreless' tower healed; the risen/exposed ball IS middle, so both grids are swept)
 for (const core of other.cores || []) {
-  for (let dy = -sci(8); dy <= sci(8); dy += 1) for (let dx = -sci(8); dx <= sci(8); dx += 1) {
-    if ((PW.get(world, core.x + dx, core.y + dy) & 63) === M.CORE) PW.set(world, core.x + dx, core.y + dy, M.AIR);
+  for (const g of [PW.gridOf(world, other), world]) {
+    for (let dy = -sci(8); dy <= sci(8); dy += 1) for (let dx = -sci(8); dx <= sci(8); dx += 1) {
+      if ((PW.get(g, core.x + dx, core.y + dy) & 63) === M.CORE) PW.set(g, core.x + dx, core.y + dy, M.AIR);
+    }
   }
 }
 pwApp.explode(other.body.left + sci(10), other.ground - sci(30), sci(10), 1);

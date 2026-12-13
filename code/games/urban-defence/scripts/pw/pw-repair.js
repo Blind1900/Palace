@@ -787,17 +787,20 @@
     // The recycler: debris lying against the building - on its floors, its roof, in its rooms -
     // is swept into the pool, a few cells a second, while the building wants HM.
     function recycle(b, job, cells) {
+      // (the flip: the building's floors, rooms and roof - and the wreck lying on them - are in
+      // its own grid; the recycler read the middle and ate nothing)
+      const g = G(b);
       const left = b.body.left - Li(2), right = b.body.right + Li(2);
       const top = b.body.top - Li(4), bottom = (b.ground || b.body.bottom) + Li(6);
       for (let n = 0; n < cells * 8 && n < (right - left + 1); n += 1) {
         const x = left + ((job.recCol = ((job.recCol || 0) + 1)) % (right - left + 1));
         for (let y = top; y <= bottom; y += 1) {
-          const id = PW.get(world, x, y) & ID_MASK;
+          const id = PW.get(g, x, y) & ID_MASK;
           if (!LOOSE[id]) continue;
-          const touching = PW.getOwner(world, x, y - 1) === b.id || PW.getOwner(world, x, y + 1) === b.id
-            || PW.getOwner(world, x - 1, y) === b.id || PW.getOwner(world, x + 1, y) === b.id;
+          const touching = PW.getOwner(g, x, y - 1) === b.id || PW.getOwner(g, x, y + 1) === b.id
+            || PW.getOwner(g, x - 1, y) === b.id || PW.getOwner(g, x + 1, y) === b.id;
           if (!touching) continue;
-          PW.set(world, x, y, M.AIR, { quiet: true });
+          PW.set(g, x, y, M.AIR, { quiet: true });
           job.pool += HM_PER_DEBRIS;
           job.passProgress = (job.passProgress || 0) + 1;
           stats.recycled += 1;
