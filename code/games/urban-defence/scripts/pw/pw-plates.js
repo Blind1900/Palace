@@ -677,6 +677,64 @@
     }
     return banked;
   }
+  // (12-13 second round, THE PEN FIX - the jam analyzer's verdict on s11: six troopers stood
+  // penned between the LINE'S RISER CASINGS (pipe/o60003, 30 rows tall in pairs) in a slot
+  // INSIDE a deck's span, orderless, routeless, forever - the 12-12 rule's foundation bridge
+  // only ever went over EDGE slots at build time. bridgeSlots sweeps the WHOLE span: every
+  // line-slot pit gets (1) the line's own MAINTENANCE LADDERS flagged up both casing faces -
+  // N37's kind, the self-rescue for anyone already down there - and (2) the FOUNDATION BRIDGE
+  // at deck level once NO ONE stands inside (bridging over a penned man would entomb him).
+  // Reserved air yields to the bridge; the riser's solid cells never do; water pits are let be.)
+  function bridgeSlots(world, record) {
+    if (!record || !record.plates || record.takenUp || record.dismantled) return 0;
+    const Q = { quiet: true };
+    let did = 0;
+    for (const p of record.plates) {
+      let x = p.x0;
+      while (x <= p.x1) {
+        PW.refreshGroundTop(world, x);
+        if (world.groundTop[x] <= p.level + Li(10)) { x += 1; continue; }
+        // a pit run
+        let x1 = x;
+        while (x1 + 1 <= p.x1) { PW.refreshGroundTop(world, x1 + 1); if (world.groundTop[x1 + 1] > p.level + Li(10)) x1 += 1; else break; }
+        const wide = x1 - x + 1;
+        let lineOwned = false, wet = false;
+        for (let cx = x; cx <= x1 && !wet; cx += 1) for (let y = p.level; y <= Math.min(world.groundTop[cx], world.height - 3); y += 1) {
+          const o = PW.getOwner(world, cx, y);
+          if (o >= 60000) lineOwned = true;
+          if ((PW.get(world, cx, y) & 63) === M.WATER) wet = true;
+        }
+        if (!wet && lineOwned && wide <= Li(14)) {
+          // (1) the maintenance ladders: both end columns of the pit, flagged floor to deck
+          for (const lx of [x, x1]) {
+            PW.refreshGroundTop(world, lx);
+            for (let y = p.level; y <= world.groundTop[lx] && y < world.height - 3; y += 1) {
+              if ((PW.get(world, lx, y) & 63) === M.AIR) PW.setFlag(world, lx, y, PW.FLAG.LADDER);
+            }
+          }
+          // (2) the bridge, once nobody stands in the pit
+          let occupied = false;
+          for (const t of world.troops || []) if (!t.dead && t.x >= x - 1 && t.x <= x1 + 1 && t.y > p.level) { occupied = true; break; }
+          if (!occupied) {
+            for (let cx = x - 1; cx <= x1 + 1; cx += 1) {
+              for (const y of [p.level, p.level + 1]) {
+                const o = PW.getOwner(world, cx, y);
+                if ((o && o < 60000) || (PW.get(world, cx, y) & 63) !== M.AIR) continue;
+                PW.set(world, cx, y, M.FOUNDATION, Q);
+                PW.setLayer(world, 'paint', cx, y, PW.abgr(118, 116, 110));
+                PW.setOwner(world, cx, y, record.id);
+              }
+              PW.refreshGroundTop(world, cx);
+              if (world.surface0) world.surface0[cx] = world.groundTop[cx];
+            }
+            did += 1;
+          }
+        }
+        x = x1 + 1;
+      }
+    }
+    return did;
+  }
   // (12-13 housekeeping: ANY late change - a seat, an apron, an erase, a collapse - can stale a
   // plate's banks, not just a neighbour plate's seat. One record re-walked per call, round-robin;
   // the measure is a 40-column look and costs nothing when the edges are sound. Called from the
@@ -686,6 +744,7 @@
     if (!recs.length) return;
     world.plateSweepN = ((world.plateSweepN || 0) + 1) % recs.length;
     regrade(world, recs[world.plateSweepN]);
+    bridgeSlots(world, recs[world.plateSweepN]);
   }
   function takeUp(world, record) {
     if (!record || !record.plate) return { ok: false, why: 'not a plate' };
@@ -732,5 +791,5 @@
     return { ok: true, why: null };
   }
 
-  PW.plates = { P, plan, planAround, groupsOf, compoundCanvas, build, seat, reseal, takeUp, deckRow, levelUnder, bridgeTo, regrade, housekeep };
+  PW.plates = { P, plan, planAround, groupsOf, compoundCanvas, build, seat, reseal, takeUp, deckRow, levelUnder, bridgeTo, regrade, housekeep, bridgeSlots };
 })();
