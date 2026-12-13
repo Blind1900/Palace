@@ -77,6 +77,13 @@ for (const lot of placed) {
     fx0 = Math.min(fx0, x); fx1 = Math.max(fx1, x); fy0 = Math.min(fy0, y); fy1 = Math.max(fy1, y);
     const n = PW.mat.names[id(x, y)]; fmat[n] = (fmat[n] || 0) + 1;
   }
+  if (floating > 0) {
+    for (let y = fy0 - 3; y <= fy1 + 3; y += 1) {
+      let row = '';
+      for (let x = fx0 - 8; x <= fx1 + 8; x += 1) row += !solid(x, y) ? '.' : own(x, y) ? (inSpan(x, y) ? 'S' : seen[(y - Y0) * w + (x - X0)] ? '#' : 'F') : 'o';
+      checks.push('INFO ' + name + ' float y' + (y - G) + ': ' + row);
+    }
+  }
   check(floating <= 0, name + ': nothing floats (' + floating + ' of ' + total + ' cells unsupported' +
     (floating > 0 ? ' at x ' + (fx0 - p.x0) + '..' + (fx1 - p.x0) + ' y ' + (fy0 - G) + '..' + (fy1 - G) + ' from the floor: ' + JSON.stringify(fmat) + ')' : ')'));
   // The hill is cut back out of the building and its forecourts - N154: down to the FLOOR'S OWN

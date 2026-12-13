@@ -807,7 +807,22 @@
     } else if (style === 'asian') {
       for (let k = 1; (ground - k * S.FLOOR) > yTop; k += 1) {
         const fy = ground - k * S.FLOOR;
-        for (let x = x0 - 5; x <= x1 + 5; x += 1) solidIfEmpty(c, x, fy - S.FLOOR + 3, M.WOOD, P.ornament, ROLE.ORNAMENT);   // (a little eave over each entry)
+        // (a little eave over each entry - BORNE ONLY, and never over the housing: the topmost
+        // entry's eave row can land ABOVE yTop, in the open air over the mast, where it floats.
+        // Centred on a core the eaves landed inside the body and neither showed; PINNED in a
+        // narrow mast - the 12-12 tower rule - 11 cells of wood floated at the asian
+        // mountain-foot base, pw-slopes' catch. An eave is borne by what stands UNDER or OVER
+        // it (the wall behind, the lintel above) - sideways chains of its own cells bear nothing.)
+        {
+          const ey = fy - S.FLOOR + 3;
+          if (ey > yTop + 1) for (let x = x0 - 5; x <= x1 + 5; x += 1) {
+            const held = [[x, ey + 1], [x, ey - 1]].some(([ax, ay]) => {
+              const i = ay * c.width + ax;
+              return ax >= 0 && ay >= 0 && ax < c.width && ay < c.height && (c.mat[i] & 63);
+            });
+            if (held || (x >= x0 - 1 && x <= x1 + 1)) solidIfEmpty(c, x, ey, M.WOOD, P.ornament, ROLE.ORNAMENT);
+          }
+        }
         { const fc0 = ((c.meta && c.meta.facing) || 1) > 0; for (let x = fc0 ? x0 + 1 : x1 - 1; fc0 ? x <= x1 - 1 : x >= x0 + 1; x += fc0 ? 2 : -2) back(c, x, fy - 4, [140, 106, 60]); }   // (lattice, mirror-true)
       }
     } else {
