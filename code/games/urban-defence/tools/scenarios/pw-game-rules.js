@@ -49,12 +49,13 @@ const guards0 = (world.troops || []).filter((t) => t.side === 'right' && t.game 
 const [hacker, h2] = troopers;
 const panel = foeBase.panels[0];
 // (standing on the panel's floor, in front of its console - PW.game.standAt: clear of the pillars)
-const put = (t, p) => { const s = G.standAt(world, p); t.x = s.x + 0.5; t.y = s.y; t.vx = 0; t.vy = 0; t.route = null; t.walk = 0; t.dead = false; t.hp = 100; };
+const put = (t, p) => { const s = G.standAt(world, p, foeBase); t.x = s.x + 0.5; t.y = s.y; t.vx = 0; t.vy = 0; t.route = null; t.walk = 0; t.dead = false; t.hp = 100; t.inside = foeBase.id; };   // (the layers: the panel's floor is the building grid's - stand there AS INSIDE)
 // (sent to hack: to where a man stands at the panel, as the game bar's right-click sends one)
-const hackAt = (t, p) => { const s = G.standAt(world, p); G.order(m, [t], { type: 'hack', x: s.x, y: s.y + 1 }); };
+const hackAt = (t, p) => { const s = G.standAt(world, p, foeBase); G.order(m, [t], { type: 'hack', x: s.x, y: s.y + 1 }); };
 // (one that leaves after 8 s breaks it off)
 hackAt(hacker, panel);
 for (let s = 0; s < 8; s += 1) { put(hacker, panel); step(1); }
+checks.push(`INFO hack dbg: order=${hacker.game && hacker.game.order && hacker.game.order.type} t=${hacker.x.toFixed(1)},${hacker.y.toFixed(1)} inside=${hacker.inside} panel=${panel.x},${panel.y} base=#${foeBase.id} ${foeBase.type} standing=${G.standing(foeBase)} hackedUntil=${foeBase.hackedUntil || 0}`);
 check(hacker.game.hack && hacker.game.hack.progress >= 6, `a trooper at the panel is hacking (${hacker.game.hack && hacker.game.hack.progress} s)`);
 hacker.x = foeBase.body.left - 200;
 step(2);
@@ -78,8 +79,8 @@ check(foeBase.hackedUntil - m.clock > 40, 'it cannot be hacked again during its 
 // hack's; a tower whose top floor is whole, the furthest from the base fought round above)
 const eng = world.capitalGrowth, engStep = eng.step;
 eng.step = () => {};
-const floorWhole = (p) => [-6, -3, 0, 3, 6].every((dx) => (PW.get(world, p.x + dx, p.y) & PW.ID_MASK) !== PW.M.AIR);
-const pickTower = () => world.buildings.filter((b) => G.ownerOf(b) === 'right' && b.type === 'population' && G.standing(b) && (b.panels || []).length && floorWhole(b.panels[0]))
+const floorWhole = (p, b) => [-6, -3, 0, 3, 6].every((dx) => (PW.get(b && PW.gridOf ? PW.gridOf(world, b) : world, p.x + dx, p.y) & PW.ID_MASK) !== PW.M.AIR);   // (the panel's floor lives in the building's grid)
+const pickTower = () => world.buildings.filter((b) => G.ownerOf(b) === 'right' && b.type === 'population' && G.standing(b) && (b.panels || []).length && floorWhole(b.panels[0], b))
   .sort((p, q) => Math.abs(q.body.left - foeBase.body.left) - Math.abs(p.body.left - foeBase.body.left))[0];
 // (its towers may still be rising, their panel's floor not yet laid - k=2 seed 11 with the hangar split:
 // the crews finish one first, a minute at most)

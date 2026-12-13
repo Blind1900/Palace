@@ -17,13 +17,18 @@ const theirs = G.buildingsOf(capital, ids);
 check(theirs.length > 0 && theirs.some((b) => G.livingCore(b, world)), `the right capital stands (${theirs.length} buildings)`);
 // (a core left anywhere keeps it standing: one building razed is not the fall)
 const raze = (b) => {
-  for (let y = b.body.top - 4; y <= b.ground + 60; y += 1) for (let x = b.body.left - 4; x <= b.body.right + 4; x += 1) {
-    const id = PW.get(world, x, y) & PW.ID_MASK;
-    if (id === PW.M.CORE || (PW.getOwner(world, x, y) === b.id && y < b.ground)) { PW.set(world, x, y, PW.M.AIR); PW.setOwner(world, x, y, 0); }
-  }
-  // (and its cores wherever they lie - deep in a pit, under a hangar floor)
-  for (const c of b.cores || []) for (let dy = -16; dy <= 16; dy += 1) for (let dx = -16; dx <= 16; dx += 1) {
-    if ((PW.get(world, c.x + dx, Math.round(c.y) + dy) & PW.ID_MASK) === PW.M.CORE) PW.set(world, c.x + dx, Math.round(c.y) + dy, PW.M.AIR);
+  // (the layers are the game: the building and its cores live in ITS grid - raze there AND
+  // in the middle, where a freed ball may already stand)
+  const grids = PW.gridOf && PW.gridOf(world, b) !== world ? [PW.gridOf(world, b), world] : [world];
+  for (const g of grids) {
+    for (let y = b.body.top - 4; y <= b.ground + 60; y += 1) for (let x = b.body.left - 4; x <= b.body.right + 4; x += 1) {
+      const id = PW.get(g, x, y) & PW.ID_MASK;
+      if (id === PW.M.CORE || (PW.getOwner(g, x, y) === b.id && y < b.ground)) { PW.set(g, x, y, PW.M.AIR); PW.setOwner(g, x, y, 0); }
+    }
+    // (and its cores wherever they lie - deep in a pit, under a hangar floor)
+    for (const c of b.cores || []) for (let dy = -16; dy <= 16; dy += 1) for (let dx = -16; dx <= 16; dx += 1) {
+      if ((PW.get(g, c.x + dx, Math.round(c.y) + dy) & PW.ID_MASK) === PW.M.CORE) PW.set(g, c.x + dx, Math.round(c.y) + dy, PW.M.AIR);
+    }
   }
   b.ruined = true;
 };

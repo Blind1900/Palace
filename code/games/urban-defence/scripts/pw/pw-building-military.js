@@ -302,11 +302,14 @@
       c.hangar = { left: Math.min(X(hx0), X(hx1)), right: Math.max(X(hx0), X(hx1)), top: wallTop, bottom: ground - 1,
         door: { x: X(hangarRight), top: ground - HANGAR.door, bottom: ground - 1 }, spawn: { x: X(pcx), y: ground } };
     }
-    // The hackable control panel is on the top floor of the rear block.
-    const topFloor = rearFloors[rearStoreys - 1];
+    // The hackable control panel: GROUND storey of the rear block (the layers, 12-12 - the
+    // rear block has no stairs and no lift of its own until the one-core split gives every
+    // building its own; a top-floor panel was unreachable, and the hangar's panel already
+    // lives at its ground the same way. The split revisits with the block's own lift.)
+    const topFloor = rearFloors[0];
     const panelLocal = topFloor.left + S.WALL + 8;
-    PW.buildingPanel(c, style, Math.min(X(panelLocal), X(panelLocal + 17)), floorRow(rearStoreys - 1));
-    c.panels.push({ x: X(panelLocal + 9), y: floorRow(rearStoreys - 1), storey: rearStoreys - 1 });
+    PW.buildingPanel(c, style, Math.min(X(panelLocal), X(panelLocal + 17)), floorRow(0));
+    c.panels.push({ x: X(panelLocal + 9), y: floorRow(0), storey: 0 });
 
     // ---- Variant extras ----
     const roofTop = floorRow(rearStoreys);
