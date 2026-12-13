@@ -127,7 +127,14 @@
         near.push(i);
         if (d < endD || (d === endD && i < end)) { endD = d; end = i; }
       }
-      const port = end >= 0 ? portFor(sys) : -1;
+      // (the user's: every live core stays a conduit TAKER. The junction to its main's port only while
+      // the line takes HM there - the port in the field, reached from a taker of the line's; a plain
+      // main with no stores intake, no outpost fed on its line, has none, and its root's ore went into
+      // a line that took it nowhere: the capital lab's s11, nothing home. Then taken at the core's
+      // place, as with no port. Each way reads the port honestly - the root has no takers of its own
+      // while joined, and is not joined while it takes)
+      let port = end >= 0 ? portFor(sys) : -1;
+      if (port >= 0 && PW.conduct.distAt(world, port, conductKind(sys)) === undefined) port = -1;
       const sig = port >= 0 ? `port:${end}:${port}` : `${sys.oy * W + sys.ox}:${near.length}`;
       if (sys.sinkSig === sig && sys.sinkIn === world.conduct) return;
       if (sys.sinkIn !== world.conduct) sys.key = null;   // (the world's conductors made anew - a lab's reset)
