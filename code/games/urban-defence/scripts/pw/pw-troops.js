@@ -70,6 +70,7 @@
   const RIDE = sc(39);          // the column carries a rider one storey a second (13 rows at the game scale)
   const RIDE_X = sc(30);        // ... and centres him over the shaft as he boards
   const DOOR_NEAR = sc(24), DOOR_REPLAN = 120;   // cells off a lift's door he walks straight at; ticks between looks for the way there
+  const DOOR_GIVEUP = 30 * 60;  // ticks no nearer a lift's door before he gives it up
   const JUMP = sc(73) / Math.sqrt(UNIT);   // cells/s up: a 0.75 m jump (a body's: its height over the unit scale too)
   // (the world's, not the body's - the user's (a), 2026-12-06, so every rise the land and the
   // buildings were made for stays walkable to the smaller man - and a knee-high step more, nimble)
@@ -397,6 +398,11 @@
       // free, catches him: s11's guards came to a military base's lift along its deck, a hundred rows
       // over its street door, walked on into the shaft and fell its height, every one, 12-13)
       const edge = Math.floor(t.x) >= d.x0 - 1 && Math.floor(t.x) <= d.x1 + 1;
+      // (no nearer the door for DOOR_GIVEUP, away from its edge - walled off from it, no way found: the
+      // plan ends where he stands. Kept, eight guards walked into one wall all match, s3, round 2)
+      const now = world.tick || 0, far = Math.abs(t.x - cx);
+      if (edge || plan.near === undefined || far < plan.near - 2) { plan.near = far; plan.nearAt = now; }
+      else if (now - plan.nearAt > DOOR_GIVEUP) { t.liftPlan = null; t.walk = 0; t.route = null; stats.gaveUp = (stats.gaveUp || 0) + 1; return; }
       if (edge && boardLift(world, t)) { t.walk = 0; t.route = null; toStop(); return; }
       if (edge && !t.onGround && catchLift(world, t, d)) { t.walk = 0; t.route = null; toStop(); return; }
       // (the column another's: he waits at its edge, never walking into the shaft under its rider)

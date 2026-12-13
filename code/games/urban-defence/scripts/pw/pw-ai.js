@@ -287,7 +287,16 @@
       if (match.clock < GUARD_FIRST || match.clock < (brain.guardAt || 0)) return false;
       brain.guardAt = match.clock + between(GUARD_EVERY);
       const posts = brain.posts || (brain.posts = new Map());
-      for (const [id, u] of posts) if (!u || u.dead || !u.game || u.game.order.type !== 'guard') posts.delete(id);
+      for (const [id, u] of posts) {
+        const o = u && !u.dead && u.game ? u.game.order : null;
+        if (!o || o.type !== 'guard') { posts.delete(id); continue; }
+        // (its tower down or set down afresh - a level-up's new record, posted again under its new id -
+        // or its ride over short of the post, the column dead: let go to his own way. Kept, eight guards
+        // stood at one tower's foot all match, s11, round 2)
+        const b = o.target && o.target.building, live = b && G.standing(b) && world.buildings[b.id - 1] === b;
+        const there = Math.abs(u.y - (o.y - 1)) <= PW.sc(6) && Math.abs(u.x - o.x) <= PW.sc(12);
+        if (!live || (!u.liftPlan && !u.riding && !there)) { u.game.order = { type: 'auto' }; posts.delete(id); brain.unposted = (brain.unposted || 0) + 1; }
+      }
       const army = G.unitsOf(match, side).filter((u) => u.kind === 'trooper' && u.game);
       if (posts.size >= 2 + Math.floor(army.length / 15)) return false;
       const free = army.filter((u) => (u.game.order.type === 'auto' || u.game.order.type === 'gather') && !u.inside && !u.liftPlan && !u.riding);
