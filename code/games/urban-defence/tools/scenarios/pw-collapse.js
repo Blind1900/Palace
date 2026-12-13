@@ -13,11 +13,19 @@ const shots = [];
 const view = async (name, x, y, zoomIndex) => { pwApp.focus(x, y, zoomIndex); for (let t = 0; t < 6; t += 1) await sleep(100); shots.push(await shot(name)); };
 pwApp.setPaused(true);
 const id = (x, y) => PW.get(world, x, y) & 63;
+// (THREE LAYERS: the towers stand in the back grid - their pieces fall in its fragments, its structure
+// judges them, and what they break into goes half behind the street and half onto it, PW.debrisTo:
+// both grids read)
+const BG = world.backGrid && world.backGrid !== world ? world.backGrid : null;
+const FR = (BG && BG.fragments) || fragments, ST = (BG && BG.structure) || structure;
+const idB = BG ? (x, y) => PW.get(BG, x, y) & 63 : () => -1;
+const ruinsAll = () => [...(world.ruins || []), ...(BG && Object.prototype.hasOwnProperty.call(BG, 'ruins') && BG.ruins !== world.ruins ? BG.ruins || [] : [])];
+const piecesAll = () => (FR === fragments ? fragments.list : [...FR.list, ...fragments.list]);
 const tallest = (side) => world.buildings.filter((b) => b.type === 'population' && b.side === side)
   .sort((a, b) => (a.ground - a.body.top) - (b.ground - b.body.top)).pop();
 const A = tallest('left'), B = tallest('right');
 const heightOf = (b) => b.ground - b.body.top;
-const countIn = (x0, x1, y0, y1, ids) => { let n = 0; for (let y = y0; y <= y1; y += 1) for (let x = x0; x <= x1; x += 1) if (ids.includes(id(x, y))) n += 1; return n; };
+const countIn = (x0, x1, y0, y1, ids) => { let n = 0; for (let y = y0; y <= y1; y += 1) for (let x = x0; x <= x1; x += 1) if (ids.includes(id(x, y)) || ids.includes(idB(x, y))) n += 1; return n; };
 // (a building's core cells wherever they are: in their vaults, or risen out of the ruins)
 const coresUnder = (b) => countIn(b.body.left - sci(12), b.body.right + sci(12), b.body.top - sci(40), b.ground + sci(40), [M.CORE]);
 const coresA = coresUnder(A), coresB = coresUnder(B);
@@ -52,7 +60,7 @@ let maxPieces = 0;
 // natural ground - it must never sink into it, nor fall through it)
 let worstSunk = 0, sunkNote = '';
 const sunkIn = () => {
-  for (const p of fragments.list) {
+  for (const p of piecesAll()) {
     if (p.flora || p.mode === 'flex') continue;
     const c = Math.cos(p.angle), s = Math.sin(p.angle), ox = p.ox0 - 0.5, oy = p.oy0 - 0.5;
     let frame = 0, inside = 0;
@@ -70,21 +78,21 @@ const sunkIn = () => {
 // rubble on a lot as they rebuild, ruins too, so those that came to rest on it go in time)
 let mostRuins = 0, mostRuinCells = 0;
 const ruinsNow = () => {
-  const rs = (world.ruins || []).filter((r) => r.from === A.id || r.from === B.id);
+  const rs = ruinsAll().filter((r) => r.from === A.id || r.from === B.id);
   if (rs.length > mostRuins) { mostRuins = rs.length; mostRuinCells = rs.reduce((n, r) => n + r.cells, 0); }
 };
 // (how far each falling piece of a building turns, all told, from when it comes away until it
 // comes to rest - N49O: it tips, slides and settles; it never spins)
 const turned = new Map();
 const turning = () => {
-  for (const p of fragments.list) {
+  for (const p of piecesAll()) {
     if (p.flora || p.mass < 36 / (K * K)) continue;
     const r = turned.get(p);
     if (!r) turned.set(p, { last: p.angle, total: 0 });
     else { r.total += Math.abs(p.angle - r.last); r.last = p.angle; }
   }
 };
-const run = (seconds) => { for (let k = 0; k < seconds * 60; k += 1) { pwApp.stepWorld(1); turning(); times.push(structure.stats.ms + fragments.stats.ms); maxPieces = Math.max(maxPieces, fragments.list.length); if (k % 10 === 0) { sunkIn(); ruinsNow(); } } };
+const run = (seconds) => { for (let k = 0; k < seconds * 60; k += 1) { pwApp.stepWorld(1); turning(); times.push(structure.stats.ms + fragments.stats.ms + (ST !== structure ? ST.stats.ms : 0) + (FR !== fragments ? FR.stats.ms : 0)); maxPieces = Math.max(maxPieces, piecesAll().length); if (k % 10 === 0) { sunkIn(); ruinsNow(); } } };
 run(1.2);
 await view('co-implode', (A.body.left + A.body.right) / 2, A.ground - heightOf(A) * 0.5, 3);
 await view('co-tip', (B.body.left + B.body.right) / 2, B.ground - heightOf(B) * 0.5, 3);
@@ -101,8 +109,8 @@ check(B.health < 0.25 && (B.failures || []).some((r) => r === 'crushed' || r ===
 // rubble; one that tips over shatters into chunks where it lands. Both, every time: the hinged
 // tower of before 5e49389 swung down whole - 3 pieces, no chunks - and passed on the storeys it
 // happened to crush as it sank, or failed on them, seed by seed)
-check(maxPieces >= 10 && fragments.stats.chunks >= 20, `the falling building breaks into rigid pieces that break apart as they land (${maxPieces} pieces at once, ${fragments.stats.chunks} chunks, ${fragments.stats.crushSteps || 0} storeys crushed as it sank)`);
-check(fragments.list.length === 0, `everything has come to rest after 30 s (${fragments.list.length} pieces still moving)`);
+check(maxPieces >= 10 && FR.stats.chunks >= 20, `the falling building breaks into rigid pieces that break apart as they land (${maxPieces} pieces at once, ${FR.stats.chunks} chunks, ${FR.stats.crushSteps || 0} storeys crushed as it sank)`);
+check(piecesAll().length === 0, `everything has come to rest after 30 s (${piecesAll().length} pieces still moving)`);
 // The world keeps its shape through the blasts and the fall: no key is added to it mid-game (one
 // added throws away every hot function compiled against the world at once - the first blast
 // storm's 20-30 ms ticks; the systems' keys are declared in pw-core's createWorld).
@@ -113,8 +121,8 @@ check(newKeys.length === 0, `the world keeps its shape through a collapse - no k
 check(worstSunk < 0.1, `no falling piece sinks into the ground (at worst ${(worstSunk * 100).toFixed(0)}% of a piece's frame in it${sunkNote ? `: ${sunkNote}` : ''})`);
 // (nor falls through it and out of the world: a piece shaken down to its back-wall panels, with no
 // frame left to strike with, comes apart where it is)
-check(!(fragments.stats.fellOut > 0), `no falling piece drops through the world (${fragments.stats.fellOut || 0} fell out of it; ${fragments.stats.frameless || 0} shaken down to bare panels came apart in the air)`);
-check((fragments.stats.shed || 0) > 0 && (fragments.stats.parted || 0) > 0, `falling buildings come apart as they fall (${fragments.stats.shed || 0} cells shaken loose in the air, ${fragments.stats.parted || 0} parts gone their own ways)`);
+check(!(FR.stats.fellOut > 0), `no falling piece drops through the world (${FR.stats.fellOut || 0} fell out of it; ${FR.stats.frameless || 0} shaken down to bare panels came apart in the air)`);
+check((FR.stats.shed || 0) > 0 && (FR.stats.parted || 0) > 0, `falling buildings come apart as they fall (${FR.stats.shed || 0} cells shaken loose in the air, ${FR.stats.parted || 0} parts gone their own ways)`);
 {
   const totals = [...turned.values()].map((r) => r.total), most = Math.max(0, ...totals), half = totals.filter((a) => a > Math.PI).length;
   check(most < 2 * Math.PI && half <= Math.max(1, totals.length * 0.03), `falling pieces tip, slide and settle, never spinning (${totals.length} pieces: the most any turned all told ${(most * 180 / Math.PI).toFixed(0)} deg, ${half} turned more than half a turn)`);
@@ -123,7 +131,7 @@ check((fragments.stats.shed || 0) > 0 && (fragments.stats.parted || 0) > 0, `fal
 // hangs without what held it.
 const damaged = world.buildings.filter((b) => b.health !== undefined && b.health < 1);
 let detached = 0, orphans = 0;
-for (const b of damaged) { const r = structure.analyse(b); detached += r ? r.detached : 0; orphans += r ? r.orphans : 0; }
+for (const b of damaged) { const r = (PW.gridOf && PW.gridOf(world, b) === BG ? ST : structure).analyse(b); detached += r ? r.detached : 0; orphans += r ? r.orphans : 0; }
 check(detached === 0 && orphans === 0, `nothing is left floating (${damaged.length} damaged buildings: ${detached} loose structure cells, ${orphans} loose back-wall or fitting cells)`);
 // The rubble stays: the fallen building lies as debris and rubble on and around its lot.
 const WRECK = [M.DEBRIS, M.RUBBLE, M.LOOSE_STONE, M.RUIN];
@@ -131,14 +139,14 @@ const pile = (b) => countIn(b.body.left - heightOf(b), b.body.right + heightOf(b
 const pileA = pile(A), pileB = pile(B);
 check(pileA > 4000 / (K * K) && pileB > 4000 / (K * K), `the fallen towers lie as rubble and ruins (${pileA} and ${pileB} cells)`);
 // Some of each comes to rest whole: pieces of the building, misplaced, as ruins.
-const ruins = (world.ruins || []).filter((r) => r.from === A.id || r.from === B.id);
+const ruins = ruinsAll().filter((r) => r.from === A.id || r.from === B.id);
 check(mostRuins >= 2, `whole pieces of the fallen towers lie about as ruins (at most ${mostRuins} at once, ${mostRuinCells} cells; ${ruins.length} left after 30 s, the rest cleared by the builders)`);
 // The tipped tower's rubble spreads out to the side it fell.
 const spread = (b, dir) => {
   let far = 0;
   for (let k = 0; k < heightOf(b) * 1.5; k += 1) {
     const x = dir < 0 ? b.body.left - k : b.body.right + k;
-    for (let y = b.ground - sci(120); y < b.ground; y += 1) if (WRECK.includes(id(x, y))) { far = k; break; }
+    for (let y = b.ground - sci(120); y < b.ground; y += 1) if (WRECK.includes(id(x, y)) || WRECK.includes(idB(x, y))) { far = k; break; }
   }
   return far;
 };
@@ -151,14 +159,14 @@ check(spread(B, dirB) > heightOf(B) / 3, `the tipped tower's rubble reaches out 
 pwApp.particles.listeners.chip = chipWas; world.onDamage = damageWas;
 const hurt = others.filter((b) => b.health !== undefined && b.health < 1).length;
 const struckCells = [...struck.values()].reduce((n, v) => n + v, 0);
-check(hurt > 0 || struck.size > 0, `falling debris damages neighbouring buildings (${struck.size} neighbours struck, ${struckCells} hits on them, ${hurt} still damaged; ${fragments.stats.chipped} cells chipped by falling pieces, ${pwApp.particles.stats.chipped} by debris)`);
+check(hurt > 0 || struck.size > 0, `falling debris damages neighbouring buildings (${struck.size} neighbours struck, ${struckCells} hits on them, ${hurt} still damaged; ${FR.stats.chipped} cells chipped by falling pieces, ${pwApp.particles.stats.chipped} by debris)`);
 // (struck by flying debris, a lamp or gate that loses its footing or much of itself topples)
 const toppled = PW.streetProps ? PW.streetProps.stats.toppled : 0;
 // (swept by a falling piece, toppled - or broken off by its debris: the trees' and fittings' cells round
 // it it took - seed 11's re-rolled world at ?scale=2 stood no lamp in its pieces' way, and its debris
 // broke the fittings round it off cell by cell)
 const knocked = Math.max(0, roundA0 - roundA());
-check((fragments.stats.swept || 0) + toppled + knocked > 0 && decoBefore(A) < decoA, `falling debris knocks down trees, lamps and fittings (${fragments.stats.swept || 0} swept, ${toppled} street props toppled, ${knocked} cells of the trees and fittings round it broken off; deco ${decoA} -> ${decoBefore(A)})`);
+check((FR.stats.swept || 0) + (FR !== fragments ? fragments.stats.swept || 0 : 0) + toppled + knocked > 0 && decoBefore(A) < decoA, `falling debris knocks down trees, lamps and fittings (${(FR.stats.swept || 0) + (FR !== fragments ? fragments.stats.swept || 0 : 0)} swept, ${toppled} street props toppled, ${knocked} cells of the trees and fittings round it broken off; deco ${decoA} -> ${decoBefore(A)})`);
 // The cores survive the collapse; a ruined building's cores rise out of the rubble into the open,
 // where troops can reach them.
 check(coresUnder(A) === coresA && coresUnder(B) === coresB, `the cores survive the collapse (${coresUnder(A)}/${coresA}, ${coresUnder(B)}/${coresB} core cells)`);

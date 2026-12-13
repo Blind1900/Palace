@@ -208,6 +208,21 @@
         stats.shattered += 1;
         if (owner && world.onDamage) world.onDamage(owner, 1, x, y);
       }
+      // (THREE LAYERS: the buildings stand behind the street - a wave in its air shatters the glass of
+      // the windows behind it there too, the shards blown out into the street. Its air only: their walls
+      // are no walls to it - read in the street's grid, a building's glass was never broken)
+      const bg = world.backGrid && world.backGrid !== world ? world.backGrid : null;
+      if (bg === null) return;
+      const bmat = bg.mat;
+      for (let y = ay * S; y < ye; y += 1) for (let x = ax * S, i = y * W + x; x < xe; x += 1, i += 1) {
+        if ((bmat[i] & ID_MASK) !== GLASS) continue;
+        const owner = PW.getOwner(bg, x, y);
+        PW.set(bg, x, y, M.AIR);
+        if (particles && (PW.hash2(x, y) & 3) === 0) particles.spawn(x + 0.5, y + 0.5, wx + sc((PW.hash3(x, y, 1) & 63) - 32), wy - SHARD_UP, M.DEBRIS | PW.DEBRIS_KIND.METAL << 6, PW.abgr(170, 210, 230), PW.PARTICLE.LAND | PW.PARTICLE.DAMAGE, 4, owner);
+        stats.shattered += 1;
+        const hurt = bg.onDamage || world.onDamage;
+        if (owner && hurt) hurt(owner, 1, x, y);
+      }
     }
     // (shards thrown SHARD_UP more up; what a gust lifts from as far as LIFT_BELOW under its air cell,
     // thrown LIFT_UP more up - cells, cells/s: over k - and LIFTS_MAX of it a tile a step, at most: its

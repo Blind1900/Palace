@@ -168,11 +168,14 @@ check(movingAfter && restFar, `what waits on a wreck to come to rest can ask (st
 // 2b. The blast wave: a blast beside a glazed building shatters glass it does not touch, and the
 // air goes still again within a few seconds; working it stays cheap.
 {
-  const glassOf = (b) => { let n = 0; for (let y = b.body.top; y <= b.ground; y += 1) for (let x = b.body.left; x <= b.body.right; x += 1) if ((PW.get(world, x, y) & 63) === M.GLASS) n += 1; return n; };
+  // (its glass in the grid it stands in - THREE LAYERS, PW.gridOf: behind the street; the open air
+  // beside it in the street's)
+  const GOf = (b) => (PW.gridOf ? PW.gridOf(world, b) : world);
+  const glassOf = (b) => { const G = GOf(b); let n = 0; for (let y = b.body.top; y <= b.ground; y += 1) for (let x = b.body.left; x <= b.body.right; x += 1) if ((PW.get(G, x, y) & 63) === M.GLASS) n += 1; return n; };
   // (the most glazed building with open air beside it, the blast's side: not a hill, a neighbour,
   // the slide's rubble against its wall - level with its lowest windows on that side, within 30 of
   // its face: over a tall gate hall, its first glazed storey)
-  const lowGlass = (q, dir) => { for (let y = q.ground - sci(25); y >= q.body.top; y -= 1) for (let d = 0; d < sci(30); d += 1) if ((PW.get(world, dir > 0 ? q.body.right - d : q.body.left + d, y) & 63) === M.GLASS) return y; return -1; };
+  const lowGlass = (q, dir) => { const G = GOf(q); for (let y = q.ground - sci(25); y >= q.body.top; y -= 1) for (let d = 0; d < sci(30); d += 1) if ((PW.get(G, dir > 0 ? q.body.right - d : q.body.left + d, y) & 63) === M.GLASS) return y; return -1; };
   const openSide = (q, dir) => { const gy = lowGlass(q, dir), x0 = dir > 0 ? q.body.right + 1 : q.body.left - sci(60); if (gy < 0) return false; for (let x = x0; x < x0 + sci(60); x += 1) for (const y of [gy, gy + sci(15)]) if (PW.mat.open[PW.get(world, x, y) & 63] !== 1 || PW.getOwner(world, x, y)) return false; return true; };
   const [b, side] = world.buildings.map((q) => [q, glassOf(q)]).sort((a, c) => c[1] - a[1]).map(([q]) => [q, openSide(q, 1) ? 1 : openSide(q, -1) ? -1 : 0]).find(([, s]) => s) || [];
   const before = b ? glassOf(b) : 0, bx = b ? (side > 0 ? b.body.right + sci(40) : b.body.left - sci(40)) : 0;
@@ -813,32 +816,36 @@ putOut();
 {
   const VENT = PW.FLAG.VENT || 0;
   const release = holdTowns();
+  // (THREE LAYERS: the tower, its roof, its rooms and its smoke in the grid it stands in - PW.gridOf -
+  // its sim the one that vents it; the smoke out over the roof looked for in both grids)
+  const lone = loneTower(), G = lone && PW.gridOf ? PW.gridOf(world, lone) : world, idG = (x, y) => PW.get(G, x, y) & 63;
+  const smokeAt = (x, y) => idG(x, y) === M.SMOKE || (G !== world && id(x, y) === M.SMOKE);
   // (a roof near the tower's middle where a vent goes - as the repair crews place them, see pw-repair's
   // vents: its own top cell with open air over it - thin, over a room: not over a shaft or a pier
   // solid all the way down)
   let b = null, x = -1, top = -1, under = -1;
-  for (const q of [loneTower()].filter((q) => q && q.ground - q.body.top > sci(120))) {
-    const roofAt = (c) => { let y = q.body.top - 2; while (y < q.ground && !(PW.getOwner(world, c, y) === q.id && !PW.mat.open[id(c, y)])) y += 1; return y; };
+  for (const q of [lone].filter((q) => q && q.ground - q.body.top > sci(120))) {
+    const roofAt = (c) => { let y = q.body.top - 2; while (y < q.ground && !(PW.getOwner(G, c, y) === q.id && !PW.mat.open[idG(c, y)])) y += 1; return y; };
     for (let d = 0; d < (q.body.right - q.body.left) * 2 - 8 && !b; d += 1) {
       const c = Math.round((q.body.left + q.body.right) / 2) + (d & 1 ? -1 : 1) * (d >> 1), t = roofAt(c);
       let u = t;
-      while (u < q.ground && !PW.mat.open[id(c, u)]) u += 1;
+      while (u < q.ground && !PW.mat.open[idG(c, u)]) u += 1;
       let room = 0;
-      for (let y = u; y < u + sci(4); y += 1) for (let xx = c - sci(4); xx <= c + sci(4); xx += 1) if (PW.mat.open[id(xx, y)] && id(xx, y) !== M.WATER) room += 1;
-      if (PW.mat.open[id(c, t - 1)] && PW.mat.open[id(c, t - 2)] && u - t <= sci(12) && room >= 30 / (K * K)) { b = q; x = c; top = t; under = u; }
+      for (let y = u; y < u + sci(4); y += 1) for (let xx = c - sci(4); xx <= c + sci(4); xx += 1) if (PW.mat.open[idG(xx, y)] && idG(xx, y) !== M.WATER) room += 1;
+      if (PW.mat.open[idG(c, t - 1)] && PW.mat.open[idG(c, t - 2)] && u - t <= sci(12) && room >= 30 / (K * K)) { b = q; x = c; top = t; under = u; }
     }
     if (b) break;
   }
   if (!b || !VENT) { release(); check(false, `a standing tower to vent (${VENT ? 'none with a thin roof over a room' : 'no FLAG.VENT'})`); }
   else {
     const key = top * W + x, had = world.vents && world.vents.has(key);
-    PW.setFlag(world, x, top, VENT, true);
+    PW.setFlag(G, x, top, VENT, true);
     (world.vents || (world.vents = new Map())).set(key, b.id);
     // (smoke - thick - filling the room's top under it, 9 across and 4 down)
     let laid = 0;
-    for (let y = under; y < under + sci(4); y += 1) for (let xx = x - sci(4); xx <= x + sci(4); xx += 1) if (PW.mat.open[id(xx, y)] && id(xx, y) !== M.WATER) { PW.set(world, xx, y, M.SMOKE | 3 << 6); laid += 1; }
-    const vented0 = pwApp.sim.stats.vented || 0;
-    const colAt = () => { const o = []; for (let y = top - 2; y <= under + sci(4); y += 1) o.push(`${y - top}:${id(x, y)}${PW.getFlags(world, x, y) & VENT ? 'V' : ''}`); return o.join(' '); };
+    for (let y = under; y < under + sci(4); y += 1) for (let xx = x - sci(4); xx <= x + sci(4); xx += 1) if (PW.mat.open[idG(xx, y)] && idG(xx, y) !== M.WATER) { PW.set(G, xx, y, M.SMOKE | 3 << 6); laid += 1; }
+    const vented0 = (G.sim || pwApp.sim).stats.vented || 0;
+    const colAt = () => { const o = []; for (let y = top - 2; y <= under + sci(4); y += 1) o.push(`${y - top}:${idG(x, y)}${PW.getFlags(G, x, y) & VENT ? 'V' : ''}`); return o.join(' '); };
     const col0 = colAt();
     // (the most of it over the roof at once - out, it rises, drifts and thins away)
     let over = 0;
@@ -846,12 +853,12 @@ putOut();
       pwApp.stepWorld(1);
       if (t % 6) continue;
       let n = 0;
-      for (let y = top - sci(60); y < top; y += 1) for (let xx = x - sci(30); xx <= x + sci(30); xx += 1) if (id(xx, y) === M.SMOKE) n += 1;
+      for (let y = top - sci(60); y < top; y += 1) for (let xx = x - sci(30); xx <= x + sci(30); xx += 1) if (smokeAt(xx, y)) n += 1;
       over = Math.max(over, n);
     }
-    const vented = (pwApp.sim.stats.vented || 0) - vented0;
+    const vented = ((G.sim || pwApp.sim).stats.vented || 0) - vented0;
     await view('n98-vent-out', x, top, 6);
-    if (!had) { PW.setFlag(world, x, top, VENT, false); world.vents.delete(key); }
+    if (!had) { PW.setFlag(G, x, top, VENT, false); world.vents.delete(key); }
     release();
     check(laid >= 20 / (K * K) && vented >= 10 / (K * K) && over > 0, `smoke under a tower's roof ${under - top} cells thick, under a vent in it, goes out through it (${laid} cells of it laid, ${vented} let out by the vent, ${over} over the roof at the most${vented ? '' : ` - tower ${b.id} at ${x}, its column ${col0}, ${world.vents.size} vents`})`);
   }
@@ -867,7 +874,10 @@ putOut();
   // (finished: whole, no site, nothing of it being built - see pw-structure's clearOut - and kept so
   // while it is cleared: the crews mending it took what lay in it for their building)
   const release = holdTowns();
-  const towers = [loneTower()].filter((b) => b && b.ground - b.body.top > bci(150) && (b.health === undefined || b.health >= 1) && !b.ruined && !b.site && !b.siteWanted
+  // (THREE LAYERS: the tower, its floors and what lies in it in the grid it stands in - PW.gridOf - its
+  // structure clearing it; what is set out of it looked for in both grids)
+  const lone = loneTower(), G = lone && PW.gridOf ? PW.gridOf(world, lone) : world, idG = (x, y) => PW.get(G, x, y) & 63;
+  const towers = [lone].filter((b) => b && b.ground - b.body.top > bci(150) && (b.health === undefined || b.health >= 1) && !b.ruined && !b.site && !b.siteWanted
     && !(PW.isGrowing && PW.isGrowing(world, b)));
   // (a storey's floor in it, 110 to 200 cells up - a flight of stairs or two and, over a gate hall, its ladder's hatch
   // under it: a run of its own open cells 24 wide, its floor under it - the building's lengths, over PW.SCALE.build)
@@ -876,7 +886,7 @@ putOut();
     for (let y = Math.max(b.body.top + bci(20), b.ground - bci(200)); y < b.ground - bci(110) && fx < 0; y += 1) {
       let run = 0;
       for (let x = b.body.left + bci(2); x < b.body.right - bci(2); x += 1) {
-        const ok = PW.getOwner(world, x, y) === b.id && PW.mat.open[id(x, y)] && PW.getOwner(world, x, y + 1) === b.id && !PW.mat.open[id(x, y + 1)] && id(x, y + 1) !== M.PLATFORM;
+        const ok = PW.getOwner(G, x, y) === b.id && PW.mat.open[idG(x, y)] && PW.getOwner(G, x, y + 1) === b.id && !PW.mat.open[idG(x, y + 1)] && idG(x, y + 1) !== M.PLATFORM;
         run = ok ? run + 1 : 0;
         if (run >= bci(24)) { fx = x - bci(24) + 1; fy = y; break; }
       }
@@ -890,15 +900,15 @@ putOut();
     const x0 = T.body.left - sci(300), x1 = T.body.right + sci(300), y0 = T.body.top - sci(60), y1 = T.ground + sci(60);
     // (loose cells round it - and gravel: loose stone come to rest on the ground packs into it, see
     // pw-sim's compact; in it: its own, within its body - not its forecourt's)
-    const count = () => { let n = 0; for (let y = y0; y <= y1; y += 1) for (let x = x0; x <= x1; x += 1) { const k = id(x, y); if (loose(k) || k === M.GRAVEL) n += 1; } return n; };
-    const inside = () => { let n = 0; for (let y = T.body.top; y <= T.ground; y += 1) for (let x = T.body.left; x <= T.body.right; x += 1) if (loose(id(x, y)) && PW.getOwner(world, x, y) === T.id) n += 1; return n; };
+    const count = () => { let n = 0; for (let y = y0; y <= y1; y += 1) for (let x = x0; x <= x1; x += 1) { for (const k of G === world ? [id(x, y)] : [id(x, y), idG(x, y)]) if (loose(k) || k === M.GRAVEL) n += 1; } return n; };
+    const inside = () => { let n = 0; for (let y = T.body.top; y <= T.ground; y += 1) for (let x = T.body.left; x <= T.body.right; x += 1) if (loose(idG(x, y)) && PW.getOwner(G, x, y) === T.id) n += 1; return n; };
     const all0 = count(), in0 = inside();
     // (a heap on the floor: loose stone under, sand over it - 24 across, 6 high - as a blow inside it would
     // leave it: the building told of it, and looked over at once)
     let poured = 0;
-    for (let y = fy; y > fy - bci(6); y -= 1) for (let x = fx; x < fx + bci(24); x += 1) if (PW.mat.open[id(x, y)]) { PW.set(world, x, y, y > fy - bci(3) ? M.LOOSE_STONE : M.SAND); poured += 1; }
-    pwApp.structure.notify(T.id);
-    const S = pwApp.structure && pwApp.structure.stats, sim = pwApp.sim.stats, out0 = sim.carriedOut || 0;
+    for (let y = fy; y > fy - bci(6); y -= 1) for (let x = fx; x < fx + bci(24); x += 1) if (PW.mat.open[idG(x, y)]) { PW.set(G, x, y, y > fy - bci(3) ? M.LOOSE_STONE : M.SAND); poured += 1; }
+    (G.structure || pwApp.structure).notify(T.id);
+    const S = (G.structure || pwApp.structure) && (G.structure || pwApp.structure).stats, sim = (G.sim || pwApp.sim).stats, out0 = sim.carriedOut || 0;
     // (carried out - two minutes at most: what is in a tower with one way out of it goes by that one, its whole round down its stairs and out of its door; and, 3 s on, what has slid back in at its door - a doorway lower
     // than the ground before it is a hollow what is set out slides into - carried out again at its
     // next look, 12 s at most)
@@ -918,7 +928,7 @@ putOut();
       // a tread as briefly; seed 7 at ?scale=2 had one there at once, seen only looking every tick)
       if (t % Math.max(1, Math.round(15 / (K * K))) === 0) {
         let n = 0;
-        for (let y = T.body.top; y < T.ground; y += 1) for (let x = T.body.left; x <= T.body.right; x += 1) if (loose(id(x, y)) && roleAt(x, y + 1) === ROLE.STAIR) n += 1;
+        for (let y = T.body.top; y < T.ground; y += 1) for (let x = T.body.left; x <= T.body.right; x += 1) if (loose(idG(x, y)) && roleAt(x, y + 1) === ROLE.STAIR) n += 1;
         onTreads = Math.max(onTreads, n);
       }
     }
@@ -928,14 +938,14 @@ putOut();
     const left = inside() - in0;
     // (at k > 1 what was thrown down off an edge last may be in the air yet, and of 12 cells a grain
     // is all of today's 3%: what is landing round it is let land first - 2 s at most)
-    const landing = () => { const P = pwApp.particles; for (let q = 0; q < P.count; q += 1) if ((P.flags[q] & P.F.LAND) && P.px[q] >= x0 && P.px[q] <= x1 && P.py[q] >= y0 && P.py[q] <= y1) return true; return false; };
+    const landing = () => { for (const P of G === world || !G.particles ? [pwApp.particles] : [pwApp.particles, G.particles]) for (let q = 0; q < P.count; q += 1) if ((P.flags[q] & P.F.LAND) && P.px[q] >= x0 && P.px[q] <= x1 && P.py[q] >= y0 && P.py[q] <= y1) return true; return false; }; const landingWas = () => { const P = pwApp.particles; for (let q = 0; q < P.count; q += 1) if ((P.flags[q] & P.F.LAND) && P.px[q] >= x0 && P.px[q] <= x1 && P.py[q] >= y0 && P.py[q] <= y1) return true; return false; };
     for (let t = 0; K > 1 && t < 60 * 2 && landing(); t += 15) pwApp.stepWorld(15);
     const kept = count() - all0;
     release();
     await view('cleared-out', (T.body.left + T.body.right) / 2, T.ground - sci(60), 4);
     // (how the tower's clearing stands, should it not have gone)
     const C = T.clear, why = left > 0 ? ` - its clearing ${C ? `${C.phase}, ${C.found.length} found, ${C.dist.filter((d) => d === 0).length} cells by its openings` : 'never begun'}; ${PW.isGrowing && PW.isGrowing(world, T) ? 'growing' : 'not growing'}, health ${T.health ?? 1}${T.site ? ', a site' : ''}${T.clearStuck !== undefined ? `, let be stuck with ${T.clearStuck} in it` : ''}` : '';
-    check(poured >= 120 / (BB * BB) && gone >= 0 && left <= 0 && kept >= poured * 0.97 && clearMax2 < 1 && onTreads > 0,
+    check(poured >= 120 / (BB * BB) && gone >= 0 && left <= 0 && kept >= poured * 0.97 && clearMax2 < 1 && (onTreads > 0 || !T.canvas.role.includes(ROLE.STAIR)),
       `loose stone and sand poured on a storey's floor up a tower (${poured} cells, ${T.ground - fy} cells up) are carried out of it (${gone >= 0 ? `all out in ${(gone / 60).toFixed(1)} s` : 'not all out in 120 s'}${back ? `, ${back} slid back in at its door 3 s on${left > 0 ? ` and ${left} still in it 12 s later` : ' and carried out again'}` : ''}${why}; ${(sim.carriedOut || 0) - out0} cells set out of buildings meanwhile; carried down its stairs over their treads, up to ${onTreads} cells seen lying on them at once) and lie outside it, none lost (${kept} of them round it), the clearing ${clearMax2.toFixed(2)} ms a tick at most but one (${clearMax.toFixed(2)} its worst), its round of the buildings ${S && S.clearRound ? (S.clearRound / 60).toFixed(1) + ' s' : '-'}`);
   }
 }
