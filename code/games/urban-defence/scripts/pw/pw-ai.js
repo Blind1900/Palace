@@ -25,6 +25,9 @@
   const SALVO_REACH = PW.sc(2400);     // cells a launcher is sent to lay a salvo at most
   const WAVE = 6;               // gathered units that make a wave
   const HACK_EVERY = [70, 110]; // s between hack attempts
+  const GUARD_EVERY = [20, 35]; // s between looks at its towers' guard posts
+  const GUARD_NEAR = PW.sc(1600);     // cells a trooper is sent to a guard post from at most
+  const GUARD_FIRST = 45;       // s into the match before its first post
   const UPGRADE_EVERY = [30, 55]; // s between looks at which city to raise (N116)
   const UPGRADE_FIRST = 60;     // s into the match before its first look
   // The adaptive mind: how it weighs a field, and how it fights
@@ -269,6 +272,43 @@
       return true;
     }
 
+    // Guard (the user's, 12-13: the computer boards its lifts - one rider a column - climbs to the panel
+    // and guards it): a trooper of its own up the lift of its towers nearest the enemy, to stand by the
+    // panel there against the enemy's hackers - a few posts, more as its army grows. A post left empty -
+    // its guard dead, or taken off it - is filled at a later look. A free act, as raising a city is,
+    // beside the one thing a look: in the chain it would starve as upgrade did (N139).
+    function guard() {
+      if (match.clock < GUARD_FIRST || match.clock < (brain.guardAt || 0)) return false;
+      brain.guardAt = match.clock + between(GUARD_EVERY);
+      const posts = brain.posts || (brain.posts = new Map());
+      for (const [id, u] of posts) if (!u || u.dead || !u.game || u.game.order.type !== 'guard') posts.delete(id);
+      const army = G.unitsOf(match, side).filter((u) => u.kind === 'trooper' && u.game);
+      if (posts.size >= 2 + Math.floor(army.length / 15)) return false;
+      const free = army.filter((u) => (u.game.order.type === 'auto' || u.game.order.type === 'gather') && !u.inside && !u.liftPlan && !u.riding);
+      if (!free.length) return false;
+      const ducts = PW.ducts && PW.ducts.of ? PW.ducts.of(world) : null;
+      if (!ducts || !ducts.list.length) return false;
+      // (its towers with a panel and a live lift, the nearest the enemy first)
+      const foeX = G.frontOf(match, G.other(side), true);
+      const towers = (world.buildings || []).filter((b) => b && !posts.has(b.id) && G.standing(b) && G.ownerOf(b) === side && (b.panels || []).length
+        && (b.type === 'military' || b.type === 'population') && ducts.list.some((d) => d.owner === b.id && d.strength >= 0.5))
+        .sort((p, q) => Math.abs(p.panels[0].x - foeX) - Math.abs(q.panels[0].x - foeX));
+      for (const b of towers) {
+        const p = b.panels[0];
+        let best = null;
+        for (const t of free) { const d = Math.abs(t.x - p.x); if (d <= GUARD_NEAR && (!best || d < best.d)) best = { d, t }; }
+        if (!best) continue;
+        const spot = G.standAt(world, p, b);
+        G.order(match, [best.t], { type: 'guard', x: spot.x, y: spot.y + 1, target: { building: b, x: p.x, y: p.y } });
+        if (PW.troops && PW.troops.rideTo && !best.t.liftPlan) PW.troops.rideTo(world, best.t, b.id, spot.y, spot.x);
+        posts.set(b.id, best.t);
+        brain.guards = (brain.guards || 0) + 1;
+        brain.last = `guard posted in ${b.type} ${b.id}`;
+        return true;
+      }
+      return false;
+    }
+
     // ---- The adaptive mind (the user's, 2026-11-23) ----------------------------------------------------
     // One computer player that is all three - it rushes, builds or fortifies as its situation turns -
     // and takes its own units in hand in a fight. Every POSTURE_EVERY s it sizes the field up: its army
@@ -379,6 +419,7 @@
       // a full war chest never raised a city. Rich, it raises as a free action beside the look;
       // upgrade()'s own 30-55 s cadence still paces the buys.)
       if (G.purse(match, side).hm >= KEEP_HM * 4) upgrade();
+      guard();
       const order = brain.posture === 'fortify' ? [rebuild, defend, bombard, arm, upgrade, hack]
         : brain.posture === 'rush' ? [rebuild, attack, bombard, arm, hack, upgrade, grow]
           // (arming before the next seed: it keeps its own pace - DEPLOY_EVERY - and a side

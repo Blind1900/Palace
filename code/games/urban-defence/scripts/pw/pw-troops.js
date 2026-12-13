@@ -69,6 +69,7 @@
   const ACCEL = sc(400), BRAKE = sc(540), AIR_ACCEL = sc(60);   // cells/s^2
   const RIDE = sc(39);          // the column carries a rider one storey a second (13 rows at the game scale)
   const RIDE_X = sc(30);        // ... and centres him over the shaft as he boards
+  const DOOR_NEAR = sc(24), DOOR_REPLAN = 120;   // cells off a lift's door he walks straight at; ticks between looks for the way there
   const JUMP = sc(73) / Math.sqrt(UNIT);   // cells/s up: a 0.75 m jump (a body's: its height over the unit scale too)
   // (the world's, not the body's - the user's (a), 2026-12-06, so every rise the land and the
   // buildings were made for stays walkable to the smaller man - and a knee-high step more, nimble)
@@ -330,6 +331,18 @@
     stats.rode = (stats.rode || 0) + 1;
     return true;
   }
+  // (a man on his way to ride it, falling in the shaft: the column, live and free, takes him where he is)
+  function catchLift(world, t, d) {
+    if (d.strength < 0.5 || (d.rider && d.rider !== t && !d.rider.dead)) return false;
+    if (Math.floor(t.x) < d.x0 || Math.floor(t.x) > d.x1) return false;
+    const street = (d.emitterY ?? d.yBottom) - 1;
+    if (t.y < d.liftTop - uci(6) || t.y - street > uci(32) || !rideStops(world, d).length) return false;
+    t.riding = d; d.rider = t;
+    t.vy = 0; t.vx = 0; t.fallFrom = t.y;
+    t.inside = d.owner; t.climbing = false; t.crouch = false; t.prone = false;
+    stats.rode = (stats.rode || 0) + 1; stats.caught = (stats.caught || 0) + 1;
+    return true;
+  }
   function leaveLift(t, toStreet) {
     const d = t.riding;
     if (d && d.rider === t) d.rider = null;
@@ -376,9 +389,32 @@
     const cx = (d.x0 + d.x1 + 1) / 2;
     if (plan.phase === 'door') {
       if (t.riding) { plan.phase = 'ride'; return; }
+      const toStop = () => { plan.phase = 'ride'; const stops = rideStops(world, d); t.rideTo = stops.reduce((b2, y) => (Math.abs(y - plan.targetY) < Math.abs(b2 - plan.targetY) ? y : b2), stops[0]); };
+      // (at the shaft's edge, on its street or one of its storeys: he boards there - not first walked to
+      // the shaft's middle, off the storey's floor into the shaft. Fallen into it all the same, the column,
+      // free, catches him: s11's guards came to a military base's lift along its deck, a hundred rows
+      // over its street door, walked on into the shaft and fell its height, every one, 12-13)
+      const edge = Math.floor(t.x) >= d.x0 - 1 && Math.floor(t.x) <= d.x1 + 1;
+      if (edge && boardLift(world, t)) { t.walk = 0; t.route = null; toStop(); return; }
+      if (edge && !t.onGround && catchLift(world, t, d)) { t.walk = 0; t.route = null; toStop(); return; }
+      // (the column another's: he waits at its edge, never walking into the shaft under its rider)
+      if (edge && d.rider && d.rider !== t && !d.rider.dead) { t.walk = 0; t.route = null; return; }
+      // (far from the door: the way there found over the land, as any walk goes - its route followed,
+      // looked for again now and then while it has none. Walked at in a beeline from wherever he was
+      // sent, a man stuck at the first wall or ledge between: the playtest's 0 rides, 12-13)
+      if (Math.abs(t.x - cx) > DOOR_NEAR) {
+        const tick = world.tick || 0;
+        if (!t.route && tick - (plan.routedAt ?? -Infinity) >= DOOR_REPLAN) {
+          plan.routedAt = tick;
+          goTo(world, t, Math.round(cx), (d.emitterY ?? d.yBottom) - 1);
+        }
+        if (!t.route) t.walk = Math.sign(cx - t.x);   // (no way found: on toward it, as before)
+        return;
+      }
+      t.route = null;
       if (Math.abs(t.x - cx) > 1.5) { t.walk = Math.sign(cx - t.x); return; }
       t.walk = 0;
-      if (boardLift(world, t)) { plan.phase = 'ride'; const stops = rideStops(world, d); t.rideTo = stops.reduce((b2, y) => (Math.abs(y - plan.targetY) < Math.abs(b2 - plan.targetY) ? y : b2), stops[0]); }
+      if (boardLift(world, t)) toStop();
       return;   // (claimed by another: he waits at the door)
     }
     if (plan.phase === 'ride') {
