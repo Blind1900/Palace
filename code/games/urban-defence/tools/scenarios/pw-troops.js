@@ -723,6 +723,30 @@ const fresh = () => { world.troops = []; world.grenades = []; };
     check(ms < 0.5 && drawMs < 2, `twenty troopers cost little: ${ms.toFixed(3)} ms a tick, ${drawMs.toFixed(2)} ms to draw`);
   }
 }
+// 8. Up a tower whose shaft's top rows are not yet raised (unowned, no back layer - a tower mid-repair):
+// the rider the column carries arrives on his storey inside it - never let out of the building mid-ride
+// to walk off his storey over the street's air and fall (s11, WGM's trace, 12-13).
+{
+  const F = PW.ducts && PW.ducts.of ? PW.ducts.of(world) : null;
+  const B = F && (world.buildings || []).find((b) => b && !b.ruined && b.type === 'population' && b.floors && b.floors.length > 2 && F.list.some((d) => d.owner === b.id && d.strength > 0.5));
+  if (!B) checks.push('INFO no tower with a live column to ride');
+  else {
+    fresh();
+    const d = F.list.find((q) => q.owner === B.id), G = PW.gridOf ? PW.gridOf(world, B) : world;
+    const top = B.floors.map((f) => f.y - 1).filter((y) => y > d.liftTop).sort((p, q) => p - q)[0];
+    const kept = [];
+    for (let y = d.liftTop; y <= top - 2; y += 1) for (let x = d.x0; x <= d.x1; x += 1) { kept.push([x, y, PW.getOwner(G, x, y), PW.getLayer(G, 'back', x, y)]); PW.setOwner(G, x, y, 0); PW.setLayer(G, 'back', x, y, 0); }
+    const side = B.faction || B.side;
+    const t = U.create(world, { x: (d.x0 + d.x1 + 1) / 2, y: d.emitterY - 1, side: side === 'left' || side === 'right' ? side : 'left', facing: 1 });
+    U.rideTo(world, t, B.id, top, d.x1 + sci(6));
+    let rode = false, letOut = false;
+    for (let k = 0; k < 60 * 20 && !t.dead; k += 1) { U.step(world, DT); if (t.riding) { rode = true; if (!t.inside) letOut = true; } }
+    check(rode && !t.dead && !letOut && Math.abs(t.y - top) <= 2 && t.inside === B.id,
+      `a rider up a tower whose shaft's top rows are not yet raised arrives on his storey inside it (rode ${rode}; ${t.dead ? 'dead' : 'alive'} at ${t.x.toFixed(1)},${t.y.toFixed(1)} - the stop ${top}; inside ${t.inside}; let out mid-ride ${letOut})`);
+    for (const [x, y, o, bk] of kept) { PW.setOwner(G, x, y, o); PW.setLayer(G, 'back', x, y, bk); }
+    fresh();
+  }
+}
 fresh();
 pwApp.setPaused(false);
 return { checks, shots: shots.length };

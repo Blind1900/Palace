@@ -259,8 +259,11 @@
   function stepOut(world, g, t) {
     const b = (world.buildings || [])[t.inside - 1];
     const x = Math.floor(t.x), y = t.y - (heightOf(t) >> 1);
+    // (none of the building where he is - but not while its column carries him: a tower mid-repair, its
+    // shaft's top rows not yet raised, let a rider out of it mid-ride, and he walked off his storey in the
+    // street's grid, over air, and fell to his death - s11, WGM's trace. Off the column, the rule holds)
     if (!b || b.id !== t.inside || b.ruined || !(g.held && g.held.has(b.id))
-      || (PW.getOwner(g, x, y) === 0 && !PW.getLayer(g, 'back', x, y))) { t.inside = 0; t.onGround = false; stats.steppedOut += 1; }
+      || (!t.riding && PW.getOwner(g, x, y) === 0 && !PW.getLayer(g, 'back', x, y))) { t.inside = 0; t.onGround = false; stats.steppedOut += 1; }
   }
   function dodgeFall(world, t) {
     const zones = world.fallZones;
