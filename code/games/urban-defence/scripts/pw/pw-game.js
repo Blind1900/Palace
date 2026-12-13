@@ -1169,11 +1169,29 @@
       }
     }
     for (let i = 0; i < adj.length; i += 1) for (const j of adj[i]) adj[j].push(i);   // both ways
+    // The labyrinth's ladderways join their rim and foot spots (a climb, not a walk - the
+    // cell-walk validation rightly refuses the wall, the ladder is the way up it).
+    if (lab && lab.ladders) {
+      for (const ld of lab.ladders) {
+        const c0 = Math.round((ld.x - bx0) / G2);
+        let footSpot = -1, topSpot = -1;
+        for (let dc = -2; dc <= 2; dc += 1) {
+          const cc = c0 + dc;
+          if (cc < 0 || cc >= nCols) continue;
+          for (let k = 0; k < cols[cc].length; k += 1) {
+            const y = cols[cc][k], i = off[cc] + k;
+            if (footSpot < 0 && Math.abs(y - (ld.foot - 1)) <= Li(10)) footSpot = i;
+            if (topSpot < 0 && Math.abs(y - (ld.top - 1)) <= Li(10)) topSpot = i;
+          }
+        }
+        if (footSpot >= 0 && topSpot >= 0 && footSpot !== topSpot) { adj[footSpot].push(topSpot); adj[topSpot].push(footSpot); }
+      }
+    }
     const kindOf = new Uint8Array(off[nCols]);
     for (let c = 0; c < nCols; c += 1) for (let k = 0; k < kinds[c].length; k += 1) kindOf[off[c] + k] = kinds[c][k];
     return (match.maze = { ok: true, x0: MM.x - MM.half, x1: MM.x + MM.half, bx0, G2, nCols, cols, off, adj, kindOf, n: off[nCols] });
   }
-  function mazeRoute(match, fromX, toX, fromY) {
+  function mazeRoute(match, fromX, toX, fromY, toY) {
     const world = match.world;
     const g = mazeGraph(match);
     if (!g.ok || !g.n) return null;
@@ -1191,7 +1209,7 @@
       }
       return -1;
     };
-    const a = spotNear(fromX, fromY), b = spotNear(toX);
+    const a = spotNear(fromX, fromY), b = spotNear(toX, toY);
     if (a < 0 || b < 0 || a === b) return null;
     const colOf = (i) => { let lo = 0, hi = nCols - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (off[mid] <= i) lo = mid; else hi = mid - 1; } return lo; };
     // Dial's buckets: a step onto a tunnel floor costs 1, onto the open ground 2 - the routes

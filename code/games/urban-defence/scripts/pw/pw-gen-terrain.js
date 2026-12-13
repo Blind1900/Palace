@@ -1933,25 +1933,45 @@
     const ramps = [];
     const adits = [];
     if (t2) {
+      // THE SWITCHBACK (12-13, third cut): a ramp meeting a gallery MID-SPAN leaves a
+      // bore-height step at both junctions - it exits through the lower one's roof and
+      // enters through the upper one's floor; no fill shape walks both ways. So the maze
+      // is a POLYLINE: legs alternating between two heights, every ramp joining at a leg's
+      // END (floors continuous by construction), both outer ends at the LOW height with
+      // adits out the flank under the crest bar. Winding, blind-stubbed, one true way.
       const ROAD_CLEAR = 96;   // pw-road-tunnels' CLEAR: the open rows over the road
       const crownA = t2.floorAt(t2.a) - ROAD_CLEAR, crownB = t2.floorAt(t2.b) - ROAD_CLEAR;
-      let floor = Math.min(crownA, crownB) - Li(30);
-      for (let lvl = 0; lvl < 2; lvl += 1) {
-        let ax = -1, bx = -1;
-        for (let x = mx0; x <= mx1; x += 4) {
-          if (surf[x] <= floor - Li(100)) { if (ax < 0) ax = x; bx = x; }
-        }
-        const g = ax >= 0 ? gallery(ax + Li(20), bx - Li(20), floor) : null;
-        if (g) {
-          levels.push(g);
-          // adits out BOTH ends: the climb rises faster than the buried crown does, so it never
-          // meets the bore - it breaks the flank over the road's line
-          for (const dir of [-1, 1]) {
-            const e = climb(dir < 0 ? g.x0 + Li(20) : g.x1 - Li(20), g.floor, null, dir);
-            if (e && e.out) adits.push({ mouth: e.x, dir, level: lvl });
+      const fLow = Math.min(crownA, crownB) - Li(30), fHigh = fLow - Li(170);
+      let ax = -1, bx = -1;
+      for (let x = mx0; x <= mx1; x += 4) {
+        if (surf[x] <= fLow - Li(100)) { if (ax < 0) ax = x; bx = x; }
+      }
+      const rampDX = Math.ceil((fLow - fHigh) / RISE) * RUN;
+      const legsN = 5;
+      const legW = ax >= 0 ? Math.floor((bx - ax - Li(40) - (legsN - 1) * rampDX) / legsN) : 0;
+      if (legW >= Li(80)) {
+        let cx2 = ax + Li(20);
+        for (let leg = 0; leg < legsN; leg += 1) {
+          const f = leg % 2 ? fHigh : fLow;
+          const g = gallery(cx2, cx2 + legW, f);
+          if (g) levels.push(g);
+          if (leg < legsN - 1) {
+            // the bend: the climb always rises FROM the low end - eastward when this leg is
+            // the low one, westward from the next low leg's start when this one is high
+            if (f === fLow) climb(cx2 + legW, fLow, fHigh, 1);
+            else climb(cx2 + legW + rampDX, fLow, fHigh, -1);
+            ramps.push({ from: cx2 + legW, dir: 1, x1: cx2 + legW + rampDX });
           }
+          cx2 += legW + rampDX;
         }
-        floor -= Li(170);
+        // adits from the polyline's two low ends, out the flank under the crest bar
+        if (levels.length) {
+          const first = levels[0], lastLow = levels[levels.length - 1];
+          const eW = climb(first.x0 + Li(10), first.floor, null, -1);
+          if (eW && eW.out) adits.push({ mouth: eW.x, dir: -1, level: 0 });
+          const eE = climb(lastLow.x1 - Li(10), lastLow.floor, null, 1);
+          if (eE && eE.out) adits.push({ mouth: eE.x, dir: 1, level: 0 });
+        }
       }
     } else {
       // The deep fallback: a half under each foot, joined mid-mountain, adits out the feet.
@@ -1978,8 +1998,9 @@
       const aR = climb(mx1 - Li(80), yR, null, 1);
       if (aR && aR.out) adits.push({ mouth: aR.x, dir: 1 });
     }
-    // Ramps: the lower gallery climbs to the one over it at a few spread points, directions mixed.
-    for (let i = 1; i < levels.length; i += 1) {
+    // Ramps between stacked galleries - the DEEP FALLBACK's only (the switchback's bends are
+    // its own ramps, end-joined; a mid-span ramp cuts whichever floor it crosses).
+    for (let i = 1; !t2 && i < levels.length; i += 1) {
       const lo = levels[i - 1].floor > levels[i].floor ? levels[i - 1] : levels[i];
       const hi = lo === levels[i] ? levels[i - 1] : levels[i];
       const n = i === 1 ? 3 : 2;
@@ -1990,7 +2011,32 @@
         const x = Math.round(rx0 + Math.max(0.05, Math.min(0.95, t)) * (rx1 - rx0));
         const dir = rng.int(0, 1) ? 1 : -1;
         const end = climb(x, lo.floor, hi.floor, dir);
-        if (end) ramps.push({ from: x, dir, x1: end.x });
+        if (end) {
+          ramps.push({ from: x, dir, x1: end.x });
+          // The junction LANDING: where the climb's cut runs on below the higher gallery's own
+          // floor inside its span, the trough is filled back to the floor line - without it the
+          // junction cut the gallery into islands behind 17-row steps no walker takes (12-13).
+          // The depth cap leaves the ramp's own throat open; only the shallow merged trough fills.
+          // (a merged column reads air at floor+1 - the throat below rock there reads d=0 and is
+          // left be; the cap only guards a genuine shaft. The landing is GRADED along the
+          // climb's own direction - a flat fill walled the arriving ramp off behind a 21-row
+          // side, 12-13: the line starts at the trough's floor where the merge begins and
+          // rises at the ramp's grade to the gallery's own floor.)
+          const jx0 = Math.max(hi.x0, Math.min(x, end.x)), jx1 = Math.min(hi.x1, Math.max(x, end.x));
+          let line = null;
+          for (let s2 = 0; s2 <= jx1 - jx0; s2 += 1) {
+            const xx = dir > 0 ? jx0 + s2 : jx1 - s2;
+            let d = 0;
+            while (d < Li(44) && (PW.get(world, xx, hi.floor + 1 + d) & PW.ID_MASK) === M.AIR) d += 1;
+            if (d === 0 || d >= Li(44)) { line = null; continue; }
+            const trough = hi.floor + d;
+            line = line === null ? trough : Math.max(hi.floor, Math.min(trough, line - RISE / RUN));
+            for (let y = Math.round(line) + 1; y <= trough; y += 1) {
+              PW.set(world, xx, y, M.STONE, { quiet: true });
+              PW.setFlag(world, xx, y, PW.FLAG.TUNNEL, false);
+            }
+          }
+        }
       }
     }
     // Blind turns: short climbs off random galleries that die in the rock.
@@ -2000,7 +2046,36 @@
       const x = Math.round(g.x0 + rng.range(0.1, 0.9) * (g.x1 - g.x0));
       if (climb(x, g.floor, g.floor - Li(170), rng.int(0, 1) ? 1 : -1, rng.int(3, 8))) stubs += 1;
     }
-    return (layout.labyrinth = { net: net.id, road, galleries, ramps, adits, stubs });
+    // Miners' LADDERWAYS (the 12-02 plan's own word: 'trooper-sized, ladders'): where the road
+    // runs in its open cut, the flank over it is an island - the maze's west approach ended on
+    // a 113-row overlook of the trench. At each cut-to-bore transition a ladder joins the rim
+    // to the trench floor: troops climb it, hulls cannot (N104 by nature).
+    const ladders = [];
+    if (t2) {
+      for (const end of ['a', 'b']) {
+        const dirIn = end === 'a' ? 1 : -1, px = end === 'a' ? t2.a : t2.b;
+        let last = null;
+        for (let x = px; x >= t2.a && x <= t2.b; x += dirIn) {
+          if (Math.abs(world.groundTop[x] - t2.floorAt(x)) <= Li(10)) last = x;
+          else if (last !== null && Math.abs(x - last) > Li(20)) break;
+        }
+        if (last === null) continue;
+        const floorL = t2.floorAt(last);
+        let benchTop = null;
+        for (let k = 1; k <= Li(16); k += 1) {
+          const g2 = world.groundTop[Math.max(8, Math.min(world.width - 9, last + dirIn * k))];
+          if (g2 < floorL - Li(30)) { benchTop = g2; break; }
+        }
+        if (benchTop === null) continue;   // no wall worth a ladder
+        for (let y = Math.max(8, benchTop); y <= floorL - 1; y += 1) {
+          const id = PW.get(world, last, y) & PW.ID_MASK;
+          if (id !== M.AIR && PW.mat.phase[id] > PW.PHASE.GAS) PW.set(world, last, y, M.AIR, { quiet: true });
+          PW.setFlag(world, last, y, PW.FLAG.LADDER, true);
+        }
+        ladders.push({ x: last, top: benchTop, foot: floorL });
+      }
+    }
+    return (layout.labyrinth = { net: net.id, road, galleries, ramps, adits, stubs, ladders });
   }
 
   PW.generateTerrain = generateTerrain;

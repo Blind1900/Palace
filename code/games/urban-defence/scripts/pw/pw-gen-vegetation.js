@@ -1820,6 +1820,13 @@
     const KS = SK(), Lv = (n) => n / KS;
     const Lvi = (n) => (KS === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / KS)));
     const blocked = blockedColumns(world, Lvi(24));
+    // (the labyrinth's mouths: a tree planted straddling an adit's opening left foot columns
+    // over the hole - 12 floating dead-tree columns on seed 11's tree line, 12-13)
+    if (layout.labyrinth && layout.labyrinth.adits) {
+      for (const a of layout.labyrinth.adits) {
+        for (let x = Math.max(0, Math.round(a.mouth) - Lvi(40)); x <= Math.min(W - 1, Math.round(a.mouth) + Lvi(40)); x += 1) blocked[x] = 1;
+      }
+    }
     const clearOf = (x, half) => {
       for (let k = Math.round(x - half); k <= x + half; k += Lvi(3)) if (k < 0 || k >= W || blocked[k]) return false;
       return true;

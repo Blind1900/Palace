@@ -33,8 +33,8 @@ if (m && PW.game.mazeRoute) {
   if (g.ok && g.n) {
     for (const gal of lab.galleries) {
       const midX = Math.round((gal.x0 + gal.x1) / 2);
-      const r = PW.game.mazeRoute(m, from, midX);
-      const reached = r && r.length && Math.abs(r[r.length - 1].x - midX) < Li(120);
+      const r = PW.game.mazeRoute(m, from, midX, undefined, gal.floor - 2);
+      const reached = r && r.length && Math.abs(r[r.length - 1].x - midX) < Li(120) && Math.abs(r[r.length - 1].y - gal.floor) < Li(40);
       checks.push((reached ? 'PASS' : 'FAIL') + ' gallery ' + gal.x0 + '..' + gal.x1 + '@' + gal.floor + ' joined to the way' + (reached ? '' : ' (route ' + (r ? 'ends at ' + r[r.length - 1].x : 'NONE') + ')'));
     }
   }

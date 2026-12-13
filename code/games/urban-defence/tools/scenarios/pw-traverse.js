@@ -38,8 +38,11 @@ function walk(kind, x0, x1) {
     let best = null;
     for (let k = 0; k <= Math.ceil(K.climb) + K.drop && best === null; k += 1) {
       for (const f of [fy - k, fy + k]) {
-        // (the walk keeps to the land's face - never down a mine's shaft or a drift open to the sky)
-        if (best !== null || f - fy > K.drop || fy - f > K.climb || f > world.groundTop[nx] + 8) continue;
+        // (the walk keeps to the land's face - never down a mine's shaft or a drift open to the
+        // sky. A ROAD's own bore is the land's way though, N104: anyone drives or walks it -
+        // the labyrinth's road through the centre massif is on every world now, 12-13)
+        if (best !== null || f - fy > K.drop || fy - f > K.climb) continue;
+        if (f > world.groundTop[nx] + 8 && !(PW.roadWay && (PW.roadWay(world, nx, f) || PW.roadWay(world, nx, f - 1)))) continue;
         if (solid(nx, f) && !solid(nx, f - 1)) best = f;
       }
     }
@@ -69,7 +72,12 @@ function walk(kind, x0, x1) {
       // owned cell at the face, but the face lies inside the building's works - the user's C2
       // garrisons hold their rocks by design, so the walk reads it as the building's)
       const inWorks = (world.buildings || []).some((b2) => b2 && b2.works && nx >= b2.works[0] - 8 && nx <= b2.works[1] + 8);
-      stops.push({ x: nx, y: fy, why: owner > 0 && owner < 50000 ? `${why} (building ${owner})` : inWorks ? `${why} (building works)` : tree ? `${why} (tree)` : town ? `${why} (town)` : why });
+      // (the labyrinth's openings are the DESIGN's: an adit mouth is a man's way IN (the walk
+      // itself keeps to the face), and a hull's way past the massif is the road through it -
+      // N104. A stop within reach of a mouth or a ladderway is the labyrinth's, not the land's.)
+      const lab2 = layout.labyrinth;
+      const atMouth = lab2 && ((lab2.adits || []).some((a2) => Math.abs(nx - a2.mouth) <= 30) || (lab2.ladders || []).some((l2) => Math.abs(nx - l2.x) <= 30));
+      stops.push({ x: nx, y: fy, why: owner > 0 && owner < 50000 ? `${why} (building ${owner})` : inWorks ? `${why} (building works)` : atMouth ? `${why} (labyrinth mouth)` : tree ? `${why} (tree)` : town ? `${why} (town)` : why });
       // on past it: the next column with open surface ground
       let k = nx + 4;
       while (k < x1 && (wet(k, world.groundTop[k] - 1) || wet(k, world.groundTop[k]))) k += 4;
@@ -84,7 +92,7 @@ const sites = layout.sites || [];
 const xA = Math.round(sites[0] ? (sites[0].x0 + sites[0].x1) / 2 : 400), xB = Math.round(sites.length ? (sites[sites.length - 1].x0 + sites[sites.length - 1].x1) / 2 : W - 400);
 for (const kind of ['trooper', 'tank']) {
   const stops = walk(kind, xA, xB);
-  const land = stops.filter((s) => !s.why.startsWith('water') && !/building|tree|town/.test(s.why));
+  const land = stops.filter((s) => !s.why.startsWith('water') && !/building|tree|town|labyrinth/.test(s.why));
   const hist = {};
   for (const s of stops) { const k = s.why.replace(/ \d+ rows/, '').replace(/ \(building \d+\)/, ' (building)'); hist[k] = (hist[k] || 0) + 1; }
   const townStops = stops.filter((s) => /town/.test(s.why));
