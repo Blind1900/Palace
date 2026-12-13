@@ -1176,7 +1176,7 @@
           if ((ground - y) % 4 === 0) for (let x = lx - 1; x <= lx + 2; x += 1) K.back(c, X(x), y, tone(P.ornament, 0.8));
         }
         (c.ladders = c.ladders || []).push({ x0: Math.min(X(lx - 1), X(lx + 2)), x1: Math.max(X(lx - 1), X(lx + 2)), y0: cabFloor - 2, y1: ground - 1 });
-      } else K.spine(c, style, X(lx), cabFloor, ground, 6);   // (the militarised tower's elevator)
+      } else K.spine(c, style, X(lx), cabFloor, ground, 6, { pin: true });   // (the militarised tower's elevator - pinned IN the tower, the user's 12-12)
       // the cab: a floor (a hatch over the ladder), armoured walls with a glazed slit all round, a roof
       for (let lx2 = -4; lx2 < w + 4; lx2 += 1) for (let row = 0; row < S.SLAB; row += 1) {
         const hatch = lx2 >= lx - 3 && lx2 <= lx + 4;
@@ -1466,7 +1466,7 @@
       const c0 = Math.round((sx0 + sx1) / 2 - WATCH.cabW / 2), c1 = c0 + WATCH.cabW - 1;
       for (let lx2 = c0; lx2 <= c1; lx2 += 1) for (let t = 0; t < S.SLAB + 2; t += 1) K.solid(c, X(lx2), cabFloor + t, Math.abs(lx2 - lx) <= 3 ? M.PLATFORM : M.CONCRETE, tone([110, 108, 104], t === 0 ? 1.1 : t === S.SLAB + 1 ? 0.75 : 0.95), ROLE.SLAB);
       if (!PW.BACK_GRID) c.stairs.push({ storey: 0, dir: facing, from: X(lx), to: X(lx), floorRow: ground, upperRow: cabFloor, ladder: true });
-      else K.spine(c, style, X(Math.round((sx0 + sx1) / 2)), cabFloor, ground, Math.max(5, Math.floor((sx1 - sx0) / 2) - S.WALL - 2));   // (the mast's elevator, narrow to its shaft)
+      else K.spine(c, style, X(Math.round((sx0 + sx1) / 2)), cabFloor, ground, Math.max(5, Math.floor((sx1 - sx0) / 2) - S.WALL - 2), { pin: true });   // (the mast's elevator, narrow to its shaft - pinned IN the tower, the user's 12-12: recentred on the hall's core it carved the hall open)
       for (let y = cabTop; y < cabFloor; y += 1) {
         const up = cabFloor - 1 - y;
         for (let lx2 = c0; lx2 <= c1; lx2 += 1) {

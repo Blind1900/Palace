@@ -815,7 +815,15 @@
       const eg = PW.gridOf ? PW.gridOf(world, rec) : world;
       if (eg !== world) {
         for (let y = y0; y <= y1; y += 1) for (let x = x0; x <= x1; x += 1) {
-          if (PW.getOwner(eg, x, y) !== lot.owner) continue;
+          // (the lot's own cells - and, in ITS grid, the stamp's UNOWNED dress too: a mast's
+          // scenery solids carry no owner, the erase skipped them, the new canvas left them in
+          // its air, and clearOut lifted them as an owner-0 falling piece that killed the
+          // side's own deploys on the pad at match start - 12-12. The back grid holds nothing
+          // but the stamp in this box, so an unowned solid here is the old stamp's by
+          // construction; the middle pass below keeps its owner rule, terrain is the world's.)
+          const own = PW.getOwner(eg, x, y) === lot.owner;
+          const strayDress = !own && !PW.getOwner(eg, x, y) && PW.mat.phase[PW.get(eg, x, y) & 63] > PW.PHASE.GAS && !PW.mat.terrain[PW.get(eg, x, y) & 63];
+          if (!own && !strayDress) continue;
           PW.set(eg, x, y, M.AIR, Q);
           PW.setLayer(eg, 'paint', x, y, 0); PW.setLayer(eg, 'back', x, y, 0); PW.setLayer(eg, 'deco', x, y, 0);
           PW.setOwner(eg, x, y, 0);

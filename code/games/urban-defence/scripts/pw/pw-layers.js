@@ -61,6 +61,12 @@
     back.activeList = [];
     // module state of its own tenants: shadowed, so nothing shares the world's by accident
     back.structure = back.stability = back.heatSystem = back.fragments = undefined;
+    // THE BACK GRID HAS NO UNITS (the user's three layers: exteriors only, nobody enters a
+    // building) - the street's troops, mechs, tanks and jets are the WORLD'S, and the prototype
+    // chain was handing them to the back's tenants: a back tower's falling piece struck the man
+    // WALKING IN FRONT of it through the layer (fragments' glance - 100 hp in one blow at the
+    // hangar door, 12-12). Shadowed empty, a back tenant that asks finds nobody there.
+    back.troops = []; back.mechs = []; back.tanks = []; back.jets = [];
     // its own particles (PS's debris 50/50: debrisTo sends half a broken building's pieces here,
     // resting on the back's solids or the middle's ground), its own heat (PS's fire on the back
     // grid; the smoke goes to the world's, FRONT), and its own falling pieces (PS's back-grid

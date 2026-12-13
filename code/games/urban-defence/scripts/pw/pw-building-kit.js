@@ -769,14 +769,19 @@
   // its foot and the roof VENT over its head. The same cyan emitter and call-light language in every
   // style (the mockup's rule: the shaft changes with the style, the cues never do). Drawn only when
   // the three-layers flag is on; the canvas records c.spine for the stamp and the ducts.
-  function spine(c, style, cx, yTop, ground, hw) {
+  function spine(c, style, cx, yTop, ground, hw, opts) {
     const P = STYLES[style];
     // The lift stands RIGHT OVER the building's MAIN CORE (the user, 12-12): with exactly one
     // vaulted core on the canvas by now, the shaft centres on it and the emitter sits on its
     // lid. More cores than one is the one-core batch's business - the caller's cx stands and
     // the pw-spine-core suite flags the building.
+    // (pinned - opts.pin - for a WATCH TOWER'S mast: the user's same 12-12 ruling puts THAT lift
+    // IN THE TOWER, and the compound's main core lies under the HALL - recentred onto it, the
+    // mast's carve cut a cab-height slot down through the hall's roof band at the core's x, and
+    // EVERY military base shed that block as a falling piece at match start, killing its own
+    // deploys on the pad)
     const mains = (c.cores || []).filter((k) => k.vault);
-    const main = mains.length === 1 ? mains[0] : null;
+    const main = !(opts && opts.pin) && mains.length === 1 ? mains[0] : null;
     if (main) cx = main.x;
     const HW = hw || 12;                            // half-width of the interior, drawn cells (narrow for a mast)
     const x0 = cx - HW, x1 = cx + HW - 1;
