@@ -37,6 +37,8 @@
   const WAVE_RUSH = 4;          // a rushing wave
   const REACH = PW.sc(420);            // cells round a unit of its own an enemy is in the fight
   const RETREAT = 0.3;          // the share of its armour under which a unit falls back
+  const FOCUS_LOOK = 8;         // s a man in hand may stand not firing before he is let go to his own way
+  const SKIP_FOR = 20;          // s the target he could not reach is not given him again
   // (its first launcher early: N114's artillery is placed on its bases, a work of the defence)
   const MIX = ['trooper', 'trooper', 'launcher', 'trooper', 'tank', 'trooper', 'trooper', 'trooper', 'tank', 'dome', 'trooper', 'mech', 'jet', 'patriot'];
 
@@ -367,9 +369,19 @@
         // not stomp it. Under the flip's hotter wars the old hack/manual-only skip let the
         // focus re-aim a player's attack and retreat a player's move - 12-12.)
         if (o !== 'auto' && o !== 'gather') continue;
-        const near = enemies.filter((e) => Math.abs(e.x - u.x) < REACH && Math.abs(e.y - u.y) < PW.sc(220));
-        if (!near.length) continue;
         const g = u.game;
+        // (a man in hand getting nowhere - not firing, not moved since its last focus: its target out of
+        // his reach, across a pit or up a plate, his way to it not found. Let go to his own way - the
+        // match's advance - a while, that target not taken again till then. Re-focused on it every few
+        // seconds, he stood there for minutes, held off advance by the hand: s11's town belt, 16 of 24
+        // stuck men 'auto, no goal, no route, not walking' by WGM's analyzer, 12-13)
+        if (u.kind === 'trooper' && g.focus && !u.foeInSight && g.focusX !== undefined && Math.abs(u.x - g.focusX) < PW.sc(8) && match.clock - (g.focusAt || 0) >= FOCUS_LOOK) {
+          g.skip = g.focus; g.skipUntil = match.clock + SKIP_FOR; g.focus = null; g.handUntil = 0; g.focusX = undefined;
+          brain.letGo = (brain.letGo || 0) + 1;
+          continue;
+        }
+        const near = enemies.filter((e) => Math.abs(e.x - u.x) < REACH && Math.abs(e.y - u.y) < PW.sc(220) && !(e === g.skip && match.clock < (g.skipUntil || 0)));
+        if (!near.length) continue;
         // (badly hurt: back to the rally, with the next wave after)
         if (hpShare(u) < RETREAT && u.kind !== 'trooper' || hpShare(u) < RETREAT * 0.8) {
           if (!g.fallback) { g.fallback = true; G.order(match, [u], { type: 'move', x: rally() }); u.game.order = { type: 'gather' }; g.handUntil = match.clock + 20; acted += 1; brain.retreats = (brain.retreats || 0) + 1; }
@@ -399,6 +411,7 @@
         if (g.focus !== weakest || match.clock >= (g.handUntil || 0)) {
           G.order(match, [u], { type: 'attack', x: Math.round(weakest.x), target: weakest });
           u.game.order = { type: o === 'gather' ? 'gather' : 'auto' };
+          if (g.focus !== weakest || g.focusX === undefined || Math.abs(u.x - g.focusX) >= PW.sc(8)) { g.focusX = u.x; g.focusAt = match.clock; }
           g.focus = weakest; g.handUntil = match.clock + 4; acted += 1;
         }
       }
