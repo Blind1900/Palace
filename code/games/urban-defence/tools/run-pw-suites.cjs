@@ -42,7 +42,8 @@ const SUITES = [
   { name: 'pw-layers-hack', params: 'det=1&flags=BACK_GRID:1' },   // three layers (WGM): the hacker rides the column to the top-storey panel (standAt in the building's grid)
   { name: 'pw-spine-core', params: 'det=1&flags=BACK_GRID:1' },   // the user's 12-12: every lift stands over its building's MAIN CORE, emitter on the lid; what cannot comply yet is flagged with its reason
   { name: 'pw-no-stairs', params: 'det=1&flags=BACK_GRID:1' },   // the user's 12-12 belt: no stair records, no ladder records, not one LADDER cell in any building body
-  { name: 'pw-plates-connect', params: 'det=1&flags=BACK_GRID:1' },   // the user's 12-12: a town's plates connect - every plate edge walkable from the streets
+  { name: 'pw-plates-connect', params: 'det=1&flags=BACK_GRID:1' },
+  { name: 'pw-growth-churn', params: 'det=1&flags=BACK_GRID:1' },   // the growth engine (12-13, item 13): a placed lot never moves, no re-seat take-ups, towns still grow   // the user's 12-12: a town's plates connect - every plate edge walkable from the streets
   { name: 'pw-conduit-ends', params: 'det=1' },   // the user's 12-12 item 1: no conduit end dangles in open air - every end meets a node, a bed, its ground or another conduit
   { name: 'pw-layer-rules', params: 'det=1&flags=BACK_GRID:1' },   // the user's 12-12 layer rules per type: defences front, military/pop/farmhouse back, crops middle
   // (pw-collapse studies the wreck itself: its beds stay where they were - N87's re-founding

@@ -18,6 +18,11 @@
 (() => {
   const PW = window.PW;
   if (PW.BACK_GRID === undefined) PW.BACK_GRID = true;
+  // THE GROWTH ENGINE (item 13, the user's 12-13 priority): towns grow without churning their
+  // ground - a placed lot never moves, level-ups regrow the building in place on its plate. ON
+  // with the layers (the user's ruling: build and test with the layers on); flags=GROWTH:0 is
+  // the emergency switch.
+  if (PW.GROWTH === undefined) PW.GROWTH = !!PW.BACK_GRID;
   // (ON with the flag since 12-12: group B closed the ownership gap, and PS's eyeball found no
   // false condemnation - a peaceful flag-on world ruins 14/9/6 by minute 5 against today's 19/5/1,
   // real collapses both; flags=BACK_GRID_STRUCTURE:0 holds it off for an A/B)

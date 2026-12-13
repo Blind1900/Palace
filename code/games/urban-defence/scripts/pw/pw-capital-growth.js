@@ -582,7 +582,7 @@
         if (l && l !== lot && l.placed && l.groundSig !== undefined) l.groundSig = apronSig(l.placed);
       }
     }
-    function placeLot(city, lot, centerX) {
+    function placeLot(city, lot, centerX, opts = {}) {
       const canvas = lot.canvas || (lot.canvas = canvasFor(city, lot));
       const w = bodyWidth(canvas);
       const worldX = Math.round(centerX - canvas.body.left - w / 2);
@@ -617,7 +617,9 @@
       const rwc = canvas.runway;
       const extL = rwc && Math.sign(rwc.direction || 0) < 0 ? Math.abs(rwc.length || 0) : 0;
       const extR = rwc && Math.sign(rwc.direction || 0) > 0 ? Math.abs(rwc.length || 0) : 0;
-      for (const t of drives) {
+      // (a building regrown on its own plate keeps its seat - the lot was judged clear of the
+      // drives when it was founded)
+      if (!opts.onPlate) for (const t of drives) {
         const tA = Math.min(t.nearX ?? t.x0, t.farX ?? t.x1) - 34, tB = Math.max(t.nearX ?? t.x0, t.farX ?? t.x1) + 34;
         if (centerX + w / 2 + extR > tA && centerX - w / 2 - extL < tB) return false;
       }
@@ -629,7 +631,17 @@
       // with its reserved id; if it will not seat, what was built is lifted again and the lot
       // takes its foundations as ever.
       let res = null;
-      if (PW.PLATES && PW.plates) {
+      // (THE GROWTH ENGINE, stage 1: a building regrown IN PLACE seats on the plate it already
+      // stands on - no plate laid, none taken up, no bank or regrade round it; if its body does
+      // not lie on one level of that plate the regrowth is refused, nothing else tried)
+      if (opts.onPlate) {
+        const host = opts.onPlate, bL = worldX + canvas.body.left, bR = worldX + canvas.body.right;
+        const seated = PW.plates && PW.plates.levelUnder(host, bL, bR) ? PW.plates.seat(world, host, canvas, worldX, { id: lot.owner, grow }) : null;
+        if (!seated || !seated.record) return false;
+        const r = seated.record;
+        res = { stamp: { canvas, x: r.ox, y: r.oy, width: canvas.width, height: canvas.height }, works: host.works, grown: grow, plate: host };
+        lot.plate = host.id;
+      } else if (PW.PLATES && PW.plates) {
         const bL = worldX + canvas.body.left, bR = worldX + canvas.body.right;
         const ps = PW.plates.planAround(world, bL - Li(24), bR + Li(24), [[bL, bR]]);
         const recs = ps.length ? PW.plates.build(world, ps) || [] : [];
@@ -795,7 +807,10 @@
 
     // Take a building out of the world and regrow the natural ground under it, so it can be
     // seated again (a level-up, or the centre tightening - N43).
-    function eraseLot(lot) {
+    // (opts.keepGround - THE GROWTH ENGINE's in-place regrowth: only the BUILDING goes; its plate
+    // keeps standing and gets the gallery band under the building back, and no ground anywhere is
+    // refilled, re-banked or disturbed - the lot regrows on the very same deck)
+    function eraseLot(lot, opts = {}) {
       const p = lot.placed;
       if (!p) return;
       // Let go of the bundle first: spans and threaded cores off, the pipe itself stays.
@@ -863,8 +878,20 @@
         const br = world.buildings[lot.owner - 1];
         if (br && br.onPlate === lot.plate) br.onPlate = null;
         const pr = world.buildings[lot.plate - 1];
-        if (pr && pr.plate && !pr.takenUp) PW.plates.takeUp(world, pr);
-        lot.plate = null;
+        if (opts.keepGround) {
+          // (the plate stands: its band under the building is its own again, sealed)
+          if (pr && pr.plate && !pr.takenUp) PW.plates.reseal(world, pr, x0, x1);
+        } else {
+          if (pr && pr.plate && !pr.takenUp) PW.plates.takeUp(world, pr);
+          lot.plate = null;
+        }
+      }
+      if (opts.keepGround) {
+        clearSimAround(x0, y0, x1, y1);
+        if (boreR >= boreL && world.pipes && world.pipes.heal) world.pipes.heal(boreL - Li(4), boreR + Li(4));
+        lot.placed = null;
+        world.buildings[lot.owner - 1] = emptyRecord(lot.owner);
+        return;
       }
       // (where the line ran through made ground the lot stood on - above the land's first surface -
       // its trench is backfilled too, so the re-lay below has ground to carve its lanes in)
@@ -2280,9 +2307,26 @@
         // (nor while a building its re-seat would move is still going up: re-seated, a site starts
         // again from its gift, and a town ageing every few seconds kept its new lots at 2% for good -
         // pw-vehicle at k=2 on seed 7, once nothing else paused the growth)
-        if (city.rings[lot.side].some((l) => l.ring >= lot.ring && (heaped(l) || stillBuilding(l)))) continue;
+        // (the growth engine moves nothing round it: only the lot itself must be still)
+        if ((PW.GROWTH ? [lot] : city.rings[lot.side].filter((l) => l.ring >= lot.ring)).some((l) => heaped(l) || stillBuilding(l))) continue;
         const target = Math.min(MAX_LEVEL, city.level, 1 + Math.floor(lot.age / AGE_PER_LEVEL));
         if (target <= lot.level) continue;
+        if (PW.GROWTH) {
+          // (in place on its own plate - judged before it is paid for; a lot whose next level will
+          // not lie on its plate is done growing at this level)
+          if (lot.inPlaceMax === lot.level) continue;
+          const up = (l) => { l.level += 1; };
+          if (!inPlaceTarget(city, lot, up)) { lot.inPlaceMax = lot.level; continue; }
+          if (!manual && !pay(city, 'level')) continue;
+          if (!regrowInPlace(city, lot, up)) { lot.inPlaceMax = lot.level; continue; }
+          note(city, `ring ${lot.ring} comes of age: level ${lot.level}`);
+          if ((lot.mil || lot.variant === 'tower') && lot.level % 2 === 0) {
+            const lots = city.rings[lot.side];
+            const next = [lots[lot.ring - 1], lots[lot.ring + 1]].find((n) => n && n.placed && n.type === 'population' && !n.mil && !stillBuilding(n));
+            if (next && regrowInPlace(city, next, (l) => { l.mil = true; })) note(city, 'the armour spreads to the next tower');
+          }
+          return true;
+        }
         // N4: a tower coming of age is a level-up - it is paid for. An unfunded town stops
         // aging (so its re-seats stop churning its bundle: the mend then drains the cuts
         // instead of racing free age-ups for ever - the adoption era's bundle-break fix).
@@ -2325,6 +2369,55 @@
     // first and read the new seat blind: on s11's watch match (12-13) a capital being shelled
     // could seat neither, its main came back null, and the computer's paid upgrade crashed the
     // match (.worksL of null). militaryLevelUp learned this at scale 2; the rule is the same.
+    // THE GROWTH ENGINE, stage 1 (PW.GROWTH - the user's 12-13 priority): a placed lot NEVER MOVES.
+    // A level-up, a tower coming of age, a wing: the building alone is regrown in place on the plate
+    // it stands on - nothing round it re-seated, no plate taken up or re-laid, no ground refilled or
+    // re-banked. The impact data (board/ENGINE-IMPACT-REPORT-12-13.md): the re-seat chain took up
+    // and re-laid 559-733 plates a seed in twenty minutes and wrote ~600k terrain cells - 41% of the
+    // stuck units stood at ground the towns had made. Width is fixed at founding: a body that will
+    // not lie on one level of its own plate is refused, and the standing one stays.
+    // (the target, judged dry: the lot's fields as `change` leaves them, the canvas, the host - or
+    // null; the lot itself is left exactly as it was)
+    const LOT_KEYS = ['level', 'variant', 'mil', 'milBoth', 'canvas'];
+    // (the plate a lot stands on: its own record of it, or - a town the world was made with, its lots
+    // adopted - the building's onPlate, or the live plate whose one level carries its body)
+    function hostPlate(lot) {
+      const ok = (p) => p && p.plate && !p.takenUp && !p.dismantled ? p : null;
+      if (lot.plate) return ok(world.buildings[lot.plate - 1]);
+      const rec = lot.owner ? world.buildings[lot.owner - 1] : null;
+      if (rec && rec.onPlate) return ok(world.buildings[rec.onPlate - 1]);
+      if (!rec || !rec.body) return null;
+      return (world.buildings || []).find((p) => ok(p) && PW.plates.levelUnder(p, rec.body.left, rec.body.right)) || null;
+    }
+    function inPlaceTarget(city, lot, change) {
+      if (!lot || !lot.placed || !PW.plates) return null;
+      const host = hostPlate(lot);
+      if (!host) return null;
+      const was = {};
+      for (const k of LOT_KEYS) was[k] = lot[k];
+      change(lot);
+      lot.canvas = null;
+      const next = canvasFor(city, lot);
+      const after = {};
+      for (const k of LOT_KEYS) after[k] = lot[k];
+      Object.assign(lot, was);
+      const worldX = Math.round(lot.x - next.body.left - bodyWidth(next) / 2);
+      if (!PW.plates.levelUnder(host, worldX + next.body.left, worldX + next.body.right)) return null;
+      return { next, after, host };
+    }
+    function regrowInPlace(city, lot, change) {
+      const t = inPlaceTarget(city, lot, change);
+      if (!t) return false;
+      const was = {};
+      for (const k of LOT_KEYS) was[k] = lot[k];
+      eraseLot(lot, { keepGround: true });
+      Object.assign(lot, t.after);
+      lot.canvas = t.next;
+      if (placeLot(city, lot, lot.x, { onPlate: t.host })) return true;
+      Object.assign(lot, was);
+      if (!placeLot(city, lot, lot.x, { onPlate: t.host })) note(city, 'a building could not be set back on its plate');
+      return false;
+    }
     function regrowMain(city, level, variant) {
       const was = { level: city.main.level, variant: city.main.variant, canvas: city.main.canvas };
       city.main.level = level;
@@ -2342,6 +2435,18 @@
       return (city.regrow = 'lost');
     }
     function levelUp(city) {
+      // (THE GROWTH ENGINE: the main grows in place if its bigger self lies on its own plate, and
+      // the rings stay where they stand - no tightening re-seat. The city levels either way: its
+      // level is what lets its towers come of age, each on its own plate.)
+      if (PW.GROWTH) {
+        if (!city.main.fixed && regrowInPlace(city, city.main, (l) => { l.level = Math.min(city.levelCap || 7, city.level + 2); })) {
+          city.capEdge = { left: city.main.placed.worksL - Li(2), right: city.main.placed.worksR + Li(2) };
+        }
+        city.level += 1;
+        paveSegment(city, city.edge.left, city.edge.right);
+        note(city, `level ${city.level}`);
+        return true;
+      }
       // N3 adoption: a standing town's main is the god's own core building - it is never
       // erased or re-stamped; the rings tighten around it as it stands.
       if (!city.main.fixed) {
@@ -2487,6 +2592,12 @@
       const secondWing = (l) => {
         if (nearBlast(l.placed.worksL, l.placed.worksR)) return { ok: false, note: 'under fire - wait for the dust' };
         if (!pay(city, 'mil')) return { ok: false, note: 'the war chest is short' };   // N4
+        if (PW.GROWTH) {
+          clearWeld(l, 'weldL'); clearWeld(l, 'weldR');
+          if (!regrowInPlace(city, l, (q) => { q.milBoth = true; })) return { ok: false, note: 'the works would not fit' };
+          note(city, 'the second wing goes up: add-ons both sides');
+          return { ok: true, city };
+        }
         l.milBoth = true; l.canvas = null;
         clearWeld(l, 'weldL'); clearWeld(l, 'weldR');
         seatChain(city, l.side, l.ring);
@@ -2514,6 +2625,12 @@
       }
       if (nearBlast(best.placed.worksL, best.placed.worksR)) return { ok: false, note: 'under fire - wait for the dust' };
       if (!pay(city, 'mil')) return { ok: false, note: 'the war chest is short' };   // N4
+      if (PW.GROWTH) {
+        if (!regrowInPlace(city, best, (q) => { q.mil = true; })) return { ok: false, note: 'the works would not fit' };
+        layWingRunway(city, best);
+        note(city, 'a tower is militarised: armour over its bones');
+        return { ok: true, city };
+      }
       best.mil = true; best.canvas = null;
       seatChain(city, best.side, best.ring);
       if (!best.placed) { best.mil = false; best.canvas = null; seatChain(city, best.side, Math.min(best.ring, city.rings[best.side].length)); return { ok: false, note: 'the works would not fit' }; }
@@ -2796,6 +2913,7 @@
     // N57: the bases of population and farm buildings adapt to the military's terrain changes
     // as it grows - a neighbour whose facing lots sit on reshaped ground re-seats there.
     function adaptNeighbours(milCity) {
+      if (PW.GROWTH) return;   // (the growth engine: a placed lot never moves - see regrowInPlace)
       const clL = milCity.edge.left - CLAIM, clR = milCity.edge.right + CLAIM;
       for (const other of cities) {
         if (other === milCity || other.kind === 'military') continue;
@@ -2840,6 +2958,7 @@
       const facing = rec && rec.canvas && rec.canvas.meta ? rec.canvas.meta.facing || 1 : 1;
       const side = facing > 0 ? 'left' : 'right', dir = side === 'left' ? -1 : 1;
       let lot = city.rings[side].find((l) => l.variant === 'mast');
+      if (lot && PW.GROWTH) return regrowInPlace(city, lot, (l) => { l.level = city.level; });
       if (lot) {
         eraseLot(lot);
         lot.level = city.level; lot.canvas = null;
@@ -2864,6 +2983,21 @@
     }
     // A base digs in deeper: a level up, its main re-stamped the bigger variant.
     function militaryLevelUp(city) {
+      // (THE GROWTH ENGINE: the main digs in deeper in place on its own plate, its tower likewise;
+      // the neighbours' lots are no longer re-seated round it)
+      if (PW.GROWTH) {
+        const L = city.level + 1;
+        if (!regrowInPlace(city, city.main, (l) => { l.level = L; l.variant = MIL_MAIN[Math.min(3, (L - 1) >> 1)]; })) return false;
+        city.level = L;
+        city.capEdge = { left: city.main.placed.worksL - Li(2), right: city.main.placed.worksR + Li(2) };
+        city.edge = { left: Math.min(city.edge.left, city.capEdge.left), right: Math.max(city.edge.right, city.capEdge.right) };
+        layRunway(city);
+        layMast(city);
+        basePerimeter(city);
+        note(city, `dug in deeper: level ${city.level}`);
+        mountainRoad(city);
+        return true;
+      }
       // (only where the bigger main fits: planned on the land under the standing one before it is
       // taken down - erased first, on uneven ground neither the bigger nor the old main could be set
       // again, and the base was left with none (seed 11 at scale 2, pw-mil-exits))
@@ -3522,6 +3656,13 @@
     // ---- The clock ---------------------------------------------------------------------------
     function farmLevelUp(city) {
       // (item 10, the user's: a farm's one building, the farmhouse, at every level)
+      if (PW.GROWTH) {
+        if (!regrowInPlace(city, city.main, (l) => { l.level = Math.min(7, city.level + 2); l.variant = 'farmhouse'; })) return false;
+        city.level += 1;
+        city.capEdge = { left: city.main.placed.worksL - Li(2), right: city.main.placed.worksR + Li(2) };
+        note(city, `the farm grows: level ${city.level}`);
+        return true;
+      }
       const r = regrowMain(city, Math.min(7, city.level + 2), 'farmhouse');
       if (r === 'none' || r === 'lost') return false;
       city.level += 1;
