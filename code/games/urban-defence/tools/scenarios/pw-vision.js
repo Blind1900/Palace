@@ -76,6 +76,9 @@ shots.push(await shot('n123-seen-grey'));
 // (a block of bright stone laid out of sight - not shown yet)
 // (the block replaces what stood there, a tree's crown too: with the ground layer on, Large seed 11,
 // a crown overhung the spot and its leaves drew over the new stone - 61 for its 122 bare)
+// (judged against the SAME spot as it showed just before the change: a column 60 to the side was
+// the reference, and on s3 since the labyrinth's road works it stands in other ground - 12-13)
+const unseenBefore = px(gx, gy - 25, 5);
 for (let y = gy - 40; y < gy - 10; y += 1) for (let x = gx - 15; x < gx + 15; x += 1) {
   PW.set(world, x, y, PW.M.CONCRETE);
   PW.setLayer(world, 'deco', x, y, 0);
@@ -83,7 +86,7 @@ for (let y = gy - 40; y < gy - 10; y += 1) for (let x = gx - 15; x < gx + 15; x 
 }
 await frames(6);
 const held = px(gx, gy - 25, 5);
-check(Math.abs(held.lum - px(gx - 60, gy - 25, 5).lum) < 25, `a change out of sight does not show (light there ${held.lum.toFixed(1)})`);
+check(Math.abs(held.lum - unseenBefore.lum) < 25, `a change out of sight does not show (light there ${held.lum.toFixed(1)}, before the change ${unseenBefore.lum.toFixed(1)})`);
 world.visionExtra = world.visionExtra.concat([{ side: 'left', x0: gx - 400, x1: gx + 400, test: 'n123' }]);
 V.refresh(world, 'left');
 await frames(10);

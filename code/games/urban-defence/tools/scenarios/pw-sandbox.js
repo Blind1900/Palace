@@ -92,8 +92,12 @@ const piped = (x) => world.pipes && world.pipes.lines.some((l) => x > l.x0 - sci
 // runs, so wild ground must stand clear of their claims with a march margin, not just the
 // worldgen footprints)
 const citied = (x) => world.capitalGrowth && (world.capitalGrowth.cities || []).some((c) => c.edge && x > c.edge.left - sci(400) && x < c.edge.right + sci(400));
+// (and of the road tunnels - the labyrinth's road through the centre massif since 12-13: its
+// graded portal apron became the flattest ground on the map and the crater was blasted over the
+// bore, the void under it no flat floor; a bore under the pad is no wild ground)
+const roaded = (x) => (world.roadTunnels || []).some((t) => x > t.a - sci(300) && x < t.b + sci(300));
 for (let x = sci(600); x < world.width - sci(600); x += sci(37)) {
-  if (layout.sites.some((s) => x > s.x0 - sci(300) && x < s.x1 + sci(300)) || built(x) || piped(x) || citied(x)) continue;
+  if (layout.sites.some((s) => x > s.x0 - sci(300) && x < s.x1 + sci(300)) || built(x) || piped(x) || citied(x) || roaded(x)) continue;
   if (layout.lakes.some((l) => Math.abs(x - l.x) < l.half + sci(300))) continue;
   let lo = Infinity, hi = -Infinity;
   for (let d = -sci(120); d <= sci(120); d += sci(10)) { lo = Math.min(lo, world.groundTop[x + d]); hi = Math.max(hi, world.groundTop[x + d]); }

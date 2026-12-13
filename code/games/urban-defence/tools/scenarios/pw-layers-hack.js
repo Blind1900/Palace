@@ -9,7 +9,10 @@ const T = PW.troops, f = PW.ducts.of(world);
 // (12-13: the ride-and-hack is the contract here - it tests on a SOUND panel. A tower whose
 // panel has NO FLOOR under its stand spot is a real drawing gap and is NAMED as an INFO, not
 // allowed to hold the lift contract hostage; the pick walks the candidates for a sound one.)
-const candidates = (world.buildings || []).filter((q) => q && !q.ruined && !q.underConstruction && q.type === 'population'
+// (FINISHED means finished: no site, not growing, whole - s11 picked a tower mid-repair, health 0.97,
+// its top storey's shaft rows not yet raised, and the ride's mid-body met them unbuilt, 12-13. That
+// is a real lift case and it is PS's to judge - sent; the contract tested here is the sound tower's.)
+const candidates = (world.buildings || []).filter((q) => q && !q.ruined && !q.underConstruction && !q.site && !(PW.isGrowing && PW.isGrowing(world, q)) && (q.health === undefined || q.health >= 1) && q.type === 'population'
   && (q.panels || [])[0] && f && f.list.some((d) => d.owner === q.id && d.strength > 0.5));
 let b = null, panel = null, spot = null, floorUnder = false;
 for (const q of candidates) {

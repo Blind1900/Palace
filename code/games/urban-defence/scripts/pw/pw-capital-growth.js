@@ -303,7 +303,11 @@
         // (THE FLIP, 12-12: a RUINED lot whose crews are resurrecting it - its balls home or still
         // out, its repair job alive - is mid-way down the same road; an age-up re-seat here cleared
         // the lot from under the working crews, and the user's repair-through-the-cores was forgotten)
-        || (r.ruined && world.repair && world.repair.jobs && world.repair.jobs.has(r.id))));
+        // (and NOT only while it reads ruined: the resurrection clears that flag once the balls are
+        // home and the health climbs, while its crews work on - s7's tower #6 was re-seated by an
+        // age-up at t6362 with its job alive, the job died with the erase and its 240-cell heap lay
+        // there for good, 12-13. A live repair job holds the lot.)
+        || (world.repair && world.repair.jobs && world.repair.jobs.has(r.id) && (r.ruined || (r.health !== undefined && r.health < 1)))));
     };
     // N132 (the user's): no building stands raised over the ground beside it - a lot set on falling
     // ground (a slope, the dip a road tunnel's approach or the supply line's trench left by a portal)

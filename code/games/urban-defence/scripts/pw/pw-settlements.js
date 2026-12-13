@@ -1120,6 +1120,12 @@
       if (holder) { styles[holder] = styles[want.side]; styles[want.side] = want.style; }
     }
     world.styles = styles;
+    // (the labyrinth was bored before the styles were dealt: its neutral networks take the neutral
+    // side's style now - a raw drift shows none yet, the lining wears it as it develops)
+    if (layout.labyrinth && PW.tunnels && styles.neutral) {
+      for (const net of PW.tunnels.state(world).networks) if (net.side === 'neutral') net.style = styles.neutral;
+      for (const t of world.roadTunnels || []) if (t.side === 'neutral') t.style = styles.neutral;
+    }
     world.buildings = [];
     world.settlements = [];
     const T = PW.buildingTypes;

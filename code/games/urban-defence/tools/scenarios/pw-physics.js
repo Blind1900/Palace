@@ -148,6 +148,9 @@ for (let x = fx - sci(80); x <= fx + sci(120); x += 2) {
     let gap = 0;
     while (gap < sci(30) && openAt(x, y + 1 + gap)) gap += 1;
     if (gap < sci(30)) continue;
+    // (a DUG drift's roof is held by its sets - the tallest mountain is the labyrinth's since 12-13,
+    // and the blasts opened into its galleries: rock over a tunnel-flagged void is a roof, not a hang)
+    if (PW.getFlags(world, x, y + 1) & PW.FLAG.TUNNEL) continue;
     // (held from the side within its cohesion is fine)
     let held = false;
     for (let k = 1; k <= PW.mat.cohesion[id(x, y)] && !held; k += 1) for (const d of [-1, 1]) if (!openAt(x + d * k, y + 1) && !openAt(x + d * k, y)) held = true;
