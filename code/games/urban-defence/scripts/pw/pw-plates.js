@@ -705,11 +705,15 @@
           if ((PW.get(world, cx, y) & 63) === M.WATER) wet = true;
         }
         if (!wet && lineOwned && wide <= Li(14)) {
-          // (1) the maintenance ladders: both end columns of the pit, flagged floor to deck
+          // (1) the maintenance ladders: both end columns of the pit, flagged floor to deck -
+          // but NEVER inside a building's body (the user's rule is lifts-only above grade; a
+          // sunken open-yard slot ladder is N37's below-grade family, a ladder through a body
+          // is not - pw-no-stairs' catch, 12-13)
           for (const lx of [x, x1]) {
             PW.refreshGroundTop(world, lx);
+            const inBody = (yy) => (world.buildings || []).some((b2) => b2 && b2.body && !b2.dismantled && !b2.takenUp && lx >= b2.body.left && lx <= b2.body.right && yy >= b2.body.top && yy <= (b2.ground ?? b2.body.bottom));
             for (let y = p.level; y <= world.groundTop[lx] && y < world.height - 3; y += 1) {
-              if ((PW.get(world, lx, y) & 63) === M.AIR) PW.setFlag(world, lx, y, PW.FLAG.LADDER);
+              if ((PW.get(world, lx, y) & 63) === M.AIR && !inBody(y)) PW.setFlag(world, lx, y, PW.FLAG.LADDER);
             }
           }
           // (2) the bridge, once nobody stands in the pit
@@ -739,12 +743,13 @@
   // plate's banks, not just a neighbour plate's seat. One record re-walked per call, round-robin;
   // the measure is a 40-column look and costs nothing when the edges are sound. Called from the
   // app loop every few seconds.)
+  let sweepN = 0;   // (module-local: a key added to the WORLD mid-game throws away every hot function - pw-collapse 12-13)
   function housekeep(world) {
     const recs = (world.buildings || []).filter((r) => r && r.plate && r.plates && r.plates.length && !r.takenUp && !r.dismantled);
     if (!recs.length) return;
-    world.plateSweepN = ((world.plateSweepN || 0) + 1) % recs.length;
-    regrade(world, recs[world.plateSweepN]);
-    bridgeSlots(world, recs[world.plateSweepN]);
+    sweepN = (sweepN + 1) % recs.length;
+    regrade(world, recs[sweepN]);
+    bridgeSlots(world, recs[sweepN]);
   }
   function takeUp(world, record) {
     if (!record || !record.plate) return { ok: false, why: 'not a plate' };

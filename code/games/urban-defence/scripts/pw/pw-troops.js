@@ -530,10 +530,12 @@
           t.y += 1;
           if (bears(world, t, t.x, t.y)) { t.onGround = true; t.vy = 0; }
         }
-        // (still on the face at the tick's end: he counts grounded there - the next tick's step
-        // re-enters this rule and the scramble carries on; his fallFrom rides along, so stepping
-        // OFF the face's end is only ever the remaining drop)
-        if (!t.onGround && face(t.y + 1)) { t.onGround = true; t.vy = 0; t.accY = 0; t.fallFrom = t.y; }
+        // (still on the face at the tick's end: he counts grounded there ONLY if the way down
+        // stays open - the next tick's step re-enters this rule and the scramble carries on;
+        // his fallFrom rides along, so any fall from here is only the remaining drop. A face
+        // whose descent is BLOCKED below - a bulge, a ledge lip - is no perch: he lets go and
+        // falls the short rest, as the s7 man who hung at rel 0.95 for a minute taught, 12-13.)
+        if (!t.onGround && face(t.y + 1) && clear(world, t.x, t.y + 1, h, half)) { t.onGround = true; t.vy = 0; t.accY = 0; t.fallFrom = t.y; }
       }
     }
     // (come down on to the ground this tick with less than a cell left to fall - land never called
