@@ -41,6 +41,8 @@
   const HARD_COST = 2.5;        // ...costs this many cells' growth a cell: soil one, stone 2.5 (the proposal's 0.4)
   const STUCK = sci(30);        // steps without coming nearer, then a tip feels its way round (a step is a cell: a length)
   const GIVE_UP = sci(700);     // steps a tip may wander without nearing its ore, then it stops
+  const MISS_FOR = 180 * 60;    // ticks a body a tip could not reach is not aimed at again by its core's roots
+  const RETRY = 30 * 60;        // ticks a root with nowhere left to sprout from waits, then tries its dead ends again
   const CHECK = 60;             // ticks between looks at what of a core's roots still joins it
   const DIE = sci(6);           // cells of a cut-off part dying back a tick (as many metres a second)
   const ENEMY_NEAR = sc(200);   // a cut grows again only while no enemy unit is this near it
@@ -313,15 +315,21 @@
     }
     // (by the system's kind: its next mark from (x, y); what of the mark a tip at (x, y) may grip; how
     // many tips may grip one)
-    const aimFor = (sys, x, y) => (sys.kind === 'water' ? lakeFor(x, y) : targetFor(x, y));
+    const aimFor = (sys, x, y) => (sys.kind === 'water' ? lakeFor(x, y) : targetFor(x, y, sys.miss));
+    // (a tip boxed in or given up on its way to body n: n not aimed at again by its core's roots a while -
+    // every tip aimed at the same biggest body out of reach, was boxed in and left its whole way a dead
+    // end, and the capital's roots grew no more all match: s7's right capital, round 2)
+    const missed = (sys, tip) => { if (tip.target && !tip.link && !tip.target.lake) (sys.miss || (sys.miss = new Map())).set(tip.target, (world.tick || 0) + MISS_FOR); };
     const inReach = (sys, n, x, y) => (sys.kind === 'water' ? waterNear(x, y, WATER_REACH) : oreNear(n, x, y, REACH));
     const gripMax = (n) => (n.lake ? LAKE_GRIP : GRIP_MAX);
     // (the best body for a tip at (x, y) to go for: the most ore for the way to it, within SENSE,
     // not gripped by GRIP_MAX tips already)
-    function targetFor(x, y) {
+    function targetFor(x, y, miss) {
       let best = null, score = 0;
+      const now = world.tick || 0;
       for (const n of nodes()) {
         if (leftOf(n) <= 0 || (grips.get(n) || 0) >= GRIP_MAX) continue;
+        if (miss && (miss.get(n) ?? -1) > now) continue;
         const d = Math.hypot(n.x - x, n.y - y);
         if (d > SENSE) continue;
         const s = leftOf(n) / (d + FAR);
@@ -588,7 +596,7 @@
       }
       // (boxed in - its own way back the only way: the cells it walked are a dead end, and the next tip
       // sprouts elsewhere - see sprout)
-      if (bd === Infinity) { tip.done = true; const dead = sys.dead || (sys.dead = new Set()); dead.add(tip.y0 * W + tip.x0); for (const i of tip.visited) dead.add(i); return null; }
+      if (bd === Infinity) { tip.done = true; missed(sys, tip); const dead = sys.dead || (sys.dead = new Set()); dead.add(tip.y0 * W + tip.x0); for (const i of tip.visited) dead.add(i); return null; }
       return { x: bx, y: by, tx, ty };
     }
     // (its step refused - the conduit would not lay its bore there: that way closed to it)
@@ -606,7 +614,7 @@
       tip.x = bx; tip.y = by; tip.steps += 1; stats.steps += 1;
       const d = Math.hypot(tx - bx, ty - by);
       if (d < tip.best - 0.5) { tip.best = d; tip.since = 0; } else tip.since += 1;
-      if (tip.since > GIVE_UP) tip.done = true;
+      if (tip.since > GIVE_UP) { tip.done = true; missed(sys, tip); }
     }
     // A gripping tip harvests: every DRILL_TIME the ore cell of its body nearest it is taken - the root
     // grows into it, closing over the hole, and its HM goes home to the core.
@@ -809,10 +817,20 @@
         target = aimFor(sys, sys.ox, sys.oy + FAR);
         if (!target) return;
         // (never from a dead end a tip was boxed in at)
-        for (const i of sys.cells) {
-          if (sys.dead && sys.dead.has(i)) continue;
-          const x = i % W, y = (i / W) | 0, d = Math.hypot(target.x - x, target.y - y);
-          if (d < bd) { bd = d; from = [x, y]; }
+        const pick = () => {
+          for (const i of sys.cells) {
+            if (sys.dead && sys.dead.has(i)) continue;
+            const x = i % W, y = (i / W) | 0, d = Math.hypot(target.x - x, target.y - y);
+            if (d < bd) { bd = d; from = [x, y]; }
+          }
+        };
+        pick();
+        // (all of it dead ends, no tip living: a while on, its dead ends are tried again - towards another
+        // body now, the one out of reach passed over (see missed). Kept dead, a capital earned nothing)
+        if (!from && !live.length && sys.dead) {
+          const now = world.tick || 0;
+          if (sys.retryAt === undefined) sys.retryAt = now + RETRY;
+          if (now >= sys.retryAt) { sys.dead = null; sys.retryAt = undefined; stats.retried = (stats.retried || 0) + 1; pick(); }
         }
       }
       if (!from) return;
