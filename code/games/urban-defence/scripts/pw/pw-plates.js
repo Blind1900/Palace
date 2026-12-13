@@ -647,14 +647,18 @@
         worst = Math.max(worst, Math.abs(g - last)); last = g;
       }
       if (worst <= LEDGE) continue;
+      // (12-13, plate 87's lesson: the banks laid and a 24-proud step REMAINED - at the head-wall
+      // BAND itself, the notch build()'s ramps fill from INSIDE the edge outward (its k starts at
+      // -(EDGE_T+4)) and regrade's didn't. Same start here: band columns level first, then the
+      // descent.)
       let want = level - 1, laidAny = false;
-      for (let k = 1; k < Li(120); k += 1) {
+      for (let k = -(P.EDGE_T + Li(4)); k < Li(120); k += 1) {
         const x = edge + dir * k;
-        if (x < 3 || x > world.width - 4) break;
+        if (x < 3 || x > world.width - 4) { if (k <= 0) continue; break; }
         PW.refreshGroundTop(world, x);
         const g = world.groundTop[x];
-        want = Math.round(level - 1 + k * GRADE);
-        if (g <= want + 1) break;   // (the land meets the bank)
+        want = Math.round(level - 1 + Math.max(0, k) * GRADE);
+        if (g <= want + 1) { if (k <= 0) continue; break; }   // (the land meets the bank)
         let filled = false, stop = false;
         for (let y = want; y < g; y += 1) {
           if ((PW.get(world, x, y) & 63) === M.WATER) { stop = true; break; }
@@ -664,7 +668,7 @@
           PW.set(world, x, y, (y - want < Li(2) ? M.GRASS : M.SOIL) | ((PW.hash2(x, y) & 3) << 6), Q);
           filled = true;
         }
-        if (stop || !filled) break;
+        if (stop || !filled) { if (k <= 0) continue; break; }   // (a solid band column is no stop - the notch may sit beside it)
         laidAny = true;
         PW.refreshGroundTop(world, x);
         if (world.surface0) world.surface0[x] = world.groundTop[x];

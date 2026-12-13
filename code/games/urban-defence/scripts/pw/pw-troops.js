@@ -509,6 +509,32 @@
         if (!clear(world, t.x, t.y + k, h, half)) break;
         if (bears(world, t, t.x, t.y + k)) { t.y += k; t.onGround = true; t.vy = 0; break; }
       }
+      // (12-13, THE CAREFUL DESCENT - the user's second-round order: the mil-exits man died of a
+      // dozen small hops down a mountain face, no one of which was a fall. A walker at a drop too
+      // deep to step keeps his feet ON THE FACE and scrambles down it - a cell at a time, counted
+      // grounded, never airborne, never hurt - while solid rock stands beside his column to hold.
+      // A true overhang - no face within reach - still falls exactly as it always did.)
+      if (!t.onGround) {
+        const facePx = Math.ceil(halfOf(t)) + 1;
+        const face = (yy) => {
+          for (const dxs of [-1, 1]) {
+            const fx = Math.round(t.x) + dxs * facePx;
+            const id2 = PW.get(world, Math.max(1, Math.min(world.width - 2, fx)), yy) & 63;
+            if (id2 && PW.mat.phase[id2] >= PW.PHASE.POWDER && !PW.mat.passable[id2]) return true;
+          }
+          return false;
+        };
+        for (let k = 1; k <= STEP_DOWN && !t.onGround; k += 1) {
+          if (!clear(world, t.x, t.y + 1, h, half)) break;
+          if (!face(t.y + 1)) break;
+          t.y += 1;
+          if (bears(world, t, t.x, t.y)) { t.onGround = true; t.vy = 0; }
+        }
+        // (still on the face at the tick's end: he counts grounded there - the next tick's step
+        // re-enters this rule and the scramble carries on; his fallFrom rides along, so stepping
+        // OFF the face's end is only ever the remaining drop)
+        if (!t.onGround && face(t.y + 1)) { t.onGround = true; t.vy = 0; t.accY = 0; t.fallFrom = t.y; }
+      }
     }
     // (come down on to the ground this tick with less than a cell left to fall - land never called
     // in the loop above: at k > 1 a long fall moves about a cell a tick, and a fall of 10 m left a
