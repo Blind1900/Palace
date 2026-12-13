@@ -177,7 +177,7 @@
         brain.deployed += 1;
         // (fresh units gather at the rally point; a drone flies its own way)
         if (kind !== 'jet') {
-          G.order(match, [r.unit], { type: 'move', x: rally() });
+          G.order(match, [r.unit], { type: 'move', x: rally(r.unit) });
           r.unit.game.order = { type: 'gather' };
         }
         return true;
@@ -198,11 +198,15 @@
       }
       return false;
     }
-    // (the rally point: out past the home town's gate - not the far mountain posts)
-    const rally = () => {
+    // (the rally point: out past the home town's gate - not the far mountain posts; and for a unit
+    // just come out, never back behind where it came out - a base on a mountain between its town and
+    // the front sent its men back down the far side, over a crest no man walks up again (N124), and
+    // they stood at its foot all match: s3, s11)
+    const rally = (u) => {
       const home = (world.settlements || []).find((s) => s.side === side);
       const gate = home ? (dir() > 0 ? home.streetRight : home.streetLeft) : match.sides[side].home;
-      return Math.round(gate + dir() * PW.sc(260));
+      const x = Math.round(gate + dir() * PW.sc(260));
+      return u ? (dir() > 0 ? Math.max(x, Math.round(u.x + PW.sc(260))) : Math.min(x, Math.round(u.x - PW.sc(260)))) : x;
     };
 
     // Attack: a gathered wave big enough goes its own way.

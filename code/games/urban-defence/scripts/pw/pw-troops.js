@@ -139,7 +139,9 @@
     const m = world.mat[y * world.width + x], id = m & ID_MASK;
     if (!(phase[id] >= POWDER && !passable[id] && id !== M.PLATFORM)) return false;
     if (passing && ownWay(world, x, y, m, spansAt(world, x))) return false;
-    if (PW.builtOn() && PW.builtPass(world, x, y, m)) return false;
+    // (but a base's T-wall or fence - N89: its own side's men pass it by its gate spans, above; the
+    // enemy's it stops - the layers' contract, 12-12: "the T-wall holds them")
+    if (PW.builtOn() && PW.builtPass(world, x, y, m) && !(PW.getFlags(world, x, y) & PW.FLAG.FENCE)) return false;
     return true;
   };
   const PIER = 0;               // (a gate span's kind: a pier's cells - PW.tanks' gatesOf)
@@ -732,9 +734,20 @@
   const CRAWL_COST = WALK / CRAWL, PRONE_COST = (PRONE_DOWN + PRONE_UP) * WALK;
   function plan(world, from, to) {
     const { mat, width: W, height: H } = world;
-    const sx = Math.floor(from.x), sy = Math.round(from.y), gx = Math.floor(to.x), gy = Math.round(to.y);
+    const sx = Math.floor(from.x), sy = Math.round(from.y), gx = Math.floor(to.x);
+    let gy = Math.round(to.y);
+    // (told to a place on a high mountain's crest - no way, see CREST - it makes for the mountain's
+    // tunnels under it: the box goes down to the land's level and past it, where they run)
+    const L = world.layout, crestTop = (x) => {
+      if (!L || !L.mountains || !Number.isFinite(L.baseY)) return Infinity;
+      let top = Infinity;
+      for (const m of L.mountains) if (x >= m.x - m.half && x <= m.x + m.half) top = Math.min(top, L.baseY - CREST * m.height);
+      return top;
+    };
+    const underCrest = Number.isFinite(crestTop(gx)) && world.groundTop[gx] < crestTop(gx);
     const x0 = Math.max(HALF + 1, Math.min(sx, gx) - PLAN_MARGIN), x1 = Math.min(W - HALF - 2, Math.max(sx, gx) + PLAN_MARGIN);
-    const y0 = Math.max(FREE_CAP + 2, Math.min(sy, gy) - PLAN_MARGIN * 2), y1 = Math.min(H - 3, Math.max(sy, gy) + PLAN_MARGIN * 2);
+    const y0 = Math.max(FREE_CAP + 2, Math.min(sy, gy) - PLAN_MARGIN * 2);
+    const y1 = Math.min(H - 3, Math.max(sy, gy, underCrest ? Math.round(L.baseY) : 0) + PLAN_MARGIN * 2);
     const bw = x1 - x0 + 1, bh = y1 - y0 + 1, n = bw * bh;
     // (cost in doubles: the heap's are, and a float's rounding would make a place look already done)
     if (PLAN.n < n) { PLAN.n = n; PLAN.free = new Uint8Array(n); PLAN.foot = new Uint8Array(n); PLAN.cost = new Float64Array(n); PLAN.prev = new Int32Array(n); PLAN.how = new Uint8Array(n); }
@@ -755,18 +768,24 @@
     for (let c = 0; c < bw; c += 1) { const s = spansAt(world, x0 + c); spans[c] = s; own[c] = passing && (s || barricades) ? 1 : 0; }
     run.fill(0, 0, bw);
     const flagChunks = world.flags, chunksX = world.chunksX, SH = PW.CHUNK_SHIFT, MASK = PW.CHUNK_MASK;
+    // (and what it passes in the street as it walks - a built thing left in the middle, no wall to it and
+    // no floor, a base's T-wall or fence not: see blocks. Planned as solid, a way could land on a built
+    // top the man then fell through. Natural ground is never built: the owner looked up for the rest only)
+    const built = PW.builtOn(), terrain = PW.mat.terrain, FENCE = PW.FLAG.FENCE;
     for (let y = y0 - FREE_CAP; y <= y1; y += 1) {
       const row = y * W, kept = y >= y0, chunkRow = (y >> SH) * chunksX, ly = (y & MASK) << SH;
       let ck = -1, chunk = null;
       for (let x = x0, c = 0, i = (y - y0) * bw; x <= x1; x += 1, c += 1, i += 1) {
         const m = mat[row + x], id = m & ID_MASK;
-        const solid = phase[id] >= POWDER && !passable[id] && id !== M.PLATFORM && !(own[c] && ownWay(world, x, y, m, spans[c]));
+        const k = chunkRow + (x >> SH);
+        if (k !== ck) { ck = k; chunk = flagChunks[k]; }
+        const fl = chunk ? chunk[ly | x & MASK] : 0;
+        const solid = phase[id] >= POWDER && !passable[id] && id !== M.PLATFORM && !(own[c] && ownWay(world, x, y, m, spans[c]))
+          && !(built && terrain[id] !== 1 && !(fl & FENCE) && PW.builtPass(world, x, y, m));
         run[c] = solid ? 0 : Math.min(FREE_CAP, run[c] + 1);
         if (!kept) continue;
         free[i] = run[c];
-        const k = chunkRow + (x >> SH);
-        if (k !== ck) { ck = k; chunk = flagChunks[k]; }
-        foot[i] = (solid || id === M.PLATFORM ? 1 : 0) | (chunk && (chunk[ly | x & MASK] & LADDER) ? 2 : 0) | (id === M.WATER ? 4 : 0);
+        foot[i] = (solid || id === M.PLATFORM ? 1 : 0) | (fl & LADDER ? 2 : 0) | (id === M.WATER ? 4 : 0);
       }
     }
     spans.fill(null, 0, bw);
@@ -806,7 +825,7 @@
     // Nor over a mountain (N124, the user's): the open ground of a high mountain's crest - higher over
     // the land's level than CREST of the mountain's height - is no way; under it its tunnels are, and
     // its buildings, and its lower flanks. (A man up there already - set down, blown up - walks off it.)
-    const crest = new Uint8Array(bw), L = world.layout;
+    const crest = new Uint8Array(bw);
     if (L && L.mountains && Number.isFinite(L.baseY)) {
       for (const m of L.mountains) {
         const top = L.baseY - CREST * m.height;
@@ -848,6 +867,14 @@
     for (let dy = -sci(12); dy <= sci(90) && goal < 0; dy += 1) for (const dx of [0, -1, 1, -2, 2, -3, 3]) {
       const x = gx + dx, y = gy + dy;
       if (inBox(x, y) && bearsAt(x, y) && standH(x, y)) { goal = at(x, y); break; }
+    }
+    // (on the crest: the first tunnel floor under it, going down - and the nearest it gets, should
+    // there be no way into it, is measured from there)
+    if (goal < 0 && underCrest) {
+      for (let y = world.groundTop[gx] + sci(8); y < y1 && goal < 0; y += 1) for (const dx of [0, -1, 1, -2, 2, -3, 3]) {
+        const x = gx + dx;
+        if (inBox(x, y) && (PW.getFlags(world, x, y) & PW.FLAG.TUNNEL) && bearsAt(x, y) && standH(x, y)) { goal = at(x, y); gy = y; break; }
+      }
     }
     cost.fill(Infinity, 0, n); how.fill(0, 0, n);
     const start = at(sx, sy);

@@ -1112,12 +1112,15 @@
   // building's cell (owner 1-49999) - a fence, a railing, a yard's wall, a frame tower, a mount, a stub
   // of a ruin - is no wall to it, and no floor (no ramming, no roof to stand on). What is ground stays
   // ground: a town plate's cells (b.plate), a FOUNDATION, and a barricade across a road tunnel (N104 -
-  // its own side's way only, as ever). builtOn: on with PW.BACK_GRID (PW.BUILT_PASS, set, says so on its
-  // own - the labs'); builtPass(world, x, y, m): cell (x, y), holding m, is such a built thing.
+  // its own side's way only, as ever). And a base's works in the rock - its shafts' and halls' linings,
+  // reinforced or plain: their walls are the mountain's and their tops its deck's (passed, a man jumping a
+  // lift's shaft on a mountain base fell into its far wall and stood in it, walled in - s11, both bases).
+  // builtOn: on with PW.BACK_GRID (PW.BUILT_PASS, set, says so on its own - the labs');
+  // builtPass(world, x, y, m): cell (x, y), holding m, is such a built thing.
   PW.builtOn = () => (PW.BUILT_PASS ?? PW.BACK_GRID) === true;
   PW.builtPass = (world, x, y, m) => {
-    const o = getOwner(world, x, y);
-    if (!(o > 0 && o < 50000) || (m & ID_MASK) === M.FOUNDATION) return false;
+    const o = getOwner(world, x, y), id = m & ID_MASK;
+    if (!(o > 0 && o < 50000) || id === M.FOUNDATION || id === M.REINFORCED || id === M.LINING) return false;
     const b = world.buildings && world.buildings[o - 1];
     if (b && b.plate) return false;
     return !(world.barricades && world.barricades.length && PW.barricadeAt(world, x, y, m));
