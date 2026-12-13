@@ -29,7 +29,17 @@ const HEAP = new Set([M.DEBRIS, M.RUBBLE, M.RUIN, M.FILL]);
 // mound the re-found packed of it, made ground)
 const count = (ids) => {
   let n = 0;
-  for (let x = fx0; x <= fx1; x += 1) for (let y = home - sci(500); y < home - sci(2); y += 1) if (ids.has(id(x, y)) && !PW.getOwner(world, x, y)) n += 1;
+  // (12-13, the same rule check 4 already keeps - the user's 2026-12-01 option A: MADE GROUND
+  // beyond the lot's own canvas margin is the town's street approach, re-banked by its apron
+  // whenever the ground nearby changes (housekeeping included), and stands as street works -
+  // counted as the WRECK'S mound it read 18 -> 58 while the actual wreck fell)
+  const lx0 = A.ox, lx1 = A.ox + A.canvas.width - 1;
+  for (let x = fx0; x <= fx1; x += 1) for (let y = home - sci(500); y < home - sci(2); y += 1) {
+    const i2 = id(x, y);
+    if (!ids.has(i2) || PW.getOwner(world, x, y)) continue;
+    if (i2 === M.FILL && (x < lx0 || x > lx1)) continue;
+    n += 1;
+  }
   return n;
 };
 // (check 4 counts the LOT's made ground only - under the body and the canvas margin round it. The
@@ -146,6 +156,14 @@ let heap1 = count(HEAP);
 if (heap1 > Math.max(heap0 * 0.3, area(8))) { for (let t2 = 0; t2 < 60 * 30; t2 += 30) pwApp.stepWorld(30); heap1 = count(HEAP); }
 // (and a scene whose wreck scattered so thin there NEVER WAS a heap - s3's 4 cells - has
 // nothing to use up: the contract there is only that no heap GREW; logged 12-13)
+if (heap1 > Math.max(heap0 * 0.5, heap0 + area(8), area(8))) {
+  const brk = {};
+  for (let x = fx0; x <= fx1; x += 1) for (let y = home - sci(500); y < home - sci(2); y += 1) {
+    const i2 = id(x, y);
+    if (HEAP.has(i2) && !PW.getOwner(world, x, y)) { const k2 = `${PW.mat.names[i2]}@${Math.round(x / 20) * 20}`; brk[k2] = (brk[k2] || 0) + 1; }
+  }
+  info(`heap breakdown: ${JSON.stringify(brk)}`);
+}
 if (heap0 <= area(24)) check(heap1 <= heap0 + area(8), `3 - no heap to speak of, and none grew (${heap0} -> ${heap1} cells of wreck and mound over the old ground line)`);
 // (the close-out residue band 0.3->0.5, logged 12-13: trajectories leave 4-9 crumbs of a
 // double-digit heap at the bell and the recyclers carry on past it - the grace count already
