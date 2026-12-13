@@ -28,6 +28,9 @@
   const GUARD_EVERY = [20, 35]; // s between looks at its towers' guard posts
   const GUARD_NEAR = PW.sc(1600);     // cells a trooper is sent to a guard post from at most
   const GUARD_FIRST = 45;       // s into the match before its first post
+  const SIEGE_EVERY = [8, 14];  // s between looks at the enemy capitals' cores in its sight (N145)
+  const SIEGE_NEAR = PW.sc(1200);     // cells a free unit is sent at a core from at most
+  const SIEGE_MAX = 10;         // units sent at one core at a time
   const UPGRADE_EVERY = [30, 55]; // s between looks at which city to raise (N116)
   const UPGRADE_FIRST = 60;     // s into the match before its first look
   // The adaptive mind: how it weighs a field, and how it fights
@@ -324,6 +327,48 @@
       return false;
     }
 
+    // Siege (N145, the computer's half: its main aim the enemy's cores): every so often the living cores of
+    // the enemy's capitals in its sight, the nearest its army first - its free units near one (its own
+    // way, not in the hand, not on a lift) are sent at it: they shell the building over it open, then the
+    // core, till it is gone (PW.units' attack on a core), and are on their own way again. A capital falls
+    // when none of its buildings' cores lives - the win (N6/N8). Never sent, the armies fought round the
+    // enemy's towns for fifty minutes and no capital fell: s11, round 2.
+    function siege() {
+      if (match.clock < (brain.siegeAt || 0)) return false;
+      brain.siegeAt = match.clock + between(SIEGE_EVERY);
+      const army = G.unitsOf(match, side).filter((u) => !u.dead && u.game && u.kind !== 'jet' && u.kind !== 'defence' && !u.building && !u.mount);
+      // (done with its core - PW.units has it on its own way again - it is the brain's to send on)
+      for (const u of army) if (u.game.order.type === 'attack' && u.game.order.core && (!u.order || u.order.type !== 'attack' || u.orderDone)) { u.game.order = { type: 'auto' }; u.orderDone = null; }
+      const eng = world.capitalGrowth, foe = G.other(side);
+      const ids = new Map((world.buildings || []).filter(Boolean).map((b) => [b.id, b]));
+      const seen = (x) => !PW.vision || PW.vision.sees(world, side, x);
+      const cores = [];
+      for (const c of eng.cities) {
+        if (c.kind !== 'capital' || c.faction !== foe || c.fallen) continue;
+        for (const b of G.buildingsOf(c, ids)) {
+          if (!b || b.ruined || !G.livingCore(b, world)) continue;
+          for (const k of b.cores || []) if (!k.dead && !k.lost && seen(k.x)) cores.push({ b, k });
+        }
+      }
+      if (!cores.length) return false;
+      const free = army.filter((u) => u.game.order.type === 'auto' && !u.inside && !u.riding && !u.liftPlan && !((u.game.handUntil || 0) > match.clock));
+      let sent = 0;
+      // (the cores nearest its free units first)
+      const near = (k) => free.reduce((d, u) => Math.min(d, Math.abs(u.x - k.x)), Infinity);
+      cores.sort((p, q) => near(p.k) - near(q.k));
+      for (const { b, k } of cores) {
+        const on = army.filter((u) => u.game.order.core && u.game.order.core.building === b.id && Math.abs(u.game.order.core.x - k.x) < 2).length;
+        const pick = free.filter((u) => !u.game.order.core && Math.abs(u.x - k.x) <= SIEGE_NEAR).sort((p, q) => Math.abs(p.x - k.x) - Math.abs(q.x - k.x)).slice(0, Math.max(0, SIEGE_MAX - on));
+        if (!pick.length) continue;
+        G.order(match, pick, { type: 'attack', core: { building: b.id, x: k.x, y: k.y } });
+        sent += pick.length;
+        for (const u of pick) free.splice(free.indexOf(u), 1);
+        if (!free.length) break;
+      }
+      if (sent) { brain.sieges = (brain.sieges || 0) + sent; brain.last = `siege: ${sent} sent at cores`; }
+      return sent > 0;
+    }
+
     // ---- The adaptive mind (the user's, 2026-11-23) ----------------------------------------------------
     // One computer player that is all three - it rushes, builds or fortifies as its situation turns -
     // and takes its own units in hand in a fight. Every POSTURE_EVERY s it sizes the field up: its army
@@ -446,6 +491,7 @@
       // upgrade()'s own 30-55 s cadence still paces the buys.)
       if (G.purse(match, side).hm >= KEEP_HM * 4) upgrade();
       guard();
+      siege();
       const order = brain.posture === 'fortify' ? [rebuild, defend, bombard, arm, upgrade, hack]
         : brain.posture === 'rush' ? [rebuild, attack, bombard, arm, hack, upgrade, grow]
           // (arming before the next seed: it keeps its own pace - DEPLOY_EVERY - and a side
