@@ -255,9 +255,14 @@
   // BUILDING (the user's 12-11: only live cores of its own side; one core per building to come). Today:
   // true while any of its cores lives, by the win rule's own test (PW.game.livingCore); when buildings
   // have one core, only what is inside here changes.
+  // (a building its side is still RAISING is a node too - its cores stamped first, its cells coming
+  // in by the crews: read by the win test alone it was no node, and the stretch a new farm's line had
+  // just been laid out to died back half a second later as a stub past the last live node; s7's left
+  // farms injected SM into cut ports all match and the side's deploys stopped at minute 3, 12-13)
   function nodeLive(world, id) {
     const b = id ? (world.buildings || [])[id - 1] : null;
     if (!b || b.ruined) return false;
+    if (b.underConstruction && !b.decayed && !b.cutOff && (b.cores || []).some((c) => !c.dead && !c.lost)) return true;
     if (PW.game && PW.game.livingCore) return PW.game.livingCore(b, world);
     return (b.cores || []).some((c) => !c.dead && !c.lost) && !b.decayed && !b.cutOff;
   }

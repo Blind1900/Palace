@@ -276,6 +276,46 @@
   }
 
   // ---- build: ONE compound - canvas -> stamp -> record; outer edge ramps; galleries sealed ----
+  // The ground raised under a standing man raises HIM: after any plate work fills cells, a trooper
+  // whose body is no longer clear stands on the new surface (the first clear row over him). PS's
+  // fill trace (12-13 round 2, s11): deck stamps, ramps, saddles and take-up refills laid DECK,
+  // FOUNDATION, CONCRETE and soil into 19 standing men by minute 20 - hard matter a buried man
+  // cannot dig (pw-troops' DIG_HARD), so they stood entombed for good. (A man in a building's
+  // back grid stands on its floors, not on the middle's ground: left be.)
+  function liftMen(world, x0, x1) {
+    const T = PW.troops;
+    if (!T || !T.clear) return 0;
+    let n = 0;
+    for (const t of world.troops || []) {
+      if (t.dead || t.inside || t.x < x0 - T.HALF || t.x > x1 + T.HALF) continue;
+      const h = T.heightOf ? T.heightOf(t) : T.HEIGHT;
+      if (T.clear(world, t.x, t.y, h)) continue;
+      for (let k = 1; k <= Li(260) && t.y - k > h + 2; k += 1) {
+        if (!T.clear(world, t.x, t.y - k, h)) continue;
+        t.y -= k; t.vy = 0; t.onGround = true; t.fallFrom = t.y; t.buried = false;
+        n += 1;
+        break;
+      }
+    }
+    return n;
+  }
+  // A drop between two decks too tall for any bank to fit on the lower one gets a LADDERWAY
+  // against the higher one's face instead (N37's kind: troops climb, hulls cannot - and no hull
+  // crosses such a drop anyway). Open air only, never inside a building's body (the user's 12-12
+  // lifts-only rule for buildings). Returns the cells flagged.
+  function ladderUp(world, x, yTop, yBot) {
+    if (x < 3 || x > world.width - 4) return 0;
+    const inBody = (yy) => (world.buildings || []).some((b2) => b2 && b2.body && !b2.dismantled && !b2.takenUp && !b2.plate && x >= b2.body.left && x <= b2.body.right && yy >= b2.body.top && yy <= (b2.ground ?? b2.body.bottom));
+    let n = 0;
+    for (let y = Math.max(3, yTop); y <= Math.min(world.height - 4, yBot); y += 1) {
+      if ((PW.get(world, x, y) & 63) === M.AIR && !inBody(y)) { PW.setFlag(world, x, y, PW.FLAG.LADDER); n += 1; }
+    }
+    return n;
+  }
+  // (a bank between two decks may take at most this share of the lower deck's own run - PS's s3
+  // find, 12-13: an uncapped 2-a-column wedge for a 158-row drop ran 79 columns over a 74-column
+  // farm deck and buried the farm whole, every plan ending at its foot)
+  const BANK_SHARE = 1 / 3;
   function build(world, platesIn) {
     let plates = Array.isArray(platesIn) ? platesIn : [platesIn];
     if (!plates.length) return null;
@@ -452,6 +492,15 @@
         const stepIn = lowIsMine ? -dir : dir;                 // from the junction onto the lower deck
         const jx = lowIsMine ? edge : oEdge;
         const ownerId = lowIsMine ? id : other.id;
+        const lowDeck = lowIsMine ? (dir < 0 ? first : last) : (dir < 0 ? other.plates[other.plates.length - 1] : other.plates[0]);
+        if (dLv / 2 > (lowDeck.x1 - lowDeck.x0) * BANK_SHARE) {
+          // too tall a drop for a wedge on this deck: a ladderway up the higher deck's face, its
+          // top over that deck's walking row, its foot on whatever ground lies below it
+          const lx = (lowIsMine ? oEdge : edge) + stepIn;
+          PW.refreshGroundTop(world, Math.max(3, Math.min(world.width - 4, lx)));
+          if (ladderUp(world, lx, highLv - P.DECK_T - Li(6), world.groundTop[Math.max(3, Math.min(world.width - 4, lx))] - 1)) (record.rampWhy = record.rampWhy || []).push(`${dir < 0 ? 'L' : 'R'}@${jx}:ladder d${dLv}`);
+          continue;
+        }
         for (let k = 0; ; k += 1) {
           const top = highLv + Math.ceil(k * 2);
           if (top >= lowLv) break;
@@ -494,6 +543,8 @@
       world.stability.disturb(Math.max(2, first.x0 - P.EDGE_T - Li(8)), Math.max(2, topLevel - P.DECK_T - Li(8)),
         Math.min(world.width - 3, last.x1 + P.EDGE_T + Li(8)), Math.min(world.height - 3, groundY + Li(10)));
     }
+    // (the ramps reach Li(200) out, the saddles Li(220): every man the work may have filled over)
+    liftMen(world, first.x0 - P.EDGE_T - Li(230), last.x1 + P.EDGE_T + Li(230));
     return [record];
   }
 
@@ -591,6 +642,13 @@
         const boundary = dir < 0 === lowMine ? low.x0 : low.x1;   // (the lower deck's edge facing the gap)
         const into = dir < 0 === lowMine ? 1 : -1;                // (the bank runs INTO the lower deck)
         const cols = Math.ceil(d / GRADE) + Li(4);
+        if (cols - Math.abs(gap) > (low.x1 - low.x0) * BANK_SHARE) {
+          // (too tall for a bank on the lower deck: the ladderway instead, as build's wedge does)
+          const lx = boundary - into * Math.abs(gap) + into;   // (against the higher deck's face, the gap side)
+          PW.refreshGroundTop(world, Math.max(3, Math.min(world.width - 4, lx)));
+          if (ladderUp(world, lx, high.level - P.DECK_T - Li(6), world.groundTop[Math.max(3, Math.min(world.width - 4, lx))] - 1)) { banked += 1; (lowRec.rampWhy = lowRec.rampWhy || []).push(`@${boundary}:ladder d${d}`); }
+          continue;
+        }
         let laid = 0;
         for (let k = 0; k < cols; k += 1) {
           // (the gap's columns first - from the high side's edge to the lower deck's - then on
@@ -618,7 +676,11 @@
           PW.refreshGroundTop(world, col);
           if (world.surface0) world.surface0[col] = world.groundTop[col];
         }
-        if (laid) { banked += 1; if (world.stability && world.stability.disturb) world.stability.disturb(Math.min(boundary, boundary + into * cols) - 4, high.level - Li(8), Math.max(boundary, boundary + into * cols) + 4, low.level + P.DECK_T + Li(8)); }
+        if (laid) {
+          banked += 1;
+          if (world.stability && world.stability.disturb) world.stability.disturb(Math.min(boundary, boundary + into * cols) - 4, high.level - Li(8), Math.max(boundary, boundary + into * cols) + 4, low.level + P.DECK_T + Li(8));
+          liftMen(world, Math.min(boundary, boundary + into * cols) - Math.abs(gap) - 2, Math.max(boundary, boundary + into * cols) + Math.abs(gap) + 2);
+        }
       }
     }
     return banked;
@@ -673,7 +735,11 @@
         PW.refreshGroundTop(world, x);
         if (world.surface0) world.surface0[x] = world.groundTop[x];
       }
-      if (laidAny) { banked += 1; (record.rampWhy = record.rampWhy || []).push(`${dir < 0 ? 'L' : 'R'}@${edge}:regraded g${GRADE}`); }
+      if (laidAny) {
+        banked += 1;
+        (record.rampWhy = record.rampWhy || []).push(`${dir < 0 ? 'L' : 'R'}@${edge}:regraded g${GRADE}`);
+        liftMen(world, Math.min(edge - dir * (P.EDGE_T + Li(4)), edge + dir * Li(120)), Math.max(edge - dir * (P.EDGE_T + Li(4)), edge + dir * Li(120)));
+      }
     }
     return banked;
   }
@@ -793,6 +859,7 @@
     for (const j of record.joints || []) if (j.duct) for (let x = j.duct.x0; x <= j.duct.x1; x += 1) for (let y = j.duct.y0; y <= j.duct.y1; y += 1) unseal(x, y);
     record.takenUp = true; record.dismantled = true;
     if (world.stability && world.stability.disturb) world.stability.disturb(Math.max(2, x0 - Li(8)), Math.max(2, yTop - Li(8)), Math.min(world.width - 3, x0 + nat.length + Li(8)), yBot);
+    liftMen(world, x0, x0 + nat.length);
     return { ok: true, why: null };
   }
 

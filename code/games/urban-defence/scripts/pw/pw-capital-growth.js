@@ -2315,19 +2315,39 @@
     // The city levels up: the capital grows grander, and the whole cluster tightens toward it
     // (N43) - every ring is re-seated inner-first with its tightened gap. Rings past a barrier
     // stay on their own land mass, pulled up against its shore.
+    // A main re-stamped one size up where it stands - planned on the land under the standing one
+    // before it is taken down, and if neither the bigger nor the old one will seat again after
+    // the erase, the old one is put back as it was. The capital's and the farm's level-ups erased
+    // first and read the new seat blind: on s11's watch match (12-13) a capital being shelled
+    // could seat neither, its main came back null, and the computer's paid upgrade crashed the
+    // match (.worksL of null). militaryLevelUp learned this at scale 2; the rule is the same.
+    function regrowMain(city, level, variant) {
+      const was = { level: city.main.level, variant: city.main.variant, canvas: city.main.canvas };
+      city.main.level = level;
+      if (variant) city.main.variant = variant;
+      city.main.canvas = null;
+      const next = canvasFor(city, city.main);
+      const fits = PW.foundations && PW.foundations.plan && PW.foundations.plan(world, next, Math.round(city.main.x - next.body.left - bodyWidth(next) / 2), city.style);
+      if (!fits) { Object.assign(city.main, was); return (city.regrow = 'none'); }
+      eraseLot(city.main);
+      city.main.canvas = next;
+      if (placeLot(city, city.main, city.main.x)) return (city.regrow = 'grown');
+      Object.assign(city.main, was);
+      if (placeLot(city, city.main, city.main.x)) return (city.regrow = 'kept');
+      note(city, 'the main could not be set again where it stood');
+      return (city.regrow = 'lost');
+    }
     function levelUp(city) {
-      city.level += 1;
       // N3 adoption: a standing town's main is the god's own core building - it is never
       // erased or re-stamped; the rings tighten around it as it stands.
       if (!city.main.fixed) {
-        eraseLot(city.main);
         // N33: the seat's own grandeur follows its rank - a later capital's main stays
         // below the first's even full-grown.
-        city.main.level = Math.min(city.levelCap || 7, city.level + 1);
-        city.main.canvas = null;
-        if (!placeLot(city, city.main, city.main.x)) { city.main.level -= 1; city.main.canvas = null; placeLot(city, city.main, city.main.x); }
+        const r = regrowMain(city, Math.min(city.levelCap || 7, city.level + 2));
+        if (r === 'none' || r === 'lost') return false;
         city.capEdge = { left: city.main.placed.worksL - Li(2), right: city.main.placed.worksR + Li(2) };
       }
+      city.level += 1;
       for (const side of ['left', 'right']) {
         seatChain(city, side, 0);
         if (city.blocked[side] && city.blocked[side] !== 'merged' && city.blocked[side] !== 'edge') city.blocked[side] = null;
@@ -3497,12 +3517,10 @@
 
     // ---- The clock ---------------------------------------------------------------------------
     function farmLevelUp(city) {
+      // (item 10, the user's: a farm's one building, the farmhouse, at every level)
+      const r = regrowMain(city, Math.min(7, city.level + 2), 'farmhouse');
+      if (r === 'none' || r === 'lost') return false;
       city.level += 1;
-      eraseLot(city.main);
-      city.main.level = Math.min(7, city.level + 1);
-      city.main.variant = 'farmhouse';   // (item 10, the user's: a farm's one building, at every level)
-      city.main.canvas = null;
-      if (!placeLot(city, city.main, city.main.x)) { city.main.level -= 1; city.main.canvas = null; placeLot(city, city.main, city.main.x); }
       city.capEdge = { left: city.main.placed.worksL - Li(2), right: city.main.placed.worksR + Li(2) };
       note(city, `the farm grows: level ${city.level}`);
       return true;

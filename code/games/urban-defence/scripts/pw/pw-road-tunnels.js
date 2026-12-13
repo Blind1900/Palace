@@ -91,7 +91,9 @@
     // either way, so the strict run is a nicety for the towns' streets, not a safety)
     const a = footOf(world, Math.round(m0), -1, opts.flatRun, opts.flatGive), b = footOf(world, Math.round(m1), 1, opts.flatRun, opts.flatGive);
     if (a === null || b === null) return { why: 'no flat ground at a foot' };
-    if (b - a > MAX_LEN) return { why: `too long (${b - a})` };
+    // (the labyrinth's road may run the centre massif's whole length - s7's measures 2828 portal
+    // to portal, the towns' bores keep the old cap)
+    if (b - a > (opts.maxLen || MAX_LEN)) return { why: `too long (${b - a})` };
     const ya = world.groundTop[a], yb = world.groundTop[b];
     if (Math.abs(yb - ya) > (b - a) * GRADE) return { why: 'too steep between the feet' };
     const floorAt = (x) => Math.round(ya + (yb - ya) * (x - a) / (b - a));
@@ -563,10 +565,32 @@
     // (the climb BEGINS past the arch ring's shadow, ~14 out: under the ring the road runs
     // LEVEL - a line that rose at j=6 put four rows of apron over the very column the
     // ring's clearance is judged at, and both mouths read walled on seed 11)
-    const line = rise > FLAT_GIVE
+    const line0 = rise > FLAT_GIVE
       ? (j) => floor - Math.round(Math.min(rise, (Math.max(0, j - 14) * rise) / Math.max(1, FLAT_RUN - 14)))
       : (j) => floor + Math.round(Math.min(FLAT_GIVE, (j * FLAT_GIVE) / FLAT_RUN) + Math.max(0, j - FLAT_RUN) * GRADE);
-    for (let j = 1; j <= FLAT_RUN + 90; j += 1) {
+    // (the taper runs on until it meets the land, as deep an embankment as the road may build -
+    // a fixed ninety past the strip ended s7's labyrinth road in a 34-row face over the valley,
+    // the taper still 82 rows short of it, 12-13)
+    // (and a taper that would reach WATER while still over the shore comes down STEEPER past the
+    // strip to meet the shore at the water's edge - at most the stepped 2.5 the plates' banks
+    // use, under what men and hulls climb: at the road's own grade it met s7's lake 28 rows over
+    // the water in a face)
+    let line = line0;
+    const reach = FLAT_RUN + Math.ceil(MAX_FILL / GRADE);
+    for (let j = FLAT_RUN + 1; j <= reach; j += 1) {
+      const x = x0 + out * j;
+      if (x < 8 || x > world.width - 9) break;
+      if (world.groundTop[x] <= line0(j)) break;
+      if (wet(world, x)) {
+        const over = world.groundTop[x] - line0(j);
+        if (over > FLAT_GIVE * 2) {
+          const base = line0(FLAT_RUN), steep = Math.min(2.5, (world.groundTop[x] - 1 - base) / Math.max(1, j - 1 - FLAT_RUN));
+          line = (jj) => (jj <= FLAT_RUN ? line0(jj) : Math.round(base + (jj - FLAT_RUN) * steep));
+        }
+        break;
+      }
+    }
+    for (let j = 1; j <= reach; j += 1) {
       const x = x0 + out * j;
       if (x < 8 || x > world.width - 9) break;
       if (wet(world, x)) break;

@@ -1311,7 +1311,11 @@
           const goalX = best ? x : front - dir * Li(300);
           // (a man ALREADY on the massif - at a mouth, milling on the apron - counts too: the
           // test is 'the goal lies beyond the far edge', not 'I stand clear of both edges')
-          const across = mg.x1 > mg.x0 && ((u.x < mg.x1 && goalX > mg.x1) || (u.x > mg.x0 && goalX < mg.x0));
+          // (and only within reach of the massif: a man thousands of cells off in his own town
+          // carried a path whose first mark was the mouth, and the no-progress bar fired on him
+          // where a town pen held him - PS's leg count, 12-13. The plain hand walks him there.)
+          const near = u.x > mg.x0 - Li(1600) && u.x < mg.x1 + Li(1600);
+          const across = near && mg.x1 > mg.x0 && ((u.x < mg.x1 && goalX > mg.x1) || (u.x > mg.x0 && goalX < mg.x0));
           if ((across && (g.mazeBar || 0) <= match.clock) || (g.mazePath && g.mazePath.length)) {
             if (!g.mazePath || !g.mazePath.length) { g.mazePath = mazeRoute(match, u.x, goalX, u.y); g.mazeAt = match.clock; g.mazeX = u.x; }
             if (g.mazePath && g.mazePath.length) {

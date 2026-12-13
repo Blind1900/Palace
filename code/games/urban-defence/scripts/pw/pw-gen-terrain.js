@@ -1886,7 +1886,7 @@
     // finds and takes this one (forMountain's 'have').
     let road = null;
     if (PW.roadTunnels && PW.roadTunnels.forMountain) {
-      const r = PW.roadTunnels.forMountain(world, mx0, mx1, { side: 'neutral', style: 'modern', instant: true, flatRun: 16, flatGive: 10 });
+      const r = PW.roadTunnels.forMountain(world, mx0, mx1, { side: 'neutral', style: 'modern', instant: true, flatRun: 16, flatGive: 10, maxLen: 4200 });
       road = r && r.ok ? { id: r.tunnel.id, a: r.tunnel.a, b: r.tunnel.b } : { why: (r && r.note) || 'not built' };
       // An UPHILL mouth gets an entry bank INSIDE the bore (12-13, measured: the b portal's
       // approach stood 25 rows over the road floor - a lip no man or hull steps, and the whole
