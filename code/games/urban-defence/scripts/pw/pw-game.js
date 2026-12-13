@@ -1078,9 +1078,20 @@
   // so the graph is a coarse NAV GRID over the massif's box, built once per match: a sample is
   // open where it is passable AND either tunnel-flagged nearby (a passage) or above the ground
   // (the open approach to a mouth); mouths are where the two kinds meet)
+  // The graph is FLOOR-WALK (12-13's probe: a cell grid routed between passage layers with
+  // vertical hops no man makes - the walker flapped at the mouth junction for minutes): a node
+  // is a FLOOR SPOT - a column's open surface under N124's crest bar (pw-troops' rule, CREST
+  // 0.55 of the mountain's height over baseY: approaches and lower flanks a way, the open crest
+  // not), or a tunnel floor with a man's head room over it - and an edge joins neighbouring
+  // columns' spots no more than a troop's step apart. A route over it is walkable by
+  // construction; it funnels into the labyrinth's road and drifts because those are the only
+  // floors that cross.
   function mazeGraph(match) {
     const world = match.world;
-    if (match.maze) return match.maze;
+    // (rebuilt every couple of minutes: the first minutes' settling STAIRS the cut's sheer
+    // walls into ways and the odd ledge out of one - a graph from the opening tick lies, 12-13)
+    if (match.maze && (match.clock || 0) - (match.mazeStamp || 0) < 120) return match.maze;
+    match.mazeStamp = match.clock || 0;
     const L = world.layout, MM = L && L.mountains ? L.mountains.find((q) => q.centre) : null;
     if (!MM) return (match.maze = { ok: false, x0: 0, x1: 0 });
     const G2 = Math.max(2, Li(8));
@@ -1093,85 +1104,131 @@
       for (const q of lab.adits) { lx0 = Math.min(lx0, q.mouth - Li(80)); lx1 = Math.max(lx1, q.mouth + Li(80)); }
     }
     const bx0 = Math.max(4, Math.round(lx0)), bx1 = Math.min(world.width - 5, Math.round(lx1));
-    let topMost = Infinity, botMost = 0;
-    for (let x = bx0; x <= bx1; x += G2) { topMost = Math.min(topMost, world.groundTop[x]); botMost = Math.max(botMost, world.groundTop[x]); }
-    // (the box spans peak to WELL BELOW the valley floors - the maze's deep passages run
-    // hundreds of rows under them; a fixed depth from the peak missed the whole thing, 12-13)
-    const by0 = Math.max(4, topMost - Li(40)), by1 = Math.min(world.height - 5, botMost + Li(400));
-    const gw = Math.floor((bx1 - bx0) / G2) + 1, gh = Math.floor((by1 - by0) / G2) + 1;
+    let botMost = 0;
+    for (let x = bx0; x <= bx1; x += G2) botMost = Math.max(botMost, world.groundTop[x]);
+    const yDeep = Math.min(world.height - 5, botMost + Li(400));
     const crestTop = Number.isFinite(L.baseY) && MM.height ? L.baseY - 0.55 * MM.height : -Infinity;
-    const open = new Uint8Array(gw * gh);   // 0 shut, 1 passage, 2 sky
+    const HEAD = Li(20);   // head room a spot must offer a man
     const tunnelNear = (x, y) => {
       for (let dy = -G2; dy <= G2; dy += 2) for (let dx = -G2; dx <= G2; dx += 2) {
         if (PW.getFlags(world, Math.max(2, Math.min(world.width - 3, x + dx)), Math.max(2, Math.min(world.height - 3, y + dy))) & PW.FLAG.TUNNEL) return true;
       }
       return false;
     };
-    for (let gy = 0; gy < gh; gy += 1) for (let gx2 = 0; gx2 < gw; gx2 += 1) {
-      const x = bx0 + gx2 * G2, y = by0 + gy * G2;
-      const id = PW.get(world, x, y) & 63;
-      const passable = id === 0 || PW.mat.phase[id] <= PW.PHASE.GAS || PW.mat.passable[id];
-      if (!passable) continue;
-      // (SKY nodes only in the walking layer over the ground, and only where the ground stands
-      // under N124's crest bar - pw-troops' rule, CREST 0.55 of the mountain's height over the
-      // land's level: the approaches and the lower flanks are a way (the labyrinth's adits open
-      // onto them), the open crest is not - without the bar the route contour-walked the flank
-      // at altitude instead of diving into the maze)
-      if (y <= world.groundTop[x]) {
-        if (y >= world.groundTop[x] - Li(60) && world.groundTop[x] >= crestTop) open[gy * gw + gx2] = 2;
-      } else if (tunnelNear(x, y)) open[gy * gw + gx2] = 1;
+    const passableAt = (x, y) => { const id = PW.get(world, x, y) & 63; return id === 0 || PW.mat.phase[id] <= PW.PHASE.GAS || PW.mat.passable[id]; };
+    const nCols = Math.floor((bx1 - bx0) / G2) + 1;
+    const cols = new Array(nCols);
+    const kinds = new Array(nCols);   // per spot: 1 a tunnel floor, 2 the open ground
+    for (let c = 0; c < nCols; c += 1) {
+      const x = bx0 + c * G2, gt = world.groundTop[x];
+      const list = [], kind = [];
+      if (gt >= crestTop) { list.push(gt - 1); kind.push(2); }   // standing on the open ground
+      let run = 0;
+      for (let y = gt + 1; y <= yDeep; y += 1) {
+        if (passableAt(x, y)) { run += 1; continue; }
+        if (run >= HEAD && tunnelNear(x, y - 1)) { list.push(y - 1); kind.push(1); }   // a tunnel floor (the lowest open row)
+        run = 0;
+      }
+      cols[c] = list; kinds[c] = kind;
     }
-    return (match.maze = { ok: true, x0: MM.x - MM.half, x1: MM.x + MM.half, bx0, by0, G2, gw, gh, open });
-  }
-  function mazeRoute(match, fromX, toX) {
-    const world = match.world;
-    const g = mazeGraph(match);
-    if (!g.ok) return null;
-    const { bx0, by0, G2, gw, gh, open } = g;
-    const nodeNear = (x) => {
-      const gx2 = Math.max(0, Math.min(gw - 1, Math.round((x - bx0) / G2)));
-      const gy0 = Math.max(0, Math.min(gh - 1, Math.round((world.groundTop[Math.max(4, Math.min(world.width - 5, Math.round(x)))] - Li(4) - by0) / G2)));
-      for (let r = 0; r < Math.max(gw, gh); r += 1) {
-        for (let dy = -r; dy <= r; dy += 1) for (let dx = -r; dx <= r; dx += 1) {
-          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-          const nx = gx2 + dx, ny = gy0 + dy;
-          if (nx >= 0 && ny >= 0 && nx < gw && ny < gh && open[ny * gw + nx]) return ny * gw + nx;
+    const off = new Int32Array(nCols + 1);
+    for (let c = 0; c < nCols; c += 1) off[c + 1] = off[c] + cols[c].length;
+    // Edges, validated CELL BY CELL at a troop's step (a 24-row wall hiding inside one column
+    // gap read as 'walkable' at gap tolerance - the west adit's descent froze the walker for
+    // six minutes, 12-13): an edge stands only if the floor can be followed column by column,
+    // each step no more than Li(11). The smooth ways - the road's graded line, drift floors,
+    // gentle flanks - keep their edges; sheer faces lose theirs.
+    const STEP1 = Li(11);
+    const floorNear = (x, yPrev) => {
+      for (let d = 0; d <= STEP1; d += 1) {
+        for (const y of d ? [yPrev - d, yPrev + d] : [yPrev]) {
+          if (y < 4 || y > world.height - 5) continue;
+          if (passableAt(x, y) && !passableAt(x, y + 1)) return y;
         }
       }
       return -1;
     };
-    const a = nodeNear(fromX), b = nodeNear(toX);
+    const walkable = (x1, y1, x2, y2) => {
+      let y = y1;
+      for (let x = x1 + 1; x <= x2; x += 1) {
+        y = floorNear(x, y);
+        if (y < 0) return false;
+      }
+      return Math.abs(y - y2) <= STEP1;
+    };
+    const adj = new Array(off[nCols]);
+    for (let c = 0; c < nCols; c += 1) {
+      for (let k = 0; k < cols[c].length; k += 1) {
+        const i = off[c] + k, list = [];
+        if (c + 1 < nCols) {
+          for (let k2 = 0; k2 < cols[c + 1].length; k2 += 1) {
+            if (Math.abs(cols[c + 1][k2] - cols[c][k]) <= G2 * STEP1 && walkable(bx0 + c * G2, cols[c][k], bx0 + (c + 1) * G2, cols[c + 1][k2])) list.push(off[c + 1] + k2);
+          }
+        }
+        adj[i] = list;
+      }
+    }
+    for (let i = 0; i < adj.length; i += 1) for (const j of adj[i]) adj[j].push(i);   // both ways
+    const kindOf = new Uint8Array(off[nCols]);
+    for (let c = 0; c < nCols; c += 1) for (let k = 0; k < kinds[c].length; k += 1) kindOf[off[c] + k] = kinds[c][k];
+    return (match.maze = { ok: true, x0: MM.x - MM.half, x1: MM.x + MM.half, bx0, G2, nCols, cols, off, adj, kindOf, n: off[nCols] });
+  }
+  function mazeRoute(match, fromX, toX, fromY) {
+    const world = match.world;
+    const g = mazeGraph(match);
+    if (!g.ok || !g.n) return null;
+    const { bx0, G2, nCols, cols, off, adj, kindOf } = g;
+    const spotNear = (x, y) => {
+      const c0 = Math.max(0, Math.min(nCols - 1, Math.round((x - bx0) / G2)));
+      const want = y !== undefined ? y : world.groundTop[Math.max(4, Math.min(world.width - 5, Math.round(x)))] - 1;
+      for (let r = 0; r < nCols; r += 1) {
+        for (const c of r === 0 ? [c0] : [c0 - r, c0 + r]) {
+          if (c < 0 || c >= nCols || !cols[c].length) continue;
+          let best = 0;
+          for (let k = 1; k < cols[c].length; k += 1) if (Math.abs(cols[c][k] - want) < Math.abs(cols[c][best] - want)) best = k;
+          return off[c] + best;
+        }
+      }
+      return -1;
+    };
+    const a = spotNear(fromX, fromY), b = spotNear(toX);
     if (a < 0 || b < 0 || a === b) return null;
-    const prev = new Int32Array(gw * gh).fill(-2);
-    prev[a] = -1;
-    const q = [a];
-    let qi = 0;
-    while (qi < q.length) {
-      const i = q[qi]; qi += 1;
-      if (i === b) break;
-      const ix = i % gw, iy = (i / gw) | 0;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-        const nx = ix + dx, ny = iy + dy;
-        if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
-        const j = ny * gw + nx;
-        if (prev[j] !== -2 || !open[j]) continue;
-        prev[j] = i; q.push(j);
+    const colOf = (i) => { let lo = 0, hi = nCols - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (off[mid] <= i) lo = mid; else hi = mid - 1; } return lo; };
+    // Dial's buckets: a step onto a tunnel floor costs 1, onto the open ground 2 - the routes
+    // take the bore and the drifts (the user's tunnel cover) and walk the sky only to reach
+    // a mouth or the goal.
+    const prev = new Int32Array(g.n).fill(-2);
+    const dist = new Int32Array(g.n).fill(-1);
+    prev[a] = -1; dist[a] = 0;
+    const buckets = [[a]];
+    for (let d = 0; d < buckets.length; d += 1) {
+      const bucket = buckets[d];
+      if (!bucket) continue;
+      for (let bi = 0; bi < bucket.length; bi += 1) {
+        const i = bucket[bi];
+        if (dist[i] !== d) continue;
+        if (i === b) { d = buckets.length; break; }
+        for (const j of adj[i]) {
+          const nd = d + kindOf[j];
+          if (dist[j] !== -1 && dist[j] <= nd) continue;
+          dist[j] = nd; prev[j] = i;
+          (buckets[nd] || (buckets[nd] = [])).push(j);
+        }
       }
     }
     if (prev[b] === -2) return null;
-    const cells = [];
-    for (let i = b; i !== -1; i = prev[i]) cells.unshift(i);
-    // waypoints every ~Li(60), y dropped to the local floor
-    const every = Math.max(1, Math.round(Li(60) / G2));
+    const spots = [];
+    for (let i = b; i !== -1; i = prev[i]) spots.unshift(i);
+    // waypoints along the walk, each ON its floor - thinned ADAPTIVELY: a new mark every
+    // ~Li(60) of way OR every Li(16) of rise and fall, so a steep leg (the west adit's
+    // 114-row descent, 12-13) is asked in steps a walker takes, never in one bite
     const wps = [];
-    for (let k = every; k < cells.length; k += every) {
-      const i = cells[k], x = bx0 + (i % gw) * G2;
-      let y = by0 + ((i / gw) | 0) * G2;
-      for (let d = 0; d < Li(16); d += 1) { const id2 = PW.get(world, x, y + d + 1) & 63; if (id2 && PW.mat.phase[id2] >= PW.PHASE.POWDER && !PW.mat.passable[id2]) { y = y + d; break; } }
-      wps.push({ x, y });
+    let lx = -1e9, ly = -1e9;
+    for (let k = 0; k < spots.length; k += 1) {
+      const i = spots[k], c = colOf(i), x = bx0 + c * G2, y = cols[c][i - off[c]];
+      if (k === spots.length - 1 || Math.abs(x - lx) >= Li(60) || Math.abs(y - ly) >= Li(16)) { wps.push({ x, y }); lx = x; ly = y; }
     }
-    const li = cells[cells.length - 1];
-    wps.push({ x: bx0 + (li % gw) * G2, y: by0 + ((li / gw) | 0) * G2 });
+    if (wps.length > 1) wps.shift();   // (the first mark is where the walker already stands)
     return wps.length ? wps : null;
   }
   // The units on their own ('auto'): every few seconds each heads for the nearest thing of the
@@ -1228,16 +1285,26 @@
         // (THE CROSSING: a trooper whose way lies over the central massif walks the miners'
         // maze by waypoints - mouth, junctions, far mouth; a leg that makes no progress for
         // 45 s lets the path go and the normal hand resumes)
-        if (u.game.kind === 'trooper') {
+        if (u.kind === 'trooper') {   // (the PHYSICAL kind: a squad's or patrol's man is a walker too - game.kind kept the whole deployment out of the maze)
           const mg = mazeGraph(match);
-          const across = mg.x1 > mg.x0 && ((u.x < mg.x0 && x > mg.x1) || (u.x > mg.x1 && x < mg.x0));
-          if (across || (g.mazePath && g.mazePath.length)) {
-            if (!g.mazePath || !g.mazePath.length) { g.mazePath = mazeRoute(match, u.x, x); g.mazeAt = match.clock; g.mazeX = u.x; }
+          // (the test reads the trooper's ULTIMATE mark, not the clamped leg: with nothing seen
+          // across the mountain the legs stay short of it forever and the army piles at the foot -
+          // the first playtest's stall. The enemy's front is strategic knowledge, not vision.)
+          const goalX = best ? x : front - dir * Li(300);
+          // (a man ALREADY on the massif - at a mouth, milling on the apron - counts too: the
+          // test is 'the goal lies beyond the far edge', not 'I stand clear of both edges')
+          const across = mg.x1 > mg.x0 && ((u.x < mg.x1 && goalX > mg.x1) || (u.x > mg.x0 && goalX < mg.x0));
+          if ((across && (g.mazeBar || 0) <= match.clock) || (g.mazePath && g.mazePath.length)) {
+            if (!g.mazePath || !g.mazePath.length) { g.mazePath = mazeRoute(match, u.x, goalX, u.y); g.mazeAt = match.clock; g.mazeX = u.x; }
             if (g.mazePath && g.mazePath.length) {
-              if (Math.abs(u.x - g.mazePath[0].x) < Li(40) && Math.abs(u.y - g.mazePath[0].y) < Li(60)) { g.mazePath.shift(); g.mazeAt = match.clock; g.mazeX = u.x; }
+              // (every waypoint already in reach pops - the look comes once a second and a man
+              // idling at a reached mark bounced in and out of a narrow radius for minutes. The
+              // y reach is TIGHT, one step-mark's worth: wide, the pop swallowed a descent's
+              // gradual marks whole and left the walker staring down the full drop, 12-13)
+              while (g.mazePath.length && Math.abs(u.x - g.mazePath[0].x) < Li(60) && Math.abs(u.y - g.mazePath[0].y) < Li(20)) { g.mazePath.shift(); g.mazeAt = match.clock; g.mazeX = u.x; }
               const wp = g.mazePath[0];
               if (!wp) { g.mazePath = null; }
-              else if (Math.abs(u.x - (g.mazeX ?? u.x)) < Li(8) && match.clock - (g.mazeAt || 0) > 45) { g.mazePath = null; }
+              else if (Math.abs(u.x - (g.mazeX ?? u.x)) < Li(8) && match.clock - (g.mazeAt || 0) > 45) { g.mazePath = null; g.mazeBar = match.clock + 120; }   // (let go AND barred a while: a re-path from the same stuck spot is the same stall again)
               else {
                 if (Math.abs(u.x - (g.mazeX ?? u.x)) >= Li(8)) { g.mazeAt = match.clock; g.mazeX = u.x; }
                 carry(world, u, { type: 'move', x: wp.x, y: wp.y });

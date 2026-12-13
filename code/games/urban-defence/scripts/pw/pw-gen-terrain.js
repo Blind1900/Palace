@@ -1878,31 +1878,110 @@
       }
       return { x: cx, y };
     };
-    // The through way, under both feet - each half sunk under its OWN foot (the two valleys can
-    // stand hundreds of rows apart), joined mid-mountain by a ramp: the one guaranteed way across.
-    const yL = surf[mx0] + Li(50), yR = surf[mx1] + Li(50);
-    const mid = Math.round((mx0 + mx1) / 2);
-    const AL = gallery(mx0 - Li(30), mid + Li(60), yL);
-    const AR = gallery(mid - Li(60), mx1 + Li(30), yR);
-    if (!AL || !AR) return null;
-    if (yL !== yR) climb(mid, Math.max(yL, yR), Math.min(yL, yR), yL < yR ? -1 : 1);
-    const shallowA = yL <= yR ? AL : AR;
-    // Higher part-galleries where the rock over them runs deep enough.
-    const levels = [shallowA];
-    let floor = shallowA.floor;
-    for (let lvl = 0; lvl < 2; lvl += 1) {
-      floor -= Li(170);
-      let ax = -1, bx = -1;
-      for (let x = mx0; x <= mx1; x += 4) {
-        if (surf[x] <= floor - Li(100)) { if (ax < 0) ax = x; bx = x; }
+    // The labyrinth's own road first (the user's 2026-12-02 plan default and the 12-04 clearance
+    // ruling - 'the labyrinth 48 at k=2'): ONE armour-sized way through, a real road tunnel,
+    // neutral and unbarricaded like the old match passes - mountainRoad's retirement note points
+    // here ('the labyrinth's roads instead'). The trooper maze is carved around it, and the
+    // drifts cross the road seamlessly (N104). A city's own spread reaching the mountain later
+    // finds and takes this one (forMountain's 'have').
+    let road = null;
+    if (PW.roadTunnels && PW.roadTunnels.forMountain) {
+      const r = PW.roadTunnels.forMountain(world, mx0, mx1, { side: 'neutral', style: 'modern', instant: true, flatRun: 16, flatGive: 10 });
+      road = r && r.ok ? { id: r.tunnel.id, a: r.tunnel.a, b: r.tunnel.b } : { why: (r && r.note) || 'not built' };
+      // An UPHILL mouth gets an entry bank INSIDE the bore (12-13, measured: the b portal's
+      // approach stood 25 rows over the road floor - a lip no man or hull steps, and the whole
+      // crossing hung on it. The apron rightly refuses to trench the approach down; so the
+      // road's own first stretch is banked UP to the lip instead, at the road's grade).
+      if (road && road.id) {
+        const t = (world.roadTunnels || []).find((q) => q.id === road.id);
+        road.banks = [];
+        for (const end of t ? ['a', 'b'] : []) {
+          const px = end === 'a' ? t.a : t.b, inward = end === 'a' ? 1 : -1;
+          const floor = t.floorAt(px);
+          let ground = 0;
+          for (let j = 2; j <= Li(40); j += 2) ground += world.groundTop[Math.max(4, Math.min(world.width - 5, px - inward * j))];
+          ground = Math.round(ground / Math.floor(Li(40) / 2));
+          road.banks.push({ end, px, floor, ground });
+          if (ground >= floor - Li(10)) continue;   // flush or downhill: the lip already walks
+          const GRADE_B = 0.45;
+          const len = Math.ceil((floor - ground) / GRADE_B);
+          for (let i = 0; i <= len; i += 1) {
+            const x = px + inward * i;
+            if (x < 8 || x > world.width - 9) break;
+            const topY = Math.min(floor, Math.round(ground + i * GRADE_B));
+            for (let y = topY; y <= floor; y += 1) {
+              const id = PW.get(world, x, y) & 63;
+              const o = PW.getOwner(world, x, y);
+              if ((o > 0 && o < 50000) || id === M.PIPE) continue;   // works and the bundle keep their cells
+              if (id !== 0 && PW.mat.phase[id] > PW.PHASE.GAS) continue;
+              PW.set(world, x, y, M.FOUNDATION, { quiet: true });
+              PW.setFlag(world, x, y, PW.FLAG.TUNNEL, false);
+            }
+          }
+        }
       }
-      const g = ax >= 0 ? gallery(ax + Li(20), bx - Li(20), floor) : null;
-      if (g) levels.push(g);
+    }
+    // THE MAZE. With the road through, every drift stays ABOVE the road's crown line - the deep
+    // halves of the first cut crossed the road's sloping 96-row band and were swallowed into the
+    // bore, and the b mouth's bed with them (12-13, measured: the crossing hung on a 26-row lip).
+    // The road is the deep through-way; the maze is the raiders' way over it, the user's sketch:
+    // winding galleries at two heights, ramps between, adits out the mid-flank over the buried
+    // road, blind stubs. Without a road (a seed whose centre refuses one), the old deep layout
+    // stands in: a half under each foot joined mid-mountain, adits out the feet.
+    const t2 = road && road.id ? (world.roadTunnels || []).find((q) => q.id === road.id) : null;
+    const levels = [];
+    const ramps = [];
+    const adits = [];
+    if (t2) {
+      const ROAD_CLEAR = 96;   // pw-road-tunnels' CLEAR: the open rows over the road
+      const crownA = t2.floorAt(t2.a) - ROAD_CLEAR, crownB = t2.floorAt(t2.b) - ROAD_CLEAR;
+      let floor = Math.min(crownA, crownB) - Li(30);
+      for (let lvl = 0; lvl < 2; lvl += 1) {
+        let ax = -1, bx = -1;
+        for (let x = mx0; x <= mx1; x += 4) {
+          if (surf[x] <= floor - Li(100)) { if (ax < 0) ax = x; bx = x; }
+        }
+        const g = ax >= 0 ? gallery(ax + Li(20), bx - Li(20), floor) : null;
+        if (g) {
+          levels.push(g);
+          // adits out BOTH ends: the climb rises faster than the buried crown does, so it never
+          // meets the bore - it breaks the flank over the road's line
+          for (const dir of [-1, 1]) {
+            const e = climb(dir < 0 ? g.x0 + Li(20) : g.x1 - Li(20), g.floor, null, dir);
+            if (e && e.out) adits.push({ mouth: e.x, dir, level: lvl });
+          }
+        }
+        floor -= Li(170);
+      }
+    } else {
+      // The deep fallback: a half under each foot, joined mid-mountain, adits out the feet.
+      const yL = surf[mx0] + Li(50), yR = surf[mx1] + Li(50);
+      const mid = Math.round((mx0 + mx1) / 2);
+      const AL = gallery(mx0 - Li(30), mid + Li(60), yL);
+      const AR = gallery(mid - Li(60), mx1 + Li(30), yR);
+      if (!AL || !AR) return null;
+      if (yL !== yR) climb(mid, Math.max(yL, yR), Math.min(yL, yR), yL < yR ? -1 : 1);
+      const shallowA = yL <= yR ? AL : AR;
+      levels.push(shallowA);
+      let floor = shallowA.floor;
+      for (let lvl = 0; lvl < 2; lvl += 1) {
+        floor -= Li(170);
+        let ax = -1, bx = -1;
+        for (let x = mx0; x <= mx1; x += 4) {
+          if (surf[x] <= floor - Li(100)) { if (ax < 0) ax = x; bx = x; }
+        }
+        const g = ax >= 0 ? gallery(ax + Li(20), bx - Li(20), floor) : null;
+        if (g) levels.push(g);
+      }
+      const aL = climb(mx0 + Li(80), yL, null, -1);
+      if (aL && aL.out) adits.push({ mouth: aL.x, dir: -1 });
+      const aR = climb(mx1 - Li(80), yR, null, 1);
+      if (aR && aR.out) adits.push({ mouth: aR.x, dir: 1 });
     }
     // Ramps: the lower gallery climbs to the one over it at a few spread points, directions mixed.
-    const ramps = [];
     for (let i = 1; i < levels.length; i += 1) {
-      const lo = levels[i - 1], hi = levels[i];
+      const lo = levels[i - 1].floor > levels[i].floor ? levels[i - 1] : levels[i];
+      const hi = lo === levels[i] ? levels[i - 1] : levels[i];
       const n = i === 1 ? 3 : 2;
       const rx0 = Math.max(lo.x0, hi.x0) + Li(20), rx1 = Math.min(lo.x1, hi.x1) - Li(20);
       if (rx1 <= rx0) continue;
@@ -1914,21 +1993,14 @@
         if (end) ramps.push({ from: x, dir, x1: end.x });
       }
     }
-    // Adits: from inside the through gallery, up and out through each flank (the flank stands
-    // steeper than the ramp's grade, so the climb always meets the open hillside).
-    const adits = [];
-    const aL = climb(mx0 + Li(80), yL, null, -1);
-    if (aL && aL.out) adits.push({ mouth: aL.x, dir: -1 });
-    const aR = climb(mx1 - Li(80), yR, null, 1);
-    if (aR && aR.out) adits.push({ mouth: aR.x, dir: 1 });
     // Blind turns: short climbs off random galleries that die in the rock.
     let stubs = 0;
-    for (let k = 0; k < 5; k += 1) {
+    for (let k = 0; k < 5 && levels.length; k += 1) {
       const g = levels[rng.int(0, levels.length - 1)];
       const x = Math.round(g.x0 + rng.range(0.1, 0.9) * (g.x1 - g.x0));
       if (climb(x, g.floor, g.floor - Li(170), rng.int(0, 1) ? 1 : -1, rng.int(3, 8))) stubs += 1;
     }
-    return (layout.labyrinth = { net: net.id, galleries, ramps, adits, stubs });
+    return (layout.labyrinth = { net: net.id, road, galleries, ramps, adits, stubs });
   }
 
   PW.generateTerrain = generateTerrain;

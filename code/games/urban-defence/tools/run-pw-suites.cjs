@@ -77,6 +77,9 @@ const SUITES = [
   { name: 'pw-game-upgrade', params: 'mode=game&start=versus&side=left&det=1&towns=1' },
   // N115: the gameplay test - each side places its starting capital, four times the build speed
   { name: 'pw-game-test', limit: 320, params: 'mode=game&start=test&side=left&det=1' },   // (156 s alone on the combined stack, over 230 under the matrix's load - measured plus margin)
+  // The labyrinth (12-02, carved 12-13): the miners' maze through the middle mountain at game
+  // start - its road through, adits out of both flanks, a route across on the AI's own graph
+  { name: 'pw-labyrinth', params: 'mode=game&start=versus&side=left&det=1&towns=1' },
   { name: 'pw-traverse', params: 'det=1' },        // N133: a tank's and a man's walk along the whole land
   { name: 'pw-tunnel-audit', limit: 420, params: 'det=1' },   // N144: no road through a hill; every road tunnel a whole bore
   { name: 'pw-mil-exits', limit: 700, params: 'mode=game&start=test&side=left&det=1' },   // N130: ways out, spawn cores, the link (560 s measured on the combined stack, 0 fails - the delta from the old 322 s baseline is a queued perf hunt, not a hang)

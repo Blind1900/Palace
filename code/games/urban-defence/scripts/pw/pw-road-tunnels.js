@@ -61,7 +61,7 @@
     for (let y = world.groundTop[p] - CLEAR; y < world.groundTop[p] + 4; y += 4) if (works(world, p, y)) return true;
     return (world.buildings || []).some((b) => b && b.body && !b.dismantled && !b.ruined && p >= b.body.left && p <= b.body.right);
   };
-  function footOf(world, x, dir) {
+  function footOf(world, x, dir, flatRun = FLAT_RUN, flatGive = FLAT_GIVE) {
     // (a town grown up onto the mountain's own foot: the portal opens short of its first building, a
     // dozen cells clear - found at the search's first step, the old rule gave back the foot itself,
     // inside the building, and the bore came out through a half-raised tower's floor, ?scale=1 seed 3)
@@ -75,18 +75,21 @@
       if (p < 8 || p > world.width - 9) return null;
       if (builtAt(world, p)) return Math.round(x + dir * Math.max(0, k - 12));
       let lo = Infinity, hi = -Infinity, ok = true;
-      for (let j = 0; j <= FLAT_RUN && ok; j += 2) {
+      for (let j = 0; j <= flatRun && ok; j += 2) {
         const q = p + dir * j, g = world.groundTop[q];
         if (wet(world, q)) ok = false;
         lo = Math.min(lo, g); hi = Math.max(hi, g);
       }
-      if (!ok || hi - lo > FLAT_GIVE) continue;
+      if (!ok || hi - lo > flatGive) continue;
       return p;
     }
     return null;
   }
-  function plan(world, m0, m1) {
-    const a = footOf(world, Math.round(m0), -1), b = footOf(world, Math.round(m1), 1);
+  function plan(world, m0, m1, opts = {}) {
+    // (the labyrinth's gen-time road asks with a looser flat - the wilds hold no graded forty
+    // anywhere near a valley wall's foot; the portal's own apron machinery grades the approach
+    // either way, so the strict run is a nicety for the towns' streets, not a safety)
+    const a = footOf(world, Math.round(m0), -1, opts.flatRun, opts.flatGive), b = footOf(world, Math.round(m1), 1, opts.flatRun, opts.flatGive);
     if (a === null || b === null) return { why: 'no flat ground at a foot' };
     if (b - a > MAX_LEN) return { why: `too long (${b - a})` };
     const ya = world.groundTop[a], yb = world.groundTop[b];
@@ -217,7 +220,11 @@
       }
     }
     if (PW.settlementTools && PW.settlementTools.paveStreet) PW.settlementTools.paveStreet(world, x0, x1, (x) => t.floorAt(x), () => t.style);
-    for (let x = x0; x <= x1; x += 1) PW.refreshGroundTop(world, x, Math.max(0, t.floorAt(x) - CLEAR - 40));
+    // (from the SKY, not from over the crown: a bored box under a mountain refreshed from
+    // crown-40 landed on the rock still standing there and ERASED the mountain from the sky
+    // line - seed 11's labyrinth road read the massif's ground at the bore, 12-13. A cut box
+    // still finds its cut line; a bored one keeps the mountain over it.)
+    for (let x = x0; x <= x1; x += 1) PW.refreshGroundTop(world, x, 0);
     // N132 (the user's): the ground the works leave is the land's surface from now on - the growth
     // seats its lots on world.surface0, and read as the hill that was there before the cut and the
     // banking, the lots by a portal stood raised on plinths over the road's level (a building's own
@@ -531,7 +538,7 @@
   function forMountain(world, m0, m1, opts = {}) {
     const have = (world.roadTunnels || []).find((t) => t.a < m1 && t.b > m0);
     if (have) return { ok: true, tunnel: have, note: have.done ? 'through' : 'boring' };
-    const p = plan(world, m0, m1);
+    const p = plan(world, m0, m1, opts);
     if (!p || p.a === undefined) return { ok: false, note: (p && p.why) || 'no way through' };
     const t = build(world, p, opts);
     return t ? { ok: true, tunnel: t, note: t.done ? 'through' : 'boring' } : { ok: false, note: 'not built' };
