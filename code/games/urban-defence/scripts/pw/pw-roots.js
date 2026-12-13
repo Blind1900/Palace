@@ -141,12 +141,12 @@
       // cut where it crosses the line's other lanes, a building over it - today's junction carries the ore
       // home meanwhile and the root is sent to the foot again: no ore stranded in a root that leads nowhere
       // (Whether it carries is read off the field with the junction gone - with it, P is reached through
-      // the root itself: taken, and TAP_JUDGE on P still not reached - the tap leads nowhere - or a
-      // gripping tip not - the root not one piece to the foot - the junction again for TAP_BACK, then
-      // the tap tried again)
-      const tap = tapFor(sys);
-      const met = !!tap && footMet(sys, tap);
-      if (tap && !met && !sys.tips.some((t) => t.link && !t.done)) meetTap(sys, tap);
+      // the root itself: taken, and TAP_JUDGE on P still not reached - the tap leads nowhere - the
+      // junction again for TAP_BACK, then the tap tried again. P only: a gripping tip's cell read too gave
+      // the tap up 27 times in 8 minutes on s7 - a tip's newest cell not yet in a field being filled)
+      const tap = tapFor(sys), body = bodyOf(sys);
+      const met = !!tap && footMet(body, tap);
+      if (tap && !met && !sys.tips.some((t) => t.link && !t.done)) meetTap(sys, tap, body);
       if (met && tick >= (sys.tapBack || 0) && PW.conduct.conducts(world, tap.y * W + tap.x, conductKind(sys))) {
         const sig = `tap:${tap.x},${tap.y}`;
         if (sys.sinkSig !== sig || sys.sinkIn !== world.conduct) {
@@ -156,14 +156,12 @@
           sys.sinkSig = sig; sys.port = -1; sys.tapAt = tick;
           return;
         }
-        if (tick - sys.tapAt < TAP_JUDGE) return;
-        const kind = conductKind(sys), reached = (x, y) => PW.conduct.distAt(world, y * W + x, kind) !== undefined;
-        if (reached(tap.x, tap.y) && !sys.tips.some((t) => t.grip && !t.done && !reached(t.x, t.y))) return;
+        if (tick - sys.tapAt < TAP_JUDGE || PW.conduct.distAt(world, tap.y * W + tap.x, conductKind(sys)) !== undefined) return;
         sys.tapBack = tick + TAP_BACK; stats.tapBack += 1;
       }
       const near = [];
       let end = -1, endD = Infinity;
-      for (const i of sys.cells) {
+      for (const i of body) {
         const d = Math.hypot(i % W - sys.ox, ((i / W) | 0) - sys.oy);
         if (d > ANCHOR) continue;
         near.push(i);
@@ -197,8 +195,25 @@
       }
       return queue.length >= ROOM;
     }
-    // (a root cell by its tap's P - one of P's eight: the conductor's neighbours - the tap's foot met)
-    const footMet = (sys, p) => DIRS.some(([dx, dy]) => sys.cells.has((p.y + dy) * W + p.x + dx));
+    // (its body: the largest piece of it, 8-joined. A line laid through its neck - the trunk wins, WGM's
+    // yieldCells - leaves the cells by the core's place a piece of their own, within ANCHOR still and so
+    // not cut off: the junction or the tap joined to that piece, the body's ore had no way home - the
+    // capital lab, 7 cells at the tap's foot, 301 and all the HM in the body)
+    function bodyOf(sys) {
+      if (sys.bodyAt === world.tick && sys.bodyN === sys.cells.size) return sys.body;
+      const left = new Set(sys.cells);
+      let best = [];
+      while (left.size) {
+        const first = left.values().next().value, piece = [first];
+        left.delete(first);
+        for (let q = 0; q < piece.length; q += 1) for (const [dx, dy] of DIRS) { const j = piece[q] + dy * W + dx; if (left.has(j)) { left.delete(j); piece.push(j); } }
+        if (piece.length > best.length) best = piece;
+      }
+      sys.body = new Set(best); sys.bodyAt = world.tick; sys.bodyN = sys.cells.size;
+      return sys.body;
+    }
+    // (a cell of its body by its tap's P - one of P's eight: the conductor's neighbours - the foot met)
+    const footMet = (body, p) => DIRS.some(([dx, dy]) => body.has((p.y + dy) * W + p.x + dx));
     // (a tap laid after its root formed, or laid again - WGM's, 12-12: its foot off where the root leaves,
     // and the root's cells near enough the new place that it never links back. The root grows to it: a
     // tip from its cell nearest the foot, first of its tips, on to the cell under P - the root one piece
@@ -206,13 +221,14 @@
     // left the foot a lone cell by P: the tap taken, the ore stuck in the rest. The foot not to be had
     // yet, the junction carries meanwhile - see takers. A root on a tee joins through its tee, not this)
     // Its way there looked for first, out from the foot over what the root may take (REACH_LOOK cells
-    // at most) to a cell beside the root, and the tip walks it: s7's taps lie in a pocket between the
+    // at most) to a cell of its body - through any piece of it cut off by the core's place - and the
+    // tip walks it from there: s7's taps lie in a pocket between the
     // bed and the trunk's casing, no way up to them - sent blind, a tip wandered 130 cells under the
     // trunk and gave up, and again a few seconds on. No way: none sent while P stays where it is.
-    function meetTap(sys, p) {
-      if (sys.tee !== undefined || !sys.cells.size) return;
+    function meetTap(sys, p, body) {
+      if (sys.tee !== undefined || !body.size) return;
       const x = p.x, y = p.y + 1, foot = y * W + x, at = `${p.x},${p.y}`;
-      if (sys.cells.has(foot) || sys.noWay === at || !stepOK(sys, x, y)) return;
+      if (body.has(foot) || sys.noWay === at || !stepOK(sys, x, y)) return;
       // (sent REACH_TRIES times to this P and still not there - its way refused on the way: none more)
       sys.reachTries = sys.reachAt === at ? sys.reachTries + 1 : 1; sys.reachAt = at;
       if (sys.reachTries > REACH_TRIES) { sys.noWay = at; stats.tapNoWay += 1; return; }
@@ -222,7 +238,7 @@
         const i = queue[q], cx = i % W, cy = (i / W) | 0;
         for (const [dx, dy] of DIRS) {
           const j = (cy + dy) * W + cx + dx;
-          if (sys.cells.has(j)) { end = j; from.set(j, i); break; }
+          if (body.has(j)) { end = j; from.set(j, i); break; }
           if (from.has(j) || !stepOK(sys, cx + dx, cy + dy)) continue;
           from.set(j, i); queue.push(j);
         }
@@ -879,6 +895,16 @@
     function rootedOf(sys, tick) {
       const o = originOfSys(sys);
       if (o) { sys.ox = o[0]; sys.oy = o[1]; }
+      // (its body met at its tap's foot: what joins the core is what joins P - the tap the one way home.
+      // ANCHOR's slack is for a core moved off its roots: kept here, a way back to the old place stood as
+      // a second way home that carried nothing, and a piece by the core's place joined to nothing stood)
+      const tap = tapFor(sys);
+      if (tap && sys.tee === undefined) {
+        // (one cell: the foot, or the first by P - the ways out from it one tree, as the root grew: from
+        // all three by P, a second way to a body stood as the kept one, the way it was mined by faded)
+        const body = bodyOf(sys);
+        for (const [dx, dy] of DIRS) { const i = (tap.y + dy) * W + tap.x + dx; if (body.has(i)) { sys.linkSince = -1; return [i]; } }
+      }
       const start = [];
       let near = null, nd = Infinity;
       for (const i of sys.cells) {

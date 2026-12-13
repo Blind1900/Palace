@@ -55,16 +55,22 @@ const wayA = way(A), wayB = way(B), only = [...sys.cells].filter((i) => !wayB.ha
 const onlyA = [...wayA].filter((i) => !wayB.has(i) && !byB(i) && !byCore(i));
 const t0 = world.tick, faded0 = world.growers.stats.faded;
 // 3. (nothing fades before FADE_IDLE: stepped to just short of it)
-pwApp.stepWorld(FADE_IDLE - 60 * 5);
+// (what carries B's ore home is in use whatever the tree from the node says - the conductor's way and
+// the tree's may be two of the same length: a cell cargo passed through is not a spent branch's)
+const carried = new Set();
+const stepCarrying = (n) => { for (let t = 0; t < n; t += 30) { pwApp.stepWorld(Math.min(30, n - t)); const occ = world.conduct && world.conduct.occ; if (occ) for (const i of occ.keys()) if (sys.cells.has(i)) carried.add(i); } };
+stepCarrying(FADE_IDLE - 60 * 5);
 const inUse = only.filter((i) => used0.has(i)), early = inUse.filter((i) => !sys.cells.has(i)).length, earlyOld = only.length - inUse.length;
 // 1. (then FADE_IDLE, and the branch's length at FADE_RATE, and a margin)
 const need = Math.ceil(only.length / FADE_RATE * 60) + 60 * 20;
-pwApp.stepWorld(60 * 5 + need);
-const gone = only.filter((i) => !sys.cells.has(i)).length, goneA = onlyA.filter((i) => !sys.cells.has(i)).length;
+stepCarrying(60 * 5 + need);
+const spent = only.filter((i) => !carried.has(i));
+const spentA = onlyA.filter((i) => !carried.has(i));
+const gone = spent.filter((i) => !sys.cells.has(i)).length, goneA = spentA.filter((i) => !sys.cells.has(i)).length;
 const standB = [...wayB].filter((i) => sys.cells.has(i)).length;
 check(inUse.length > 0 && early === 0, `3. nothing of what was in use faded before FADE_IDLE (${FADE_IDLE / 60} s): ${early} of the ${inUse.length} cells on the ways of its tips gone at ${((FADE_IDLE - 300) / 60).toFixed(0)} s (of its ${earlyOld} cells unused already, by tips done before, some went sooner)`);
-check(gone >= only.length * 0.9 && goneA === onlyA.length,
-  `1. the spent branches faded back to the way to the body still mined: ${gone} of their ${only.length} cells gone ${((world.tick - t0) / 60).toFixed(0)} s after the rest ran dry - all ${goneA} of the branch to A's body (FADE_RATE ${FADE_RATE} cells/s; the driver faded ${world.growers.stats.faded - faded0} cells in the world)`);
+check(gone >= spent.length * 0.9 && goneA === spentA.length,
+  `1. the spent branches faded back to the way to the body still mined: ${gone} of their ${spent.length} cells gone (${only.length - spent.length} more carried B's ore home) ${((world.tick - t0) / 60).toFixed(0)} s after the rest ran dry - all ${goneA} of the ${spentA.length} of the branch to A's body (FADE_RATE ${FADE_RATE} cells/s; the driver faded ${world.growers.stats.faded - faded0} cells in the world)`);
 check(standB === wayB.size && sys.cells.has(root) && B.grip && !B.done,
   `2. the way to the body still mined stands - ${standB} of its ${wayB.size} cells - its tip gripping on (${!!B.grip && !B.done}), the node cell too (${sys.cells.has(root)})`);
 PW.ROOT_DECAY = was;
