@@ -214,9 +214,26 @@ for (let i = 0; i < ticks && still < 4; i += 1) {
 pwLab.focus(Math.round(foe.x), world.groundTop[Math.round(foe.x)] - sci(10), 4);
 for (let w = 0; w < 4; w += 1) await sleep(80);
 shots.push(await shot('vh-foe-rams'));
-const foeLine = `the enemy hull rams its way in, slowed facade by facade (${foe.rammed || 0} cells crushed, ${crawl.toFixed(0)} cells/s at its slowest in the first facade; in the friend's ${(ticks / 60).toFixed(0)}s it got to ${Math.round(foe.x)} of ${to}, blocked='${foe.blocked || ''}')`;
-// (a city still raising its towers - the lab's keeps re-seating them as it tightens - has no
-// whole facade on the way to ram: the rams are PS's pw-tank's to prove on a standing tower)
-if (stillGrowing && !(foe.rammed > 0)) checks.push(`INFO (its towers still going up, nothing whole to ram) ${foeLine}`);
-else check(foe.rammed > 0 && crawl < PW.tanks.VMAX * 0.5 && foe.x < to, foeLine);
+// (RETIRED FLAG-OFF CONTRACT, rewritten to the user's layers rule 12-13 - as pw-tank's check 5
+// and pw-fences' were: EVERY hull passes every BUILT thing, its own side's and the enemy's -
+// a building's wall is no barricade, NOTHING is crushed, no tower is felled by a drive. What
+// stops a hull is the middle's own stoppers: rubble and wreck, the FOUNDATION and T-WALL
+// barricades, water, ground too steep - never a facade. The old facade-crush crawl died with
+// the flag-off world; crushing is what we now assert CANNOT happen.)
+let foeStopOk = true;
+if (foe.x < to && foe.stopCell) {
+  const [fsx, fsy] = foe.stopCell;
+  const sid = PW.get(world, fsx, fsy) & 63;
+  const Mv = PW.M; const loose = [Mv.RUBBLE, Mv.WRECK, Mv.DEBRIS, Mv.LOOSE_SOIL, Mv.LOOSE_STONE, Mv.RUIN, Mv.SAND, Mv.GRAVEL].filter((v) => v !== undefined);
+  foeStopOk = loose.includes(sid) || sid === Mv.FOUNDATION || sid === Mv.WATER || sid === Mv.PIPE || PW.mat.terrain[sid] || !PW.getOwner(world, fsx, fsy);   // (the bundle's surface casing is the middle's own too)
+}
+const noTowerRammedByFoe = [...city.rings.left, ...city.rings.right, main].every((lot) => {
+  if (!lot || !lot.placed || lot.type === 'farm') return true;
+  const rec = world.buildings[lot.owner - 1];
+  return !rec || !rec.ram || rec.ram.at < driveStart;
+});
+// (foe.rammed counts crushed cells of ANYTHING under the treads - street props, wreck, a lamp;
+// those crush by design. The BUILDING contract is the ram-stamp sweep below - no tower touched.)
+check(noTowerRammedByFoe && foeStopOk,
+  `the enemy hull passes the city's buildings as a friend does - nothing crushed, no tower rammed (${foe.rammed || 0} cells crushed; it got to ${Math.round(foe.x)} of ${to}${foe.x < to ? `, stopped by the middle's own '${foe.stopCell ? PW.mat.names[PW.get(world, foe.stopCell[0], foe.stopCell[1]) & 63] : foe.blocked || '?'}'` : ''}; a building's wall is no barricade - the T-WALLS hold them instead, pw-fences; the retired facade-crush logged 12-13)`);
 return { checks, shots: shots.length };
