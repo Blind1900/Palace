@@ -389,6 +389,11 @@
     const i = y * world.width + x, id = back.mat[i] & ID_MASK;
     if (open[id]) {
       if (PW.getOwner(back, x, y) === 0 && !PW.getLayer(back, 'back', x, y)) return 'out';
+      // (inside its own core's vault, sunk under the floor: the matter there is the building's, and the
+      // ground in front of it - the plate it is laid in, the street's grid - is none of the round's way
+      // down to its walls, floor and core. Stopped by it, the vault's grating took two rounds and no
+      // more: the flip's s7, 13% of a vault, never opened)
+      if (inVault(world, s.inside, x, y)) return 'on';
       const mid = world.mat[i] & ID_MASK;
       if (!PW.mat.terrain[mid] || !PW.mat.stopsShots[mid]) return 'on';
       stats.struck += 1;
@@ -409,6 +414,13 @@
     if (how === 'on') return 'on';
     if (how !== 'glance') s.done = true;
     return 'held';
+  }
+  // (a cell in the vault box - lid to bottom - of a core of building `id`)
+  function inVault(world, id, x, y) {
+    const b = id > 0 && world.buildings ? world.buildings[id - 1] : null;
+    if (!b || !b.cores) return false;
+    for (const core of b.cores) { const v = core.vault; if (v && x >= v.x0 && x <= v.x1 && y >= v.lid && y <= v.bottom) return true; }
+    return false;
   }
   // A kinetic round meets a cell: it breaks it out and goes on, glances off it, or stops in it.
   function bore(world, s, x, y, id) {

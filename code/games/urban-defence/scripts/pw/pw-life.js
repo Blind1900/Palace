@@ -245,7 +245,7 @@
       // never in its nucleus or just past its rim)
       if (kind === WHITE && discOf.size) {
         const i = y * W + x, e = discOf.get(i);
-        if (e) return e.vigor > 0 && coreHome(world, x, y);
+        if (e) return e.vigor > 0 && coreHome(e.home || world, x, y);
         if (edgeOf.has(i)) return false;
       }
       const id = mat[y * W + x] & ID_MASK;
@@ -656,18 +656,23 @@
       // (a disc it overlapped takes its cells back)
       for (const o of coreOf.values()) if (o !== e && Math.abs(o.x - e.x) <= 2 * CORE_H + DISC_PAD && Math.abs(o.y - e.y) <= 2 * CORE_H + DISC_PAD) enter(o);
     }
+    // (the grid its home is read in: THREE LAYERS - a building's core lives in the back grid with its
+    // building, the street's grid in front of it, where its vault is sunk under the floor, the plate it
+    // is laid in: read there, every cell of its disc was ground and its Life smothered - the flip's s7,
+    // a vaulted core alive in 0 of 90 generations. Its building's grid, PW.gridOf; a seed's, the world's)
+    const lifeGrid = (core) => { const b = homeOf(core); return b && PW.gridOf ? PW.gridOf(world, b) : world; };
     function coreTick(core, vigor) {
       const cx = Math.round(core.x), cy = Math.round(core.y);
       let e = coreOf.get(core);
       if (FINE) {
         if (!e) { e = { core, x: cx, y: cy, vigor, seen: tick, shock: 0, stirred: 0, grid: new Uint8Array(FS * FS), next: new Uint8Array(FS * FS) }; coreOf.set(core, e); }
-        e.vigor = vigor; e.seen = tick; e.x = cx; e.y = cy;
+        e.vigor = vigor; e.seen = tick; e.x = cx; e.y = cy; e.home = lifeGrid(core);
         // (its centre in its own cells: the middle of the world cell it is in)
         e.fx = Math.floor(core.x) * K + (K >> 1); e.fy = Math.floor(core.y) * K + (K >> 1);
         return;
       }
       if (!e) { e = { core, x: cx, y: cy, vigor, seen: tick, shock: 0, stirred: 0 }; coreOf.set(core, e); enter(e); }
-      e.vigor = vigor; e.seen = tick;
+      e.vigor = vigor; e.seen = tick; e.home = lifeGrid(core);
       if (cx !== e.x || cy !== e.y) {
         const moved = [];
         ringCells(e, (i) => { if (discOf.get(i) !== e) return; const v = live.get(i); if (v) { moved.push(i, v); live.delete(i); } });
@@ -712,7 +717,7 @@
     const FMASK = new Uint8Array(FS * FS);   // (1 its ring, 2 its edge - the nucleus and just past the rim)
     for (let q = 0; q < CORE_EDGE_AT.length; q += 2) FMASK[(CORE_EDGE_AT[q + 1] + FR) * FS + CORE_EDGE_AT[q] + FR] = 2;
     for (let q = 0; q < CORE_RING_AT.length; q += 2) FMASK[(CORE_RING_AT[q + 1] + FR) * FS + CORE_RING_AT[q] + FR] = 1;
-    const fineHome = (e, dx, dy) => e.vigor > 0 && coreHome(world, Math.floor((e.fx + dx) / K), Math.floor((e.fy + dy) / K));
+    const fineHome = (e, dx, dy) => e.vigor > 0 && coreHome(e.home || world, Math.floor((e.fx + dx) / K), Math.floor((e.fy + dy) / K));
     const fineIndex = (dx, dy) => (dx < -FR || dy < -FR || dx > FR || dy > FR ? -1 : (dy + FR) * FS + dx + FR);
     function fineGeneration(e) {
       const g = e.grid, next = e.next;

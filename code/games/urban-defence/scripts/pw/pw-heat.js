@@ -857,10 +857,14 @@
       // (a top storey's over the whole of it; a storey's out at a side a few metres wide - a crater's
       // plume is a thin stream: a burning building's is a heavier one)
       const secs = Math.max(4, f.fuel[i]) + R.DYING, wide = Math.max(sc(6), Math.min(sc(60), r.bx1 - r.bx0 + 1));
-      if (r.top) PW.addSmoulder(world, b.ox + ((r.bx0 + r.bx1) >> 1), b.body.top - 1, secs, wide, true);
+      // (THREE LAYERS: a building behind the street smokes into the street's air - the FRONT, as its
+      // debris' dust does: the plume the world's, stepped with its smoulders. On the back grid's own list
+      // - made there when the world had none yet - it was never stepped: no plume, the flip's s7)
+      const front = world.isBackGrid === true ? Object.getPrototypeOf(world) : world;
+      if (r.top) PW.addSmoulder(front, b.ox + ((r.bx0 + r.bx1) >> 1), b.body.top - 1, secs, wide, true);
       else {
         const side = h & 1 ? 1 : -1, x = side > 0 ? b.body.right + sci(2) : b.body.left - sci(2);
-        PW.addSmoulder(world, x, b.oy + r.by0 + 1, secs, Math.min(wide, sc(14)), true);
+        PW.addSmoulder(front, x, b.oy + r.by0 + 1, secs, Math.min(wide, sc(14)), true);
       }
     }
     function roomBurns(b, f, i) {

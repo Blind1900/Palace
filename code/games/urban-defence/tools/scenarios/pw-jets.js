@@ -176,7 +176,9 @@ function measure(a) {
     const bx = Math.round((b.body.left + b.body.right) / 2), by = Math.round(b.ground - (b.ground - b.body.top) * 0.6);
     // (its cells - which of them, so what the warhead breaks is counted from those, not what the town
     // builds on it the while: on WGM's compact pass the tower grew 26 cells in the strike's 3.6 s)
-    const mine = (x, y) => PW.getOwner(world, x, y) === b.id && !PW.mat.open[PW.get(world, x, y) & 63];
+    // (in the grid it stands in - THREE LAYERS: its cells behind the street, PW.gridOf)
+    const G = PW.gridOf ? PW.gridOf(world, b) : world;
+    const mine = (x, y) => PW.getOwner(G, x, y) === b.id && !PW.mat.open[PW.get(G, x, y) & 63];
     const own = () => { const at = []; for (let y = b.body.top; y <= b.ground; y += 1) for (let x = b.body.left; x <= b.body.right; x += 1) if (mine(x, y)) at.push(x, y); return at; };
     const j = J.create(world, { x: bx - sc(1100), y: b.body.top - sc(260), facing: 1, style: 'modern', side: 'left' });
     J.hold(j);
@@ -209,7 +211,7 @@ function measure(a) {
     // (what it breaks: 120-360 cells over the seeds' towers - a glazed storey gives less than a frame;
     // cells of an area, over k squared at the game's scale)
     check(up > 0.4 && level && circling && sent && glowSeen && j.dead && J.stats.struck - struck0 === 1 && broken > 100 / (K * K) && fired.length === 0,
-      `by hand: Space held climbs it (its nose ${(up / deg).toFixed(0)} up), let go it levels out (${level}); a right click has it circle over the spot (${circling}); a left click on a tower sends it in (${sent}) - it dives, its nose glowing (${glowSeen}), and strikes in ${(k / 60).toFixed(1)} s, its warhead breaking ${broken} of the tower's cells (building ${b.id} ${b.type}/${b.variant || ''}, ${b.ground - b.body.top} high; struck at ${hitAt ? `${hitAt[0] - bx},${hitAt[1] - by} off its mark, in ${Object.keys(PW.M).find((n) => PW.M[n] === (PW.get(world, hitAt[0], hitAt[1]) & 63))}` : '-'}); no round fired off it (${fired.length})`);
+      `by hand: Space held climbs it (its nose ${(up / deg).toFixed(0)} up), let go it levels out (${level}); a right click has it circle over the spot (${circling}); a left click on a tower sends it in (${sent}) - it dives, its nose glowing (${glowSeen}), and strikes in ${(k / 60).toFixed(1)} s, its warhead breaking ${broken} of the tower's cells (building ${b.id} ${b.type}/${b.variant || ''}, ${b.ground - b.body.top} high; struck at ${hitAt ? `${hitAt[0] - bx},${hitAt[1] - by} off its mark, in ${Object.keys(PW.M).find((n) => PW.M[n] === (PW.get(G, hitAt[0], hitAt[1]) & 63))}` : '-'}); no round fired off it (${fired.length})`);
   }
   fresh();
 }

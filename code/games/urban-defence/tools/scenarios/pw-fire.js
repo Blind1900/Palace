@@ -139,7 +139,9 @@ check(world.heatList.length < 6, `cold chunks drop their heat arrays (${world.he
 // floor follows, the fire goes up a storey, smoke pours out, men caught in it are burnt and get out,
 // water puts it out - and a block on fire costs at most a millisecond more to step and to draw.
 {
-  const RO = heat.rooms;
+  // (THREE LAYERS: the buildings stand in the back grid, and their rooms burn in its heat - its own
+  // heat system, pw-layers' - not the street's: lit there, a room's fire never went on)
+  const HS = (world.backGrid && world.backGrid.heatSystem) || heat, RO = HS.rooms;
   // (the towns held still the while, as pw-physics holds them: growing on, a town re-seated the tower
   // the fire was in, a new building on new ground - ?scale=2 seeds 3 and 11; and the capital's own
   // growth: item 10's seed 3, its ring come of age re-seated the burning tower 80 cells on, its
@@ -161,7 +163,7 @@ check(world.heatList.length < 6, `cold chunks drop their heat arrays (${world.he
     // (the fire's own: less the conductors' step - item 15's, under PW.PIPE_WAVE: the lines' cargo moving
     // and their fields filled as the burning town's lines change, timed apart and judged by pw-conduct)
     const conductMs = () => (world.conduct && world.conduct.stats.ms) || 0;
-    const measure = () => { const s = [], d = []; for (let k = 0; k < 600; k += 1) { const t0 = performance.now(); pwApp.stepWorld(1); s.push(performance.now() - t0 - conductMs()); if (k % 4 === 0) { const t1 = performance.now(); heat.draw(pwApp.renderer, k / 60); d.push(performance.now() - t1); } } return { s, d }; };
+    const measure = () => { const s = [], d = []; for (let k = 0; k < 600; k += 1) { const t0 = performance.now(); pwApp.stepWorld(1); s.push(performance.now() - t0 - conductMs()); if (k % 4 === 0) { const t1 = performance.now(); heat.draw(pwApp.renderer, k / 60); if (HS !== heat) HS.draw(pwApp.renderer, k / 60); d.push(performance.now() - t1); } } return { s, d }; };
     const mean = (a) => a.reduce((t, v) => t + v, 0) / a.length;
     const before = measure();
     const ground = Math.min(...G.rooms.filter((r) => r.storey >= 0).map((r) => r.storey));
@@ -191,7 +193,7 @@ check(world.heatList.length < 6, `cold chunks drop their heat arrays (${world.he
         // (two men put on the burning floor, well inside it)
         let fa = -1, fb = -1;
         for (let q = 0; q < r0.runs.length; q += 3) if (r0.runs[q] === r0.by1 && r0.runs[q + 2] - r0.runs[q + 1] > fb - fa) { fa = r0.runs[q + 1]; fb = r0.runs[q + 2]; }
-        men = [0.3, 0.7].map((u) => PW.troops.create(world, { x: A.ox + fa + Math.round((fb - fa) * u) + 0.5, y: A.oy + r0.by1, side: 'left', style: 'modern', facing: 1 }));
+        men = [0.3, 0.7].map((u) => PW.troops.create(world, { x: A.ox + fa + Math.round((fb - fa) * u) + 0.5, y: A.oy + r0.by1, side: 'left', style: 'modern', facing: 1, inside: HS !== heat ? A.id : 0 }));
         men.hp0 = men.map((m) => m.hp); men.x0 = men.map((m) => m.x);
       }
       // (where each is 3 s on: still in an engulfed room of the tower, or out of it)
@@ -233,7 +235,9 @@ check(world.heatList.length < 6, `cold chunks drop their heat arrays (${world.he
       check(two === 0 && three === 1, `tank shells bursting in a room of a building not burning: two leave it unlit (state ${two}), a third lights it (state ${three})`);
       // (water over a tenth of its floor puts it out)
       const ri = G2.rooms[i2];
-      for (let q = 0; q < ri.runs.length; q += 3) if (ri.runs[q] >= ri.by1 - Math.max(1, sci(2))) for (let x = ri.runs[q + 1]; x <= ri.runs[q + 2]; x += 1) if ((PW.get(world, B2.ox + x, B2.oy + ri.runs[q]) & 63) === M.AIR) PW.set(world, B2.ox + x, B2.oy + ri.runs[q], M.WATER);
+      // (in the grid the building stands in - THREE LAYERS: water in the street in front of it is not on its floor)
+      const G2w = PW.gridOf ? PW.gridOf(world, B2) : world;
+      for (let q = 0; q < ri.runs.length; q += 3) if (ri.runs[q] >= ri.by1 - Math.max(1, sci(2))) for (let x = ri.runs[q + 1]; x <= ri.runs[q + 2]; x += 1) if ((PW.get(G2w, B2.ox + x, B2.oy + ri.runs[q]) & 63) === M.AIR) PW.set(G2w, B2.ox + x, B2.oy + ri.runs[q], M.WATER);
       pwApp.stepWorld(150);
       wet = f2().st[i2];
       check(wet === 0, `water on its floor puts a burning room out (state ${wet})`);
@@ -293,7 +297,7 @@ check(world.heatList.length < 6, `cold chunks drop their heat arrays (${world.he
     const dS = mean(after.s) - mean(before.s), dD = mean(after.d) - mean(before.d);
     // (the game's scale's budget - a burning block at ?scale=2; at scale 1, four times the cells to a
     // building and its smoke, the cost is told, not judged: scale 1 is the informational one)
-    const costLine = `a block on fire (${block.length} buildings, ${heat.stats.roomsEngulfed} rooms engulfed) costs at most 1 ms a tick more to step (+${dS.toFixed(2)} ms) and 1 ms more to draw (+${dD.toFixed(2)} ms)`;
+    const costLine = `a block on fire (${block.length} buildings, ${HS.stats.roomsEngulfed} rooms engulfed) costs at most 1 ms a tick more to step (+${dS.toFixed(2)} ms) and 1 ms more to draw (+${dD.toFixed(2)} ms)`;
     if (K > 1) check(dS <= 1 && dD <= 1, costLine); else checks.push(`INFO ${costLine} - scale 1, told only`);
     await view('fire-room-block', (bx0 + bx1) / 2, A.body.top + sci(60), 2);
   }

@@ -501,30 +501,35 @@ if (PW.cores && PW.cores.vaultAt) {
   const sealed = [];
   for (const b of world.buildings || []) {
     if (!b || !b.cores || !b.body || b.ruined || b.underConstruction) continue;
-    // (one with room over its grating for the rounds fired down: open from the floor up, either side of its middle and over it)
-    const clear = (core) => [-1, 0, 1].every((d) => { const x = Math.floor(core.x + 0.5 + d * sc(4)); for (let y = core.vault.lid - sci(10); y < core.vault.lid; y += 1) if (!PW.mat.open[PW.get(world, x, y) & PW.ID_MASK]) return false; return true; });
+    // (one with room over its grating for the rounds fired down: open from the floor up, either side of its middle and over it -
+    // in the grid the building stands in: THREE LAYERS, its cells behind the street, PW.gridOf)
+    const G = PW.gridOf ? PW.gridOf(world, b) : world;
+    const clear = (core) => [-1, 0, 1].every((d) => { const x = Math.floor(core.x + 0.5 + d * sc(4)); for (let y = core.vault.lid - sci(10); y < core.vault.lid; y += 1) if (!PW.mat.open[PW.get(G, x, y) & PW.ID_MASK]) return false; return true; });
     for (const core of b.cores) if (core.vault && !core.orb && !core.breach && !core.lost && !core.dead && !core.standing && clear(core)) sealed.push({ b, core });
   }
   const tick = (n) => { for (let t = 0; t < n; t += 1) pwApp.stepWorld(1); };
-  const down = (x, y) => { const s = S.fire(world, { kind: 'bullet', x, y, dx: 0, dy: 1 }); for (let t = 0; t < 120 && !s.done; t += 1) pwApp.stepWorld(1); return s; };
-  const coreLeft = (core) => { let n = 0; for (let dy = -sci(8); dy <= sci(8); dy += 1) for (let dx = -sci(8); dx <= sci(8); dx += 1) if ((PW.get(world, core.x + dx, core.y + dy) & PW.ID_MASK) === M.CORE) n += 1; return n; };
+  // (fired down by a man inside the building - s.inside: the round flies on its cells, the floor and
+  // the vault's grating under him solid; fired from in front of it in the street it would pass the
+  // building it is fired in front of, s.pass)
+  const down = (b, x, y) => { const s = S.fire(world, { kind: 'bullet', x, y, dx: 0, dy: 1, inside: b.id }); for (let t = 0; t < 120 && !s.done; t += 1) pwApp.stepWorld(1); return s; };
+  const coreLeft = (b, core) => { const G = PW.gridOf ? PW.gridOf(world, b) : world; let n = 0; for (let dy = -sci(8); dy <= sci(8); dy += 1) for (let dx = -sci(8); dx <= sci(8); dx += 1) if ((PW.get(G, core.x + dx, core.y + dy) & PW.ID_MASK) === M.CORE) n += 1; return n; };
   if (sealed.length < 3) check(false, `three standing buildings with sealed cores (${sealed.length})`);
   else {
     const { b, core } = sealed[0], v = core.vault, cells = PW.cores.vaultCells(b, core), losses = [];
     for (let r = 0; r < 4; r += 1) {
-      down(core.x + 0.5 + (r % 2 ? 1 : -1) * sc(4), v.lid - sci(10));
-      losses.push(PW.cores.vaultLoss(world, b, core));
+      down(b, core.x + 0.5 + (r % 2 ? 1 : -1) * sc(4), v.lid - sci(10));
+      losses.push(PW.cores.vaultLoss(PW.gridOf ? PW.gridOf(world, b) : world, b, core));
     }
     tick(40);
-    const opened = !!core.breach, exposed = PW.cores.exposedAt(world, core.x, core.y);
+    const opened = !!core.breach, exposed = PW.cores.exposedAt(PW.gridOf ? PW.gridOf(world, b) : world, core.x, core.y);
     check(cells > 0 && losses[2] < PW.cores.BREACH && losses[3] >= PW.cores.BREACH && opened && exposed,
       `rounds into a sealed core's vault chip its foundation, a share each - ${losses.map((l) => `${(l * 100).toFixed(0)}%`).join(', ')} of ${cells} cells - and the fourth opens the core (opened ${opened}, exposed ${exposed})`);
     // (what lies over it in its vault - the plate its ball rests under - chipped through first, a round at a time)
     const hit0 = S.stats.coresHit;
     let rounds = 0;
-    for (; rounds < 6 && S.stats.coresHit === hit0; rounds += 1) down(core.x + 0.5, v.lid - sci(10));
+    for (; rounds < 6 && S.stats.coresHit === hit0; rounds += 1) down(b, core.x + 0.5, v.lid - sci(10));
     tick(40);
-    const left = coreLeft(core);
+    const left = coreLeft(b, core);
     check(S.stats.coresHit > hit0 && left === 0 && core.dead,
       `a round into the opened core destroys it, all of it, its death blast following (${rounds} rounds down its column to reach it, ${left} core cells left, dead ${!!core.dead})`);
     const g = sealed.find((p) => p.b !== b && !p.core.breach), c = sealed.find((p) => p.b !== b && p !== g && !p.core.breach);

@@ -300,10 +300,12 @@
   function addDuct(grid, spec) {
     const W = grid.width, f = fieldOf(grid);
     const d = { grid, x0: spec.x0 | 0, x1: spec.x1 | 0, yTop: spec.yTop | 0, yBottom: spec.yBottom | 0, emitterY: (spec.emitterY ?? spec.yBottom) | 0, owner: spec.owner || 0, alive: spec.alive || null,
-      strength: 0, liftTop: spec.yTop | 0, choked: false, breachY: -1, wall: null, gas: 1, lookAt: f.list.length * 7 % DUCT_LOOK };
+      strength: 0, liftTop: spec.yTop | 0, choked: false, breachY: -1, wall: null, gas: 1, lookAt: f.list.length * 7 % DUCT_LOOK, top: null };
     const wall = [];
     for (const x of [d.x0 - 1, d.x1 + 1]) for (let y = d.yTop; y < d.emitterY; y += 1) if (PW.mat.phase[grid.mat[y * W + x] & ID_MASK] === PW.PHASE.SOLID) wall.push(y * W + x);
     d.wall = Int32Array.from(wall);
+    d.top = new Int32Array(d.x1 - d.x0 + 1);
+    capsOf(d);
     f.list.push(d); reindex(f);
     return d;
   }
@@ -314,7 +316,23 @@
   // (heavy: what chokes the emitter lying on it, and falls through the column - a lump of solid, or
   // a powder heavier than debris)
   const heavyCell = (id) => PW.mat.phase[id] === PW.PHASE.SOLID || (PW.mat.phase[id] === PW.PHASE.POWDER && PW.mat.weight[id] > DUCT_LIGHT);
+  // (each column's way out: the highest solid cell from the vent's cap - the row over its top - down to
+  // the emitter; past the column's end if none. What is under one has no way out of the shaft: the
+  // column lifts it into that and it falls back, and is lifted again - a grain on a prop under a capped
+  // vent went up and down every quarter second for good, the flip's s7 tower, and the crews waiting on
+  // the moving debris never went back to work. So the column carries nothing under one)
+  function capsOf(d) {
+    const g = d.grid, W = g.width, mat = g.mat, SOLID = PW.PHASE.SOLID;
+    for (let x = d.x0; x <= d.x1; x += 1) {
+      let t = d.emitterY;
+      for (let y = d.yTop - 1; y < d.emitterY; y += 1) if (y >= 0 && PW.mat.phase[mat[y * W + x] & ID_MASK] === SOLID) { t = y; break; }
+      d.top[x - d.x0] = t;
+    }
+  }
+  // (open over (x, y) up and out of the shaft's top)
+  const outOver = (d, x, y) => d.top === null || (d.top[x - d.x0] === d.emitterY ? true : y < d.top[x - d.x0]);
   function look(d) {
+    capsOf(d);
     const g = d.grid, W = g.width, mat = g.mat;
     // (choked: heavy stuff over half the emitter, on its lid)
     let heavy = 0;
@@ -363,7 +381,7 @@
             let j = i, n = 0;
             while (n < DUCT_GAS && j - W >= 0 && (mat[j - W] & ID_MASK) === M.AIR) { PW.swapCells(g, j, j - W); j -= W; n += 1; }
             if (n) { PW.wake(g, x, ((j / W) | 0)); PW.wake(g, x, y); }
-          } else if (p === PW.PHASE.POWDER && !heavyCell(id) && parts && (y < d.emitterY - 1 || !d.choked)) {
+          } else if (p === PW.PHASE.POWDER && !heavyCell(id) && parts && (y < d.emitterY - 1 || !d.choked) && outOver(d, x, y)) {
             found += 1;
             const byte = mat[i], paint = PW.getLayer(g, 'paint', x, y);
             PW.set(g, x, y, M.AIR);
@@ -381,7 +399,7 @@
     const k = f.col[x | 0];
     if (!k) return 0;
     const d = f.list[k - 1];
-    return y >= d.liftTop && y < d.emitterY ? DUCT_LIFT * d.strength : 0;
+    return y >= d.liftTop && y < d.emitterY && outOver(d, x | 0, y) ? DUCT_LIFT * d.strength : 0;
   }
   function ductLift(world, x, y) {
     const f = ductsBy.get(rootOf(world));

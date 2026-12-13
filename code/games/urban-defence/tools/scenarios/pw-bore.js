@@ -49,7 +49,10 @@ for (const line of pipes.lines) {
   for (let k = sci(200); k < line.ys.length - sci(300) && !at; k += sci(7)) {
     const x = line.x0 + k, y = line.ys[k];
     let flat = true;
-    for (let d = 0; d < sci(120) && flat; d += 1) flat = line.ys[k + d] === y && !line.broken[k + d] && sealed(x + d, y + TOP) && sealed(x + d, y + MID) && id(x + d, y) === M.PIPE;
+    // (and ground over it to dig the pit in - THREE LAYERS: under a building the street's grid in front of it
+    // is open air, a pit there no pit: its water ran off sideways, the flip's s7)
+    const ground = (xx) => !PW.mat.open[id(xx, y - sci(34))] && !PW.mat.open[id(xx, y - sci(17))];
+    for (let d = 0; d < sci(120) && flat; d += 1) flat = line.ys[k + d] === y && !line.broken[k + d] && sealed(x + d, y + TOP) && sealed(x + d, y + MID) && id(x + d, y) === M.PIPE && ground(x + d);
     if (flat && y > world.groundTop[x + sci(40)] + sci(10)) at = { line, x, y };
   }
   if (at) break;
