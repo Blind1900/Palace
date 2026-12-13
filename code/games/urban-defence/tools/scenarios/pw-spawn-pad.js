@@ -111,13 +111,16 @@ const bar = [...document.querySelectorAll('[data-deploy]')].map((el) => el.textC
 check(G.UNIT_KINDS.jet.label === 'DRONE' && bar.some((t) => /^DRONE /.test(t)) && !bar.some((t) => /JET/.test(t)), `the jets are shown as DRONES (${bar.join(', ')})`);
 
 // 4. The crews rebuild a broken pad.
+// (the flip: the deck is cut and healed in the BUILDING'S grid)
+const HG = PW.gridOf(world, home);
+const openH = (x, y) => { const id2 = PW.get(HG, x, y) & 63; return id2 === 0 || PW.mat.phase[id2] <= PW.PHASE.GAS || PW.mat.passable[id2]; };
 const cut = [];
 for (let x = home.pad.x0 + sci(8); x <= home.pad.x0 + sci(40); x += 1) for (const y of K === 1 ? [home.pad.y, home.pad.y + 1] : [home.pad.y]) {
-  if (PW.getOwner(world, x, y) === home.id && !open(x, y)) { PW.set(world, x, y, M.AIR); PW.setOwner(world, x, y, 0); cut.push([x, y]); }
+  if (PW.getOwner(HG, x, y) === home.id && !openH(x, y)) { PW.set(HG, x, y, M.AIR); PW.setOwner(HG, x, y, 0); cut.push([x, y]); }
 }
 if (world.repair && world.repair.notify) world.repair.notify(home.id);
-for (let s = 0; s < 60 && cut.some(([x, y]) => open(x, y)); s += 1) step(1);
-const back = cut.filter(([x, y]) => !open(x, y) && PW.getOwner(world, x, y) === home.id).length;
+for (let s = 0; s < 60 && cut.some(([x, y]) => openH(x, y)); s += 1) step(1);
+const back = cut.filter(([x, y]) => !openH(x, y) && PW.getOwner(HG, x, y) === home.id).length;
 check(cut.length > Math.round(20 / (K * K)) && back >= cut.length * 0.9, `the crews rebuild a broken pad (${back} of ${cut.length} cells)`);
 
 // 5. N142 (the user's): a whole group in one press - the squad up together at one summed cost,
