@@ -371,8 +371,24 @@
     // shaft's edge, onto the storey's floor (at the bottom stop, onto the street)
     if (t.walk) {
       t.x += t.walk * CROUCH_WALK * dt;
-      if (Math.floor(t.x) < d.x0 - 1 || Math.floor(t.x) > d.x1 + 1) leaveLift(t, t.y >= stops[0] - 0.5);
+      if (Math.floor(t.x) < d.x0 - 1 || Math.floor(t.x) > d.x1 + 1) leaveLift(t, t.y >= stops[0] - 0.5 || opensOut(world, t));
     }
+  }
+  // (a storey that opens onto the middle's own ground - a mountain base's deck - with none of the
+  // building's floor under him: he steps out into the street there. Kept inside, he stood on nothing of
+  // the building's, fell through the deck into its shaft's lining and stood in it walled in: s11's left
+  // base, every guard caught by its lift mid-jump)
+  function opensOut(world, t) {
+    const g = inside;
+    if (!g) return true;
+    const cx = Math.floor(t.x), y = Math.round(t.y) + 1, W = world.width, under = Object.getPrototypeOf(g).mat;
+    let mid = false;
+    for (let x = cx - HALF; x < cx + HALF; x += 1) {
+      const i = y * W + x, id = g.mat[i] & ID_MASK, m = under[i] & ID_MASK;
+      if (phase[id] >= POWDER && !passable[id] && !(PW.getFlags(g, x, y) & PW.FLAG.PASS)) return false;
+      if (phase[m] >= POWDER && !passable[m]) mid = true;
+    }
+    return mid;
   }
   // rideTo: the AI's way onto the column (the hacker's, plan R2: ride to the panel's storey).
   // The plan walks him to the shaft's street door, boards when the column is free, rides to the
