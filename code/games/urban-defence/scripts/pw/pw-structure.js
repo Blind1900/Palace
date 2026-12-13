@@ -1031,8 +1031,23 @@
       let from = busy ? old.spare : old;
       if (!from || from.dist.length !== w * h) from = null;
       if (busy) old.spare = null;
+      // (its lift's shaft, capped over the box - by its roof a row over the body's top - and something
+      // loose lying in it: roofed from the start. Read as open sky all the way down to its emitter, what
+      // fell down it lay there for good, the column lifting nothing under a cap - s11 at the labyrinth
+      // head. Only the shaft's columns, and only then: the rest of a roofline's ornaments keep the look's
+      // own rule, and an empty shaft is no part of the way)
+      const roofed = new Uint8Array(w);
+      const F = PW.ducts && PW.ducts.of ? PW.ducts.of(world) : null;
+      if (F) for (const d of F.list) {
+        if (d.owner !== b.id || d.grid !== world || !d.top) continue;
+        const xa = Math.max(x0, d.x0), xb = Math.min(x1, d.x1);
+        let loose = false;
+        for (let x = xa; x <= xb && !loose; x += 1) for (let y = Math.max(y0, d.top[x - d.x0] + 1); y < d.emitterY && !loose; y += 1) if (LOOSE[mat[y * W + x] & ID_MASK] === 1) loose = true;
+        if (!loose) continue;
+        for (let x = xa; x <= xb; x += 1) if (d.top[x - d.x0] < y0 && d.top[x - d.x0] !== d.emitterY) roofed[x - x0] = 1;
+      }
       return {
-        x0, y0, x1, y1, w, h, qn: 0, head: 0, k: 0, phase: 'seed', found: [], at: tick, canvas: b.canvas, spare: busy ? old : null, roofed: new Uint8Array(w),
+        x0, y0, x1, y1, w, h, qn: 0, head: 0, k: 0, phase: 'seed', found: [], at: tick, canvas: b.canvas, spare: busy ? old : null, roofed,
         dist: from ? from.dist : new Int32Array(w * h), grates: from ? from.grates : new Uint8Array(w * h),
         heap: from ? from.heap : new Uint8Array(w * h), queue: from ? from.queue : new Int32Array(w * h),
       };

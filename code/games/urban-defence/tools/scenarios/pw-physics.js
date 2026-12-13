@@ -140,13 +140,17 @@ pwApp.stepWorld(60 * 14);
 // last ones come seconds after it; 30 s more at most)
 for (let t = 0; t < 60 * 30 && stability.settling(fx - sci(120), fy - sci(400), fx + sci(160), fy + sci(120)); t += 30) pwApp.stepWorld(30);
 const slid = stability.stats.broken - brokenBefore;
-// Nothing is left hanging: no ground over a void deeper than the rock's reach, in the area.
+// Nothing is left hanging: no ground over a void deeper than the rock's reach, in the area. (A propped
+// tunnel holds its roof up - pw-stability's holds: its open cells under the ground line, TUNNEL-flagged -
+// so its roof is no void's: the tallest mountain is the middle one, and the labyrinth runs through it
+// since 12-13)
+const propped = (x, y) => y > world.groundTop[x] && (PW.getFlags(world, x, y) & PW.FLAG.TUNNEL) !== 0;
 let hanging = 0;
 for (let x = fx - sci(80); x <= fx + sci(120); x += 2) {
   for (let y = world.groundTop[x]; y < fy + sci(80); y += 1) {
     if (!PW.mat.terrain[id(x, y)] || PW.mat.phase[id(x, y)] !== PW.PHASE.SOLID || PW.getOwner(world, x, y)) continue;
     let gap = 0;
-    while (gap < sci(30) && openAt(x, y + 1 + gap)) gap += 1;
+    while (gap < sci(30) && openAt(x, y + 1 + gap) && !propped(x, y + 1 + gap)) gap += 1;
     if (gap < sci(30)) continue;
     // (a DUG drift's roof is held by its sets - the tallest mountain is the labyrinth's since 12-13,
     // and the blasts opened into its galleries: rock over a tunnel-flagged void is a roof, not a hang)

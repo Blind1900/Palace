@@ -281,10 +281,17 @@ check(world.heatList.length < 6, `cold chunks drop their heat arrays (${world.he
       // (a patch of air round it warmed - to 260 where the warmth is laid, the air at the crop under the
       // 250 a plant takes once the heat pass has worked it, about 195: as a burning barn's doorway
       // warms the wheat by it - and the hottest it reads, kept)
-      let hottest = 0;
-      for (let k = 0; k < 60 && !heat.burning.has(crop[1] * W + crop[0]); k += 1) { heat.heatDisc(crop[0] + 0.5, crop[1] + 0.5, Math.max(sc(10), 5), 260); pwApp.stepWorld(1); if (!heat.burning.has(crop[1] * W + crop[0])) hottest = Math.max(hottest, PW.heatAt(world, crop[0], crop[1])); }
-      check(hottest < 260 && (heat.burning.has(crop[1] * W + crop[0]) || (PW.getFlags(world, crop[0], crop[1]) & FLAG.CHARRED) || !(PW.getFlags(world, crop[0], crop[1]) & FLAG.FLORA)),
-        `a field's crop catches in air under a plant's 250 degrees (${hottest.toFixed(0)} at the most as read after the heat pass, at ${crop}${heat.burning.has(crop[1] * W + crop[0]) ? ', burning' : ''})`);
+      // (the first of the warmed patch's crops to catch is what is judged - catching is a roll each heat
+      // pass, so the one in the middle may lose a few in a row and be lit by its burning neighbours,
+      // hotter than the warmth laid: seed 7 at the labyrinth head, the same crop, the same 211, lost its
+      // first fifteen rolls)
+      const R = Math.max(sc(10), 5);
+      const patchLit = () => { for (let dy = -R; dy <= R; dy += 1) for (let dx = -R; dx <= R; dx += 1) { const j = (crop[1] + dy) * W + crop[0] + dx; if (heat.burning.has(j) && cropAtT(crop[0] + dx, crop[1] + dy)) return [crop[0] + dx, crop[1] + dy]; } return null; };
+      const cropAtT = (x, y) => { if (!(PW.getFlags(world, x, y) & FLAG.FLORA)) return false; for (let d = 1; d <= sci(12); d += 1) { if (PW.mat.open[PW.get(world, x, y + d) & 63]) continue; return (PW.getFlags(world, x, y + d) & FLAG.FIELD) !== 0; } return false; };
+      let hottest = 0, lit = null;
+      for (let k = 0; k < 60 && !(lit = patchLit()); k += 1) { heat.heatDisc(crop[0] + 0.5, crop[1] + 0.5, R, 260); pwApp.stepWorld(1); if (!(lit = patchLit())) hottest = Math.max(hottest, PW.heatAt(world, crop[0], crop[1])); else break; }
+      check(hottest < 260 && !!lit,
+        `a field's crop catches in air under a plant's 250 degrees (${hottest.toFixed(0)} at the most as read after the heat pass, at ${crop}; ${lit ? `the patch's first alight at ${lit}` : 'none of its crops alight'})`);
     } else checks.push('INFO no field crop to light');
     await view('fire-room-tower', (A.body.left + A.body.right) / 2, A.body.top + sci(60), 3);
     // (a block on fire: every room of the six buildings nearest it lit at once, then engulfed - what
