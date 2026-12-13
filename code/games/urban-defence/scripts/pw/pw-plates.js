@@ -312,6 +312,37 @@
     }
     return n;
   }
+  // The soil a plate's own banks lay (edge ramps, saddles, regrades), kept on its record so its
+  // take-up lifts them with it: they are unowned ground, and left behind each one read as the
+  // natural line for the next plate on the spot - s3's lots, re-seated by every level-up, sat 2-4
+  // rows higher each time and the town stood on 90 rows of its own leftover banks by minute 15.
+  function laidFill(record, x, y) { (record.fills || (record.fills = [])).push(x, y); }
+  // A stepped FOUNDATION wedge on a LOWER deck climbing to higher ground at its edge (2 rows a
+  // column - under what a tank climbs): from the junction column jx, stepping INTO the deck by
+  // stepIn, from row topLv down to the deck at lowLv. Air only, never into a gallery, never
+  // through anyone else's works; owned by ownerId, so it lifts with that deck.
+  function wedgeUp(world, ownerId, jx, stepIn, topLv, lowLv) {
+    const Q = { quiet: true };
+    let laid = 0;
+    for (let k = 0; ; k += 1) {
+      const top = topLv + Math.ceil(k * 2);
+      if (top >= lowLv) break;
+      const x = jx + stepIn * k;
+      if (x < 3 || x > world.width - 4) break;
+      for (let y = top; y < lowLv; y += 1) {
+        const o = PW.getOwner(world, x, y);
+        if (o && o !== ownerId) break;                     // (a seated building's wall: stop)
+        if (!o && (PW.get(world, x, y) & 63) !== M.AIR) break;   // (never cut standing ground)
+        if (PW.getFlags(world, x, y) & PW.FLAG.HOLLOW) break;    // (never into a gallery)
+        PW.set(world, x, y, M.FOUNDATION, Q);
+        PW.setLayer(world, 'paint', x, y, PW.abgr(118, 116, 110));
+        PW.setOwner(world, x, y, ownerId);
+        laid += 1;
+      }
+      PW.refreshGroundTop(world, x);
+    }
+    return laid;
+  }
   // (a bank between two decks may take at most this share of the lower deck's own run - PS's s3
   // find, 12-13: an uncapped 2-a-column wedge for a 158-row drop ran 79 columns over a 74-column
   // farm deck and buried the farm whole, every plan ending at its foot)
@@ -432,6 +463,7 @@
           // not a stop: a riser's reserved slot at a plate's edge aborted the whole ramp)
           if (PW.getOwner(world, x, y)) { if (PW.BACK_GRID) filled = true; continue; }
           PW.set(world, x, y, (y - want < Li(2) ? M.GRASS : M.SOIL) | ((PW.hash2(x, y) & 3) << 6), Q);
+          laidFill(record, x, y);
           filled = true;
         }
         if (!filled) { if (k <= 0) continue; break; }   // (a solid band column is no stop - the notch may sit beside it)
@@ -483,17 +515,25 @@
       }
       if (!other) continue;
       const gapW = Math.abs(oEdge - edge), dLv = Math.abs(level - oLevel);
-      if (gapW < Li(40) && dLv > Li(8)) {
+      // (a WIDER gap whose ground stands well over the lower deck is the higher deck's own land:
+      // the saddle comb fills only down from the decks and left the lower deck's edge a 21-23
+      // row cliff up to it - s11's plate 75, 26 under its neighbour across 22 columns, 12-13.
+      // The lower deck gets its wedge there too, climbing to that ground, not over it.)
+      const lowIsMine0 = level > oLevel, lowEdge = lowIsMine0 ? edge : oEdge, outOfLow = lowIsMine0 ? dir : -dir;
+      let gapTop = Infinity;
+      for (let k = 2; k <= Li(8); k += 1) { const gx = lowEdge + outOfLow * k; if (gx > 2 && gx < world.width - 3) gapTop = Math.min(gapTop, world.groundTop[gx]); }
+      const cliffGap = gapW >= Li(40) && Number.isFinite(gapTop) && gapTop < Math.max(level, oLevel) - Li(8);
+      if ((gapW < Li(40) || cliffGap) && dLv > Li(8)) {
         // ABUTTING decks at different heights (a replated town's benches): a stepped
         // FOUNDATION wedge on the LOWER deck climbs to the higher at 2 rows a column -
         // under what a tank climbs - so the junction is a step run, not a head wall.
         const lowIsMine = level > oLevel;                      // (bigger y = the lower deck)
-        const lowLv = Math.max(level, oLevel), highLv = Math.min(level, oLevel);
+        const lowLv = Math.max(level, oLevel), highLv = cliffGap ? Math.max(Math.min(level, oLevel), gapTop) : Math.min(level, oLevel);
         const stepIn = lowIsMine ? -dir : dir;                 // from the junction onto the lower deck
         const jx = lowIsMine ? edge : oEdge;
         const ownerId = lowIsMine ? id : other.id;
         const lowDeck = lowIsMine ? (dir < 0 ? first : last) : (dir < 0 ? other.plates[other.plates.length - 1] : other.plates[0]);
-        if (dLv / 2 > (lowDeck.x1 - lowDeck.x0) * BANK_SHARE) {
+        if ((lowLv - highLv) / 2 > (lowDeck.x1 - lowDeck.x0) * BANK_SHARE) {
           // too tall a drop for a wedge on this deck: a ladderway up the higher deck's face, its
           // top over that deck's walking row, its foot on whatever ground lies below it
           const lx = (lowIsMine ? oEdge : edge) + stepIn;
@@ -501,22 +541,7 @@
           if (ladderUp(world, lx, highLv - P.DECK_T - Li(6), world.groundTop[Math.max(3, Math.min(world.width - 4, lx))] - 1)) (record.rampWhy = record.rampWhy || []).push(`${dir < 0 ? 'L' : 'R'}@${jx}:ladder d${dLv}`);
           continue;
         }
-        for (let k = 0; ; k += 1) {
-          const top = highLv + Math.ceil(k * 2);
-          if (top >= lowLv) break;
-          const x = jx + stepIn * k;
-          if (x < 3 || x > world.width - 4) break;
-          for (let y = top; y < lowLv; y += 1) {
-            const o = PW.getOwner(world, x, y);
-            if (o && o !== ownerId) break;                     // (a seated building's wall: stop)
-            if (!o && (PW.get(world, x, y) & 63) !== M.AIR) break;   // (never cut standing ground)
-            if (PW.getFlags(world, x, y) & PW.FLAG.HOLLOW) break;    // (never into a gallery)
-            PW.set(world, x, y, M.FOUNDATION, Q);
-            PW.setLayer(world, 'paint', x, y, PW.abgr(118, 116, 110));
-            PW.setOwner(world, x, y, ownerId);
-          }
-          PW.refreshGroundTop(world, x);
-        }
+        wedgeUp(world, ownerId, jx, stepIn, highLv, lowLv);
         continue;
       }
       const foreign = (x, y) => { const o = PW.getOwner(world, x, y); return o > 0 && o < 60000 && o !== id && o !== other.id; };
@@ -534,6 +559,7 @@
           if (foreign(x, y) || (PW.getFlags(world, x, y) & PW.FLAG.TUNNEL)) break;   // (the comb banks over carved surface trenches too - flag-on only code)
           if (PW.getOwner(world, x, y)) continue;   // (own and neighbour cells stay as laid)
           PW.set(world, x, y, (y - want < Li(2) ? M.GRASS : M.SOIL) | ((PW.hash2(x, y) & 3) << 6), Q);
+          laidFill(record, x, y);
         }
         PW.refreshGroundTop(world, x);
         if (world.surface0) world.surface0[x] = world.groundTop[x];
@@ -709,6 +735,20 @@
         worst = Math.max(worst, Math.abs(g - last)); last = g;
       }
       if (worst <= LEDGE) continue;
+      // (UPHILL: the ground just outside stands over the deck by more than a ledge - the down-bank
+      // below can never meet it, it met "the land" at its first column and stopped, and housekeeping
+      // re-graded s11's plate 76 every minute for nothing, 12-13. The deck's edge gets the stepped
+      // wedge up to that ground instead - or, too tall for a third of the deck, a ladderway.)
+      let upTop = Infinity;
+      for (let k = 2; k <= Li(8); k += 1) { const gx = edge + dir * k; if (gx > 2 && gx < world.width - 3) upTop = Math.min(upTop, world.groundTop[gx]); }
+      if (Number.isFinite(upTop) && level - upTop > LEDGE) {
+        const deck = dir < 0 ? record.plates[0] : record.plates[record.plates.length - 1];
+        let done = 0;
+        if ((level - upTop) / 2 <= (deck.x1 - deck.x0) * BANK_SHARE) done = wedgeUp(world, record.id, edge, -dir, upTop, level);
+        else { const lx = edge + dir; PW.refreshGroundTop(world, lx); done = ladderUp(world, lx, upTop - Li(6), world.groundTop[lx] - 1); }
+        if (done) { banked += 1; (record.rampWhy = record.rampWhy || []).push(`${dir < 0 ? 'L' : 'R'}@${edge}:uphill ${level - upTop} ${(level - upTop) / 2 <= (deck.x1 - deck.x0) * BANK_SHARE ? 'wedge' : 'ladder'}`); liftMen(world, Math.min(edge, edge - dir * Li(30)), Math.max(edge, edge - dir * Li(30)) + Li(8)); }
+        continue;
+      }
       // (12-13, plate 87's lesson: the banks laid and a 24-proud step REMAINED - at the head-wall
       // BAND itself, the notch build()'s ramps fill from INSIDE the edge outward (its k starts at
       // -(EDGE_T+4)) and regrade's didn't. Same start here: band columns level first, then the
@@ -728,6 +768,7 @@
           if (works(x, y)) { stop = true; break; }
           if (PW.getOwner(world, x, y)) { filled = true; continue; }   // (a line's column is passed, not a stop)
           PW.set(world, x, y, (y - want < Li(2) ? M.GRASS : M.SOIL) | ((PW.hash2(x, y) & 3) << 6), Q);
+          laidFill(record, x, y);
           filled = true;
         }
         if (stop || !filled) { if (k <= 0) continue; break; }   // (a solid band column is no stop - the notch may sit beside it)
@@ -850,6 +891,23 @@
       }
       PW.refreshGroundTop(world, x);
       if (world.surface0) world.surface0[x] = world.groundTop[x];
+    }
+    // 2b. its own banks lifted with it - top down per column, only its own soil, stopping at the
+    // first cell that is not (a neighbour's later bank, a deck, a footing keeps what bears it)
+    if (record.fills && record.fills.length) {
+      const W = world.width, own = new Set(), cols = new Set();
+      for (let k = 0; k < record.fills.length; k += 2) { own.add(record.fills[k + 1] * W + record.fills[k]); cols.add(record.fills[k]); }
+      const BANK = new Set([M.GRASS, M.SOIL, M.TOPSOIL]);
+      for (const x of cols) {
+        for (let y = world.groundTop[x]; y < world.height - 3; y += 1) {
+          if (!own.has(y * W + x) || PW.getOwner(world, x, y) || !BANK.has(PW.get(world, x, y) & 63)) break;
+          PW.set(world, x, y, M.AIR, Q);
+          PW.setLayer(world, 'deco', x, y, 0);
+        }
+        PW.refreshGroundTop(world, x);
+        if (world.surface0) world.surface0[x] = world.groundTop[x];
+      }
+      record.fills = null;
     }
     // 3. the gallery bands' seal on cells NO ONE owns now: a building seated on the deck took
     // the band under its footprint, and its erase gives the cells back unowned but sealed (the

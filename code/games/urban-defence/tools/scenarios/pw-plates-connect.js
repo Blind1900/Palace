@@ -11,6 +11,14 @@ for (let s = 0; s < 6 * 60; s += 1) pwApp.stepWorld(60);
 // per edge as the polish ledger, never hidden.
 const W = world.width, STEP = 21, STEP_TROOP = 10;
 const R = PW.FLAG.ROAD;
+// (the walking SURFACE, not the sky line: FOUNDATION is no sky-line material, so groundTop looks
+// straight through a deck's stepped junction wedge - s11's plate 76 carried a laid wedge, every
+// cell of it solid under a man's feet, and the walk still read the 23-row cliff it replaced,
+// 12-13. The surface is the top of the solid stack standing ON the ground; a floating overhang
+// is never part of it.)
+const solidAt = (x, y) => { const id = PW.get(world, x, y) & 63; return id !== 0 && PW.mat.phase[id] >= PW.PHASE.POWDER && !PW.mat.passable[id]; };
+const surf = new Int32Array(W);
+for (let x = 0; x < W; x += 1) { let y = world.groundTop[x]; while (y > 3 && solidAt(x, y - 1)) y -= 1; surf[x] = y; }
 const walk = (limit) => {
   const r = new Uint8Array(W), q = [];
   for (let x = 2; x < W - 2; x += 1) {
@@ -21,7 +29,7 @@ const walk = (limit) => {
     const x = q.pop();
     for (const nx of [x - 1, x + 1]) {
       if (nx < 2 || nx > W - 3 || r[nx]) continue;
-      if (Math.abs(world.groundTop[nx] - world.groundTop[x]) <= limit) { r[nx] = 1; q.push(nx); }
+      if (Math.abs(surf[nx] - surf[x]) <= limit) { r[nx] = 1; q.push(nx); }
     }
   }
   return r;
@@ -46,9 +54,9 @@ const localExit = (xe, dir) => {
   for (let k = 0; k < 250; k += 1) {
     const nx = x + dir;
     if (nx < 3 || nx > W - 4) return true;
-    if (Math.abs(world.groundTop[nx] - world.groundTop[x]) > STEP) return false;
+    if (Math.abs(surf[nx] - surf[x]) > STEP) return false;
     x = nx;
-    if (k > 40 && Math.abs(world.groundTop[x] - world.groundTop[xe]) < STEP) return true;   // down on the land
+    if (k > 40 && Math.abs(surf[x] - surf[xe]) < STEP) return true;   // down on the land
   }
   return true;
 };
@@ -79,8 +87,8 @@ for (const b of world.buildings || []) {
     else {
       let wall = 0, wallX = -1;
       for (let x = Math.max(3, p.x0 - 40); x <= Math.min(W - 4, p.x1 + 40) - 1; x += 1) {
-        const d = Math.abs(world.groundTop[x + 1] - world.groundTop[x]);
-        if (d > wall) { wall = d; wallX = world.groundTop[x + 1] > world.groundTop[x] ? x + 1 : x; }
+        const d = Math.abs(surf[x + 1] - surf[x]);
+        if (d > wall) { wall = d; wallX = surf[x + 1] > surf[x] ? x + 1 : x; }
       }
       // (the LINE NETWORK'S riser slots - deep narrow pits whose floor is the line's own
       // casing - are the flag-off game's own cliff family, laid by the gen-time network
