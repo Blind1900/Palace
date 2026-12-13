@@ -38,8 +38,13 @@ for (const style of ['modern', 'gothic', 'asian']) for (const variant of PW.MILI
   if (!c.pad || !widthIs(c.pad.x1 - c.pad.x0 + 1, 140) || !c.hangar) bad.push(`${style} ${variant} L${level} no pad in a hall`);
   const core = c.cores.find((k) => k.vault && Math.abs(k.x - (c.pad.x0 + c.pad.x1) / 2) <= sci(2));
   if (!core) bad.push(`${style} ${variant} L${level} no core under the pad`);
-  const lad = (c.ladders || []).find((l) => l.y0 <= w.cabFloor && l.y1 >= c.ground - 1);
-  if (!lad) bad.push(`${style} ${variant} L${level} no ladder foot to cab`);
+  // (the user's 12-12: NO LADDERS - the mast's CENTRE ELEVATOR is the way foot-to-cab; under the
+  // flip the design carries a spine whose column spans ground to cab, the old ladder otherwise)
+  const spines = [c.spine, ...(c.ducts || [])].filter(Boolean);
+  const way = PW.BACK_GRID
+    ? spines.find((s) => s.yTop <= w.cabFloor + sci(4) && s.yBottom >= c.ground - sci(2))
+    : (c.ladders || []).find((l) => l.y0 <= w.cabFloor && l.y1 >= c.ground - 1);
+  if (!way) bad.push(`${style} ${variant} L${level} no ${PW.BACK_GRID ? 'lift' : 'ladder'} foot to cab`);
   if (c.hangar.bottom - c.hangar.top + 1 < sci(100)) bad.push(`${style} ${variant} L${level} hall ${c.hangar.bottom - c.hangar.top + 1} clear`);
   // (the user's, 2026-12-04: the 42-cell mech walks out - 44 rows at scale 2 over the pad and through
   // the door, 88 in today's rows)

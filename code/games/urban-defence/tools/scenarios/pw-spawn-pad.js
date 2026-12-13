@@ -42,10 +42,14 @@ check(hangars.length >= 2 && !bad.length, `every hangar base has a 140-wide pad 
 let deck = 0, cols = 0, clear = 0;
 for (const b of hangars) {
   if (!b.pad) continue;
+  // (the flip: the pad's deck is the BUILDING'S - read in its grid; the clearance over it is the
+  // hall's own air, open in the building's grid too)
+  const g = PW.gridOf(world, b);
+  const openG = (x, y) => { const id2 = PW.get(g, x, y) & 63; return id2 === 0 || PW.mat.phase[id2] <= PW.PHASE.GAS || PW.mat.passable[id2]; };
   for (let x = b.pad.x0; x <= b.pad.x1; x += 1) {
     cols += 1;
-    if (!open(x, b.pad.y) && PW.getOwner(world, x, b.pad.y) === b.id) deck += 1;
-    let n = 0; while (n < sci(50) && open(x, b.pad.y - 1 - n)) n += 1;
+    if (!openG(x, b.pad.y) && PW.getOwner(g, x, b.pad.y) === b.id) deck += 1;
+    let n = 0; while (n < sci(50) && openG(x, b.pad.y - 1 - n) && open(x, b.pad.y - 1 - n)) n += 1;
     if (n >= sci(50)) clear += 1;
   }
 }
@@ -57,9 +61,11 @@ for (const b of hangars) {
   const p = b.pad, core = p && (b.cores || []).find((q) => q.vault && Math.abs(q.x - (p.x0 + p.x1) / 2) <= sci(2));
   if (!core) continue;
   let n = 0, of = 0;
+  // (the flip: the casing's steel is the building's grid's)
+  const g = PW.gridOf(world, b);
   for (const side of [-1, 1]) for (let d = sci(15); d <= sci(19); d += 1) for (let y = p.y + sci(4); y <= p.y + sci(30); y += sci(2)) {
     of += 1;
-    if (id(core.x + side * d, y) === M.STEEL && PW.getOwner(world, core.x + side * d, y) === b.id) n += 1;
+    if ((PW.get(g, core.x + side * d, y) & 63) === M.STEEL && PW.getOwner(g, core.x + side * d, y) === b.id) n += 1;
   }
   // (100 of the 140 probes at the default: the same share at this scale)
   if (n >= Math.ceil(of * 100 / 140)) cased += 1;
