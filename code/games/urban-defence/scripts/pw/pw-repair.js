@@ -835,6 +835,36 @@
         }
       }
     }
+    // (a rebuilt building's footing is bedded on the ground under it: a column whose lowest cell stands
+    // over a seam of air a few rows deep has its own footing carried down to the ground - the building's
+    // own cells, in its own grid; the land is not touched. Uncoated by the town's skin, the loose stuff
+    // a ruin settled on can run out from under one column - pw-heap-rebuild s3/s11, 12-14)
+    function bedFooting(b) {
+      if (!b || !b.body || b.ground === undefined) return 0;
+      const g = G(b);
+      let laid = 0;
+      for (let x = b.body.left; x <= b.body.right; x += 1) {
+        let low = -1;
+        for (let y = b.ground + Li(80); y >= b.ground - Li(4); y -= 1) if (PW.getOwner(g, x, y) === b.id) { low = y; break; }
+        if (low < 0) continue;
+        const cells = [];
+        for (let d = 1; d <= Li(3); d += 1) {
+          const y = low + d;
+          if (PW.mat.phase[PW.get(world, x, y) & ID_MASK] > PW.PHASE.GAS || PW.mat.phase[PW.get(g, x, y) & ID_MASK] > PW.PHASE.GAS) break;
+          if (PW.getFlags(world, x, y) & (PW.FLAG.HOLLOW | PW.FLAG.TUNNEL)) { cells.length = 0; break; }
+          cells.push(y);
+          if (d === Li(3)) cells.length = 0;   // (deeper than a seam: not a footing's to fill)
+        }
+        for (const y of cells) {
+          PW.set(g, x, y, M.FOUNDATION, { quiet: true });
+          PW.setOwner(g, x, y, b.id);
+          PW.setLayer(g, 'paint', x, y, PW.abgr ? PW.abgr(118, 116, 110) : 0);
+          laid += 1;
+        }
+      }
+      if (laid) stats.bedded = (stats.bedded || 0) + laid;
+      return laid;
+    }
     function step(dt = 1 / 60) {
       for (const [id, job] of jobs) {
         const b = (world.buildings || [])[id - 1];
@@ -864,7 +894,10 @@
         const CG = world.capitalGrowth;
         // (held so, it says so: the job's last gate answer otherwise stood as its label - 'debris' long
         // after the debris had stilled, PS's trace of pw-heap-rebuild, 12-14)
-        if (b.ruined && !b.underConstruction && (b.type === 'population' || b.type === 'farm') && CG && CG.warzone && b.body
+        // (12-14, WGM's recommendation taken under the standing orders, the user's veto open: a ruin
+        // rebuilds from its OWN heap at once - N100's rule - and the warzone rule holds only NEW
+        // population buildings and farms. The hold below stays behind PW.WAR_HOLD_RUINS for the veto)
+        if (PW.WAR_HOLD_RUINS && b.ruined && !b.underConstruction && (b.type === 'population' || b.type === 'farm') && CG && CG.warzone && b.body
           && !(b.cores || []).some((core) => core.free) && !CG.isMain(b.id) && !(CG.ofFallen && CG.ofFallen(b.id))
           && CG.warzone(b.body.left - LOT_GAP, b.body.right + LOT_GAP)) { job.waiting = 'warzone'; b.waiting = 'warzone'; continue; }
         // N87: while its balls float and the new bed is being decided, the crews keep off the
@@ -913,6 +946,7 @@
               if (!clearGates(b)) job.gateLookAt = (world.tick || 0) + 60;
             } else {
               if (b.mound && homeOf(b) <= b.ground + Li(3)) b.mound = null;
+              bedFooting(b);
               const stock = world.stock && world.stock[b.side];
               if (stock && job.heapCredit) { stock.hm += job.heapCredit * HM_PER_DEBRIS; stats.hmFromDebris += job.heapCredit * HM_PER_DEBRIS; }
               jobs.delete(id); b.growing = false; b.waiting = null;
