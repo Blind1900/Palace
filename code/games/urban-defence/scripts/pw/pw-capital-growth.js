@@ -1249,6 +1249,26 @@
       note(city, strong ? 'a main bridge begins: its mini cores raise it from both banks' : 'a lesser bridge begins from both banks');
       return br;
     }
+    // THE USER'S 12-13 LAKE RULING (WGM's half): the armies cross deep water by BRIDGES or on tanks -
+    // a trooper redirects over a built bridge on or near his way (PS's planner reads bridgesBuilt), and
+    // the computer may ASK for one where its way meets water too deep to wade (requestBridge): a main
+    // bridge over the water barrier at x, raised by its two bank mini cores as any town's bridge, paid
+    // from the purse of one of the side's cities standing within a bridge's reach of it. A bridge is
+    // the world's (N136): asked again, the standing one is answered.
+    function requestBridge(side, x) {
+      const b = barrierIn(Math.round(x) - Li(4), Math.round(x) + Li(4));
+      if (!b || b.kind !== 'water') return { ok: false, note: 'no water there' };
+      const have = bridgeAt(b);
+      if (have) return { ok: true, bridge: have, note: have.built ? 'a bridge stands there' : 'a bridge is going up there' };
+      const near = cities.filter((c) => c.faction === side && !c.fallen && c.edge
+        && Math.min(Math.abs(c.edge.left - b.x1), Math.abs(c.edge.right - b.x0), Math.abs(c.x - (b.x0 + b.x1) / 2)) <= BRIDGE_NEAR);
+      const city = near.sort((p, q) => Math.abs(p.x - x) - Math.abs(q.x - x))[0];
+      if (!city) return { ok: false, note: 'no town of yours near enough to raise it' };
+      if (!pay(city, 'lot')) return { ok: false, note: 'the war chest is short' };
+      return { ok: true, bridge: bridge(city, b, true), note: 'a main bridge begins' };
+    }
+    // (the bridges a planner may use: complete decks only - one still going up is a dead end)
+    const bridgesBuilt = () => bridgeWorks().filter((br) => br.built && !br.broken).map((br) => ({ x0: br.x0, x1: br.x1, y: br.y }));
     // The two mini cores on the banks: a steel cradle with the core's glow, on the ground at each end.
     function plantMiniCores(br) {
       br.cores = [];
@@ -4433,7 +4453,7 @@
       }).join(' | ');
     }
 
-    const api = { cities, barriers, drop, adoptSettlements, step, draw, describe, dbg, regrades: () => regradeCount,
+    const api = { cities, barriers, drop, adoptSettlements, step, draw, describe, dbg, regrades: () => regradeCount, requestBridge, bridgesBuilt,
       _adapt: adaptNeighbours,     // (test hook: the N57 neighbour re-seat, called by the harness)
       _levelUp: levelUp, mountainRange,   // (N104: a level-up by hand for the suites; the massif a barrier is part of)
       upgrade, topLevel,   // N116: a level bought by the city's side
