@@ -302,33 +302,36 @@ const fresh = () => { world.troops = []; world.grenades = []; };
 // 4d. A scramble (the user's 12-14 ruling, A: men trapped in bombed ground's pits): told on to a block
 // whose face is higher than its step and no higher than itself, it finds the way up it - a scramble -
 // and makes it unhurt, in about a second more than the walk; up a face two rows higher than itself
-// there is no way: it stops at the foot. Out of a pit with such faces both sides, it climbs out.
+// there is no way: it stops at the foot. Out of a pit with such faces both sides, it climbs out. Up
+// another side's T-wall as low (FENCE: a base's wall, there to stop him) it never scrambles.
 {
   const S = site(sci(500));
   if (!S) check(false, 'a stretch of the wilds for the scramble');
   else {
     const { x0, g } = S, E = x0 + sci(260), H = U.HEIGHT;
-    const lay = (hgt, pit) => {
+    const lay = (hgt, pit, wall) => {
       fill(x0, g - sci(150), x0 + sci(500), g - 1, M.AIR);
       fill(x0, g, x0 + sci(500), g + sci(40), M.STONE);
+      for (let x = x0; x <= x0 + sci(500); x += 1) for (let y = g - sci(150); y < g; y += 1) PW.setFlag(world, x, y, PW.FLAG.FENCE, false);
       if (pit) fill(E - sci(30), g, E + sci(30), g + hgt - 1, M.AIR);
+      else if (wall) { fill(E, g - hgt, E + sci(8), g - 1, M.CONCRETE); for (let x = E; x <= E + sci(8); x += 1) for (let y = g - hgt; y < g; y += 1) PW.setFlag(world, x, y, PW.FLAG.FENCE, true); }
       else fill(E, g - hgt, x0 + sci(500), g - 1, M.STONE);
       PW.rebuildGroundTop(world);
     };
-    const go = (hgt, pit) => {
-      lay(hgt, pit);
+    const go = (hgt, pit, wall) => {
+      lay(hgt, pit, wall);
       fresh();
-      const sx = pit ? E : E - sci(60), sy = pit ? g + hgt - 1 : g - 1, tx = pit ? E + sci(80) : E + sci(40), ty = pit ? g - 1 : g - hgt - 1;
+      const sx = pit ? E : E - sci(60), sy = pit ? g + hgt - 1 : g - 1, tx = pit ? E + sci(80) : E + sci(40), ty = pit || wall ? g - 1 : g - hgt - 1;
       const t = U.create(world, { x: sx + 0.5, y: sy, side: 'left', facing: 1 });
       const n0 = U.stats.scrambles || 0, r = U.goTo(world, t, tx, ty);
       let k = 0;
       for (; k < 60 * 20 && t.route; k += 1) { U.step(world, DT); world.tick = (world.tick || 0) + 1; }
       return { planned: !!(r && r.reached), scramble: !!(r && r.legs.some((l) => l.mode === 'scramble')), there: Math.abs(t.x - tx - 0.5) < 2 && t.y === ty, scrambled: (U.stats.scrambles || 0) - n0, hp: t.hp, secs: k / 60, x: t.x, y: t.y };
     };
-    const up = go(H - 1), tall = go(H + 2), pit = go(H - 1, true);
+    const up = go(H - 1), tall = go(H + 2), pit = go(H - 1, true), wall = go(H - 1, false, true);
     const say = (c) => `${c.scramble ? 'a scramble planned' : c.planned ? 'a way without one' : 'no way'}, ${c.there ? `there in ${c.secs.toFixed(1)} s` : `stopped at ${(c.x - E).toFixed(0)},${c.y - g}`}, ${c.scrambled} scrambled, ${c.hp} hp`;
-    check(up.scramble && up.there && up.hp === 100 && up.scrambled === 1 && !tall.planned && tall.scrambled === 0 && Math.abs(tall.x - (E - U.HALF)) < 2 && pit.scramble && pit.there && pit.hp === 100,
-      `a scramble: up a block's face ${H - 1} rows high (its step ${U.STEP_UP}, itself ${H}): ${say(up)}; up one ${H + 2} high: ${say(tall)}; out of a pit ${H - 1} deep: ${say(pit)}`);
+    check(up.scramble && up.there && up.hp === 100 && up.scrambled === 1 && !tall.planned && tall.scrambled === 0 && Math.abs(tall.x - (E - U.HALF)) < 2 && pit.scramble && pit.there && pit.hp === 100 && !wall.scramble && wall.scrambled === 0 && Math.abs(wall.x - (E - U.HALF)) < 2,
+      `a scramble: up a block's face ${H - 1} rows high (its step ${U.STEP_UP}, itself ${H}): ${say(up)}; up one ${H + 2} high: ${say(tall)}; out of a pit ${H - 1} deep: ${say(pit)}; at another side's T-wall ${H - 1} high, told past it: ${say(wall)}`);
   }
 }
 

@@ -1009,6 +1009,17 @@
     // over its head where it stands to rise its height and that much more. (x: where it stands at the
     // foot; to: where it stands on the top)
     const scrambles = new Map();
+    // (never up another side's wall: a base's T-wall or fence - FENCE, N89 - or a barricade, there to stop
+    // him, lower than a man as they are; his own side's he passes as before. Scrambling, the enemy's men
+    // went over a base's T-wall: pw-fences, WGM's gate 12-14)
+    const walled = (x, y, dir, k) => {
+      const fx = dir > 0 ? x + HALF : x - HALF - 1, bars = !!(world.barricades && world.barricades.length);
+      for (let yy = y; yy > y - k; yy -= 1) {
+        if (PW.getFlags(world, fx, yy) & PW.FLAG.FENCE) return true;
+        if (bars && PW.barricadeAt(world, fx, yy, mat[yy * W + fx])) return true;
+      }
+      return false;
+    };
     const scrambleFrom = (x, y, dir) => {
       if (!inBox(x + dir, y) || room(x + dir, y) >= HEIGHT) return null;
       for (let k = STEP_UP + 1; k <= SCRAMBLE_UP; k += 1) {
@@ -1016,7 +1027,7 @@
         if (!inBox(tx, ty) || room(x, y) < HEIGHT + k) return null;
         let fits = bearsAt(tx, ty);
         for (let s = 1; s <= 2 * HALF && fits; s += 1) if (room(x + dir * s, ty) < HEIGHT) fits = false;
-        if (fits) return { x: tx, y: ty, dir, fx: x, k };
+        if (fits) return walled(x, y, dir, k) ? null : { x: tx, y: ty, dir, fx: x, k };
       }
       return null;
     };
