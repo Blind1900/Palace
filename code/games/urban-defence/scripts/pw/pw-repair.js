@@ -14,6 +14,7 @@
   // fewer cells, so what an HM buys in cells goes down by k squared and a rebuild costs what it did)
   const SCALE_K = (PW.SCALE && PW.SCALE.k) || 1;
   const Li = (n) => (SCALE_K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / SCALE_K)));
+  const LOT_GAP = Li(24);   // (a warzone look's margin past the body: one lot gap - pw-capital-growth's)
 
   const RATE = 0.15;              // seconds per HM per living core (user: reconstruction 67% faster)
   const CELLS_PER_HM = 8 / (SCALE_K * SCALE_K);         // repair pixels one HM buys (the translator turns HM into a burst)
@@ -854,6 +855,12 @@
         const risen = PW.REBUILD_RUINS && b.ruined && (!!b.underConstruction
           || (b.cores || []).some((core) => core.free || core.settled) || !!b.coresHome);
         if (b.ruined && !risen) continue;
+        // (WARZONES, the user's 12-13: a ruined population building or farm rises again only once
+        // nature has grown back over its ground - never a city's own main, or a shelled city could
+        // not come back; military buildings and hangars rebuild as ever)
+        const CG = world.capitalGrowth;
+        if (b.ruined && !b.underConstruction && (b.type === 'population' || b.type === 'farm') && CG && CG.warzone && b.body
+          && !CG.isMain(b.id) && CG.warzone(b.body.left - LOT_GAP, b.body.right + LOT_GAP)) continue;
         // N87: while its balls float and the new bed is being decided, the crews keep off the
         // lot - eating the heap would carry the ground the bed must sit on away under it.
         if (b.refoundPending) continue;

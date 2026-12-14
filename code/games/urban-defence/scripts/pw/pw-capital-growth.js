@@ -1621,6 +1621,10 @@
       }
       if (other) return { ok: true, note: `joins capital ${other.id}`, canvas: null };   // (a military seed merging into a capital)
       const worldX = Math.round(x - canvas.body.left - bodyWidth(canvas) / 2);
+      // (WARZONES: refused, not queued - the preview shows red with the reason; see warzone)
+      if (kind !== 'military' && !start && !opts.overRuins && warLot(x, bodyWidth(canvas))) {
+        return { ok: false, war: true, note: 'warzone: the land is scarred - it takes a population or farm seed once nature has grown back', canvas, worldX };
+      }
       const m = PW.foundations.measure(world, canvas, worldX, style);
       if (!m) return { ok: false, note: 'ground too steep for a seed', canvas, worldX };
       if (!start && !calmSpan(x - Li(120), x + Li(120))) return { ok: true, note: 'waiting: debris - it takes root when the ground is still', canvas, worldX, floor: m.plan.G, waiting: 'debris' };
@@ -1659,6 +1663,10 @@
         // squeezes a hangar tower into a gap, or merges into the nearest tower outright.
         if (kind === 'military' && other.kind === 'capital') return militariseDrop(other, x);
         return { ok: false, note: `claimed by ${other.kind} ${other.id}` };
+      }
+      if (kind !== 'military' && !opts.start && !opts.overRuins) {
+        const look = canDrop(x, kind, style, faction, opts);
+        if (look.war) return { ok: false, note: look.note };
       }
       let setting = null;
       if (kind === 'military') {
@@ -2139,6 +2147,9 @@
       // The map's edge stops the spread (the adopted border towns sit right against it -
       // an append that walked off the world threaded cores at negative x into the bundle).
       if (Math.min(cursor, far) < Li(80) || Math.max(cursor, far) > world.width - Li(80)) { city.blocked[side] = 'edge'; return false; }
+      // (WARZONES: the town's edge waits at scarred land until nature has grown back over it - tried
+      // again each round, never blocked for good)
+      if (warLot(cursor + dir * (w / 2 + Li(2)), w)) { city.warWait = (city.warWait || 0) + 1; return false; }
       if (!pay(city, 'lot')) { city.blocked[side] = 'upkeep'; return false; }   // N4: the works are paid for
       lot.canvas = canvas;
       lot.owner = allotOwner();
@@ -2204,6 +2215,7 @@
         // huge gap, and an infill once planted a tower mid-claim
         const midC = claimed(center - (w >> 1) - Li(6), center + (w >> 1) + Li(6), city);
         if (midC) { dbg.push(`infill-claimed ${side}`); if (dbg.length > 40) dbg.shift(); continue; }
+        if (warLot(center, w)) { city.warWait = (city.warWait || 0) + 1; dbg.push(`infill-warzone ${side}`); if (dbg.length > 40) dbg.shift(); continue; }
         lot.canvas = canvas;
         lot.gapWant = GAP_MIN + L(rand.int(2, 10));
         lot.massEdge = best.i === 0 ? null : lots[best.i - 1].massEdge;
@@ -2605,6 +2617,8 @@
         city.blocked[side] = null;
         return true;
       }
+      // (WARZONES: no field sown on scarred land - the farm waits for nature to grow back over it)
+      if (warzone(from, to)) { city.warWait = (city.warWait || 0) + 1; return false; }
       // N54/N69: the farm smooths its land first - the slope KEEPS its relative height,
       // the shape just eased (never flattened to a line); what the smoothing cannot
       // touch, the old slope gate still judges.
@@ -2650,6 +2664,7 @@
       const far = cursor + dir * (w + Li(8));
       if (Math.min(cursor, far) < Li(80) || Math.max(cursor, far) > world.width - Li(80)) { city.blocked[side] = 'edge'; return false; }
       if (barrierIn(cursor, far) || claimed(cursor, far, city)) return false;
+      if (warLot(cursor + dir * (w / 2 + Li(2)), w)) { city.warWait = (city.warWait || 0) + 1; return false; }   // (WARZONES)
       if (!pay(city, 'lot')) { city.blocked[side] = 'upkeep'; return false; }   // N4
       lot.canvas = canvas;
       lot.owner = allotOwner();
@@ -3906,6 +3921,35 @@
       }
       return false;
     };
+    // WARZONES (the user's 12-13; design accepted 12-14): land the war has scarred - scorched by
+    // missiles or fire, ash, or heaped with debris, rubble, ruin or wrecks - takes no population
+    // building and no farm until nature has grown back over it. pw-life's slow lane does the healing:
+    // scorch fades, ash and rubble weather into soil, grass comes back, in some game minutes. Military
+    // buildings and hangars build there; the starting capitals, a winner's capital raised over the
+    // ruins and a city's own main standing again are exempt. A span is a warzone if the top
+    // WAR_DEPTH cells of what lies on it (read down from above the surface - a debris heap is no
+    // groundTop matter) hold any scorch or ash, or more than WAR_SHARE of them are battle debris.
+    const WAR_DEPTH = Li(8), WAR_SHARE = 0.05, WAR_LOOK = Li(64);
+    const WAR_JUNK = new Uint8Array(64);
+    for (const id of [M.DEBRIS, M.RUBBLE, M.RUIN, M.WRECK]) if (id !== undefined) WAR_JUNK[id] = 1;
+    function warzone(x0, x1) {
+      let cells = 0, junk = 0;
+      for (let x = Math.max(2, Math.round(Math.min(x0, x1))); x <= Math.min(world.width - 3, Math.round(Math.max(x0, x1))); x += 1) {
+        let y = Math.max(3, world.groundTop[x] - WAR_LOOK);
+        while (y < world.height - 3 && (PW.get(world, x, y) & 63) === M.AIR) y += 1;
+        for (const end = Math.min(world.height - 3, y + WAR_DEPTH); y < end; y += 1) {
+          if (PW.getOwner(world, x, y)) continue;
+          const id = PW.get(world, x, y) & 63;
+          if (id === M.AIR || id === M.WATER) continue;
+          cells += 1;
+          if (id === M.ASH || (PW.getFlags(world, x, y) & FLAG.SCORCH)) return true;
+          if (WAR_JUNK[id]) junk += 1;
+        }
+      }
+      return cells > 0 && junk > cells * WAR_SHARE;
+    }
+    // (a lot's warzone look: its body and one lot gap either side)
+    const warLot = (cx, w) => warzone(cx - w / 2 - L(24), cx + w / 2 + L(24));
     let stepTick = 0;
     // N129 (the user's, 2026-11-24): a city's tunnel grows from the centre bottom of its core - a
     // lined neck through the hatch in the core's casing, then a shaft straight down, a box at a time
@@ -4498,6 +4542,8 @@
     }
 
     const api = { cities, barriers, drop, adoptSettlements, step, draw, describe, dbg, regrades: () => regradeCount, requestBridge, bridgesBuilt,
+      warzone,             // (the user's 12-13 WARZONES: is this span scarred land - see warzone)
+      isMain: (id) => cities.some((c) => c.main && c.main.owner === id),   // (a city's own main building)
       _adapt: adaptNeighbours,     // (test hook: the N57 neighbour re-seat, called by the harness)
       _levelUp: levelUp, mountainRange,   // (N104: a level-up by hand for the suites; the massif a barrier is part of)
       upgrade, topLevel,   // N116: a level bought by the city's side

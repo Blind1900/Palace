@@ -1399,7 +1399,9 @@
     x = Math.round(x);
     const rules = seedRules(match, side, kind, x, opts);
     if (!rules.ok) return { ...rules, x };
-    return { ...match.world.capitalGrowth.canDrop(x, kind, match.sides[side].style, side, opts), x };
+    // (a capital raised over the enemy's ruins - the win - is no warzone seed: see canDrop)
+    const fallen = kind === 'capital' ? ruinsAt(match, side, x) : null;
+    return { ...match.world.capitalGrowth.canDrop(x, kind, match.sides[side].style, side, { ...opts, overRuins: fallen ? fallen.id : undefined }), x };
   }
   // (opts.start - N115/N120: a side's starting capital, placed before it can see anything)
   function seed(match, side, kind, x, opts = {}) {
