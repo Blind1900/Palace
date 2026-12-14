@@ -27,6 +27,7 @@
   const MAX_LEN = 2600;        // portal to portal at the most
   const MAX_FILL = 200;        // rows of embankment under the road over a valley at the most
   const COVER = 12;            // rock over the crown below which the road runs in an open cut
+  const DECK_UNDER = 6, PIER_EVERY = 24, PIER_W = 4;   // (step 2's deck: its depth under the road, the piers' pitch and width)
   const MOUNTAIN_COVER = 80;   // N144: rock over the crown somewhere along the way, or it is a hill
   const STEP = 16;             // the bore advances a box at a time
   const BORE_RATE = 24;        // cells a second a growing city's bore advances
@@ -128,7 +129,10 @@
     (world.roadTunnels || (world.roadTunnels = [])).push(t);
     // (the bundle goes through with the road: laid again under its bed, portal to portal, before a
     // cell is dug - a bore cut through it where it climbed the flank)
-    if (world.pipes && world.pipes.relayAlong) world.pipes.relayAlong(p.a, p.b, (x) => p.floorAt(x) + PIPE_UNDER);
+    // (THE TUNNEL RULE, step 3, the user's 12-14: in the match the line is not re-laid - the bore
+    // crosses it as pw-tunnels' digBox crosses any line, its casing kept as the wall's own conduit in
+    // a sleeve; the world's own passes re-lay as before)
+    if (world.pipes && world.pipes.relayAlong && (opts.instant || PW.OPEN_CUTS)) world.pipes.relayAlong(p.a, p.b, (x) => p.floorAt(x) + PIPE_UNDER);
     portal(world, t, from);
     if (opts.instant) { while (!t.done) advance(world, t, STEP); }
     return t;
@@ -237,9 +241,17 @@
       }
     }
     // (banked up where the ground falls away under the line: made ground, never a building's)
+    // THE TUNNEL RULE, step 2 (the user's 12-14: no re-grading round a tunnel): in the match a dip
+    // deeper than DECK_UNDER under the road is spanned, not banked - a deck of foundation under the
+    // road on piers every PIER_EVERY columns, the land under it left as it lies. A shallow dip is
+    // still filled (a pier there would be all fill anyway); the world's own passes bank as before.
+    const span = !t.instant && !PW.OPEN_CUTS;
     for (let x = x0; x <= x1; x += 1) {
-      const f = t.floorAt(x);
-      for (let y = f; y < world.groundTop[x] + 1 && y < world.height - 2; y += 1) {
+      const f = t.floorAt(x), g = world.groundTop[x];
+      const deep = span && g - f > DECK_UNDER;
+      const pier = !deep || ((x - t.a) % PIER_EVERY + PIER_EVERY) % PIER_EVERY < PIER_W;
+      const end = deep && !pier ? f + DECK_UNDER : g + 1;
+      for (let y = f; y < end && y < world.height - 2; y += 1) {
         const id = idAt(world, x, y);
         if (works(world, x, y) || bundle(world, x, y) || (id !== M.AIR && id !== M.WATER)) continue;
         PW.set(world, x, y, M.FOUNDATION, { quiet: true });
