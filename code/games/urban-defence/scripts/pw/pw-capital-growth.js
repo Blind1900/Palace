@@ -2610,6 +2610,10 @@
       // (a site while it grows: never ruined for standing short of the bigger blueprint)
       rec.site = true; rec.underConstruction = true; rec.asBuilt = null; rec.grownFrame = undefined; rec.mostSupport = null;
       rec.buildFree = true; rec.growing = true; rec.grewAt = world.tick || 0;
+      // (N122, as placeLot paces a level bought by hand: the seed's main grows in its kind's time - the
+      // clock starts now, or the old record's founding clock let it stand whole as soon as it was built:
+      // pw-game-upgrade with the flag on, 8 s against 11)
+      if (manual && (lot === city.main || lot.ring === -1) && GROW_SECS[city.kind]) { rec.paceSecs = GROW_SECS[city.kind]; rec.paceCells = 0; rec.paceAt = world.tick || 0; }
       rec.accrete = prev;
       // (as seat() does: the building's own cells are no gallery - the seal stays on the plate's air)
       for (let y = 0; y < c.height; y += 1) for (let x = 0; x < c.width; x += 1) {
