@@ -367,14 +367,18 @@ const fresh = () => { world.troops = []; world.grenades = []; };
   }
 }
 
-// 5c. Pinned: shut in a burnt-out hull come down over him - harder than his hands dig - a man works
-// himself out from under it to the nearest place he stands clear, hurt, in a few seconds; it never holds
-// him for good (s11 round 2 at 2b65e41: one entombed in a tank's wreck on a base's plate dug for good).
+// 5c. Pinned: shut in what he cannot dig - here a burnt-out hull with men not passing wrecks (see 5d) - a
+// man works himself out from under it to the nearest place he stands clear, hurt, in a few seconds; it
+// never holds him for good (s11 round 2 at 2b65e41: one entombed in a tank's wreck dug for good).
+// 5d. Men pass wrecks (the user's question of 12-14, (A), PW.WRECK_PASS): told past a wreck taller than his
+// scramble lying across his way, a man walks round it in the street's depth and gets there unhurt; with
+// the rule off, there is no way past it - he stops at its foot.
 {
   const S = site(sci(200));
   if (!S) check(false, 'a stretch of the wilds for the pinned man');
   else {
-    const { x0, g } = S, X = x0 + sci(100);
+    const { x0, g } = S, X = x0 + sci(100), was = PW.WRECK_PASS;
+    PW.WRECK_PASS = false;
     fresh();
     fill(X - sci(16), g - sci(14), X + sci(16), g - 1, M.WRECK);
     const t = U.create(world, { x: X + 0.5, y: g - 1, side: 'left', facing: 1 });
@@ -384,6 +388,21 @@ const fresh = () => { world.troops = []; world.grenades = []; };
     check(free && t.hp < 100 && Math.abs(t.x - X) <= sci(40),
       `pinned under a wreck: ${free ? `out from under it in ${(k / 60).toFixed(1)} s, ${(t.x - X).toFixed(0)} cells off, hurt to ${t.hp.toFixed(0)}` : `still ${t.dead ? 'dead' : t.buried ? 'buried' : 'shut in'} after ${(k / 60).toFixed(1)} s`}`);
     fill(X - sci(16), g - sci(14), X + sci(16), g - 1, M.AIR);
+    // 5d.
+    const past = (pass) => {
+      PW.WRECK_PASS = pass;
+      fresh();
+      fill(X - sci(16), g - U.HEIGHT - 3, X + sci(16), g - 1, M.WRECK);
+      const t = U.create(world, { x: X - sci(60) + 0.5, y: g - 1, side: 'left', facing: 1 });
+      const r = U.goTo(world, t, X + sci(60), g - 1);
+      for (let k = 0; k < 60 * 12 && t.route; k += 1) { U.step(world, DT); world.tick = (world.tick || 0) + 1; }
+      fill(X - sci(16), g - U.HEIGHT - 3, X + sci(16), g - 1, M.AIR);
+      return { planned: !!(r && r.reached), there: Math.abs(t.x - X - sci(60) - 0.5) < 2, hp: t.hp, x: t.x - X };
+    };
+    const on = past(true), off = past(false);
+    PW.WRECK_PASS = was;
+    check(on.planned && on.there && on.hp === 100 && !off.planned && off.x < -sci(14),
+      `men pass wrecks: past a wreck ${U.HEIGHT + 3} rows high, ${on.there ? 'there unhurt' : `stopped at ${on.x.toFixed(0)}`} (way ${on.planned}); with the rule off ${off.planned ? 'a way found' : `no way, stopped at ${off.x.toFixed(0)} from its middle`}`);
   }
 }
 

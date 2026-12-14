@@ -139,6 +139,8 @@
     if (inside !== null) return blocksIn(inside, x, y);
     const m = world.mat[y * world.width + x], id = m & ID_MASK;
     if (!(phase[id] >= POWDER && !passable[id] && id !== M.PLATFORM)) return false;
+    // (a burnt-out hull in the street he walks round, in the street's depth - see WRECK_PASS)
+    if (id === M.WRECK && PW.WRECK_PASS !== false) return false;
     if (passing && ownWay(world, x, y, m, spansAt(world, x))) return false;
     // (but a base's T-wall or fence - N89: its own side's men pass it by its gate spans, above; the
     // enemy's it stops - the layers' contract, 12-12: "the T-wall holds them")
@@ -862,6 +864,12 @@
   // foot of a face it cannot step up, no higher than itself, it pulls itself up it and over its top - in
   // about SCRAMBLE_TIME, and the planner takes it as the going it could walk meanwhile. Taller faces
   // still want a ladder or a tunnel.
+  // MEN PASS WRECKS (the user's question of 12-14, (A) - taken under the standing orders, vetoable: set
+  // PW.WRECK_PASS = false): a burnt-out hull lying in a street - 11 rows at k2, over a man's height and
+  // his scramble - he walks round in the street's depth, as he passes his own side's buildings; its
+  // armour still stops rounds (PW.shots), so crouched behind it he is covered; tanks still shove it
+  // (PW.tanks). A wreck was a wall to men: one in a street held a left army's men at s11's base plate
+  if (PW.WRECK_PASS === undefined) PW.WRECK_PASS = true;
   const SCRAMBLE_UP = HEIGHT;   // rows of face it pulls itself up, at most: its own height (8 at k = 2, about 1.8 m)
   const SCRAMBLE_TIME = 1;      // s up its own height and over
   const SCRAMBLE_RATE = SCRAMBLE_UP / (0.75 * SCRAMBLE_TIME);   // rows/s it pulls itself up (the rest of the second over the top)
@@ -907,7 +915,7 @@
     // (and what it passes in the street as it walks - a built thing left in the middle, no wall to it and
     // no floor, a base's T-wall or fence not: see blocks. Planned as solid, a way could land on a built
     // top the man then fell through. Natural ground is never built: the owner looked up for the rest only)
-    const built = PW.builtOn(), terrain = PW.mat.terrain, FENCE = PW.FLAG.FENCE;
+    const built = PW.builtOn(), terrain = PW.mat.terrain, FENCE = PW.FLAG.FENCE, passWreck = PW.WRECK_PASS !== false;
     for (let y = y0 - FREE_CAP; y <= y1; y += 1) {
       const row = y * W, kept = y >= y0, chunkRow = (y >> SH) * chunksX, ly = (y & MASK) << SH;
       let ck = -1, chunk = null;
@@ -916,7 +924,7 @@
         const k = chunkRow + (x >> SH);
         if (k !== ck) { ck = k; chunk = flagChunks[k]; }
         const fl = chunk ? chunk[ly | x & MASK] : 0;
-        const solid = phase[id] >= POWDER && !passable[id] && id !== M.PLATFORM && !(own[c] && ownWay(world, x, y, m, spans[c]))
+        const solid = phase[id] >= POWDER && !passable[id] && id !== M.PLATFORM && !(id === M.WRECK && passWreck) && !(own[c] && ownWay(world, x, y, m, spans[c]))
           && !(built && terrain[id] !== 1 && !(fl & FENCE) && PW.builtPass(world, x, y, m));
         run[c] = solid ? 0 : Math.min(FREE_CAP, run[c] + 1);
         if (!kept) continue;
