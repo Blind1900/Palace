@@ -27,6 +27,9 @@ for (let x = sci(1200); x < W - sci(1200) && X < 0; x += sci(40)) {
 check(X > 0, `an open spot a capital seed takes (x ${X})`);
 if (X > 0) {
   const span = sci(110);
+  // (healed: no warzone in the test's wide look NOR in the seed's own - its body and a lot gap, a
+  // narrower look where a heap's share reads higher)
+  const clean = () => !CG.warzone(X - span, X + span) && !CG.canDrop(X, 'capital', 'modern', 'left').war;
   const surfaceCells = (fn) => { for (let x = X - span; x <= X + span; x += 1) { const g = world.groundTop[x]; for (let d = 0; d < sci(4); d += 1) fn(x, g + d); } };
   // 0. a small scar - a handful of scorched columns - is no warzone (the user's 12-14: scorch counts
   // like debris, by its share of the look)
@@ -47,7 +50,7 @@ if (X > 0) {
   let healed = -1;
   for (let s = 1; s <= 15 * 60 && healed < 0; s += 1) {
     pwApp.stepWorld(60);
-    if (s % 10 === 0 && !CG.warzone(X - span, X + span)) healed = s;
+    if (s % 10 === 0 && clean()) healed = s;
   }
   info(`scorch healed (no scorched cell left in the look) after ${healed < 0 ? '>15 min' : (healed / 60).toFixed(1) + ' min'}`);
   check(healed > 0, `nature grows back over scorched land within 15 game minutes (${healed < 0 ? 'not yet' : (healed / 60).toFixed(1) + ' min'})`);
@@ -60,7 +63,7 @@ if (X > 0) {
   let weathered = -1;
   for (let s = 1; s <= 20 * 60 && weathered < 0; s += 1) {
     pwApp.stepWorld(60);
-    if (s % 10 === 0 && !CG.warzone(X - span, X + span)) weathered = s;
+    if (s % 10 === 0 && clean()) weathered = s;
   }
   info(`rubble heap weathered into the land after ${weathered < 0 ? '>20 min' : (weathered / 60).toFixed(1) + ' min'}`);
   check(weathered > 0, `the rubble heap weathers into the land within 20 game minutes (${weathered < 0 ? 'not yet' : (weathered / 60).toFixed(1) + ' min'})`);
