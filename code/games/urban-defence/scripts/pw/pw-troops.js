@@ -487,6 +487,7 @@
     // (the jump key held, in hand: up a ladder it stands at, or off the ground again as it lands)
     if (t.liftPlan) liftStep(world, t, dt);
     if (t.riding) { rideStep(world, t, dt); return; }
+    if (t.scramble) { scrambleStep(world, t, dt); return; }
     if (t.upHeld && t === held && !t.climbing && !low) t.wantUp = 1;
     // On a ladder: up or down it as it is told, gravity held off; off its top or foot it stands.
     const onLadder = ladderAt(world, Math.floor(t.x), t.y - uci(4)) || ladderAt(world, Math.floor(t.x), t.y + 1);
@@ -640,6 +641,30 @@
     if (t.proneTo === 'prone') { t.prone = true; t.crouch = false; } else { t.prone = false; t.crouch = t.proneTo !== 'stand'; }
     t.proneTo = null; t.proneAt = world.tick || 0;
   }
+  // A scramble (see SCRAMBLE_UP): up the face at SCRAMBLE_RATE, a row at a time while there is room
+  // over its head; at the top, over the lip on to it - its body's width in a quarter of SCRAMBLE_TIME -
+  // and it stands there. Its way blocked on it (something come down over it, a man in the way), or
+  // three times as long as it should take, it lets go - and falls, or stands, where it is.
+  function scrambleStep(world, t, dt) {
+    const s = t.scramble, w = s.leg, h = heightOf(t), half = halfOf(t);
+    t.vx = 0; t.vy = 0; t.accY = 0; s.t += dt;
+    const done = (made) => { t.scramble = null; if (made) w.done = true; t.onGround = bears(world, t, t.x, t.y); t.fallFrom = t.y; };
+    if (t.dead || s.t > 3 * SCRAMBLE_TIME) { done(false); return; }
+    if (t.y > w.y) {
+      s.lift += SCRAMBLE_RATE * dt;
+      while (s.lift >= 1 && t.y > w.y) {
+        if (!clear(world, t.x, t.y - 1, h, half)) { done(false); return; }
+        t.y -= 1; s.lift -= 1;
+      }
+    } else {
+      const dx = w.x + 0.5 - t.x;
+      if (Math.abs(dx) < 0.8) { done(true); return; }
+      const nx = t.x + Math.sign(dx) * Math.min(Math.abs(dx), 2 * HALF / (0.25 * SCRAMBLE_TIME) * dt);
+      if (!clear(world, nx, t.y, h, half)) { done(false); return; }
+      t.x = nx; t.facing = w.dir;
+    }
+    t.onGround = false; t.fallFrom = t.y;
+  }
   // In water: how much of it is under (t.wet), how deep the water is against its height standing
   // (t.deep), and the way the water there runs (t.flow); deeper than its chest it swims; crouched in it
   // over its knees it stands up; its head under, it holds its breath, and drowns.
@@ -752,8 +777,15 @@
   const SWIM_COST = 4;          // a cell's going in water deeper than its chest, against a walked one's 1
   const CREST = 0.55;           // of a mountain's height over the land's level: its open ground higher is no way (N124)
   const PLAN = { n: 0, free: null, foot: null, cost: null, prev: null, how: null, cols: 0, run: null, own: null, spans: null };
-  const HOW = { WALK: 1, CROUCH: 2, UP: 3, DOWN: 4, PRONE: 5, JUMP: 6 };
+  const HOW = { WALK: 1, CROUCH: 2, UP: 3, DOWN: 4, PRONE: 5, JUMP: 6, SCRAMBLE: 7 };
   const JUMP_RISK = sci(20);    // cells' going a jump costs besides its width: a way round no longer, it takes
+  // A scramble (the user's 12-14 ruling, A: men trapped in bombed ground's pits, round 2): standing at the
+  // foot of a face it cannot step up, no higher than itself, it pulls itself up it and over its top - in
+  // about SCRAMBLE_TIME, and the planner takes it as the going it could walk meanwhile. Taller faces
+  // still want a ladder or a tunnel.
+  const SCRAMBLE_UP = HEIGHT;   // rows of face it pulls itself up, at most: its own height (8 at k = 2, about 1.8 m)
+  const SCRAMBLE_TIME = 1;      // s up its own height and over
+  const SCRAMBLE_RATE = SCRAMBLE_UP / (0.75 * SCRAMBLE_TIME);   // rows/s it pulls itself up (the rest of the second over the top)
   // (crawling: a cell's going as the time it takes against walking's; and getting down to crawl and up
   // again, in walked cells, once, where it gets down)
   const CRAWL_COST = WALK / CRAWL, PRONE_COST = (PRONE_DOWN + PRONE_UP) * WALK;
@@ -918,6 +950,22 @@
     // level, no further than its reach from there (its run-up's pace and its jump, both less the water it
     // stands in - see move), the room over the gap for its body; it lands standing, its body past the
     // lip. (lip: the last column of the ground it takes off from; w: the gap's width in columns)
+    // Up a face (see SCRAMBLE_UP): the face beside it higher than its step, its top - the lowest it can
+    // stand on, its body's width in past the face, its body's room over it - no higher than itself; room
+    // over its head where it stands to rise its height and that much more. (x: where it stands at the
+    // foot; to: where it stands on the top)
+    const scrambles = new Map();
+    const scrambleFrom = (x, y, dir) => {
+      if (!inBox(x + dir, y) || room(x + dir, y) >= HEIGHT) return null;
+      for (let k = STEP_UP + 1; k <= SCRAMBLE_UP; k += 1) {
+        const ty = y - k, tx = x + dir * 2 * HALF;
+        if (!inBox(tx, ty) || room(x, y) < HEIGHT + k) return null;
+        let fits = bearsAt(tx, ty);
+        for (let s = 1; s <= 2 * HALF && fits; s += 1) if (room(x + dir * s, ty) < HEIGHT) fits = false;
+        if (fits) return { x: tx, y: ty, dir, fx: x, k };
+      }
+      return null;
+    };
     const jumps = new Map();
     const jumpFrom = (x, y, dir) => {
       const lip = dir > 0 ? x + HALF - 1 : x - HALF, gap = lip + dir;
@@ -987,6 +1035,11 @@
         const j = jumpFrom(x, y, dir);
         if (j && relax(i, at(j.x, j.y), c0 + j.w + 2 * HALF + JUMP_RISK, HOW.JUMP)) jumps.set(at(j.x, j.y), j);
       }
+      // Up a face no higher than itself, standing: its going the cells it could walk in the time it takes.
+      if (hNow === HEIGHT && !wet(x, y)) for (const dir of [-1, 1]) {
+        const s = scrambleFrom(x, y, dir);
+        if (s && relax(i, at(s.x, s.y), c0 + 2 * HALF + WALK * SCRAMBLE_TIME, HOW.SCRAMBLE)) scrambles.set(at(s.x, s.y), s);
+      }
       // Up a ladder from its foot, to where it stands at its top; down one, to what bears it at its
       // foot (not lying: there is room on a ladder to crouch at least).
       const xi = at(x, y);
@@ -1014,6 +1067,7 @@
       const x = x0 + i % bw, y = y0 + ((i / bw) | 0), k = how[i];
       if (k === HOW.UP || k === HOW.DOWN) legs.push({ mode: k === HOW.UP ? 'up' : 'down', x, y });
       else if (k === HOW.JUMP) { const j = jumps.get(i); legs.push({ mode: 'jump', x, y, dir: j.dir, lip: j.lip, w: j.w, reach: j.reach }); }
+      else if (k === HOW.SCRAMBLE) { const s = scrambles.get(i); legs.push({ mode: 'scramble', x, y, dir: s.dir, fx: s.fx }); }
       else {
         const dir = Math.sign(x - px), prone = k === HOW.PRONE, crouch = prone || k === HOW.CROUCH, last = legs[legs.length - 1];
         if (last && last.mode === 'walk' && last.dir === dir && last.crouch === crouch && !!last.prone === prone) { last.x = x; last.y = y; } else legs.push({ mode: 'walk', x, y, dir, crouch, ...(prone ? { prone } : {}) });
@@ -1105,6 +1159,19 @@
       const dx = w.x + 0.5 - t.x;
       if (t.onGround && (Math.abs(dx) < 0.8 || Math.sign(dx) !== w.dir)) { r.at += 1; if (!r.legs[r.at]) t.walk = 0; return; }
       t.walk = w.dir;
+      return;
+    }
+    if (w.mode === 'scramble') {
+      // (to the face's foot, then up it and over - see scrambleStep - and on)
+      if (t.scramble) { t.walk = 0; return; }
+      if (w.done) { r.at += 1; return; }
+      const dx = w.fx + 0.5 - t.x;
+      if (Math.abs(dx) > 0.8) { t.walk = Math.sign(dx); return; }
+      t.walk = 0;
+      if (!t.onGround || t.swim) return;
+      t.vx = 0; t.crouch = false;
+      t.scramble = { leg: w, lift: 0, t: 0 };
+      stats.scrambles = (stats.scrambles || 0) + 1;
       return;
     }
     // (a climb: to the ladder, on to it, up or down it to its end)
@@ -1437,7 +1504,7 @@
     return a <= PRONE_AIM_UP && a >= -PRONE_AIM_DOWN;
   }
   function fire(world, t) {
-    if (!t || t.dead || t.buried || t.climbing || t.reload > 0 || t.cooldown > 0 || t.proneT > 0 || t.turnT > 0 || !PW.shots) return null;
+    if (!t || t.dead || t.buried || t.climbing || t.scramble || t.reload > 0 || t.cooldown > 0 || t.proneT > 0 || t.turnT > 0 || !PW.shots) return null;
     if (t.mag <= 0) { reload(t); return null; }
     // (lying: aimed behind it, it turns round to it first - a round clicked for meanwhile kept, see click)
     if (t.prone && t.aim && !inArc(t, t.aim.x, t.aim.y)) { if (Math.sign(t.aim.x - t.x) === -t.facing) t.turnT = PRONE_TURN; return null; }
@@ -1550,7 +1617,7 @@
       if (Math.abs(t.vx) > sc(1)) return ['proneCrawl', Math.floor(t.travel / uc(3)) % A.frameCount('proneCrawl')];
       return ['prone', Math.floor((now + (t.seed || 0) * 7) / BREATHING) % 2];
     }
-    if (t.climbing) return ['climb', Math.floor(Math.max(0, t.y) / uci(3)) % A.frameCount('climb')];
+    if (t.climbing || t.scramble) return ['climb', Math.floor(Math.max(0, t.y) / uci(3)) % A.frameCount('climb')];
     if (!t.onGround && !t.swim) { d.airAt = now; return ['jump', Math.min(A.frameCount('jump') - 1, Math.max(0, Math.floor((t.vy + JUMP) / (2 * JUMP) * A.frameCount('jump'))))]; }
     if (t.throwT > 0) return ['throw', t.throwT > THROW_POSE / 2 ? 0 : 1];
     if (t.reload > 0 && !t.swim) return [t.crouch ? 'crouchReload' : 'reload', Math.min(3, Math.floor((1 - t.reload / RELOAD) * 4))];
