@@ -989,9 +989,9 @@
         const lowX = g0 > g1 ? x : x + 1, highX = g0 > g1 ? x + 1 : x, top = Math.min(g0, g1), foot = Math.max(g0, g1);
         const o = PW.getOwner(world, highX, top);
         if (o && o < 60000 && !(world.buildings[o - 1] && world.buildings[o - 1].plate)) continue;   // (a building's wall: its own lifts and doors)
-        if ((PW.get(world, lowX, foot) & 63) === M.WATER || (PW.getFlags(world, lowX, top) & FLAG.LADDER)) continue;
+        if ((PW.get(world, lowX, foot) & 63) === M.WATER) continue;
         for (let y = top - Li(6); y < foot; y += 1) {
-          if ((PW.get(world, lowX, y) & 63) !== M.AIR || body(lowX, y)) continue;
+          if ((PW.get(world, lowX, y) & 63) !== M.AIR || (PW.getFlags(world, lowX, y) & FLAG.LADDER) || body(lowX, y)) continue;
           PW.setFlag(world, lowX, y, FLAG.LADDER);
           laid += 1;
         }
