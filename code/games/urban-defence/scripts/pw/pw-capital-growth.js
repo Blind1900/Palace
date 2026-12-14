@@ -978,10 +978,15 @@
     // on, the low side's open air gets a ladderway up the face (N37's kind: men climb, hulls do not; the
     // ground itself untouched). Never in a building's body, never down into water.
     const FACE_UP = Li(16);
+    // (any record's body, a plate's too - pw-no-stairs' belt counts them all, the user's 12-12 rule: no
+    // ladder in a building. A ladder over a plate's deck stands above its body; one inside its box does not)
+    const inAnyBody = (x, y) => (world.buildings || []).some((q) => q && q.body && !q.dismantled && !q.takenUp
+      && (q.plate ? x >= q.body.left && x <= q.body.right && y >= q.body.top && y <= q.body.bottom
+        : x >= q.body.left - 1 && x <= q.body.right + 1 && y >= q.body.top - 1 && y <= Math.max(q.ground ?? q.body.bottom, q.body.bottom)));
     function faceLadders(city) {
       if (!city.edge) return 0;
       const a = Math.max(4, Math.round(city.edge.left) - Li(60)), b = Math.min(world.width - 5, Math.round(city.edge.right) + Li(60));
-      const body = (x, y) => (world.buildings || []).some((q) => q && q.body && !q.plate && !q.dismantled && !q.takenUp && x >= q.body.left - 1 && x <= q.body.right + 1 && y >= q.body.top - 1 && y <= (q.ground ?? q.body.bottom));
+      const body = inAnyBody;
       let laid = 0;
       for (let x = a; x < b; x += 1) {
         const g0 = world.groundTop[x], g1 = world.groundTop[x + 1];
@@ -1407,11 +1412,11 @@
           for (const [xe, out] of [[br.x0, -1], [br.x1, 1]]) {
             const top = bankTop(xe, out), row = deckRowAt(br, xe), dy = row - top;
             if (dy > Li(6)) {
-              for (let y = top - Li(6); y < row; y += 1) if ((PW.get(world, xe, y) & 63) === M.AIR) PW.setFlag(world, xe, y, FLAG.LADDER);
+              for (let y = top - Li(6); y < row; y += 1) if ((PW.get(world, xe, y) & 63) === M.AIR && !inAnyBody(xe, y)) PW.setFlag(world, xe, y, FLAG.LADDER);
               br.ladder = (br.ladder || 0) + dy;
             } else if (dy < -Li(6)) {
               const lx = xe + out;
-              for (let y = row - Li(6); y < world.groundTop[lx]; y += 1) if ((PW.get(world, lx, y) & 63) === M.AIR) PW.setFlag(world, lx, y, FLAG.LADDER);
+              for (let y = row - Li(6); y < world.groundTop[lx]; y += 1) if ((PW.get(world, lx, y) & 63) === M.AIR && !inAnyBody(lx, y)) PW.setFlag(world, lx, y, FLAG.LADDER);
               br.ladder = (br.ladder || 0) - dy;
             }
           }

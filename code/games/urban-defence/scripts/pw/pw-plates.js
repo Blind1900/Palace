@@ -423,6 +423,13 @@
       // (no side, no faction: gatesOf skips it, vision takes no eye, hulls never ghost or ram)
     });
     world.buildings[id - 1] = record;
+    // (a ladderway an older face or a bridge end flagged where this plate now stands is its no more -
+    // the user's 12-12 belt: no ladder inside any record's body)
+    // (above the land's own surface only: a mine's shaft ladders under it are the miners' - N37)
+    const S0 = world.surface0 || world.groundTop;
+    if (record.body) for (let y = record.body.top; y <= record.body.bottom; y += 1) for (let x = record.body.left; x <= record.body.right; x += 1) {
+      if (y < S0[x] && (PW.getFlags(world, x, y) & PW.FLAG.LADDER)) PW.setFlag(world, x, y, PW.FLAG.LADDER, false);
+    }
     // the galleries' seal, plate by plate, plus every joint's duct: HOLLOW on the plate-owned
     // air (lineAt-undiggable; the lanes' and roots' run)
     const seal = (x, y) => {
@@ -967,6 +974,7 @@
         PW.set(world, x, y, M.FOUNDATION, Q);
         PW.setLayer(world, 'paint', x, y, PW.abgr(paint[0], paint[1], paint[2]));
         PW.setOwner(world, x, y, record.id);
+        PW.setFlag(world, x, y, PW.FLAG.LADDER, false);
       }
       PW.refreshGroundTop(world, x);
     }
