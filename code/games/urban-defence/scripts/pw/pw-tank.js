@@ -323,7 +323,10 @@
   function meets(world, t, x, y, m) {
     const id = m & ID_MASK;
     if (CRUSHED[id]) return FLAT;
-    if (id === M.RUIN) return RAMS;
+    // (a ruin's stuff, and a burnt-out hull - another tank's wreck: shoved and crushed out of its way,
+    // slowed by it. A wreck stood every tank behind it 'no room' - hard as it is, harder than it rams
+    // a wall - and round 2's left army piled up behind two of them on its base's plate, s3 at 8b0fcd7)
+    if (id === M.RUIN || id === M.WRECK) return RAMS;
     const o = PW.getOwner(world, x, y);
     // (a barricade across a road tunnel - N104: its own side's it drives through, another's it runs over)
     if (o >= 50000) { const bar = PW.barricadeAt(world, x, y, m); return !bar ? PLAIN : t && t.side && bar.side === t.side ? GHOST : RAMS; }
