@@ -1287,12 +1287,17 @@
       if (!b || b.kind !== 'water') return { ok: false, note: 'no water there' };
       const have = bridgeAt(b);
       if (have) return { ok: true, bridge: have, note: have.built ? 'a bridge stands there' : 'a bridge is going up there' };
+      // (an army's ask reaches twice a town's own: s7's left base stood just past BRIDGE_NEAR from the
+      // lake at its door and every ask was refused - PS's round 2, 12-14. Any city of the side counts,
+      // its military bases among them; the one asked stands as the bridge's town while it is raised)
       const near = cities.filter((c) => c.faction === side && !c.fallen && c.edge
-        && Math.min(Math.abs(c.edge.left - b.x1), Math.abs(c.edge.right - b.x0), Math.abs(c.x - (b.x0 + b.x1) / 2)) <= BRIDGE_NEAR);
+        && Math.min(Math.abs(c.edge.left - b.x1), Math.abs(c.edge.right - b.x0), Math.abs(c.x - (b.x0 + b.x1) / 2)) <= BRIDGE_NEAR * 2);
       const city = near.sort((p, q) => Math.abs(p.x - x) - Math.abs(q.x - x))[0];
       if (!city) return { ok: false, note: 'no town of yours near enough to raise it' };
       if (!pay(city, 'lot')) return { ok: false, note: 'the war chest is short' };
-      return { ok: true, bridge: bridge(city, b, true), note: 'a main bridge begins' };
+      const br = bridge(city, b, true);
+      br.by = city.id;
+      return { ok: true, bridge: br, note: 'a main bridge begins' };
     }
     // (the bridges a planner may use: complete decks only - one still going up is a dead end)
     // (y: the deck's highest row; a deck between banks of different heights climbs - yAt(x) is its
@@ -1330,7 +1335,8 @@
     function stepBridgeWorks() {
       for (const br of bridgeWorks()) {
         const nearCity = cities.find((c) => !c.fallen && Math.min(Math.abs(c.edge.left - br.x1), Math.abs(c.edge.right - br.x0),
-          Math.abs(c.x - br.x0), Math.abs(c.x - br.x1)) < BRIDGE_NEAR + (c.edge.right - c.edge.left) / 2);
+          Math.abs(c.x - br.x0), Math.abs(c.x - br.x1)) < BRIDGE_NEAR + (c.edge.right - c.edge.left) / 2)
+          || (br.by && cities.find((c) => c.id === br.by && !c.fallen));   // (an army's ask: the town that paid raises it)
         const near = !!nearCity;
         // (a neutral town's crews lay and mend at the neutral pace: a step only every 1/pace)
         if (nearCity && paceOf(nearCity) < 1) {

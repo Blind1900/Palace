@@ -52,7 +52,7 @@ if (X > 0) {
     pwApp.stepWorld(60);
     if (s % 10 === 0 && clean()) healed = s;
   }
-  info(`scorch healed (no scorched cell left in the look) after ${healed < 0 ? '>15 min' : (healed / 60).toFixed(1) + ' min'}`);
+  info(`scorch healed (no warzone by share in the wide look nor the seed's own) after ${healed < 0 ? '>15 min' : (healed / 60).toFixed(1) + ' min'}`);
   check(healed > 0, `nature grows back over scorched land within 15 game minutes (${healed < 0 ? 'not yet' : (healed / 60).toFixed(1) + ' min'})`);
   // 3. a debris heap
   const heap = (rows) => { for (let x = X - sci(30); x <= X + sci(30); x += 1) { const g = world.groundTop[x]; for (let d = 1; d <= rows; d += 1) if ((PW.get(world, x, g - d) & 63) === M.AIR) PW.set(world, x, g - d, M.RUBBLE, { quiet: true }); PW.refreshGroundTop(world, x); } };
