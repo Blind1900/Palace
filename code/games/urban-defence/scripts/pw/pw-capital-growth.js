@@ -985,7 +985,24 @@
         : x >= q.body.left - 1 && x <= q.body.right + 1 && y >= q.body.top - 1 && y <= Math.max(q.ground ?? q.body.bottom, q.body.bottom)));
     function faceLadders(city) {
       if (!city.edge) return 0;
-      const a = Math.max(4, Math.round(city.edge.left) - Li(60)), b = Math.min(world.width - 5, Math.round(city.edge.right) + Li(60));
+      const laid = faceSweep(Math.round(city.edge.left) - Li(60), Math.round(city.edge.right) + Li(60));
+      if (laid) city.faceLadders = (city.faceLadders || 0) + laid;
+      return laid;
+    }
+    // (and the ground just past every standing bridge's ends - the banks the armies come off the water
+    // onto: s3's left lake, PS's round at c8e92f3 - men stood in a gully under a 17-row outcrop at the
+    // bridge's foot, its ladder 12 rows short of them: laid before the gully deepened, and out of any
+    // town's sweep to be carried down)
+    function bridgeFaceLadders() {
+      let laid = 0;
+      for (const br of bridgeWorks()) {
+        if (!br.built || br.broken) continue;
+        laid += faceSweep(br.x0 - Li(80), br.x0 + Li(10)) + faceSweep(br.x1 - Li(10), br.x1 + Li(80));
+      }
+      return laid;
+    }
+    function faceSweep(a0, b0) {
+      const a = Math.max(4, Math.round(a0)), b = Math.min(world.width - 5, Math.round(b0));
       const body = inAnyBody;
       let laid = 0;
       for (let x = a; x < b; x += 1) {
@@ -1001,7 +1018,6 @@
           laid += 1;
         }
       }
-      if (laid) city.faceLadders = (city.faceLadders || 0) + laid;
       return laid;
     }
     function laneKeep(city) {
@@ -4587,6 +4603,7 @@
       stepTick += 1;
       if (stepTick % 30 === 0) for (const city of cities) stepBridges(city);   // N56
       if (stepTick % 30 === 15) stepBridgeWorks();   // N136: built and mended by their mini cores
+      if (PW.GROWTH && stepTick % 120 === 60) bridgeFaceLadders();
       if (stepTick % 30 === 7 && waitingSeeds.length) stepSeeds();   // Q18: seeds waiting for the dust
       if (stepTick % 60 === 17 && !PW.NO_FARM_WATER) stepWells();   // N136
       const storm = stormy();
