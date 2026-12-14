@@ -2643,6 +2643,30 @@
       if (b && b.rootPort) delete b.rootPort;
       taps.delete(id);
     }
+    // (pw-roots' ROOM and its growable ground, asked before the tap is laid: `route` is taken as
+    // laid already, with the side jackets its natural cells get)
+    const FOOT_ROOM = 300;
+    function footRoom(x0, y0, route) {
+      const laid = new Set();
+      for (const [x, y] of route) { laid.add(y * W + x); laid.add(y * W + x - 1); laid.add(y * W + x + 1); }
+      const ok = (x, y) => {
+        if (x < 2 || y < 2 || x >= W - 2 || y >= H - 2) return false;
+        const i = y * W + x, id = mat[i] & ID_MASK;
+        if (laid.has(i) || !PW.mat.terrain[id] || PW.getOwner(world, x, y)) return false;
+        if (id === M.BEDROCK || id === M.ORE || id === M.ROOT || id === M.PIPE || id === M.LINING || id === M.ROADBED || id === M.ASPHALT || id === M.WATER) return false;
+        return !(PW.getFlags(world, x, y) & (FLAG.TUNNEL | FLAG.HOLLOW));
+      };
+      if (!ok(x0, y0)) return false;
+      const start = y0 * W + x0, seen = new Set([start]), queue = [start];
+      for (let q = 0; q < queue.length && queue.length < FOOT_ROOM; q += 1) {
+        const cx = queue[q] % W, cy = (queue[q] / W) | 0;
+        for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
+          const j = (cy + dy) * W + cx + dx;
+          if ((dx || dy) && !seen.has(j) && ok(cx + dx, cy + dy)) { seen.add(j); queue.push(j); }
+        }
+      }
+      return queue.length >= FOOT_ROOM;
+    }
     function layTapFor(line, b, join) {
       const r = { x: join % W, y: (join / W) | 0 };   // (the join: the building's own hm port cell - portOf)
       // The core NEAREST THE PORT: a spread-core building registers several cores on the
@@ -2663,39 +2687,47 @@
         bedRow = Math.round(core.y + half + Li(4));              // (under the orb, its pit's floor)
       }
       const off = half + 2;
-      const xL = core.x - off, xR = core.x + off;
-      if (xL < 3 || xR > W - 4) { tapWhy.set(b.id, 'map edge'); return false; }
-      // P: down from the bed at xL to the first groundable row - natural, unowned, no pipe -
+      // P on the side AWAY from the join: the route comes back to the port along the join's row,
+      // and with P always on the left that return run passed under P's foot whenever the port
+      // lay to the left - P shut in a pocket between the socket row and the return, no root
+      // could reach it (PS's trace, s7 b3, 12-14)
+      const sgn = r.x < core.x ? -1 : 1;
+      const xP = core.x - sgn * off, xJ = core.x + sgn * off;
+      if (Math.min(xP, xJ) < 3 || Math.max(xP, xJ) > W - 4) { tapWhy.set(b.id, 'map edge'); return false; }
+      // P: down from the bed at xP to the first groundable row - natural, unowned, no pipe -
       // and UNDER THE BUNDLE: a pocket of ground with a line within reach below it fences
       // the root in for good (originUnder's own rule), so any such pocket is passed over
       // and P lands below the deepest line in the column.
       let gy = -1;
       const FENCE = Li(24);
       for (let y = bedRow + 1; y < Math.min(H - 3, bedRow + Li(120)); y += 1) {
-        const id = mat[y * W + xL] & ID_MASK;
+        const id = mat[y * W + xP] & ID_MASK;
         if (id === M.WATER) return false;
-        if (PW.getOwner(world, xL, y) || id === M.PIPE || (PW.getFlags(world, xL, y) & FLAG.HOLLOW)) continue;
+        if (PW.getOwner(world, xP, y) || id === M.PIPE || (PW.getFlags(world, xP, y) & FLAG.HOLLOW)) continue;
         if (!(PW.mat.terrain[id] && PW.mat.phase[id] === PW.PHASE.SOLID)) continue;
         let fenced = -1;
         for (let yy = y + 1; yy <= Math.min(H - 3, y + FENCE); yy += 1) {
-          const mid = mat[yy * W + xL] & ID_MASK;
-          if (mid === M.PIPE || PW.getOwner(world, xL, yy) >= 60000) fenced = yy;
+          const mid = mat[yy * W + xP] & ID_MASK;
+          if (mid === M.PIPE || PW.getOwner(world, xP, yy) >= 60000) fenced = yy;
         }
         if (fenced >= 0) { y = fenced; continue; }   // (jump past the bundle, search on below it)
         gy = y; break;
       }
       if (gy < 0) { tapWhy.set(b.id, 'no groundable row under the bed and the bundle'); return false; }
-      const P = { x: xL, y: gy - 1 };
-      // the route, strictly 4-connected: up at xL, across the socket row, then to the port -
+      const P = { x: xP, y: gy - 1 };
+      // the route, strictly 4-connected: up at xP, across the socket row, then to the port -
       // the building's own hm port cell (portOf: its in-riser's lane, or its core port on a
       // through line), vertical then horizontal
       const route = [];
-      for (let y = P.y; y >= bedRow; y -= 1) route.push([xL, y]);
-      for (let x = xL + 1; x <= xR; x += 1) route.push([x, bedRow]);
+      for (let y = P.y; y >= bedRow; y -= 1) route.push([xP, y]);
+      for (let x = xP + sgn; x !== xJ + sgn; x += sgn) route.push([x, bedRow]);
       const dy = r.y > bedRow ? 1 : -1;
-      for (let y = bedRow + dy; dy > 0 ? y <= r.y : y >= r.y; y += dy) route.push([xR, y]);
-      const dx = r.x > xR ? 1 : r.x < xR ? -1 : 0;
-      if (dx) for (let x = xR + dx; dx > 0 ? x <= r.x : x >= r.x; x += dx) route.push([x, r.y]);
+      for (let y = bedRow + dy; dy > 0 ? y <= r.y : y >= r.y; y += dy) route.push([xJ, y]);
+      const dx = r.x > xJ ? 1 : r.x < xJ ? -1 : 0;
+      if (dx) for (let x = xJ + dx; dx > 0 ? x <= r.x : x >= r.x; x += dx) route.push([x, r.y]);
+      // P's foot must open onto ground a root can grow into - the roots' own test (ROOM cells
+      // joined to it, pw-roots' roomAt) - with the route and its jackets counted as laid
+      if (!footRoom(P.x, P.y + 1, route)) { tapWhy.set(b.id, 'no room under P at ' + P.x + ',' + P.y); return false; }
       // feasibility first: never through water, another building, a tunnel or a road
       for (const [x, y] of route) {
         const o = PW.getOwner(world, x, y);
