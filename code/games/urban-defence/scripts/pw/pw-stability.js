@@ -212,13 +212,13 @@
         // createWorld)
         // (hr, hb: whether each cell of the row being worked, and of the row under it, holds -
         // asked once a cell, not five times over the row's passes)
-        region.scan = { x0, x1, y0, y1, bw, bh, top, y: y1, reach: new Uint16Array(bw * bh).fill(FAR), out: [], rr: new Uint8Array(bw),
+        region.scan = { x0, x1, y0, y1, bw, bh, top, y: y1, reach: new Uint16Array(bw * bh).fill(FAR), out: [], rr: new Uint8Array(bw), ob: new Uint8Array(bw),
           hr: new Uint8Array(bw), hb: new Uint8Array(bw),
           faceY: undefined, faces: undefined, linked: undefined, queue: undefined, head: undefined, seedK: undefined, finK: undefined,
           held: undefined, fresh: false, sagging: undefined, done: undefined, slender: undefined, slenderDone: undefined };
       }
       stats.stage = `scan ${region.scan.bw}x${region.scan.bh}`;
-      const { x0, x1, y0, y1, bw, bh, reach, out, rr } = region.scan;
+      const { x0, x1, y0, y1, bw, bh, reach, out, rr, ob } = region.scan;
       let { hr, hb } = region.scan;
       // (the row under the first one worked this tick, as it is now: the world has moved since)
       if (region.scan.y >= y0 && region.scan.y < y1) {
@@ -232,9 +232,12 @@
         for (let x = x0; x <= x1; x += 1) hr[x - x0] = holds(y * W + x, x, y) ? 1 : 0;
         for (let x = x0; x <= x1; x += 1) {
           const i = y * W + x;
-          if (!bears(i, x, y)) { rr[x - x0] = 0; continue; }
+          if (!bears(i, x, y)) { rr[x - x0] = 0; ob[x - x0] = 0; continue; }
           const r = reaches(i, x, y) ? 1 : 0;
           rr[x - x0] = r;
+          // (a building's own cell - see the side pass)
+          const o = r ? 0 : PW.getOwner(world, x, y);
+          ob[x - x0] = o > 0 && o < 50000 ? 1 : 0;
           // (the box's bottom row, its sides where ground carries on beyond them, and anything not
           // ground, stand on their own)
           const edge = (x === x0 && bears(i - 1, x - 1, y)) || (x === x1 && bears(i + 1, x + 1, y));
@@ -243,14 +246,17 @@
           if (below !== FAR && hb[x - x0]) reach[row + x - x0] = below;
         }
         // Along the row both ways: a cell held from the side by solid ground reaches one further
-        // than its holder.
+        // than its holder. (Not by a building: its walls and frame bear what rests on them, but ground
+        // against their side is not held up by them - earth does not cling to a wall. A curtain of fill
+        // and loose stone glued to a ruined building's steel hung a row or two over the street's floor,
+        // too low to pass under: s7 round 2 at 7298123, fifteen men held by it)
         for (let pass = 0; pass < 2; pass += 1) {
           const step = pass ? -1 : 1;
           for (let k = 0; k < bw; k += 1) {
             const x = pass ? x1 - k : x0 + k, prev = x - step;
             if (prev < x0 || prev > x1) continue;
             const here = row + x - x0, there = row + prev - x0;
-            if (reach[there] === FAR || !hr[x - x0] || !hr[prev - x0]) continue;
+            if (reach[there] === FAR || !hr[x - x0] || !hr[prev - x0] || ob[prev - x0]) continue;
             if (reach[there] + 1 < reach[here]) reach[here] = reach[there] + 1;
           }
         }
