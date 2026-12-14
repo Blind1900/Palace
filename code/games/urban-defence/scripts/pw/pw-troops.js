@@ -947,17 +947,21 @@
       return null;
     };
     push(0, start);
-    let best = start, bestD = Math.hypot(sx - gx, sy - gy), seen = 0;
+    // (the nearest it can get, should there be no way there - on dry feet, or if there is no dry place
+    // it can get to, its ankles wet: it is not left wading. Dry first: a way ending at water too deep
+    // to wade ends on its shore, not knee-deep in its shallows - there it waits for the bridge, the
+    // planner's way over when it stands; waiting in the shallows, the men of s3's left army were walled
+    // in by the bridge raised over them, a pier driven down at their backs, round 2 at 8b0fcd7)
+    const tierOf = (x, y) => !(foot[at(x, y)] & 4) ? 0 : deeper(x, y, KNEE) ? 2 : 1;
+    let best = start, bestD = Math.hypot(sx - gx, sy - gy), bestT = inBox(sx, sy) ? tierOf(sx, sy) : 0, seen = 0;
     while (heapC.length && seen < PLAN_NODES) {
       const c0 = heapC[0], i = pop();
       if (c0 > cost[i]) continue;
       seen += 1;
       if (i === goal) { best = i; break; }
       const x = x0 + i % bw, y = y0 + ((i / bw) | 0);
-      // (the nearest it can get, should there be no way there - on dry feet, or its ankles wet: it is
-      // not left wading)
-      const d = Math.hypot(x - gx, y - gy);
-      if (d < bestD && !deeper(x, y, KNEE)) { bestD = d; best = i; }
+      const d = Math.hypot(x - gx, y - gy), tier = tierOf(x, y);
+      if (tier < 2 && (tier < bestT || (tier === bestT && d < bestD))) { bestD = d; bestT = tier; best = i; }
       const hNow = standH(x, y) || CROUCH;
       // Along: a cell each way - standing if there is room, else crouched, else lying; up a step its
       // legs take (crawling, a lower one); then down to what bears it.

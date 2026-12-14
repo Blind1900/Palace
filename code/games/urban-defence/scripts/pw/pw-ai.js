@@ -31,6 +31,9 @@
   const SIEGE_EVERY = [8, 14];  // s between looks at the enemy capitals' cores in its sight (N145)
   const SIEGE_NEAR = PW.sc(1200);     // cells a free unit is sent at a core from at most
   const SIEGE_MAX = 10;         // units sent at one core at a time
+  const CROSS_EVERY = [6, 10];  // s between looks at its men's ways meeting deep water (the user's 12-13 lake ruling)
+  const CROSS_LOOK = PW.sc(600);       // cells ahead of a man on his way it looks for water too deep to wade
+  const CROSS_RETRY = 45;       // s before it asks again where a bridge was refused it (its war chest short)
   const UPGRADE_EVERY = [30, 55]; // s between looks at which city to raise (N116)
   const UPGRADE_FIRST = 60;     // s into the match before its first look
   // The adaptive mind: how it weighs a field, and how it fights
@@ -369,6 +372,54 @@
       return sent > 0;
     }
 
+    // Crossing (the user's 12-13 lake ruling, the computer's half): where its men's way meets water too
+    // deep to wade - a lake, a pond on the way out of its base - with no bridge over it, it asks for one
+    // there (PW.capitalGrowth's requestBridge: raised from both banks by the nearest of its towns in
+    // reach, paid from its purse). Its men wait on the shore meanwhile (PW.troops' plan: a way that ends
+    // short ends on dry feet) and cross when it stands - a built deck is ground to the planner. Once a
+    // water; again after CROSS_RETRY where it was refused (the war chest short, no town near yet). Never
+    // asked, the left army stood at the lake by its base all match: round 2, all three seeds.
+    // (the first column ahead of x towards `to`, CROSS_LOOK at most, with water over its bed deeper than
+    // a man wades; null if none - the ground's top over water is the water's surface: down from it)
+    function deepWater(x, to, wade) {
+      const step = Math.sign(to - x) || 1, n = Math.min(CROSS_LOOK, Math.abs(to - x));
+      const { mat, width: W, height: H } = world, top = world.groundTop;
+      for (let k = 0; k <= n; k += 2) {
+        const c = Math.round(x) + step * k;
+        if (c < 1 || c >= W - 1) break;
+        let d = 0;
+        for (let y = top[c]; y < H && (mat[y * W + c] & PW.ID_MASK) === PW.M.WATER; y += 1) d += 1;
+        if (d > wade) return c;
+      }
+      return null;
+    }
+    function cross() {
+      if (match.clock < (brain.crossAt || 0)) return false;
+      brain.crossAt = match.clock + between(CROSS_EVERY);
+      const eng = world.capitalGrowth;
+      if (!eng || !eng.requestBridge || !PW.troops) return false;
+      const asks = brain.bridgeAsks || (brain.bridgeAsks = new Map()), wade = Math.floor(PW.troops.WADE_TO * PW.troops.HEIGHT);
+      const looked = new Set();
+      let asked = 0;
+      for (const u of G.unitsOf(match, side)) {
+        const g = u.game;
+        if (u.dead || u.kind !== 'trooper' || !g || g.order.type !== 'auto' || (g.stalls || 0) < 2 || g.heading === undefined) continue;
+        const w = deepWater(u.x, g.heading, wade);
+        if (w === null) continue;
+        // (one ask for one water: the men stalled at it ask once between them)
+        const key = Math.round(w / PW.sc(80));
+        if (looked.has(key)) continue;
+        looked.add(key);
+        const was = asks.get(key);
+        if (was && (was.ok || match.clock < was.at + CROSS_RETRY)) continue;
+        const r = eng.requestBridge(side, w);
+        asks.set(key, { at: match.clock, ok: r.ok, note: r.note });
+        brain.last = `bridge at ${w}: ${r.note}`;
+        if (r.ok) { brain.bridges = (brain.bridges || 0) + 1; asked += 1; }
+      }
+      return asked > 0;
+    }
+
     // ---- The adaptive mind (the user's, 2026-11-23) ----------------------------------------------------
     // One computer player that is all three - it rushes, builds or fortifies as its situation turns -
     // and takes its own units in hand in a fight. Every POSTURE_EVERY s it sizes the field up: its army
@@ -492,6 +543,7 @@
       if (G.purse(match, side).hm >= KEEP_HM * 4) upgrade();
       guard();
       siege();
+      cross();
       const order = brain.posture === 'fortify' ? [rebuild, defend, bombard, arm, upgrade, hack]
         : brain.posture === 'rush' ? [rebuild, attack, bombard, arm, hack, upgrade, grow]
           // (arming before the next seed: it keeps its own pace - DEPLOY_EVERY - and a side
