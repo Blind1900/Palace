@@ -343,6 +343,39 @@
     }
     return laid;
   }
+  // (the wedge only where ALL of it can be laid: in open air or the deck's own cells. wedgeUp stops a
+  // column at a building's cell and goes on to the next, so a wedge across a seated building laid
+  // its foundation down onto the roof and left a cliff where it ended - s7's sunken #120, 12-14)
+  function wedgeFits(world, ownerId, jx, stepIn, topLv, lowLv) {
+    for (let k = 0; ; k += 1) {
+      const top = topLv + Math.ceil(k * 2);
+      if (top >= lowLv) return true;
+      const x = jx + stepIn * k;
+      if (x < 3 || x > world.width - 4) return false;
+      for (let y = top; y < lowLv; y += 1) {
+        const o = PW.getOwner(world, x, y);
+        if (o && o !== ownerId) return false;
+        if (!o && (PW.get(world, x, y) & 63) !== M.AIR) return false;
+        if (PW.getFlags(world, x, y) & PW.FLAG.HOLLOW) return false;
+      }
+    }
+  }
+  // A ladderway up a high face at a deck's edge: in the first column from the edge INTO the deck
+  // (stepIn) that is open air from the deck's walking row up past the land's top - the climb from
+  // the deck onto the higher ground. (Flagged in the land's own column outside the edge, the old
+  // ladder only ever marked a few cells over the hilltop and never reached the deck: s7's sunken
+  // plates #107 and #120 had no way down, 12-14.)
+  function faceLadder(world, edge, stepIn, upTop, level) {
+    const walk = level - P.DECK_T, top = upTop - Li(6);
+    for (let k = 0; k <= P.EDGE_T + Li(6); k += 1) {
+      const x = edge + stepIn * k;
+      if (x < 3 || x > world.width - 4) return 0;
+      let open = true;
+      for (let y = Math.max(3, upTop); y <= walk && open; y += 1) if ((PW.get(world, x, y) & 63) !== M.AIR) open = false;
+      if (open) return ladderUp(world, x, top, walk);
+    }
+    return 0;
+  }
   // (a bank between two decks may take at most this share of the lower deck's own run - PS's s3
   // find, 12-13: an uncapped 2-a-column wedge for a 158-row drop ran 79 columns over a 74-column
   // farm deck and buried the farm whole, every plan ending at its foot)
@@ -744,9 +777,10 @@
       if (Number.isFinite(upTop) && level - upTop > LEDGE) {
         const deck = dir < 0 ? record.plates[0] : record.plates[record.plates.length - 1];
         let done = 0;
-        if ((level - upTop) / 2 <= (deck.x1 - deck.x0) * BANK_SHARE) done = wedgeUp(world, record.id, edge, -dir, upTop, level);
-        else { const lx = edge + dir; PW.refreshGroundTop(world, lx); done = ladderUp(world, lx, upTop - Li(6), world.groundTop[lx] - 1); }
-        if (done) { banked += 1; (record.rampWhy = record.rampWhy || []).push(`${dir < 0 ? 'L' : 'R'}@${edge}:uphill ${level - upTop} ${(level - upTop) / 2 <= (deck.x1 - deck.x0) * BANK_SHARE ? 'wedge' : 'ladder'}`); liftMen(world, Math.min(edge, edge - dir * Li(30)), Math.max(edge, edge - dir * Li(30)) + Li(8)); }
+        const wedge = (level - upTop) / 2 <= (deck.x1 - deck.x0) * BANK_SHARE && wedgeFits(world, record.id, edge, -dir, upTop, level);
+        if (wedge) done = wedgeUp(world, record.id, edge, -dir, upTop, level);
+        else done = faceLadder(world, edge, -dir, upTop, level);
+        if (done) { banked += 1; (record.rampWhy = record.rampWhy || []).push(`${dir < 0 ? 'L' : 'R'}@${edge}:uphill ${level - upTop} ${wedge ? 'wedge' : 'ladder'}`); liftMen(world, Math.min(edge, edge - dir * Li(30)), Math.max(edge, edge - dir * Li(30)) + Li(8)); }
         continue;
       }
       // (12-13, plate 87's lesson: the banks laid and a 24-proud step REMAINED - at the head-wall
