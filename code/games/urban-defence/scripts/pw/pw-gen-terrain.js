@@ -1581,13 +1581,23 @@
           // reduce pair wholly pit or wholly shelf, both lips clean at either width.)
           let px0 = sx - (w >> 1); px0 += px0 & 1;
           const px1 = px0 + w - 1;
-          for (let x = px0 - ARM; x <= px1 + ARM; x += 1) {
-            const inPit = x >= px0 && x <= px1;
-            const target = inPit ? pit : level + WAIST;
+          // (the pit, its shelf and a further arm each side are cut in CLAY - the user's 12-13 ruling,
+          // firmer ground: in sand - a powder - PS's s3 trace saw a 3-4 wide pit slump by minute 19
+          // into a funnel some 10 wide, past any jump, and the sand that ran in lifted the lake a row
+          // over the wade cap. Clay stands: the pit's walls are clay from the shelf down past its
+          // floor, and the lake's sand bed beyond the arms is clay too, so none pours onto the shelf)
+          const CLAY = (x, y) => M.CLAY | (PW.hash2(x, y) & 3) << 6;
+          for (let x = px0 - 2 * ARM; x <= px1 + 2 * ARM; x += 1) {
             const ground = Math.round(surface[x]);
             if (ground <= level) continue;
+            if (x < px0 - ARM || x > px1 + ARM) {
+              for (let y = level; y < pit + 4; y += 1) if ((mat[y * W + x] & 63) === M.SAND) mat[y * W + x] = CLAY(x, y);
+              continue;
+            }
+            const inPit = x >= px0 && x <= px1;
+            const target = inPit ? pit : level + WAIST;
             for (let y = level; y < target; y += 1) mat[y * W + x] = M.WATER;
-            for (let y = target; y < Math.max(ground, target) + 4; y += 1) mat[y * W + x] = M.SAND | (PW.hash2(x, y) & 3) << 6;
+            for (let y = target; y < Math.max(ground, pit) + 4; y += 1) mat[y * W + x] = CLAY(x, y);
           }
           // (w rides along for the reduce: an inclusive end on an odd column - px1 always is -
           // rounds UP at round(x1/k), and every 8-wide pit RECORDED as 5 against a real water
