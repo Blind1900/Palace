@@ -862,9 +862,11 @@
         // win's ground, exempt as the victor's capital over them is: held, their work never cleared
         // the wreck from the victor's site - s11's win stood at 9% for five minutes, 12-14)
         const CG = world.capitalGrowth;
+        // (held so, it says so: the job's last gate answer otherwise stood as its label - 'debris' long
+        // after the debris had stilled, PS's trace of pw-heap-rebuild, 12-14)
         if (b.ruined && !b.underConstruction && (b.type === 'population' || b.type === 'farm') && CG && CG.warzone && b.body
           && !(b.cores || []).some((core) => core.free) && !CG.isMain(b.id) && !(CG.ofFallen && CG.ofFallen(b.id))
-          && CG.warzone(b.body.left - LOT_GAP, b.body.right + LOT_GAP)) continue;
+          && CG.warzone(b.body.left - LOT_GAP, b.body.right + LOT_GAP)) { job.waiting = 'warzone'; b.waiting = 'warzone'; continue; }
         // N87: while its balls float and the new bed is being decided, the crews keep off the
         // lot - eating the heap would carry the ground the bed must sit on away under it.
         if (b.refoundPending) continue;
