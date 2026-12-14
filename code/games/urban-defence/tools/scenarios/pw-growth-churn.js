@@ -96,4 +96,10 @@ info(`plates taken up in the window: ${takenInWindow} of ${platesBefore.size}`);
 check(moved === 0, `a placed lot never moves (${moved} of ${kept} standing lots moved${movedList.length ? ': ' + movedList.join('; ') : ''})`);
 check(churned === 0, `no plate comes up under a standing lot (${churned} re-seat take-ups; ${allTaken} plate records taken up all told)`);
 check(grew > 0, `the towns still grow in the window (${grew} lots came of age or levelled in place)`);
+// (the user's 12-14 correction. Limits with headroom over seed 7's first run - 0.13% of plate cells,
+// 0.13% of the band dug, 0.54% filled, 0 taken up: the band's air filled is mostly debris landing,
+// which the physics does, not the building code)
+check(plateLost <= Math.max(10, plateKept * 0.005), `plate cells under the buildings unchanged across the level-ups (${plateLost} of ${plateKept + plateLost} changed; at most 0.5%)`);
+check(dug <= band.size * 0.005 && filled <= band.size * 0.01, `the ground round the towns not dug or re-graded (dug ${dug}, filled ${filled} of ${band.size}; at most 0.5% / 1%)`);
+check(takenInWindow <= 1, `plates taken up in the window stay ~0 (${takenInWindow})`);
 return { checks };

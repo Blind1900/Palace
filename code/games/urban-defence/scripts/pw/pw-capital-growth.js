@@ -2444,7 +2444,7 @@
     function widenTarget(city, lot, change) {
       if (!lot || !lot.placed || !PW.plates || !PW.plates.extend) return null;
       const host = hostPlate(lot);
-      if (!host || !host.plates || !host.plates.length) return null;
+      if (!host || !host.plates || !host.plates.length) { lot.widenWhy = 'no live plate under it'; return null; }
       const was = {};
       for (const k of LOT_KEYS) was[k] = lot[k];
       change(lot);
@@ -2455,8 +2455,10 @@
       const bx0 = worldX + next.body.left, bx1 = worldX + next.body.right;
       const first = host.plates[0], last = host.plates[host.plates.length - 1], E = PW.plates.P.EDGE_T;
       const needL = Math.max(0, first.x0 - bx0), needR = Math.max(0, bx1 - last.x1);
-      if (!needL && !needR) return null;
-      if ((needL && bx1 > first.x1) || (needR && bx0 < last.x0)) return null;   // (off an OUTER deck only)
+      const no = (why) => { lot.widenWhy = why; return null; };
+      if (!needL && !needR) return no(`not past an outer deck (body ${bx0}..${bx1}, decks ${host.plates.map((d) => `${d.x0}..${d.x1}`).join(' ')})`);
+      // (off an OUTER deck only: the body must end on one deck - past both ends only of a one-deck plate)
+      if (host.plates.length > 1 && ((needL && bx1 > first.x1) || (needR && bx0 < last.x0))) return no('across a joint');
       const pad = Li(4), nL = needL ? needL + pad : 0, nR = needR ? needR + pad : 0;
       const berth = Li(8);
       const spans = [];
@@ -2464,12 +2466,13 @@
       if (nR) spans.push([last.x1 + E + 1, last.x1 + E + nR + berth]);
       for (const c of cities) for (const l of [c.main, ...c.rings.left, ...c.rings.right]) {
         if (!l || l === lot || !l.placed) continue;
-        if (spans.some(([a, b]) => l.placed.worksR >= a && l.placed.worksL <= b)) return null;
+        if (spans.some(([a, b]) => l.placed.worksR >= a && l.placed.worksL <= b)) return no(`#${l.owner}'s works in the way (need L${nL} R${nR})`);
       }
-      if (nL && !PW.plates.extend(world, host, -1, nL, { dry: true })) return null;
-      if (nR && !PW.plates.extend(world, host, 1, nR, { dry: true })) return null;
-      if (nL && !PW.plates.extend(world, host, -1, nL)) return null;
-      if (nR && !PW.plates.extend(world, host, 1, nR)) return null;
+      if (nL && !PW.plates.extend(world, host, -1, nL, { dry: true })) return no(host.extendWhy);
+      if (nR && !PW.plates.extend(world, host, 1, nR, { dry: true })) return no(host.extendWhy);
+      if (nL && !PW.plates.extend(world, host, -1, nL)) return no(host.extendWhy);
+      if (nR && !PW.plates.extend(world, host, 1, nR)) return no(host.extendWhy);
+      lot.widenWhy = `extended L${nL} R${nR}`;
       return inPlaceTarget(city, lot, change);
     }
     function regrowInPlace(city, lot, change, opts = {}) {

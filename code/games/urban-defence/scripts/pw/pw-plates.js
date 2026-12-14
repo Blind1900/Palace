@@ -924,17 +924,25 @@
     const from = dir < 0 ? end.x0 - P.EDGE_T - 1 : end.x1 + P.EDGE_T + 1;
     const BLOCK = PW.FLAG.ROAD | PW.FLAG.TUNNEL | PW.FLAG.CARVED | PW.FLAG.HOLLOW | PW.FLAG.BRIDGE;
     const cols = [];
+    // (why it was refused, kept on the record - rampWhy's pattern)
+    const no = (why) => { record.extendWhy = `${dir < 0 ? 'L' : 'R'}${n}: ${why}`; return 0; };
     for (let k = 0; k < n; k += 1) {
       const x = from + dir * k;
-      if (x < 3 || x > world.width - 4) return 0;
-      if (!opts.dry) PW.refreshGroundTop(world, x);
-      const g = world.groundTop[x];
-      if (g < top || g - top > P.DEEP_MAX) return 0;
-      const under = PW.getOwner(world, x, g);
-      if (under && under < 60000 && under !== record.id) return 0;
-      for (let y = top; y < g; y += 1) {
-        if ((PW.get(world, x, y) & 63) !== M.AIR || PW.getOwner(world, x, y) || (PW.getFlags(world, x, y) & BLOCK)) return 0;
+      if (x < 3 || x > world.width - 4) return no('map edge');
+      // (the column read down from the deck's top to the first thing standing - the land, or a town's
+      // paving: its concrete skin is no groundTop matter, and the street lies a row under the deck)
+      const above = PW.get(world, x, top - 1) & 63;
+      if (above !== M.AIR && !PW.getOwner(world, x, top - 1)) return no(`land over the deck at ${x}`);
+      let g = top;
+      while (g < world.height - 3 && (PW.get(world, x, g) & 63) === M.AIR) {
+        const o = PW.getOwner(world, x, g), f = PW.getFlags(world, x, g);
+        if (o || (f & BLOCK)) return no(`${x},${g}: air${o ? '/o' + o : ''}${f & BLOCK ? ' flag ' + (f & BLOCK) : ''}`);
+        g += 1;
+        if (g - top > P.DEEP_MAX) return no(`a cliff at ${x}`);
       }
+      const under = PW.getOwner(world, x, g);
+      if (under && under < 60000 && under !== record.id) return no(`#${under}'s works under ${x}`);
+      if ((PW.get(world, x, g) & 63) === M.WATER || (PW.getFlags(world, x, g) & (PW.FLAG.TUNNEL | PW.FLAG.CARVED))) return no(`water or a carve under ${x}`);
       cols.push([x, g]);
     }
     if (opts.dry) return n;
