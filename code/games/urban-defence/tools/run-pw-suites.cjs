@@ -44,6 +44,7 @@ const SUITES = [
   { name: 'pw-no-stairs', params: 'det=1&flags=BACK_GRID:1' },   // the user's 12-12 belt: no stair records, no ladder records, not one LADDER cell in any building body
   { name: 'pw-plates-connect', params: 'det=1&flags=BACK_GRID:1' },
   { name: 'pw-growth-churn', params: 'det=1&flags=BACK_GRID:1' },
+  { name: 'pw-tunnel-rule', params: 'det=1&flags=BACK_GRID:1', limit: 600 },   // the user's 12-14 tunnel rule: a forced road bore adds, never re-digs or cuts the land open
   { name: 'pw-warzones', params: 'det=1&flags=BACK_GRID:1', limit: 600 },   // the user's 12-13 warzones: no pop/farm seed on scarred land till nature grows back; military and the winner's capital exempt   // the growth engine (12-13, item 13): a placed lot never moves, no re-seat take-ups, towns still grow   // the user's 12-12: a town's plates connect - every plate edge walkable from the streets
   { name: 'pw-conduit-ends', params: 'det=1' },   // the user's 12-12 item 1: no conduit end dangles in open air - every end meets a node, a bed, its ground or another conduit
   { name: 'pw-layer-rules', params: 'det=1&flags=BACK_GRID:1' },   // the user's 12-12 layer rules per type: defences front, military/pop/farmhouse back, crops middle
