@@ -28,6 +28,10 @@ check(X > 0, `an open spot a capital seed takes (x ${X})`);
 if (X > 0) {
   const span = sci(110);
   const surfaceCells = (fn) => { for (let x = X - span; x <= X + span; x += 1) { const g = world.groundTop[x]; for (let d = 0; d < sci(4); d += 1) fn(x, g + d); } };
+  // 0. a small scar - a handful of scorched columns - is no warzone (the user's 12-14: scorch counts
+  // like debris, by its share of the look)
+  for (let x = X - sci(4); x <= X + sci(4); x += 1) { const g = world.groundTop[x]; for (let d = 0; d < 2; d += 1) PW.setFlag(world, x, g + d, PW.FLAG.SCORCH); }
+  check(!CG.warzone(X - span, X + span), 'a small scorch scar is no warzone');
   // 1. scorched, as a missile salvo leaves it
   surfaceCells((x, y) => { if (!PW.getOwner(world, x, y) && PW.mat.terrain[PW.get(world, x, y) & 63]) PW.setFlag(world, x, y, PW.FLAG.SCORCH); });
   const cap = CG.canDrop(X, 'capital', 'modern', 'left'), farm = CG.canDrop(X, 'farm', 'modern', 'left');

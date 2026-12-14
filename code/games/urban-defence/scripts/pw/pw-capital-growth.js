@@ -3926,9 +3926,11 @@
     // building and no farm until nature has grown back over it. pw-life's slow lane does the healing:
     // scorch fades, ash and rubble weather into soil, grass comes back, in some game minutes. Military
     // buildings and hangars build there; the starting capitals, a winner's capital raised over the
-    // ruins and a city's own main standing again are exempt. A span is a warzone if the top
-    // WAR_DEPTH cells of what lies on it (read down from above the surface - a debris heap is no
-    // groundTop matter) hold any scorch or ash, or more than WAR_SHARE of them are battle debris.
+    // ruins and a city's own main standing again are exempt. A span is a warzone if more than
+    // WAR_SHARE of the top WAR_DEPTH cells of what lies on it (read down from above the surface - a
+    // debris heap is no groundTop matter) are scarred: scorched, ash, or battle debris. (The user's
+    // 12-14: scorch counts like debris - with 'any scorched cell' one small scar held a lot for the
+    // thirteen minutes its last cell took to fade.)
     const WAR_DEPTH = Li(8), WAR_SHARE = 0.05, WAR_LOOK = Li(64);
     const WAR_JUNK = new Uint8Array(64);
     for (const id of [M.DEBRIS, M.RUBBLE, M.RUIN, M.WRECK]) if (id !== undefined) WAR_JUNK[id] = 1;
@@ -3942,8 +3944,7 @@
           const id = PW.get(world, x, y) & 63;
           if (id === M.AIR || id === M.WATER) continue;
           cells += 1;
-          if (id === M.ASH || (PW.getFlags(world, x, y) & FLAG.SCORCH)) return true;
-          if (WAR_JUNK[id]) junk += 1;
+          if (WAR_JUNK[id] || id === M.ASH || (PW.getFlags(world, x, y) & FLAG.SCORCH)) junk += 1;
         }
       }
       return cells > 0 && junk > cells * WAR_SHARE;
