@@ -32,6 +32,10 @@ if (X > 0) {
   // like debris, by its share of the look)
   for (let x = X - sci(4); x <= X + sci(4); x += 1) { const g = world.groundTop[x]; for (let d = 0; d < 2; d += 1) PW.setFlag(world, x, g + d, PW.FLAG.SCORCH); }
   check(!CG.warzone(X - span, X + span), 'a small scorch scar is no warzone');
+  // (and a few stray grains of debris, on the same fresh land - after a heal, what is left of the
+  // scorch under the share is counted with them)
+  for (let x = X - span; x <= X + span; x += sci(30)) { const g = world.groundTop[x]; if ((PW.get(world, x, g - 1) & 63) === M.AIR) PW.set(world, x, g - 1, M.DEBRIS, { quiet: true }); }
+  check(!CG.warzone(X - span, X + span), 'a few stray grains of debris are no warzone');
   // 1. scorched, as a missile salvo leaves it
   surfaceCells((x, y) => { if (!PW.getOwner(world, x, y) && PW.mat.terrain[PW.get(world, x, y) & 63]) PW.setFlag(world, x, y, PW.FLAG.SCORCH); });
   const cap = CG.canDrop(X, 'capital', 'modern', 'left'), farm = CG.canDrop(X, 'farm', 'modern', 'left');
@@ -49,9 +53,6 @@ if (X > 0) {
   check(healed > 0, `nature grows back over scorched land within 15 game minutes (${healed < 0 ? 'not yet' : (healed / 60).toFixed(1) + ' min'})`);
   // 3. a debris heap
   const heap = (rows) => { for (let x = X - sci(30); x <= X + sci(30); x += 1) { const g = world.groundTop[x]; for (let d = 1; d <= rows; d += 1) if ((PW.get(world, x, g - d) & 63) === M.AIR) PW.set(world, x, g - d, M.RUBBLE, { quiet: true }); PW.refreshGroundTop(world, x); } };
-  const stray = () => { for (let x = X - span; x <= X + span; x += sci(30)) { const g = world.groundTop[x]; if ((PW.get(world, x, g - 1) & 63) === M.AIR) PW.set(world, x, g - 1, M.DEBRIS, { quiet: true }); } };
-  stray();
-  check(!CG.warzone(X - span, X + span), 'a few stray grains of debris are no warzone');
   heap(sci(6));
   const h = CG.canDrop(X, 'capital', 'modern', 'left');
   check(!h.ok && h.war, `a rubble heap refuses a capital seed (${h.note})`);

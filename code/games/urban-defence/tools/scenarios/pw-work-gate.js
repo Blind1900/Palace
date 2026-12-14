@@ -130,7 +130,10 @@ if (eng) {
   if (sx > 0) {
     const n0 = eng.cities.length;
     let r = null;
-    rain(sx - sci(60), sx + sci(60), world.groundTop[sx] - sci(60), 60, (t) => { if (t === 40) r = eng.drop(sx, 'farm', 'modern', 'left'); });
+    // (a MILITARY seed: since the user's 12-13 warzones the debris this rain lays down makes the spot a
+    // warzone, where a farm or population seed is refused outright - military seeds are exempt, so this
+    // check reads the work gate's wait alone. Named fixture change, 12-14.)
+    rain(sx - sci(60), sx + sci(60), world.groundTop[sx] - sci(60), 60, (t) => { if (t === 40) r = eng.drop(sx, 'military', 'modern', 'left'); });
     const queued = !!(r && r.ok && r.queued) && eng.cities.length === n0;
     rain(sx - sci(60), sx + sci(60), world.groundTop[sx] - sci(60), 60 * 3);
     const stillWaiting = eng.cities.length === n0;
