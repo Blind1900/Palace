@@ -747,6 +747,9 @@
         // stand is laid - the rest wait their support. One ask a placed cell, no notify on the way:
         // the hold set made once follows the grown cells - PS's review)
         if (b.accrete && openish && !force && PW.stability && PW.stability.wouldHold && !PW.stability.wouldHold(world, cell.x, cell.y, b.id)) return 'skip';
+        // (nor over the ground its root comes up through to its tap's foot - pw-roots-tap with
+        // GROW_ACCRETE on, s3; the lines lay the tap again round the body - see clearAccreted)
+        if (b.accrete && b.rootPort && Math.abs(cell.x - b.rootPort.x) <= Li(2) && cell.y > b.rootPort.y && cell.y <= b.rootPort.y + Li(8)) return 'skip';
         if (!openish && !LOOSE[now] && PW.getOwner(G(b), cell.x, cell.y) !== b.id) {
           // A risen core standing in the cell moves on later: the work waits its turn again.
           if (now === M.CORE || now === M.STEEL) return 'skip';
@@ -875,6 +878,10 @@
         stats.accreteCleared = (stats.accreteCleared || 0) + n;
         if (world.structure && world.structure.notify) world.structure.notify(b.id);
       }
+      // (its root's tap - the building's own channel, laid against the old body - is let go, and the
+      // lines' tap step lays it again round the body as it now stands: pw-roots-tap with the flag on,
+      // s3, a capital root left stranded by the junction)
+      if (world.pipes && world.pipes.retap) world.pipes.retap(b.id);
       return n;
     }
     function bedFooting(b) {

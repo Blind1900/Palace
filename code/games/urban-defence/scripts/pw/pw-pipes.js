@@ -3405,7 +3405,7 @@
       }
     }
 
-    const api = { build, step, draw, attach, attachWell, carry, receive, connectCore, releaseBuilding, releaseSeedCore, notifyDamage, heal, openEnds, unite, lines, stats, tapWhy, flowing, lineFor, lineNear, contour, relayAlong, BORE, BED, LANES, TAPS, portOf, tee };
+    const api = { build, step, draw, attach, attachWell, carry, receive, connectCore, releaseBuilding, releaseSeedCore, notifyDamage, heal, openEnds, unite, lines, stats, tapWhy, retap: (id) => clearTap(id), flowing, lineFor, lineNear, contour, relayAlong, BORE, BED, LANES, TAPS, portOf, tee };
     return api;
   }
 

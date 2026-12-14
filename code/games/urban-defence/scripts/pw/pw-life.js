@@ -185,6 +185,10 @@
         const jobs = world.repair && world.repair.jobs;
         for (const b of world.buildings || []) {
           if (!b || !b.body) continue;
+          // (a standing building growing into its next canvas - stage 3, b.accrete - has no wreck for its
+          // crews to eat: it fences nothing, or every level-up held the land round it unweathered -
+          // pw-warzones with GROW_ACCRETE on, s3/s11)
+          if (b.accrete && !b.ruined && !b.coresOpen && !b.refoundPending) continue;
           if (!(b.ruined || b.underConstruction || b.coresOpen || b.refoundPending || (jobs && jobs.has && jobs.has(b.id)))) continue;
           fences.push([b.body.left - WEATHER_FENCE, b.body.right + WEATHER_FENCE, b.body.top, (b.ground ?? b.body.bottom) + WEATHER_FENCE_DOWN]);
         }

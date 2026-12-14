@@ -2643,6 +2643,9 @@
       lot.placed = { ...lot.placed, x0: worldX, y0: oy, x1: worldX + c.width - 1, y1: oy + c.height - 1 };
       world.repair.jobs.delete(rec.id);
       world.repair.notify(rec.id);
+      // (its root's tap, laid round the old body, is let go now - the lines' tap step lays it round the
+      // body as it grows - and again when the growth is done: pw-repair's clearAccreted)
+      if (world.pipes && world.pipes.retap) world.pipes.retap(rec.id);
       city.accreted = (city.accreted || 0) + 1;
       return true;
     }
