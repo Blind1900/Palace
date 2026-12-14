@@ -2646,18 +2646,24 @@
         S.junc.set(cell, j);
         return ok;
       };
+      // (a RISER's column has no lane field of its own: it conducts only by its junction, down to
+      // the trunk's lane - by design. Judged with that junction set aside, every intake riser read
+      // dead, and the capitals' stores port answered -1 from the flip on (s7's two capitals, 12-13:
+      // no tap, and the roots' port missing). A riser is live when the TRUNK LANE its path ends on
+      // conducts; its mouth is the port.)
+      const riserLive = (line, q) => { const path = riserPath(line, q, lane); return live(path[path.length - 1]) ? path[0] : -1; };
       for (const line of lines) {
         const r = line.risers.find((q) => q.building === building && q.flow === 'in');
         const core = line.cores.find((c) => c.building === building);
         if (!r && !core) continue;
-        if (r) { const p = riserPath(line, r, lane)[0]; if (live(p)) return p; }
+        if (r) { const p = riserLive(line, r); if (p >= 0) return p; }
         if (core && throughAt(line, core.x)) { const p = portCells(line, core, lane)[0]; if (live(p)) return p; }
         const bx = r ? r.x : core.x;
         let best = -1, bestD = Infinity;
         for (const q of line.risers) {
           if (q.flow !== 'in') continue;
-          const p = riserPath(line, q, lane)[0];
-          if (!live(p)) continue;
+          const p = riserLive(line, q);
+          if (p < 0) continue;
           const d = Math.abs(q.x - bx);
           if (d < bestD) { best = p; bestD = d; }
         }
