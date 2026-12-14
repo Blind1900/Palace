@@ -751,7 +751,11 @@
       if (!(o > 0 && o < 50000) || seen.has(o)) continue;
       seen.add(o);
       const b = world.buildings[o - 1];
-      if (!b || !b.body) continue;
+      // (a town's plate - the street's deck, ruined or whole - is crushed where the hull meets it and
+      // never goes over: nothing of it, nor round it, is coming down. Ramming a ruined plate's remnant, five
+      // of a base's tanks said its whole fall zone coming down every tick - a farm, two military
+      // buildings, another plate in it - and waited on their men in it for good: s11 round 2 at c8e92f3)
+      if (!b || !b.body || b.plate || b.type === 'plate') continue;
       PW.troops.warn(world, b);
       const z = PW.troops.fallZone(b);
       if (menIn(world, t, z)) hold = true;
@@ -768,6 +772,7 @@
     }
     return hold;
   }
+  const HOLD_MOST = 15;          // s a tank holds short of what it would bring down on its men, at most
   // (its own side's men in zone z)
   const menIn = (world, t, z) => (world.troops || []).some((mm) => !mm.dead && mm.side === t.side && mm.x >= z.x0 && mm.x <= z.x1 && mm.y >= z.y0 && mm.y <= z.y1);
   function ram(world, t) {
@@ -1008,7 +1013,11 @@
       // (held up where it is - a roof over it, a face it cannot climb - it pushes nothing over, and says
       // nothing is coming down: on the hangar split a tank stopped under a neutral site's overhang
       // said so every tick, and its men waited out of the way for good)
-      if (goal && !(t.blocked && t.room < 1) && buildingHold(world, t, Math.sign(goal))) { goal = 0; t.waiting = 'its men'; } else t.waiting = null;
+      // (and it waits on its men HOLD_MOST at most: men held in a zone they cannot walk out of - the
+      // way out blocked - it waits on no longer, and goes on, saying it all the same)
+      const holds = goal && !(t.blocked && t.room < 1) && buildingHold(world, t, Math.sign(goal));
+      t.heldFor = holds ? (t.heldFor || 0) + dt : 0;
+      if (holds && t.heldFor <= HOLD_MOST) { goal = 0; t.waiting = 'its men'; } else t.waiting = null;
       if (t.blocked) {
         const room = Math.max(0, t.room), safe = Math.sqrt(2 * BRAKE * grip * room);
         if (Math.abs(goal) > safe) goal = room < 1 ? 0 : Math.sign(want) * safe;   // (room: whole columns - 1 at any scale)
