@@ -570,25 +570,36 @@ else {
 }
 
 // 5b. Loose debris it drives over is flattened under its tracks: a heap of rubble 20 cells high in
-// its way is pressed into a thin hard layer of rubble, and it drives on.
+// its way is pressed into a hard layer of rubble PACK as deep, and it drives on - none of the heap
+// lost: what is not packed under it is thrown out behind it, loose (it had kept a third: in a match
+// about two cells of every five the tanks pressed were gone, WGM's trace of s3's right town).
 {
   const D = site(500);
   if (!D) check(false, 'a stretch of the wilds for the heap');
   else {
     const { x0, g } = D, hx = x0 + sci(260);
-    for (let x = hx - sci(40); x <= hx + sci(40); x += 1) for (let y = g - sci(20) + Math.round(Math.abs(x - hx) / 2); y < g; y += 1) PW.set(world, x, y, M.DEBRIS, { quiet: true });
+    let heap = 0;
+    for (let x = hx - sci(40); x <= hx + sci(40); x += 1) for (let y = g - sci(20) + Math.round(Math.abs(x - hx) / 2); y < g; y += 1) { PW.set(world, x, y, M.DEBRIS, { quiet: true }); heap += 1; }
     const t = T.create(world, { style: 'asian', x: x0 + sci(110), y: g, facing: 1 });
     T.drive(t, 1);
     run(t, 8);
-    let debris = 0, rubble = 0, top = g;
-    for (let x = hx - sci(40); x <= hx + sci(40); x += 1) for (let y = g - sci(25); y < g; y += 1) {
+    const past = t.x - hx, spilled = t.spilled || 0;
+    let rubble = 0, top = g;
+    for (let x = x0; x <= x0 + sci(500); x += 1) for (let y = g - sci(60); y < g; y += 1) {
       const id = PW.get(world, x, y) & 63;
-      if (id === M.DEBRIS) debris += 1;
-      if (id === M.RUBBLE) { rubble += 1; top = Math.min(top, y); }
+      if (id === M.RUBBLE) { rubble += 1; if (x >= hx - sci(40) && x <= hx + sci(40)) top = Math.min(top, y); }
     }
+    const kept = rubble / T.PACK + spilled;
+    // (and what it threw out behind it landed there, loose: the world stepped on a while, the tank
+    // stopped - at least that much debris lies behind it; more may have come down on the course from
+    // elsewhere while the world stepped, ?scale=2 seed 3: 33 cells, the tank having thrown none)
+    T.drive(t, 0);
+    pwApp.stepWorld(60 * 4);
+    let landed = 0;
+    for (let x = hx - sci(160); x <= hx + sci(40); x += 1) for (let y = g - sci(60); y < g; y += 1) if ((PW.get(world, x, y) & 63) === M.DEBRIS) landed += 1;
     // (cells of rubble, and pressed, counts over an area: over k^2)
-    check(t.x > hx + sci(120) && debris === 0 && rubble > 50 / (K * K) && g - top <= sci(8) && t.flattened > 300 / (K * K),
-      `loose debris it drives over is flattened: a heap 20 cells high in its way pressed into a layer of rubble ${g - top} cells thick (${rubble} cells of it, ${debris} of the heap left loose; ${t.flattened} cells pressed), and it drives on (${(t.x - hx).toFixed(0)} past it)`);
+    check(past > sci(120) && rubble > heap * T.PACK * 0.5 && Math.abs(kept - heap) <= 2 && landed >= spilled * 0.8 && g - top <= Math.ceil(sci(20) * T.PACK) + sci(2) && t.flattened > 300 / (K * K),
+      `loose debris it drives over is flattened: a heap 20 cells high in its way pressed into a layer of rubble ${g - top} cells thick (${rubble} cells of it), and it drives on (${past.toFixed(0)} past it); none of it lost - the ${heap} cells of the heap are ${kept.toFixed(1)} loose again (${rubble} packed ${T.PACK} to one, ${spilled} thrown out behind it, loose, ${landed} cells of debris lying behind it 4 s on; ${t.flattened} cells pressed)`);
     world.tanks.length = 0;
   }
 }

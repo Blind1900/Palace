@@ -826,13 +826,22 @@
   }
   // Loose debris under it - a heap of rubble, spoil, ash in its way - is pressed down under its
   // tracks as it drives over it: what lies in its hull's way and under it down to the ground is
-  // gone, and what was there is left on the ground a third as deep, packed hard as rubble in its
-  // own colours; the way it has come is flat. (Each column once: what is left is no longer loose.)
-  // Only what is over the ground there: where its hull dips into the ground - its tail, nose-up on
-  // a slope - what is under that ground is not its to press (scree under a crust of rock).
+  // packed onto that ground, hard as rubble in its own colours, cell for cell - as the world packs
+  // loose stuff left lying, in place (pw-sim's compact): what breaks loose is the same cells as the
+  // ground it broke from, and pressed it is that ground again. Nothing pressed is lost: what will
+  // not go under its tracks there - a bed rising more than a step over them, something solid in the
+  // way - is thrown out behind it off its tracks, loose. (It had been packed a third as deep and the
+  // rest gone - in a match about two cells of every five it pressed, a column's few rounded up -
+  // and every blast and pass took the ground lower: WGM's trace of a dip in s3's right town.) (Each
+  // column once: what is left is no longer loose.) Only what is over the ground there: where its
+  // hull dips into the ground - its tail, nose-up on a slope - what is under that ground is not its
+  // to press (scree under a crust of rock).
   const PRESS_DEEP = sci(40);   // cells under its tracks it presses loose debris down through, at most
+  const PACK = 1;               // cells of rubble a cell of loose stuff packs to
+  const SPILL_V = sc(40), SPILL_UP = sc(30);   // cells/s it throws out behind it, back and up, and as much again at random
   function flatten(world, t) {
     const { mat, width: W, height: H } = world, c = Math.cos(t.angle), s = Math.sin(t.angle);
+    const particles = world.particles, F = PW.PARTICLE, back = -Math.sign(t.v);
     let pressed = 0;
     for (let u = -bxi(56); u <= bxi(56); u += 1) {
       const x = Math.round(t.x + u * c), yl = Math.round(t.y + u * s);
@@ -840,21 +849,38 @@
       // (the ground under its track there: the top of what bears it, under any loose heap)
       const floor = surface(world, x, yl, t, true);
       if (floor < 0 || floor - yl > PRESS_DEEP) continue;
-      let n = 0, paint = 0;
+      let n = 0, paint = 0, byte = 0;
       for (let y = Math.max(1, yl - t.art.height); y < floor; y += 1) {
         const id = mat[y * W + x] & ID_MASK;
         if (!CRUSHED[id] && !(LIES[id] && meets(world, t, x, y, mat[y * W + x]) === FLAT)) continue;
         if (!paint) paint = PW.getLayer(world, 'paint', x, y);
+        if (!byte && CRUSHED[id]) byte = mat[y * W + x];
         PW.set(world, x, y, M.AIR);
         n += 1;
       }
       if (!n) continue;
       pressed += n;
-      // (packed down onto that ground)
-      for (let k = 1, m = Math.ceil(n / 3); k <= m && floor - k > 1; k += 1) {
+      // (packed down onto that ground - the part of a cell each column leaves over carried on to the
+      // next, packed and thrown out alike: a few cells a column, rounded, were a tenth of a heap)
+      const want = n * PACK + (t.packOver || 0), m = Math.floor(want);
+      t.packOver = want - m;
+      let k = 1;
+      for (; k <= m && floor - k > 1 && floor - k >= yl - STEP; k += 1) {
         if (isSupport(mat[(floor - k) * W + x])) break;
         PW.set(world, x, floor - k, M.RUBBLE | (PW.hash2(x, floor - k) & 3) << 6);
         if (paint) PW.setLayer(world, 'paint', x, floor - k, paint);
+      }
+      // (and the rest, loose as it was, thrown out behind it from over what it packed)
+      const over = (m - (k - 1)) / PACK + (t.spillOver || 0), spill = Math.floor(over);
+      t.spillOver = over - spill;
+      if (spill <= 0 || !particles || !F) continue;
+      t.spilled = (t.spilled || 0) + spill;
+      let top = floor - k;
+      while (top > 1 && top > yl - t.art.height && isSupport(mat[top * W + x])) top -= 1;
+      for (let q = 0; q < spill && top - (q & 3) > 1; q += 1) {
+        const h = PW.hash2(x * 7 + q, world.tick || 0), y = top - (q & 3);
+        particles.spawn(x + 0.5, y + 0.5, back * (SPILL_V + (h & 255) / 255 * SPILL_V), -SPILL_UP - (h >>> 8 & 255) / 255 * SPILL_UP,
+          byte || M.DEBRIS | (h >>> 16 & 3) << 6, paint, F.LAND | F.LOOSE, 6);
       }
     }
     if (pressed) t.flattened = (t.flattened || 0) + pressed;
@@ -1856,7 +1882,7 @@
   PW.tanks = { create, step, draw, drive, aimAt, muzzle, settle, ahead, explain, tool, key, click, release, hold, held: () => held, reach, gatesOf, STYLES: Object.keys(STYLES),
     fire, hurt, blast, target, stats, poseOf, pixel, part: () => PART, PARTS: { GUN, TURRET, HULL, RUNNING }, touches, struck,
     turretFrame: (style, f) => turnFrame(artOf(style), f), TURN_FRAMES,
-    VMAX, ACCEL, GUN_UP, GUN_DOWN, MAX_SLOPE, STEP, STEP_BUILT, SLOPE_FLOOR, DROP, MAX_DESCENT, TRENCH, SPRING_UP, SPRING_DOWN, TURN, RELOAD, ARMOUR, KX, KY,
+    VMAX, ACCEL, GUN_UP, GUN_DOWN, MAX_SLOPE, STEP, STEP_BUILT, SLOPE_FLOOR, DROP, MAX_DESCENT, TRENCH, SPRING_UP, SPRING_DOWN, TURN, RELOAD, ARMOUR, KX, KY, PACK,
     roadTunnels: true,   // (N104: it drives into a road tunnel - no other - and its barricades are its side's to pass or another's to run over)
     treeInWay };         // (N105: whether a plant's record stands in a tank's way - knocked over - or by it)
 })();
