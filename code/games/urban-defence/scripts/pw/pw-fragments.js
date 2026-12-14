@@ -2844,6 +2844,13 @@
         at.push(y * W + x, g - 1);
         if (data.solid[g - 1] === 1) here.add(y * W + x);
       }
+      // (a burnt-out hull come down on another's never stands on it: it crumples off it, its armour
+      // spilled as metal debris round the one under it - a heap tanks press and men climb. Lying where
+      // they fell, the hulls of a column shot up at a choke stood on each other in towers 25-52 rows
+      // tall on s7's right-town plates' edges, walling them in: WGM's probe, 12-14)
+      let onWreck = false;
+      if (p.wreck) for (const i of here) if (!here.has(i + W) && (mat[i + W] & ID_MASK) === M.WRECK) { onWreck = true; break; }
+      if (onWreck) stats.wrecksSpilled = (stats.wrecksSpilled || 0) + 1;
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, cells = 0;
       for (let q = 0; q < at.length; q += 2) {
         const i = at[q], j = at[q + 1], x = i % W, y = (i / W) | 0;
@@ -2864,7 +2871,7 @@
           room = true;
         }
         // (a building's ruin is cracked at its edges; a wreck's armour is not)
-        if ((byte & ID_MASK) === M.GLASS || !room || (edge && !p.wreck && (PW.hash2(x, y) & 3) === 0)) {
+        if ((byte & ID_MASK) === M.GLASS || !room || onWreck || (edge && !p.wreck && (PW.hash2(x, y) & 3) === 0)) {
           if (rubbleFrom(data.solid[j], x, y)) particles.spawn(x + 0.5, y - 0.5, (random() - 0.5) * CRACK_V * SPILL, -(CRACK_UP0 + random() * CRACK_UP1) * LOFT, debrisOf(byte), data.color[j] || 0, F.LAND, 6);
           else if ((q & 7) === 0) puff(x, y, 1);
           continue;

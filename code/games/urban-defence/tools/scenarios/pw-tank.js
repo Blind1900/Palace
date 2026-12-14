@@ -1057,5 +1057,34 @@ else {
     world.tanks.length = 0; world.troops = [];
   }
 }
+// 8. Wrecks never stack (WGM's s7 probe, 12-14: hulls shot up at a choke stood on each other in towers
+// 25-52 rows tall on its plates' edges): a tank destroyed on top of another's wreck does not stand on it
+// - its wreck crumples off as metal debris round the one under it; destroyed on bare ground, it lies
+// there as a wreck, as before.
+{
+  const D = site(500);
+  if (!D || !world.fragments) check(false, 'a stretch of the wilds for the wrecks');
+  else {
+    const { x0, g } = D, mid = x0 + sci(250), H0 = sci(12);
+    const count = (y0, y1) => { let w = 0, d = 0; for (let x = x0; x <= x0 + sci(500); x += 1) for (let y = y0; y < y1; y += 1) { const id = PW.get(world, x, y) & 63; if (id === M.WRECK) w += 1; if (id === M.DEBRIS) d += 1; } return { w, d }; };
+    // (an old wreck: a block of hull the width of a tank, H0 high, on the course)
+    for (let x = mid - sci(50); x <= mid + sci(50); x += 1) for (let y = g - H0; y < g; y += 1) PW.set(world, x, y, M.WRECK, { quiet: true });
+    PW.rebuildGroundTop(world);
+    const before = count(g - sci(80), g - H0);
+    const t = T.create(world, { style: 'modern', x: mid, y: g - H0, facing: 1 });
+    T.hurt(world, t, 10000, 'blast');
+    pwApp.stepWorld(60 * 8);
+    const onTop = count(g - sci(80), g - H0), spilled = (world.fragments.stats.wrecksSpilled || 0);
+    // (and one destroyed on bare ground lies as a wreck)
+    const t2 = T.create(world, { style: 'modern', x: x0 + sci(60), y: g, facing: 1 });
+    T.hurt(world, t2, 10000, 'blast');
+    pwApp.stepWorld(60 * 8);
+    let lone = 0;
+    for (let x = x0; x <= x0 + sci(140); x += 1) for (let y = g - sci(30); y < g; y += 1) if ((PW.get(world, x, y) & 63) === M.WRECK) lone += 1;
+    check(spilled >= 1 && onTop.w - before.w <= sci(10) && lone > 50 / (K * K),
+      `wrecks never stack: a tank destroyed on another's wreck ${H0} rows high left ${onTop.w - before.w} cells of wreck on it (it crumpled off: ${spilled} spilled, ${onTop.d - before.d} cells of debris lying over the old one's height); one destroyed on bare ground lies as a wreck (${lone} cells)`);
+    world.tanks.length = 0;
+  }
+}
 pwApp.setPaused(false);
 return { checks, shots: shots.length };
