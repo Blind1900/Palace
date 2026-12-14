@@ -122,6 +122,7 @@
       // (a side's own tunnel is barricaded; the match's neutral passes are no one's)
       barricaded: opts.barricades !== false && side !== 'neutral' };
     t.floorAt = p.floorAt;
+    t.instant = !!opts.instant;   // (the world's own passes, bored at once as it is made - see dig's tunnel rule)
     // (the walls' art reads its rows from the road under each column - pw-tunnels' typeBack 'road')
     t.span = { x0: p.a, x1: p.b, top: Math.min(p.ya, p.yb) - CLEAR, floor: Math.max(p.ya, p.yb), kind: 'road', type: 'road', floorAt: p.floorAt };
     (world.roadTunnels || (world.roadTunnels = [])).push(t);
@@ -180,7 +181,14 @@
       if (PW.settlementTools && PW.settlementTools.paveStreet) for (const x of built.keys()) PW.settlementTools.paveStreet(world, x, x, (q) => t.floorAt(q), () => t.style);
       return;
     }
-    if (cover >= COVER) {
+    // THE TUNNEL RULE (the user's 12-14): a bore in the match grows by adding to what is there - it never
+    // cuts the hill open to the sky (a forced road bore on s7 cut 27,750 cells of hill to air outside
+    // its own box). Where the rock over its crown runs thin it is bored all the same, and that thin
+    // roof is cast as lining in place - rigid, owned by the bore - under the surface's own top rows, so
+    // the hill keeps its line. The world's own passes, bored at once as it is made, keep their open
+    // cuts (PW.OPEN_CUTS: every bore as before).
+    const lined = cover < COVER && !t.instant && !PW.OPEN_CUTS;
+    if (cover >= COVER || lined) {
       const r = PW.tunnels.digBox(world, net, x0, top, x1, fLow - 1, { kind: 'drift', exact: true });
       if (r && r.segment) { r.segment.type = 'road'; r.segment.span = t.span; }
       // (the box is dug to its lowest floor; where the road runs a row or two higher in it, the road
@@ -190,6 +198,22 @@
           if (PW.mat.phase[idAt(world, x, y)] > PW.PHASE.GAS) continue;
           PW.set(world, x, y, M.FOUNDATION, { quiet: true });
           PW.setFlag(world, x, y, PW.FLAG.TUNNEL, false);
+        }
+      }
+      if (lined) {
+        const crown = PW.abgr ? PW.abgr(124, 122, 116) : 0;
+        for (let x = x0; x <= x1; x += 1) {
+          const g = world.groundTop[x];
+          if (g >= top || top - g >= COVER) continue;   // (open air over the crown here, or rock enough to stand by itself)
+          const keep = Math.min(2, Math.max(0, top - g - 2));   // (the surface's own top rows stay as they are)
+          for (let y = Math.max(2, g + keep); y < top; y += 1) {
+            if (PW.getOwner(world, x, y) || works(world, x, y) || bundle(world, x, y)) continue;
+            const id = idAt(world, x, y);
+            if (!PW.mat.terrain[id] || id === M.BEDROCK || id === M.WATER) continue;
+            PW.set(world, x, y, M.REINFORCED, { quiet: true });
+            PW.setLayer(world, 'paint', x, y, crown);
+            PW.setOwner(world, x, y, net.owner);
+          }
         }
       }
     } else {
