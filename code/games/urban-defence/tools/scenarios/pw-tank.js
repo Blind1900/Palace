@@ -1020,5 +1020,42 @@ else {
       `in the world's towns: a tank of a tower's side drives right through it (${passed ? 'its nose out through the far wall' : `stopped short: ${friend.blocked}`}, ${friend.rammed || 0} of its cells crushed); an enemy's rams a farm and shoves it over the way it drives (${shoved ? `${shoved.reason}, its pieces going ${shoved.mean.toFixed(0)} cells/s the tank's way all told at the most, the fastest ${shoved.vx.toFixed(0)}` : 'it stood'}); one ramming a tower (${tower.ground - tower.body.top} cells tall) smashes ${rammer.rammed || 0} cells of its ground floor and the tower stands (${towerFell ? `it went over: pushed ${how && how.push} against ${how && how.holds}, ${how && tower.ground - how.y} up, ${how && how.load} over it` : 'standing'})`);
   }
 }
+// 7. Riders (the user's 12-13 lake ruling): a man waiting for a ride (hopFor) at a pond deeper than he
+// wades, not deeper than a tank fords, gets on a tank of his side going his way as it comes by, sits on
+// its back deck carried with it - his seat on its roof, his feet hanging under it - across, and gets off
+// on dry ground past the far shore, unhurt, never in the water; a man aboard a tank that is destroyed is
+// thrown off it alive; a match's tank's crew bail out of it, each alive or lost (two in all).
+{
+  const D = site(800), U = PW.troops;
+  if (!D || !U || !U.board) check(false, 'a stretch of the wilds for the riders, and the riders in');
+  else {
+    const { x0, g } = D, A = x0 + sci(320), B = x0 + sci(480), DEPTH = U.HEIGHT + 4;
+    for (let x = A; x <= B; x += 1) { const d = Math.min(DEPTH, x - A + 1, B - x + 1); for (let y = g; y < g + d; y += 1) PW.set(world, x, y, M.WATER, { quiet: true }); }
+    PW.rebuildGroundTop(world);
+    world.troops = [];
+    const m = U.create(world, { x: A - sci(24) + 0.5, y: g - 1, side: 'left', facing: 1 });
+    m.hopFor = { past: B, dir: 1, until: (world.tick || 0) + 60 * 60 };
+    const t = T.create(world, { style: 'modern', x: x0 + sci(110), y: g, facing: 1, side: 'left' });
+    t.game = { side: 'left', base: 0, born: 0 };
+    T.drive(t, 1);
+    let rode = false, sat = true, wet = false;
+    run(t, 14, () => {
+      if (m.aboard) { rode = true; const [sx, sy] = T.seatAt(t, m.aboard.seat); if (Math.abs(m.x - sx) > 1 || m.y !== Math.round(sy)) sat = false; }
+      else if (m.swim || (m.deep || 0) > 0.05) wet = true;
+    });
+    const across = !m.aboard && m.x > B && m.onGround && !m.dead && m.hp === 100;
+    // (a second man on its deck, and the tank destroyed under him; its crew out of it)
+    const m2 = U.create(world, { x: t.x + 0.5, y: g - 1, side: 'left', facing: 1 });
+    const on2 = U.board(world, m2, t);
+    const b0 = T.stats.bailed || 0, l0 = T.stats.crewLost || 0;
+    T.hurt(world, t, 10000, 'ap');
+    run(t, 3);
+    const out = (T.stats.bailed || 0) - b0, lost = (T.stats.crewLost || 0) - l0;
+    const crew = world.troops.filter((u) => u.game && u.game.crew && !u.dead).length;
+    check(rode && sat && !wet && across && on2 && !m2.aboard && !m2.dead && out + lost === 2 && crew === out,
+      `riders: a man waiting at a pond ${DEPTH} deep (he wades ${Math.floor(U.WADE_TO * U.HEIGHT)}, a tank fords ${T.DEEP}) ${rode ? 'got on a tank going his way' : 'never got on'}${rode ? `, sat in his seat all the way (${sat})` : ''}, ${wet ? 'WAS IN THE WATER' : 'never in the water'}, and ${across ? `got off past the far shore, ${(m.x - B).toFixed(0)} cells on, unhurt` : `ended at ${(m.x - B).toFixed(0)} from the far shore, aboard ${!!m.aboard}, hp ${m.hp}`}; a man aboard (${on2}) a tank destroyed under him: thrown off (${!m2.aboard}), alive (${!m2.dead}); its crew: ${out} bailed out, ${lost} lost`);
+    world.tanks.length = 0; world.troops = [];
+  }
+}
 pwApp.setPaused(false);
 return { checks, shots: shots.length };

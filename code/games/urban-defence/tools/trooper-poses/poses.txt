@@ -686,3 +686,26 @@
 @frame from=prone:0
 29 ..xx
 30 ......J
+
+# Sitting on a tank's back deck, its legs dangling over the hull's side (the user's 12-13 lake ruling:
+# two riders in the back, their legs hanging): the kneel's upper body on its seat - the deck under its
+# seat at row 24 - its thighs forward over the edge, its shins hanging down
+@clip sit
+@frame
+14 .............HHHH
+15 ............HHHHHH
+16 ...........HHHHHHH
+17 ............FFHHHH
+18 ............FFFHHJJ
+19 ..........RJJJVVVJJ
+20 .........RR.JJVVVVJ
+21 .......RR..M.KKKKKK
+22 ......R..TTTTTTTTTT
+23 ........TTTTTTTTTTT
+24 ........TTTT.......
+25 ........TTT........
+26 ........TTT........
+27 ........TTT........
+28 ........TTT........
+29 ........BBB........
+30 ......BBBBB........

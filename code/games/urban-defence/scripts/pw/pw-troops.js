@@ -473,6 +473,8 @@
     proneStep(world, t, dt);
     // (rounds clicked for, still to go - see click)
     if (t.pull > 0) { t.pullT -= dt; if (fire(world, t)) t.pull -= 1; else if (t.pullT <= 0) t.pull = 0; }
+    if (t.aboard) { aboardStep(world, t, dt); return; }
+    if (t.hopFor) { waitRide(world, t); if (t.aboard) return; }
     wade(world, t);
     if (t.buried || buriedNow(world, t)) { dig(world, t, dt); return; }
     if (t.route) follow(world, t, dt);
@@ -640,6 +642,58 @@
     t.proneT = 0;
     if (t.proneTo === 'prone') { t.prone = true; t.crouch = false; } else { t.prone = false; t.crouch = t.proneTo !== 'stand'; }
     t.proneTo = null; t.proneAt = world.tick || 0;
+  }
+  // Aboard a tank (the user's 12-13 lake ruling - see PW.tanks' seats): sat on its back deck, carried
+  // with it, its legs dangling over its side - no way of its own, no firing. Off it (dismount): the tank
+  // gone, or across the water it got on for - on dry ground past the far shore it waits at (t.hopFor),
+  // its way on - or the tank stood still RIDE_IDLE (stopped short of water too deep for it, holding),
+  // or RIDE_MOST in all. Waiting for a ride (t.hopFor, set by the computer: see PW.ai's cross), on any
+  // tank of its side going its way that comes by with a seat free.
+  const RIDE_IDLE = 8, RIDE_MOST = 90;    // s
+  const HOP_REACH = HALF + sci(30);       // cells from a tank's middle a man waiting gets on it from
+  function board(world, t, tank, seat) {
+    if (!t || t.dead || t.aboard || !tank || tank.dead || !PW.tanks || !PW.tanks.seatAt) return false;
+    const R = tank.riders || (tank.riders = new Array(PW.tanks.RIDERS || 2).fill(null));
+    const k = seat ?? R.indexOf(null);
+    if (k < 0 || k >= R.length || R[k]) return false;
+    R[k] = t;
+    t.aboard = { tank, seat: k, at: world.tick || 0, still: 0, lastX: tank.x, past: t.hopFor ? t.hopFor.past : null, dir: t.hopFor ? t.hopFor.dir : tank.facing };
+    t.hopFor = null; t.route = null; t.walk = 0; t.vx = 0; t.vy = 0; t.crouch = false; t.prone = false; t.proneT = 0; t.climbing = false; t.scramble = null; t.liftPlan = null;
+    stats.boarded = (stats.boarded || 0) + 1;
+    return true;
+  }
+  function dismount(world, t) {
+    const a = t.aboard;
+    if (!a) return;
+    t.aboard = null;
+    if (a.tank && a.tank.riders) { const i = a.tank.riders.indexOf(t); if (i >= 0) a.tank.riders[i] = null; }
+    // (off over its side: a hop down from where it sat, to the ground)
+    t.onGround = false; t.vy = -JUMP * 0.3; t.vx = 0; t.accY = 0; t.fallFrom = t.y;
+    for (let k = 0; k < sci(30) && !clear(world, t.x, t.y, HEIGHT, HALF); k += 1) t.y -= 1;
+    stats.dismounted = (stats.dismounted || 0) + 1;
+  }
+  function aboardStep(world, t, dt) {
+    const a = t.aboard, k = a.tank;
+    if (!k || k.dead || !(world.tanks || []).includes(k)) { dismount(world, t); return; }
+    const secs = ((world.tick || 0) - a.at) / 60;
+    a.still = Math.abs(k.x - a.lastX) < sc(0.5) * dt * 60 ? a.still + dt : 0;
+    a.lastX = k.x;
+    const [x, y] = PW.tanks.seatAt(k, a.seat);
+    t.x = x; t.y = Math.round(y); t.vx = 0; t.vy = 0; t.accY = 0; t.onGround = true; t.fallFrom = t.y; t.facing = k.facing;
+    t.walk = 0; t.route = null; t.swim = false; t.deep = 0; t.wet = 0;
+    // (across: the tank on dry ground past the far shore, going its way)
+    const across = a.past !== null && (k.x - a.past) * a.dir > sci(20) && !(k.wet > 0);
+    if (across || a.still > RIDE_IDLE || secs > RIDE_MOST) dismount(world, t);
+  }
+  function waitRide(world, t) {
+    const w = t.hopFor;
+    if ((world.tick || 0) > w.until) { t.hopFor = null; return; }
+    w.n = (w.n || 0) + 1;
+    if (w.n % 6) return;
+    for (const k of world.tanks || []) {
+      if (k.dead || k.side !== t.side || k.facing !== w.dir || Math.abs(k.x - t.x) > HOP_REACH || Math.abs(k.y - t.y) > sci(24)) continue;
+      if (board(world, t, k)) return;
+    }
   }
   // A scramble (see SCRAMBLE_UP): up the face at SCRAMBLE_RATE, a row at a time while there is room
   // over its head; at the top, over the lip on to it - its body's width in a quarter of SCRAMBLE_TIME -
@@ -1504,7 +1558,7 @@
     return a <= PRONE_AIM_UP && a >= -PRONE_AIM_DOWN;
   }
   function fire(world, t) {
-    if (!t || t.dead || t.buried || t.climbing || t.scramble || t.reload > 0 || t.cooldown > 0 || t.proneT > 0 || t.turnT > 0 || !PW.shots) return null;
+    if (!t || t.dead || t.buried || t.climbing || t.scramble || t.aboard || t.reload > 0 || t.cooldown > 0 || t.proneT > 0 || t.turnT > 0 || !PW.shots) return null;
     if (t.mag <= 0) { reload(t); return null; }
     // (lying: aimed behind it, it turns round to it first - a round clicked for meanwhile kept, see click)
     if (t.prone && t.aim && !inArc(t, t.aim.x, t.aim.y)) { if (Math.sign(t.aim.x - t.x) === -t.facing) t.turnT = PRONE_TURN; return null; }
@@ -1601,6 +1655,8 @@
     if (t.dead || t.buried) return t.prone ? ['prone', 0] : ['walk', 0];
     // (at a panel: down on one knee at it, working - its hands busy, the frame turning over)
     if (t.working) return ['kneelWork', Math.floor(t.working.at * 3) % A.frameCount('kneelWork')];
+    // (aboard a tank: sat on its back deck, its legs over its side)
+    if (t.aboard) return ['sit', 0];
     const d = drawn.get(t) || (drawn.set(t, { airAt: -1e9, crouch: t.crouch, crouchAt: -1e9 }), drawn.get(t));
     // (to its knee or off it - not up from the ground to its knee, the drop's frames that)
     if (d.crouch !== t.crouch) { d.crouch = t.crouch; d.crouchAt = t.proneT > 0 || now - (t.proneAt ?? -1e9) <= 2 ? -1e9 : now; }
@@ -1835,5 +1891,5 @@
   PW.troops = { create, step, draw, frameOf, walk, goTo, plan, underground, inBore, fire, throwGrenade, reload, drill, stopDrill, items, select, use, work, hurt, blast, touches, struck, target, tool, key, click, release, hold, held: () => held, stats, warn, warnZone, fallZone,
     clear, blocks, rideTo, HEIGHT, CROUCH, HALF, WALK, JUMP, STEP_UP, STEP_DOWN, FALL_SAFE, SAFE_DROP, HP, MAG, GRENADES, DIG_HARD, DRILL_H, SHAFT_W, UNITS,
     lieDown, getUp, canLie, inArc, muzzle, heightOf, halfOf, PRONE, PRONE_HALF, CRAWL, PRONE_DOWN, PRONE_UP, PRONE_TURN, PRONE_SPREAD, PRONE_AIM_UP, PRONE_AIM_DOWN,
-    SWIM, WADE_SLOW, WADE_TO, KNEE_DEEP };
+    SWIM, WADE_SLOW, WADE_TO, KNEE_DEEP, board, dismount, SCRAMBLE_UP };
 })();

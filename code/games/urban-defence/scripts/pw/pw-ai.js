@@ -393,6 +393,21 @@
       }
       return null;
     }
+    // (the water's far shore from its column w towards `to`: the first column on again with water no
+    // deeper than a man wades - and the deepest of it on the way; null if none within CROSS_LOOK more)
+    function farShore(w, to, wade) {
+      const step = Math.sign(to - w) || 1, { mat, width: W, height: H } = world, top = world.groundTop;
+      let deepest = 0;
+      for (let k = 0; k <= CROSS_LOOK; k += 2) {
+        const c = w + step * k;
+        if (c < 1 || c >= W - 1) return null;
+        let d = 0;
+        for (let y = top[c]; y < H && (mat[y * W + c] & PW.ID_MASK) === PW.M.WATER; y += 1) d += 1;
+        if (d <= wade) return { x: c, deepest };
+        deepest = Math.max(deepest, d);
+      }
+      return null;
+    }
     function cross() {
       if (match.clock < (brain.crossAt || 0)) return false;
       brain.crossAt = match.clock + between(CROSS_EVERY);
@@ -406,6 +421,13 @@
         if (u.dead || u.kind !== 'trooper' || !g || g.order.type !== 'auto' || (g.stalls || 0) < 2 || g.heading === undefined) continue;
         const w = deepWater(u.x, g.heading, wade);
         if (w === null) continue;
+        // (and till a bridge stands over it, a ride: on a tank of its side going its way - one fords
+        // water a man cannot (PW.tanks.DEEP), its back deck two men's - off it on the far shore; see
+        // PW.troops' hopFor)
+        const far = farShore(w, g.heading, wade);
+        if (far && !(eng.bridgesBuilt && eng.bridgesBuilt().some((b) => b.x0 <= Math.min(w, far.x) && b.x1 >= Math.max(w, far.x)))) {
+          if (far.deepest <= ((PW.tanks && PW.tanks.DEEP) || 0) && !u.aboard) u.hopFor = { past: far.x, dir: Math.sign(g.heading - u.x) || 1, until: (world.tick || 0) + 60 * 60 };
+        }
         // (one ask for one water: the men stalled at it ask once between them)
         const key = Math.round(w / PW.sc(80));
         if (looked.has(key)) continue;

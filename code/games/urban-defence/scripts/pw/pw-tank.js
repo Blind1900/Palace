@@ -953,6 +953,12 @@
     const list = world.tanks;
     if (!list) return;
     for (const t of list) if (!t.dead) stepOne(world, t, dt);
+    // (its riders where it has gone: in their seats - PW.troops steps them before the tanks move)
+    for (const t of list) if (!t.dead && t.riders) for (const r of t.riders) {
+      if (!r || !r.aboard || r.aboard.tank !== t) continue;
+      const [x, y] = seatAt(t, r.aboard.seat);
+      r.x = x; r.y = Math.round(y); r.fallFrom = r.y; r.facing = t.facing;
+    }
     for (const t of list) if (!t.art.warm) { warmFrames(t.art); break; }
     // (the dead are let go: what is left of them is the world's now)
     let w = 0;
@@ -960,6 +966,8 @@
     list.length = w;
   }
   function stepOne(world, t, dt) {
+    // (a match's tank: manned - see seatAt)
+    if (t.crew === undefined && t.game) t.crew = true;
     if (t.reload > 0) t.reload = Math.max(0, t.reload - dt);
     if (t.recoil > 0) t.recoil = Math.max(0, t.recoil - dt);
     if (t.drive) t.rear = -t.drive;
@@ -1454,6 +1462,12 @@
       ctx2.putImageData(image, 0, 0, 0, 0, iw, ih);
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(canvas, 0, 0, iw, ih, Math.round((x0 - vx0) * z), Math.round((y0 - vy0) * z), Math.round(iw * skip * z), Math.round(ih * skip * z));
+      // (its gunner kneeling on its turret's roof - see seatAt; its riders are troopers, drawn with them)
+      const A = PW.unitArt;
+      if (t.crew && A) {
+        const s = A.sprite('trooper', 'crouchIdle', Math.floor((world.tick || 0) / 40) % 2, t.style);
+        if (s) { const [gx, gy] = gunnerAt(t); A.draw(renderer, s, gx, gy, t.facing); }
+      }
     }
   }
   // (drawn with the units, after whatever else draws there)
@@ -1689,9 +1703,45 @@
     if ((h & 15) < 3) return PW.abgr(70 + (h >>> 8 & 31), 40 + (h >>> 13 & 15), 26);
     return PW.abgr(Math.min(255, (c & 255) * k + 16), Math.min(255, (c >>> 8 & 255) * k + 14), Math.min(255, (c >>> 16 & 255) * k + 12));
   };
+  // ---- Its crew and its riders (the user's 12-13 lake ruling) ----------------------------------------
+  // Four men to a tank: its driver inside, its gunner kneeling on its turret's roof - its crew, come
+  // with it, the tank's own (not men of the army's count: they are the tank, till it dies) - and two
+  // seats on its back deck for riders (PW.troops' aboard): men hopping on to cross water too deep to
+  // wade, the tank fording what they cannot, their legs dangling over its side. Destroyed, it throws
+  // its riders off and its crew bail out: men of its side on the ground by its wreck, hurt, each alive
+  // at CREW_LIVES. (A match's tanks only - t.game: a lab's or a test's hull has no crew.)
+  const RIDERS = 2;
+  const CREW_LIVES = 0.7;       // the chance each of its crew gets out of it alive
+  const RIDER_U = [bx(26), bx(40)];   // a rider's seat back from its middle, along its hull
+  // (seat k on its back deck: x, and the row a sitting man's feet hang to - his seat on the hull's
+  // roof, his shins over its side: 6 of a standing man's 25 rows from his seat to his soles, as drawn)
+  function seatAt(t, k) {
+    const drop = PW.troops && PW.troops.HEIGHT ? Math.round(6 * PW.troops.HEIGHT / 25) : 2;
+    const [x, y] = toWorld(t, -t.facing * RIDER_U[k % RIDERS], t.art.ring[1]);
+    return [x, y + drop];
+  }
+  // (its gunner: kneeling on its turret's roof, behind its middle)
+  const gunnerAt = (t) => toWorld(t, -t.facing * bx(8), t.art.ring[1] - bc(14));
+  function bail(world, t) {
+    for (const r of t.riders || []) if (r && PW.troops && PW.troops.dismount) PW.troops.dismount(world, r);
+    if (!t.crew || !PW.troops || !PW.troops.create) return;
+    t.crew = false;
+    for (let k = 0; k < 2; k += 1) {
+      const h = PW.hash2(t.seed * 13 + k, world.tick || 0);
+      if ((h & 1023) / 1024 >= CREW_LIVES) { stats.crewLost = (stats.crewLost || 0) + 1; continue; }
+      // (out of its hatches, one each way off it)
+      const [x, y] = toWorld(t, (k ? -1 : 1) * bx(30), t.art.ring[1] - bc(4));
+      const u = PW.troops.create(world, { x, y: Math.round(y), side: t.side, style: t.style, facing: k ? -t.facing : t.facing });
+      if (!u) continue;
+      u.hp = 35 + (h >>> 10 & 31); u.onGround = false; u.vy = -sc(40); u.vx = (k ? -1 : 1) * t.facing * sc(20);
+      if (t.game) u.game = { side: t.game.side ?? t.side, kind: 'trooper', base: t.game.base, order: { type: 'auto' }, goal: null, born: t.game.born, crew: true };
+      stats.bailed = (stats.bailed || 0) + 1;
+    }
+  }
   let wreckN = 0;
   function destroy(world, t, cause) {
     t.dead = true; t.hp = 0;
+    bail(world, t);
     if (held === t) held = null;
     const P = poseOf(t), [bx0, by0, bx1, by1] = boxOf(t, P);
     const { mat, width: W, height: H } = world;
@@ -1883,7 +1933,7 @@
   }
 
   PW.tanks = { create, step, draw, drive, aimAt, muzzle, settle, ahead, explain, tool, key, click, release, hold, held: () => held, reach, gatesOf, STYLES: Object.keys(STYLES),
-    fire, hurt, blast, target, stats, poseOf, pixel, part: () => PART, PARTS: { GUN, TURRET, HULL, RUNNING }, touches, struck,
+    fire, hurt, blast, target, stats, poseOf, pixel, part: () => PART, PARTS: { GUN, TURRET, HULL, RUNNING }, touches, struck, seatAt, gunnerAt, RIDERS, DEEP,
     turretFrame: (style, f) => turnFrame(artOf(style), f), TURN_FRAMES,
     VMAX, ACCEL, GUN_UP, GUN_DOWN, MAX_SLOPE, STEP, STEP_BUILT, SLOPE_FLOOR, DROP, MAX_DESCENT, TRENCH, SPRING_UP, SPRING_DOWN, TURN, RELOAD, ARMOUR, KX, KY, PACK,
     roadTunnels: true,   // (N104: it drives into a road tunnel - no other - and its barricades are its side's to pass or another's to run over)
