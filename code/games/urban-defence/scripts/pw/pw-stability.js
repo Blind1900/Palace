@@ -235,9 +235,9 @@
           if (!bears(i, x, y)) { rr[x - x0] = 0; ob[x - x0] = 0; continue; }
           const r = reaches(i, x, y) ? 1 : 0;
           rr[x - x0] = r;
-          // (a building's own cell - see the side pass)
-          const o = r ? 0 : PW.getOwner(world, x, y);
-          ob[x - x0] = o > 0 && o < 50000 ? 1 : 0;
+          // (a building's own cell - see the side pass; a town's plate is ground, not a building here)
+          const o = r ? 0 : PW.getOwner(world, x, y), ob1 = o > 0 && o < 50000 ? world.buildings && world.buildings[o - 1] : null;
+          ob[x - x0] = ob1 && !ob1.plate && ob1.type !== 'plate' ? 1 : 0;
           // (the box's bottom row, its sides where ground carries on beyond them, and anything not
           // ground, stand on their own)
           const edge = (x === x0 && bears(i - 1, x - 1, y)) || (x === x1 && bears(i + 1, x + 1, y));
@@ -247,7 +247,8 @@
         }
         // Along the row both ways: a cell held from the side by solid ground reaches one further
         // than its holder. (Not by a building: its walls and frame bear what rests on them, but ground
-        // against their side is not held up by them - earth does not cling to a wall. A curtain of fill
+        // against their side is not held up by them - earth does not cling to a wall. A town's plate is
+        // the middle's engineered ground, the user's 12-12, a retaining wall: a bank leans on it. A curtain of fill
         // and loose stone glued to a ruined building's steel hung a row or two over the street's floor,
         // too low to pass under: s7 round 2 at 7298123, fifteen men held by it)
         for (let pass = 0; pass < 2; pass += 1) {
