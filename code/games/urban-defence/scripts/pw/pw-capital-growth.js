@@ -971,6 +971,34 @@
     // lot seats or goes, the keeper looks on the NEXT step - the one keep at a city's birth
     // covers only its birth edges, and a drive can come sooner than any cadence returns.
     const LANE_KEEP = 10;
+    // FACE LADDERS (PS's round 2 at 2b65e41, 12-14: 44 left men stood at the foot of a 25-row face of
+    // fill and soil in s3's town - plate banks, regrades and street underpins stacked by many writers,
+    // none of them leaving a way up): a slow sweep over the town's ground, and wherever it steps up by
+    // more than a man scrambles (the scramble's own height, 8 rows at k2) on ground no building stands
+    // on, the low side's open air gets a ladderway up the face (N37's kind: men climb, hulls do not; the
+    // ground itself untouched). Never in a building's body, never down into water.
+    const FACE_UP = Li(16);
+    function faceLadders(city) {
+      if (!city.edge) return 0;
+      const a = Math.max(4, Math.round(city.edge.left) - Li(60)), b = Math.min(world.width - 5, Math.round(city.edge.right) + Li(60));
+      const body = (x, y) => (world.buildings || []).some((q) => q && q.body && !q.plate && !q.dismantled && !q.takenUp && x >= q.body.left - 1 && x <= q.body.right + 1 && y >= q.body.top - 1 && y <= (q.ground ?? q.body.bottom));
+      let laid = 0;
+      for (let x = a; x < b; x += 1) {
+        const g0 = world.groundTop[x], g1 = world.groundTop[x + 1];
+        if (Math.abs(g0 - g1) <= FACE_UP) continue;
+        const lowX = g0 > g1 ? x : x + 1, highX = g0 > g1 ? x + 1 : x, top = Math.min(g0, g1), foot = Math.max(g0, g1);
+        const o = PW.getOwner(world, highX, top);
+        if (o && o < 60000 && !(world.buildings[o - 1] && world.buildings[o - 1].plate)) continue;   // (a building's wall: its own lifts and doors)
+        if ((PW.get(world, lowX, foot) & 63) === M.WATER || (PW.getFlags(world, lowX, top) & FLAG.LADDER)) continue;
+        for (let y = top - Li(6); y < foot; y += 1) {
+          if ((PW.get(world, lowX, y) & 63) !== M.AIR || body(lowX, y)) continue;
+          PW.setFlag(world, lowX, y, FLAG.LADDER);
+          laid += 1;
+        }
+      }
+      if (laid) city.faceLadders = (city.faceLadders || 0) + laid;
+      return laid;
+    }
     function laneKeep(city) {
       if (PW.NO_LANE_BANK || city.kind === 'farm') return;
       city.laneKeepAt = city.laneKeepAt || 0;
@@ -4518,6 +4546,7 @@
         if (!PW.NO_CORE_SHAFT && (stepTick + city.id) % 20 === 0) coreShaft(city);   // N129
         if ((stepTick + city.id) % 60 === 0) clearLogs(city);   // N120
         laneKeep(city);   // N141: the lane keeps itself (self-gated on PW.NO_LANE_BANK)
+        if (PW.GROWTH && (stepTick + city.id) % 120 === 0) faceLadders(city);
         city.jointClock += gdt;
         if (city.jointClock >= JOINT_EVERY && calmCity(city)) {   // N58: close neighbours join through a merge point
           city.jointClock = 0;
