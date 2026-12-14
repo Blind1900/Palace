@@ -821,15 +821,19 @@
         banked += 1;
         (record.rampWhy = record.rampWhy || []).push(`${dir < 0 ? 'L' : 'R'}@${edge}:regraded g${GRADE}`);
         liftMen(world, Math.min(edge - dir * (P.EDGE_T + Li(4)), edge + dir * Li(120)), Math.max(edge - dir * (P.EDGE_T + Li(4)), edge + dir * Li(120)));
-      } else {
-        // (THE GROWTH ENGINE, stage 2: a plate is never re-laid now, so its edge is never left a cliff.
-        // No bank can be laid - water, a tunnel or another's works in its run - so the face gets a
-        // ladderway down from the deck to the land below)
+      }
+      // (THE GROWTH ENGINE, stage 2: a plate is never re-laid now, so its edge is never left a cliff.
+      // Whatever bank could be laid - none, where water, a tunnel or another's works stand in its run,
+      // or one a blast has since bitten into - a step still over what a man scrambles at the column
+      // just outside the edge gets a ladderway down from the deck to the land there (outside the
+      // plate's body: the no-ladders belt holds). s3's raised plate #75 at 7298123 stood 8-74 rows
+      // over ground its old banks had lost, and only a bank's absence ever laid this ladder.)
+      {
         const lx = edge + dir;
         if (lx > 2 && lx < world.width - 3) {
           PW.refreshGroundTop(world, lx);
           const foot = world.groundTop[lx], walk = level - P.DECK_T;
-          if (foot - walk > LEDGE && (PW.get(world, lx, foot) & 63) !== M.WATER && ladderUp(world, lx, walk, foot - 1)) {
+          if (foot - walk > Li(16) && (PW.get(world, lx, foot) & 63) !== M.WATER && !(PW.getFlags(world, lx, foot - 1) & PW.FLAG.LADDER) && ladderUp(world, lx, walk, foot - 1)) {
             banked += 1;
             (record.rampWhy = record.rampWhy || []).push(`${dir < 0 ? 'L' : 'R'}@${edge}:ladder down ${foot - walk}`);
           }
