@@ -312,6 +312,8 @@
       // (THREE LAYERS: a building held behind the street is its back grid's structure's to look at -
       // told here, the world's, of damage to it - the game's onDamage, a chip - it is told there)
       if (!b && under === null) { const g = world.backGrid; if (g && g.structure && g.held && g.held.has(id)) { g.structure.notify(id, soon); return; } }
+      // (what of it is joined to what holds it is made again at the next ask - see wouldHold)
+      if (b) holdSets.delete(id);
       // (struck, pushed on, a neighbour come down against it: what that put inside it is looked for
       // soon - see clearOut; once in CLEAR_SOON ticks at most - water pressing on one tells it every tick)
       if (b && !(tick - (b.clearSoonAt ?? -1e9) < CLEAR_SOON)) { b.clearSoon = true; b.clearSoonAt = tick; b.clearStuck = undefined; }
@@ -1295,10 +1297,121 @@
       stats.clearFound = (stats.clearFound || 0) + n;
     }
 
+    // ---- Would it hold? (item 13's growth engine - PS's review §3: half-grown buildings stand) ----------
+    // The building steering offers a cell only if a frame cell grown there for building b would stand by
+    // the collapse's own rules, so nothing grows only to fall and growth never fights the collapse:
+    //   - JOINED: beside ground or structure it does not own that stands (anchor's support - a road, a
+    //     line's casing, a town plate, the middle's ground under the back grid), or a core, or, corners
+    //     too, its own frame that is so joined (anchor's 8-connected runs);
+    //   - SPANNED: with nothing that bears under it, no further along its row than a floor of it spans
+    //     from a cell of the row that bears on what is under it - its blueprint's widest gap in that row,
+    //     half of it from either side, or ROW_SPAN: the far end of a span before its wall reaches it
+    //     does not stand.
+    // Local and cheap: its frame joined to what holds it is kept as a set, made once from anchor's own
+    // search and grown as the building grows (what was grown since is followed back to it, GROW_FOLLOW
+    // cells at most); a blow to it - notify - or its moving makes it again.
+    const GROW_FOLLOW = 4000 / (K * K);
+    const holdSets = new Map();
+    const ownerAtXY = (x, y) => PW.getOwner(world, x, y);
+    const ownFrameAt = (b, x, y) => ownerAtXY(x, y) === b.id && (frameOf[mat[y * W + x] & ID_MASK] === 1 || !!PW.getLayer(world, 'back', x, y));
+    // (what holds a frame cell beside it up - anchor's support: no frame of its own, solid that holds and
+    // stands, the middle's ground or a plate under the back grid; or a core)
+    const holdsUp = (b, x, y) => {
+      if (x < 0 || y < 0 || x >= W || y >= H) return false;
+      const i = y * W + x, id = mat[i] & ID_MASK;
+      if (id === M.CORE && !openCoreAt(b, x, y)) return true;
+      if (ownFrameAt(b, x, y)) return false;
+      return (holds[id] === 1 && grounded(i)) || groundUnder(i);
+    };
+    function heldOf(b) {
+      let h = holdSets.get(b.id);
+      if (h && h.canvas === b.canvas && h.oy === b.oy) return h;
+      const S = scan(b), set = new Set();
+      if (S.fx1 >= S.fx0) {
+        const state = grid('holdState', Uint8Array, S.gw * S.gh);
+        groundedOf = new Map();
+        anchor(b, S, state);
+        for (let y = S.fy0; y <= S.fy1; y += 1) for (let x = S.fx0, k = S.at(S.fx0, y); x <= S.fx1; x += 1, k += 1) if (state[k]) set.add(y * W + x);
+      }
+      h = { set, canvas: b.canvas, oy: b.oy };
+      holdSets.set(b.id, h);
+      return h;
+    }
+    // (its frame cell at (x, y) joined to what holds it: in the set, or grown since and followed back to it)
+    function joined(b, h, x, y) {
+      if (!ownFrameAt(b, x, y)) return false;
+      const i0 = y * W + x;
+      if (h.set.has(i0)) return true;
+      const seen = new Set([i0]), stack = [i0];
+      let ok = false;
+      while (stack.length && !ok && seen.size <= GROW_FOLLOW) {
+        const i = stack.pop(), cx = i % W, cy = (i / W) | 0;
+        for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) if (holdsUp(b, cx + dx, cy + dy)) { ok = true; break; }
+        if (ok) break;
+        for (let dy = -1; dy <= 1 && !ok; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
+          if (!dx && !dy) continue;
+          const nx = cx + dx, ny = cy + dy, j = ny * W + nx;
+          if (nx < 0 || ny < 0 || nx >= W || ny >= H || seen.has(j) || !ownFrameAt(b, nx, ny)) continue;
+          if (h.set.has(j)) { ok = true; break; }
+          seen.add(j); stack.push(j);
+        }
+      }
+      if (ok) for (const i of seen) h.set.add(i);
+      return ok;
+    }
+    // (what is under (x, y) bears a frame cell there - under it or under a corner of it, as a corbel steps
+    // out over the one below: its own frame joined to what holds it, or what holds)
+    const bearsOn = (b, h, x, y) => {
+      if (y + 1 >= H) return false;
+      for (const dx of [0, -1, 1]) if (holdsUp(b, x + dx, y + 1) || joined(b, h, x + dx, y + 1)) return true;
+      return false;
+    };
+    function wouldHold(b, x, y) {
+      if (!b || !mine(b) || x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return false;
+      const i = y * W + x, id = mat[i] & ID_MASK;
+      const h = heldOf(b);
+      // (its own already: as it stands)
+      if (ownerAtXY(x, y) === b.id && (frameOf[id] === 1 || PW.getLayer(world, 'back', x, y))) return joined(b, h, x, y);
+      // (taken - another's cell, or anything solid or lying there: not a place to grow into)
+      if (ownerAtXY(x, y) || phase[id] >= PW.PHASE.POWDER) return false;
+      // JOINED: beside what holds it up, or, corners too, its own frame that is joined
+      let ok = false;
+      for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) if (holdsUp(b, x + dx, y + dy)) { ok = true; break; }
+      for (let dy = -1; dy <= 1 && !ok; dy += 1) for (let dx = -1; dx <= 1; dx += 1) if ((dx || dy) && joined(b, h, x + dx, y + dy)) { ok = true; break; }
+      if (!ok) return false;
+      // SPANNED: something that bears under it, or hung from its frame over it (a pendant, a crossbar's
+      // end - as the collapse holds it), or a cell of its row within a floor's span that bears
+      if (bearsOn(b, h, x, y)) return true;
+      for (const dx of [0, -1, 1]) if (joined(b, h, x + dx, y - 1)) return true;
+      const bp = b.blueprint, r = y - b.oy;
+      const reach = Math.max(ROW_SPAN, bp && r >= 0 && r < bp.maxGap.length ? Math.ceil(bp.maxGap[r] / 2) + GAP_SLACK : 0);
+      for (const s of [-1, 1]) {
+        for (let d = 1; d <= reach; d += 1) {
+          const cx = x + s * d;
+          if (cx < 1 || cx >= W - 1 || !ownFrameAt(b, cx, y)) break;
+          if (bearsOn(b, h, cx, y)) return true;
+        }
+      }
+      return false;
+    }
+    // (a blow, a move: its set made again at the next ask)
+    const forgetHold = (id) => holdSets.delete(id);
+
     // (the world's: water pressing on a building tells it - see pw-sim's pushOn)
-    world.structure = { notify, urgent, step, analyse, stats, blueprintOf, clearOut };
+    world.structure = { notify, urgent, step, analyse, stats, blueprintOf, clearOut, wouldHold, forgetHold };
     return world.structure;
   }
 
   PW.createStructure = createStructure;
+  // PW.stability.wouldHold(world, x, y, owner): would a frame cell grown at (x, y) for building `owner` stand -
+  // asked of the structure of the grid the building stands in (the back grid, with the layers on). No
+  // structure (a page without the physics): anything holds.
+  function wouldHold(world, x, y, owner) {
+    const b = world && world.buildings ? world.buildings[owner - 1] : null;
+    if (!b) return false;
+    const g = PW.gridOf ? PW.gridOf(world, b) : world;
+    const s = g && Object.prototype.hasOwnProperty.call(g, 'structure') ? g.structure : (g === world ? world.structure : null);
+    return s && s.wouldHold ? s.wouldHold(b, x, y) : true;
+  }
+  PW.stability = Object.assign(PW.stability || {}, { wouldHold });
 })();
