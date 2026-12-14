@@ -1236,6 +1236,13 @@
     const DECK_GRADE = 1;   // rows a column a deck climbs between banks of different heights (45 degrees)
     const deckRowAt = (br, x) => (br.ys ? br.ys[Math.max(0, Math.min(br.ys.length - 1, x - br.x0))] : br.y);
     const deckLow = (br) => (br.ys ? Math.max(...br.ys) : br.y);   // (the deck's lowest row: br.y is its highest)
+    // (a bank's height past a deck's end at x, outward `out`: the highest ground a few cells on - the
+    // water's edge right at the end is often a low beach under a steep bank, s3's second left lake)
+    const bankTop = (x, out) => {
+      let top = Infinity;
+      for (let k = Li(2); k <= Li(14); k += 1) top = Math.min(top, world.groundTop[Math.max(0, Math.min(world.width - 1, x + out * k))]);
+      return top;
+    };
     const PILE_MAX = Li(160);   // rows a pier's leg is driven on through a loose bed to firm ground
     const bridgeWorks = () => world.bridgeWorks || (world.bridgeWorks = []);
     const bridgeAt = (b) => bridgeWorks().find((br) => Math.abs(br.x0 - (b.x0 - Li(2))) < Li(8) && Math.abs(br.x1 - (b.x1 + Li(2))) < Li(8)) || null;
@@ -1256,7 +1263,7 @@
       // the higher at DECK_GRADE rows a column - a grade hulls and men both take - level once it meets
       // the higher bank's height. What the span is too short to climb is a face at the high end: a
       // ladderway up it once the deck stands (men only).
-      const yL = Math.min(gt(b.x0 - Li(2)), clear) - Li(2), yR = Math.min(gt(b.x1 + Li(2)), clear) - Li(2);
+      const yL = Math.min(bankTop(b.x0, -1), clear) - Li(2), yR = Math.min(bankTop(b.x1, 1), clear) - Li(2);
       const n = b.x1 - b.x0 + Li(2) * 2 + 1;
       const ys = new Int32Array(n);
       for (let i = 0; i < n; i += 1) ys[i] = yL > yR ? Math.max(yR, Math.round(yL - i * DECK_GRADE)) : Math.max(yL, Math.round(yR - (n - 1 - i) * DECK_GRADE));
@@ -1360,12 +1367,19 @@
         if (br.laid.every(Boolean)) {
           br.built = true; br.broken = false;
           for (let x = br.x0 - 1; x <= br.x1 + 1; x += 1) PW.refreshGroundTop(world, x);
-          // (what the deck could not climb at the high end: a ladderway up the bank's face from its end)
+          // (what the deck could not meet at an end: a ladderway between it and its bank - up the bank's
+          // face from the deck's end where the deck ends under the bank (a span too short to climb), or
+          // down from the deck to the bank where it stands over it (the water's clearance held it up))
           for (const [xe, out] of [[br.x0, -1], [br.x1, 1]]) {
-            const top = world.groundTop[Math.max(0, Math.min(world.width - 1, xe + out * Li(2)))], dy = deckRowAt(br, xe) - top;
-            if (dy <= Li(6)) continue;
-            for (let y = top - Li(6); y < deckRowAt(br, xe); y += 1) if ((PW.get(world, xe, y) & 63) === M.AIR) PW.setFlag(world, xe, y, FLAG.LADDER);
-            br.ladder = (br.ladder || 0) + dy;
+            const top = bankTop(xe, out), row = deckRowAt(br, xe), dy = row - top;
+            if (dy > Li(6)) {
+              for (let y = top - Li(6); y < row; y += 1) if ((PW.get(world, xe, y) & 63) === M.AIR) PW.setFlag(world, xe, y, FLAG.LADDER);
+              br.ladder = (br.ladder || 0) + dy;
+            } else if (dy < -Li(6)) {
+              const lx = xe + out;
+              for (let y = row - Li(6); y < world.groundTop[lx]; y += 1) if ((PW.get(world, lx, y) & 63) === M.AIR) PW.setFlag(world, lx, y, FLAG.LADDER);
+              br.ladder = (br.ladder || 0) - dy;
+            }
           }
           clearSimAround(br.x0 - Li(4), br.y - Li(4), br.x1 + Li(4), deckLow(br) + Li(60));
         }
