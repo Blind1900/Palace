@@ -770,6 +770,20 @@
       // (its way on taken: it waits - woken as what is ahead of it moves on, or by the clearing's next look)
       return false;
     }
+    let hangC = 0;
+    function hangSweep() {
+      const n = chunksX * Math.ceil(H / CHUNK);
+      if (!n) return;
+      hangC = (hangC + 1) % n;
+      if (world.simActive[hangC]) return;
+      const x0 = (hangC % chunksX) << CHUNK_SHIFT, y0 = ((hangC / chunksX) | 0) << CHUNK_SHIFT;
+      const x1 = Math.min(W, x0 + CHUNK), y1 = Math.min(H - 1, y0 + CHUNK);
+      for (let y = y0; y < y1; y += 1) for (let x = x0, i = y * W + x0; x < x1; x += 1, i += 1) {
+        if (phase[mat[i] & ID_MASK] !== PHASE.POWDER || !airAt(i + W)) continue;
+        PW.wakeCell(world, x, y);
+        stats.unhung = (stats.unhung || 0) + 1;
+      }
+    }
     function stepPowder(i, x, y, id) {
       if (y + 1 >= H) return false;
       const below = mat[i + W];
@@ -1261,6 +1275,12 @@
       // (and those whose turn it was not, to theirs)
       if (later) for (const c of later) keep.push(c);
       world.activeList = keep;
+      // (no loose stuff left hanging: a grain over an open cell in a chunk nothing woke - its support
+      // taken from under it by a quiet write, a plate taken up, a ruin's lot cleared, a lane graded -
+      // found by a slow sweep, a chunk a tick, and woken to come down. Debris hung in the air over a
+      // pit in s7's right town, a ruined plate's and the street's, and sixty men stood under it in the
+      // pit, its roof too low to climb out under: round 2, minute 27)
+      hangSweep();
       // Settled debris turns into ground after its rest time (skip chunks that moved again).
       if (world.tick % 30 === 0 && compactQueue.length) {
         for (let q = compactQueue.length - 1; q >= 0; q -= 1) {
