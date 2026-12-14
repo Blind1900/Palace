@@ -1233,6 +1233,9 @@
     // level asked when a bridge is already there. With both mini cores gone, a town beside it sets
     // new ones down.
     const BRIDGE_COLS = Li(6), BRIDGE_NEAR = L(500), MINI_W = Li(7), MINI_H = Li(10);
+    const DECK_GRADE = 1;   // rows a column a deck climbs between banks of different heights (45 degrees)
+    const deckRowAt = (br, x) => (br.ys ? br.ys[Math.max(0, Math.min(br.ys.length - 1, x - br.x0))] : br.y);
+    const deckLow = (br) => (br.ys ? Math.max(...br.ys) : br.y);   // (the deck's lowest row: br.y is its highest)
     const PILE_MAX = Li(160);   // rows a pier's leg is driven on through a loose bed to firm ground
     const bridgeWorks = () => world.bridgeWorks || (world.bridgeWorks = []);
     const bridgeAt = (b) => bridgeWorks().find((br) => Math.abs(br.x0 - (b.x0 - Li(2))) < Li(8) && Math.abs(br.x1 - (b.x1 + Li(2))) < Li(8)) || null;
@@ -1244,9 +1247,22 @@
       // deck went down 25 rows under the surface, the lake flowing through its gaps and its legs)
       const gt = (x) => world.groundTop[Math.max(0, Math.min(world.width - 1, x))];
       // (the deck's underside two rows clear of the water)
-      const deckTop = Math.min(gt(b.x0 - Li(2)), gt(b.x1 + Li(2)), gt((b.x0 + b.x1) >> 1) - (strong ? Li(4) : Li(2)) - Li(10)) - Li(2);
-      const br = { x0: b.x0 - Li(2), x1: b.x1 + Li(2), y: deckTop, rows: strong ? Li(4) : Li(2), strong, piers: [], legGap: strong ? Li(5) : Li(4), sag: 0,
-        laid: new Uint8Array(b.x1 - b.x0 + Li(2) * 2 + 1), built: false, cores: [] };
+      const rows = strong ? Li(4) : Li(2);
+      const clear = gt((b.x0 + b.x1) >> 1) - rows - Li(10);
+      // THE DECK FOLLOWS ITS BANKS (PS's round-2 trace, 12-14: laid flat at the higher bank's height, a
+      // bridge between banks of different heights ended in mid-air 60 rows over the lower shore, and
+      // the men who crossed stood stranded at its end - s3's left lake). Each end is laid at its own
+      // bank (never lower than the water's clearance), and the deck climbs from the lower end toward
+      // the higher at DECK_GRADE rows a column - a grade hulls and men both take - level once it meets
+      // the higher bank's height. What the span is too short to climb is a face at the high end: a
+      // ladderway up it once the deck stands (men only).
+      const yL = Math.min(gt(b.x0 - Li(2)), clear) - Li(2), yR = Math.min(gt(b.x1 + Li(2)), clear) - Li(2);
+      const n = b.x1 - b.x0 + Li(2) * 2 + 1;
+      const ys = new Int32Array(n);
+      for (let i = 0; i < n; i += 1) ys[i] = yL > yR ? Math.max(yR, Math.round(yL - i * DECK_GRADE)) : Math.max(yL, Math.round(yR - (n - 1 - i) * DECK_GRADE));
+      const deckTop = Math.min(yL, yR);
+      const br = { x0: b.x0 - Li(2), x1: b.x1 + Li(2), y: deckTop, ys, rows, strong, piers: [], legGap: strong ? Li(5) : Li(4), sag: 0,
+        laid: new Uint8Array(n), built: false, cores: [] };
       bridgeWorks().push(br);
       city.bridges.push(br);
       plantMiniCores(br);
@@ -1272,7 +1288,10 @@
       return { ok: true, bridge: bridge(city, b, true), note: 'a main bridge begins' };
     }
     // (the bridges a planner may use: complete decks only - one still going up is a dead end)
-    const bridgesBuilt = () => bridgeWorks().filter((br) => br.built && !br.broken).map((br) => ({ x0: br.x0, x1: br.x1, y: br.y }));
+    // (y: the deck's highest row; a deck between banks of different heights climbs - yAt(x) is its
+    // row over column x, ends its two end rows)
+    const bridgesBuilt = () => bridgeWorks().filter((br) => br.built && !br.broken).map((br) => ({ x0: br.x0, x1: br.x1, y: br.y,
+      ends: [deckRowAt(br, br.x0), deckRowAt(br, br.x1)], yAt: (x) => deckRowAt(br, x) }));
     // The two mini cores on the banks: a steel cradle with the core's glow, on the ground at each end.
     function plantMiniCores(br) {
       br.cores = [];
@@ -1289,12 +1308,12 @@
         }
         br.cores.push({ x, y: g - 1, cells, dir });
       }
-      clearSimAround(br.x0 - Li(20), br.y - Li(20), br.x1 + Li(20), br.y + Li(20));
+      clearSimAround(br.x0 - Li(20), br.y - Li(20), br.x1 + Li(20), deckLow(br) + Li(20));
     }
     const coreAlive = (k) => k.cells.length > 0 && k.cells.filter((i) => (world.mat[i] & 63) === M.STEEL).length >= k.cells.length * 0.5;
     // The deck over column x: still there?
     const deckHeld = (br, x) => {
-      const y = br.y + (br.off ? br.off[x - br.x0] : 0);
+      const y = deckRowAt(br, x) + (br.off ? br.off[x - br.x0] : 0);
       const id = PW.get(world, x, y) & 63;
       // (a flag alone is no deck: a blast leaves the cell air with its flag still set)
       if ((PW.getFlags(world, x, y) & FLAG.BRIDGE) && id !== M.AIR && id !== M.WATER) return true;
@@ -1341,12 +1360,19 @@
         if (br.laid.every(Boolean)) {
           br.built = true; br.broken = false;
           for (let x = br.x0 - 1; x <= br.x1 + 1; x += 1) PW.refreshGroundTop(world, x);
-          clearSimAround(br.x0 - Li(4), br.y - Li(4), br.x1 + Li(4), br.y + Li(60));
+          // (what the deck could not climb at the high end: a ladderway up the bank's face from its end)
+          for (const [xe, out] of [[br.x0, -1], [br.x1, 1]]) {
+            const top = world.groundTop[Math.max(0, Math.min(world.width - 1, xe + out * Li(2)))], dy = deckRowAt(br, xe) - top;
+            if (dy <= Li(6)) continue;
+            for (let y = top - Li(6); y < deckRowAt(br, xe); y += 1) if ((PW.get(world, xe, y) & 63) === M.AIR) PW.setFlag(world, xe, y, FLAG.LADDER);
+            br.ladder = (br.ladder || 0) + dy;
+          }
+          clearSimAround(br.x0 - Li(4), br.y - Li(4), br.x1 + Li(4), deckLow(br) + Li(60));
         }
       }
     }
     function layBridgeColumn(br, x) {
-      const b = { x0: br.x0 + Li(2), x1: br.x1 - Li(2) }, strong = br.strong, deckTop = br.y, rows = br.rows, legGap = br.legGap, piers = br.piers;
+      const b = { x0: br.x0 + Li(2), x1: br.x1 - Li(2) }, strong = br.strong, deckTop = deckRowAt(br, x), rows = br.rows, legGap = br.legGap, piers = br.piers;
       // (piers a third as often as they were: each leg displaces the lake it stands in - water kept,
       // never deleted (N153) - and over a wide, deep lake 18 apart they raised it 14 rows over the
       // deck; at these spans the deck still holds with one pier lost (SAG_SPAN))
@@ -3592,7 +3618,7 @@
     const SAG_SPAN = SCALE_K === 1 ? { strong: L(120), plank: L(70) } : { strong: L(180), plank: L(105) };
     const SNAP_SAG = L(5);
     function legHolds(br, px) {
-      for (let y = br.y + br.rows; y < world.height - Li(28); y += 1) {
+      for (let y = deckRowAt(br, px) + br.rows; y < world.height - Li(28); y += 1) {
         const id = PW.get(world, px, y) & 63;
         if (id === M.PILLAR || id === M.WOOD || id === M.BRIDGE) continue;   // leg, plank or the sagged deck itself
         if (id === M.AIR || id === M.WATER || PW.mat.phase[id] === PW.PHASE.GAS) return false;
@@ -3716,7 +3742,7 @@
         const want = Math.round(br.sag * t * t * 1.4);
         const k = x - br.x0;
         while (br.off[k] < want) {
-          const yTop = br.y + br.off[k], yBot = yTop + br.rows - 1;
+          const yTop = deckRowAt(br, x) + br.off[k], yBot = yTop + br.rows - 1;
           const below = PW.get(world, x, yBot + 1) & 63;
           if (below !== M.AIR && below !== M.WATER && PW.mat.phase[below] !== PW.PHASE.GAS) break;
           for (let y = yBot; y >= yTop; y -= 1) {
@@ -3730,14 +3756,14 @@
           br.off[k] += 1;
         }
       }
-      clearSimAround(span.a - Li(2), br.y - Li(2), span.b + Li(2), br.y + br.rows + SNAP_SAG + Li(6));
+      clearSimAround(span.a - Li(2), br.y - Li(2), span.b + Li(2), deckLow(br) + br.rows + SNAP_SAG + Li(6));
     }
     function snapBridge(city, br, span) {
       const cut = Math.min(Math.max(br.sagAt, span.a + Li(4)), span.b - Li(4));
       const deckCells = (xa, xb) => {
         const cells = [];
         for (let x = Math.max(br.x0, xa); x <= Math.min(br.x1, xb); x += 1) {
-          const k = x - br.x0, y0 = br.y + (br.off ? br.off[k] : 0);
+          const k = x - br.x0, y0 = deckRowAt(br, x) + (br.off ? br.off[k] : 0);
           for (let y = y0; y < y0 + br.rows; y += 1) {
             if (PW.getFlags(world, x, y) & FLAG.BRIDGE) {
               cells.push(y * world.width + x);
@@ -3748,7 +3774,7 @@
         return cells;
       };
       for (let x = cut - 1; x <= cut + 1; x += 1) {
-        const k = x - br.x0, y0 = br.y + (br.off ? br.off[k] : 0);
+        const k = x - br.x0, y0 = deckRowAt(br, x) + (br.off ? br.off[k] : 0);
         for (let y = y0; y < y0 + br.rows; y += 1) {
           if (!(PW.getFlags(world, x, y) & FLAG.BRIDGE)) continue;
           PW.set(world, x, y, M.AIR, Q);
@@ -3756,7 +3782,7 @@
           PW.setFlag(world, x, y, FLAG.BRIDGE, false);
         }
       }
-      const bed = br.y + br.rows + Li(60);
+      const bed = deckLow(br) + br.rows + Li(60);
       const launch = (cells, dir) => {
         if (!cells.length) return;
         if (world.fragments && world.fragments.spawn) {

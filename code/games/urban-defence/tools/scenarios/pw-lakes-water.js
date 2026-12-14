@@ -106,7 +106,8 @@ if (lake) {
       check(br.built && !br.broken, 'its town fallen, the bridge still stands');
       // blown: broken - and a new seed beside it mends it without the level a bridge asks
       const mid = Math.round((br.x0 + br.x1) / 2);
-      pwApp.explode(mid, br.y + 1, sci(18), 1);
+      // (the deck's row over its middle: a deck between banks of different heights climbs - br.ys, 12-14)
+      pwApp.explode(mid, (br.ys ? br.ys[mid - br.x0] : br.y) + 1, sci(18), 1);
       // (watched through the next seconds: a town still stands near it, and its mini cores may
       // already have it mended again by the time a slow look comes round)
       let broke = false;
