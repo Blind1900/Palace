@@ -14,16 +14,19 @@ PW.ROOT_DECAY = true;
 if (!PW.growers || !PW.CONDUIT) { check(false, `the growers' driver and the conduit are in (${!!PW.growers}, ${!!PW.CONDUIT})`); PW.ROOT_DECAY = was; return { checks }; }
 pwApp.stepWorld(60 * 240);
 const W = world.width, R = world.roots, FADE_IDLE = PW.growers.FADE_IDLE, FADE_RATE = PW.growers.FADE_RATE;
-// (a tendril with two tips gripping two bodies; the one with less left to run dry)
-let sys = null, A = null, B = null;
+// (a tendril with two tips gripping two bodies; the one with less left to run dry - of all the capitals'
+// tendrils, the one with the fewest tips to come (its city's level: the new tips it sprouts go to B's body
+// too, the only one left, and drain it), then the most left in B's body: B's body must outlast the test -
+// s7's left capital, its root growing at last on the tap branch, sprouted tips enough to drain its 390 in it)
+let sys = null, A = null, B = null, best = null;
 for (const s of (R && R.systems) || []) {
   if (s.kind !== 'ore' || !s.grower) continue;
   const grip = s.tips.filter((t) => t.grip && !t.done && !t.grip.lake);
   for (const a of grip) for (const b of grip) {
     if (a === b || a.grip === b.grip) continue;
-    if (!A || (b.grip.rootLeft ?? 0) > (B.grip.rootLeft ?? 0)) { sys = s; A = a; B = b; }
+    const score = [(s.city && s.city.level) || 1, -(b.grip.rootLeft ?? 0)];
+    if (!best || score[0] < best[0] || (score[0] === best[0] && score[1] < best[1])) { best = score; sys = s; A = a; B = b; }
   }
-  if (sys) break;
 }
 check(!!sys, `a capital's tendril gripping two ore bodies at minute 4 (${sys ? `${sys.cells.size} cells, ${sys.tips.length} tips` : 'none'})`);
 if (!sys) { PW.ROOT_DECAY = was; return { checks }; }

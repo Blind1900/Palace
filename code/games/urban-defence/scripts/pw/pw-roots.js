@@ -70,6 +70,7 @@
   const TAP_JUDGE = 180, TAP_BACK = 1800;   // ticks: a tap taken and its P not reached this long leads nowhere - the junction again this long
   const REACH_LOOK = 4000, REACH_TRIES = 3;   // cells looked over at most for a root's way up to its tap's foot; tips sent along it at most
   const ROOM = 300;             // cells a new root must have to grow into from its tap's foot, or it starts under its core
+  const SHUT_FEW = 40;          // cells: a root this small shut in where it stands is started again under its core (see sprout)
   const DIRS = [[0, 1], [1, 1], [-1, 1], [1, 0], [-1, 0], [0, -1], [1, -1], [-1, -1]];
 
   function createRoots(world) {
@@ -521,6 +522,17 @@
       for (let k = 0; k < DOWN && !growable(ox, oy); k += 1) oy += 1;
       return growable(ox, oy) ? [ox, oy] : null;
     }
+    // (ROOM cells of the land's own joined to (x, y) - roomAt's, asked where there is no root yet: see
+    // sprout's start again)
+    function roomy(x, y) {
+      if (!growable(x, y)) return false;
+      const start = y * W + x, seen = new Set([start]), queue = [start];
+      for (let q = 0; q < queue.length && queue.length < ROOM; q += 1) {
+        const cx = queue[q] % W, cy = (queue[q] / W) | 0;
+        for (const [dx, dy] of DIRS) { const j = (cy + dy) * W + cx + dx; if (!seen.has(j) && growable(cx + dx, cy + dy)) { seen.add(j); queue.push(j); } }
+      }
+      return queue.length >= ROOM;
+    }
     // (the capitals standing - a match's left and right, the lab's own, and the neutral towns' (the
     // user's, 2026-12-03: "neutrals' main buildings have their own roots") - one system of roots each,
     // from its main core; a neutral's HM goes to the neutral side's stock where there is one)
@@ -969,6 +981,24 @@
         target = aimFor(sys, from[0], from[1]);
       } else if (!sys.cells.size) { from = [sys.ox, sys.oy]; target = aimFor(sys, sys.ox, sys.oy); }
       else {
+        // (a few cells of it shut in where they stand, no room to grow out of - a tap laid across its neck
+        // after it started, what was left over the cut in a pocket between the tap's runs - and its place
+        // under the core open: started again there, its neck down - the first row under it it may lay its
+        // bore in. s7's two capitals on the tap branch, rooted in two cells all match)
+        if (sys.cells.size < SHUT_FEW && !live.length) {
+          const o = originOfSys(sys);
+          const shut = ![...sys.cells].some((i) => roomAt(sys, i % W, (i / W) | 0));
+          if (o && shut && !sys.cells.has(o[1] * W + o[0])) {
+            for (let k = 0, y = o[1]; k < DOWN; k += 1, y += 1) {
+              if (!roomy(o[0], y) || !lay(sys, o[0], y)) continue;
+              sys.ox = o[0]; sys.oy = y; sys.dead = null; sys.retryAt = undefined;
+              const tip = newTip(sys, o[0], y, null);
+              tip.neck = NECK;
+              stats.restarted = (stats.restarted || 0) + 1;
+              return;
+            }
+          }
+        }
         // (the best body for the whole of it: from the core's place, then its nearest root cell)
         target = aimFor(sys, sys.ox, sys.oy + FAR);
         if (!target) return;
