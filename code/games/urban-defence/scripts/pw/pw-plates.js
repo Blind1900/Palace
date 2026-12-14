@@ -850,13 +850,30 @@
   // plate's banks, not just a neighbour plate's seat. One record re-walked per call, round-robin;
   // the measure is a 40-column look and costs nothing when the edges are sound. Called from the
   // app loop every few seconds.)
-  let sweepN = 0;   // (module-local: a key added to the WORLD mid-game throws away every hot function - pw-collapse 12-13)
+  let sweepN = 0, ruinN = 0;   // (module-local: a key added to the WORLD mid-game throws away every hot function - pw-collapse 12-13)
   function housekeep(world) {
     const recs = (world.buildings || []).filter((r) => r && r.plate && r.plates && r.plates.length && !r.takenUp && !r.dismantled);
     if (!recs.length) return;
     sweepN = (sweepN + 1) % recs.length;
     regrade(world, recs[sweepN]);
     bridgeSlots(world, recs[sweepN]);
+    const ruins = recs.filter((r) => r.ruined);
+    if (ruins.length) { ruinN = (ruinN + 1) % ruins.length; clearRuin(world, ruins[ruinN]); }
+  }
+  // A RUINED plate - its frame under a quarter (pw-structure) - with no building left on it is taken
+  // up whole: nothing rebuilds a plate no building stands on, and its remnants hung 1-7 rows over the
+  // ground and held tanks at 'no room' (PS's round 2, 12-14: s3 #682, s11 #286). Never with a hull
+  // under its span - the refill would bury it (takeUp lifts men, not hulls) - nor while debris
+  // still moves there (the work gate).
+  function clearRuin(world, record) {
+    const x0 = record.naturalX, x1 = x0 + (record.natural || []).length;
+    if (!(x1 > x0)) return false;
+    const hull = (u) => u && !u.dead && u.x >= x0 - Li(8) && u.x <= x1 + Li(8);
+    if ((world.tanks || []).some(hull) || (world.mechs || []).some(hull)) return false;
+    const yTop = Math.min(...record.plates.map((p) => p.level)) - P.DECK_T - Li(8);
+    const yBot = Math.max(record.ground || 0, ...(record.natural || [])) + Li(10);
+    if (PW.workGate && !PW.workGate(world, { x0, y0: yTop, x1, y1: yBot }).open) return false;
+    return takeUp(world, record).ok;
   }
   function takeUp(world, record) {
     if (!record || !record.plate) return { ok: false, why: 'not a plate' };
