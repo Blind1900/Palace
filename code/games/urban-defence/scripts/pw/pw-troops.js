@@ -799,9 +799,28 @@
       carve(world, t, nx, ny, h, ddx);
       t.x = nx; t.y = ny;
       if (ddx !== t.digDir) t.digDir = ddx;
+      t.digStuck = 0;
       return;
     }
+    // (shut in what he cannot dig - a burnt-out hull, a ruin's block come down over him, harder than his
+    // hands: he works himself out from under it to the nearest place he stands clear, hurt, as a man
+    // pinned under a wreck is pulled out; with none near, it has crushed him. Entombed in a tank's wreck
+    // on a base's plate, a man dug for good, his air never running out: s11 round 2 at 2b65e41)
+    t.digStuck = (t.digStuck || 0) + DIG_EVERY;
+    if (t.digStuck < PINNED_FOR) return;
+    t.digStuck = 0;
+    for (let d = 1; d <= PINNED_REACH; d += 1) for (const [ox, oy] of [[-d, 0], [d, 0], [0, -d], [-d, -d], [d, -d], [-d, d], [d, d], [0, d]]) {
+      const nx = Math.floor(t.x) + ox + 0.5, ny = t.y + oy;
+      if (!clear(world, nx, ny, h) || !bears(world, t, nx, ny)) continue;
+      t.x = nx; t.y = ny; t.buried = false; t.onGround = true; t.fallFrom = ny;
+      stats.unpinned = (stats.unpinned || 0) + 1;
+      hurt(world, t, HP * 0.25, 'buried');
+      return;
+    }
+    hurt(world, t, HP * 2, 'buried');
   }
+  const PINNED_FOR = 2;         // s shut in what he cannot dig before he works himself out from under it
+  const PINNED_REACH = sci(40); // cells from where he was pinned he finds himself room, at most
   function diggable(world, x, y, h) {
     const cx = Math.floor(x);
     for (let yy = y - h + 1; yy <= y; yy += 1) for (let xx = cx - HALF; xx < cx + HALF; xx += 1) {

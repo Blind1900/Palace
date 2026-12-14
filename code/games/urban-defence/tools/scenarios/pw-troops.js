@@ -367,6 +367,26 @@ const fresh = () => { world.troops = []; world.grenades = []; };
   }
 }
 
+// 5c. Pinned: shut in a burnt-out hull come down over him - harder than his hands dig - a man works
+// himself out from under it to the nearest place he stands clear, hurt, in a few seconds; it never holds
+// him for good (s11 round 2 at 2b65e41: one entombed in a tank's wreck on a base's plate dug for good).
+{
+  const S = site(sci(200));
+  if (!S) check(false, 'a stretch of the wilds for the pinned man');
+  else {
+    const { x0, g } = S, X = x0 + sci(100);
+    fresh();
+    fill(X - sci(16), g - sci(14), X + sci(16), g - 1, M.WRECK);
+    const t = U.create(world, { x: X + 0.5, y: g - 1, side: 'left', facing: 1 });
+    let k = 0;
+    for (; k < 60 * 8 && !(k > 10 && !t.buried); k += 1) { U.step(world, DT); world.tick = (world.tick || 0) + 1; }
+    const free = !t.buried && !t.dead && U.clear(world, t.x, t.y, U.HEIGHT);
+    check(free && t.hp < 100 && Math.abs(t.x - X) <= sci(40),
+      `pinned under a wreck: ${free ? `out from under it in ${(k / 60).toFixed(1)} s, ${(t.x - X).toFixed(0)} cells off, hurt to ${t.hp.toFixed(0)}` : `still ${t.dead ? 'dead' : t.buried ? 'buried' : 'shut in'} after ${(k / 60).toFixed(1)} s`}`);
+    fill(X - sci(16), g - sci(14), X + sci(16), g - 1, M.AIR);
+  }
+}
+
 // 6. The rifle: a trooper fires a magazine at another of the other side across open ground, and
 // reloads; its rounds kill it. A grenade thrown beside a third goes off on its fuse. A slab off a
 // building's storey kills a man it falls on; a lump the size of a brick barely hurts one.
