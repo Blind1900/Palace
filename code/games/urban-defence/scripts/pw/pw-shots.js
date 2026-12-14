@@ -433,6 +433,18 @@
       const vault = PW.cores.vaultAt(world, x, y);
       if (id === M.CORE && openCore(world, x, y, vault)) { coreHit(world, s, x, y); return 'stop'; }
       if (vault) { chipVault(world, s, x, y, vault); return 'stop'; }
+      // (the user's 12-14 ruling, B: a round on the street's deck right over a sealed vault - the plate
+      // laid over it, the vault sunk under the building behind the street - chips the vault as one into
+      // it does: a man in the street rifles a sealed core open again, 3-4 rounds through its foundation)
+      const back = world.backGrid;
+      if (back && world.isBackGrid !== true) for (let yy = y + 1; yy <= y + DECK_OVER; yy += 1) {
+        const under = PW.cores.vaultAt(back, x, yy);
+        if (!under) continue;
+        if (under.core.breach) break;
+        chipVault(back, s, x, yy, under);
+        stats.deckChips = (stats.deckChips || 0) + 1;
+        return 'stop';
+      }
     }
     // (bedrock and the god's metal take anything; a building going up shrugs off all but a blast)
     const proof = h >= 0.95 || id === M.CORE || (PW.growing && PW.growing(world, x, y));
@@ -533,6 +545,7 @@
   // the hit first - and stops in it: 4 rounds through the foundation, and the core opens at
   // PW.cores.BREACH (the user's: "3-4 rounds to break through the foundation"; WGM's breachWatch).
   const CORE_CHIP = 0.06;
+  const DECK_OVER = sci(24);    // rows under a street cell struck a vault's lid may lie for the round to chip it (B, 12-14)
   // (one core as tough as the old group of core.group cores - WGM's N(L), the one-core plan: a round
   // chips a group's share of what it chipped of one, so 4 x group rounds open it; the fraction carried
   // on to the next round on the core, core.chipped. A core with no group - every core today - as before)

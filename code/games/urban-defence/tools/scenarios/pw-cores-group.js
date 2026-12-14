@@ -3,7 +3,8 @@
 // what opened one core. Run with --params=seed=N&det=1. Sealed vaulted cores of standing buildings, each
 // given a group here (WGM's batch puts it on the record):
 // 1. rounds down into a group-3 core's vault open it only after about three times the rounds a group-1
-//    core takes (4: the 24% read at 6% a round);
+//    core takes (4: the 24% read at 6% a round) - fired in the STREET, down on to the deck right over the
+//    vault (the user's 12-14 ruling, B: a round on the deck over a sealed vault chips it);
 // 2. a group-3 core opens to the third grenade at its grating, not the first or second; a shell (power
 //    2.4) counts as three;
 // 3. a core's own death blast (noBreach) opens no other vault in its reach; the same blast without it
@@ -23,22 +24,20 @@ const sealed = [];
 for (const b of world.buildings || []) {
   if (!b || !b.cores || !b.body || b.ruined || b.underConstruction) continue;
   // (THREE LAYERS: the vault lies in the building's grid, sunk under its floor, the street's plate in
-  // front of it - the rounds down into it are a man's inside it, flying on its cells (PW.shots' inside),
-  // so the room over the grating is looked for there)
-  const G = PW.gridOf ? PW.gridOf(world, b) : world;
-  const clear = (core) => [-1, 0, 1].every((d) => { const x = Math.floor(core.x + 0.5 + d * sc(4)); for (let y = core.vault.lid - sci(10); y < core.vault.lid; y += 1) if (!PW.mat.open[PW.get(G, x, y) & PW.ID_MASK]) return false; return true; });
+  // front of it - the rounds are a man's in the street, down on to the deck over the vault (the user's
+  // B): the street open over the deck there, the vault's lid a deck's depth under its top, no more)
+  const clear = (core) => [-1, 0, 1].every((d) => { const x = Math.floor(core.x + 0.5 + d * sc(4)), top = world.groundTop[x]; if (!(top <= core.vault.lid && core.vault.lid - top <= sci(20))) return false; for (let y = top - sci(8); y < top; y += 1) if (!PW.mat.open[PW.get(world, x, y) & PW.ID_MASK]) return false; return true; });
   for (const core of b.cores) if (core.vault && !core.orb && !core.breach && !core.lost && !core.dead && !core.standing && clear(core) && lostOf({ b, core }) === 0) sealed.push({ b, core });
 }
 if (sealed.length < 6) { check(false, `six sealed cores, whole, with room over their gratings (${sealed.length})`); return { checks }; }
 const tick = (n) => { for (let t = 0; t < n; t += 1) pwApp.stepWorld(1); };
-// (fired inside the building - its id: with the layers on, the round flies on its grid's cells, the
-// street's plate over the vault no part of its way - see PW.shots' insideHit; fired in the street it
-// met the plate's deck and stopped there, and no round ever reached a vault: 'Infinity rounds')
-const down = (b, x, y) => { const s = S.fire(world, { kind: 'bullet', x, y, dx: 0, dy: 1, inside: PW.BACK_GRID ? b.id : 0 }); for (let t = 0; t < 120 && !s.done; t += 1) pwApp.stepWorld(1); return s; };
+// (fired in the street, from over the deck at x down on to it: PW.shots chips the sealed vault under it -
+// the user's B; fired inside the building it went in through its floor, as before the ruling)
+const down = (b, x) => { const s = S.fire(world, { kind: 'bullet', x, y: world.groundTop[Math.floor(x)] - sci(6), dx: 0, dy: 1 }); for (let t = 0; t < 120 && !s.done; t += 1) pwApp.stepWorld(1); return s; };
 // (rounds down into it till it opens - the breach looked for every 30 ticks - at most `most`)
 const roundsToOpen = ({ b, core }, most) => {
   let n = 0;
-  for (; n < most && !core.breach; n += 1) { down(b, core.x + 0.5 + (n % 2 ? 1 : -1) * sc(4), core.vault.lid - sci(10)); tick(31); }
+  for (; n < most && !core.breach; n += 1) { down(b, core.x + 0.5 + (n % 2 ? 1 : -1) * sc(4)); tick(31); }
   return core.breach ? n : Infinity;
 };
 // 1.
