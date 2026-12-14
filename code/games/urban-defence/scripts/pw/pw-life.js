@@ -860,6 +860,9 @@
   }
 
   PW.createLife = createLife;
+  // (a rubble cell the weather always leaves - one in WEATHER_KEEP, by place: the lump in the dirt a heap
+  // leaves; the warzone rule reads it as the land's, not the war's - pw-capital-growth's warzone)
+  PW.weatherLump = (x, y) => (PW.hash3(x, y, 0x3a7) % WEATHER_KEEP) === 0;
 
   // ---- The core's energy (D15) ------------------------------------------------------------------------
   // A core's white energy is the world's own Game of Life (createLife above: its code, its rule

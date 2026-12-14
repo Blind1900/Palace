@@ -4107,6 +4107,9 @@
           const id = PW.get(world, x, y) & 63;
           if (id === M.AIR || id === M.WATER) continue;
           cells += 1;
+          // (a lump the weather leaves in the dirt it made of a heap - one rubble cell in four, by place:
+          // pw-life's - is the land's now; counted, a weathered heap's lumps held a lot for good)
+          if (id === M.RUBBLE && PW.weatherLump && PW.weatherLump(x, y)) continue;
           if (WAR_JUNK[id] || id === M.ASH || (PW.getFlags(world, x, y) & FLAG.SCORCH)) junk += 1;
         }
       }
