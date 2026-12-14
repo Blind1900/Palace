@@ -857,10 +857,14 @@
         if (b.ruined && !risen) continue;
         // (WARZONES, the user's 12-13: a ruined population building or farm rises again only once
         // nature has grown back over its ground - never a city's own main, or a shelled city could
-        // not come back; military buildings and hangars rebuild as ever)
+        // not come back; military buildings and hangars rebuild as ever. Its VAULTS are made good
+        // first all the same, and its risen cores taken home. And a FALLEN city's ruins are the
+        // win's ground, exempt as the victor's capital over them is: held, their work never cleared
+        // the wreck from the victor's site - s11's win stood at 9% for five minutes, 12-14)
         const CG = world.capitalGrowth;
         if (b.ruined && !b.underConstruction && (b.type === 'population' || b.type === 'farm') && CG && CG.warzone && b.body
-          && !CG.isMain(b.id) && CG.warzone(b.body.left - LOT_GAP, b.body.right + LOT_GAP)) continue;
+          && !(b.cores || []).some((core) => core.free) && !CG.isMain(b.id) && !(CG.ofFallen && CG.ofFallen(b.id))
+          && CG.warzone(b.body.left - LOT_GAP, b.body.right + LOT_GAP)) continue;
         // N87: while its balls float and the new bed is being decided, the crews keep off the
         // lot - eating the heap would carry the ground the bed must sit on away under it.
         if (b.refoundPending) continue;

@@ -4545,6 +4545,8 @@
     const api = { cities, barriers, drop, adoptSettlements, step, draw, describe, dbg, regrades: () => regradeCount, requestBridge, bridgesBuilt,
       warzone,             // (the user's 12-13 WARZONES: is this span scarred land - see warzone)
       isMain: (id) => cities.some((c) => c.main && c.main.owner === id),   // (a city's own main building)
+      // (a building of a FALLEN city - the ruins a winner's capital is raised over)
+      ofFallen: (id) => cities.some((c) => c.fallen && ((c.main && c.main.owner === id) || [...c.rings.left, ...c.rings.right].some((l) => l && l.owner === id))),
       _adapt: adaptNeighbours,     // (test hook: the N57 neighbour re-seat, called by the harness)
       _levelUp: levelUp, mountainRange,   // (N104: a level-up by hand for the suites; the massif a barrier is part of)
       upgrade, topLevel,   // N116: a level bought by the city's side
