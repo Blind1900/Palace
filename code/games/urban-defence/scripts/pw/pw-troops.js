@@ -269,20 +269,26 @@
     const zones = world.fallZones;
     if (!zones || !zones.length || t === held || t.climbing || t.drilling) { t.dodging = false; return; }
     const now = world.tick || 0;
-    for (const z of zones) {
-      // (a zone inside a building - a room on fire behind the street - is its men's only)
-      if (z.inside && t.inside !== z.inside) continue;
-      if (z.until < now || t.y < z.y0 || t.y > z.y1) continue;
-      // (in it: out past its nearer end - lying, up on its feet first; getting down, up again. A zone
-      // only to keep out of - a tree's: its tank waits for the men in it to walk on out - is not fled
-      // through: fleeing to its nearer end, men ran on under the falling tree, seed 3 at ?scale=2)
-      if (t.x >= z.x0 && t.x <= z.x1) {
-        if (z.keepOut) continue;
-        if (t.prone && !(t.proneT > 0)) getUp(world, t, 'stand');
-        else if (t.proneT > 0 && t.proneTo === 'prone') t.proneTo = 'stand';
-        else if (!t.prone) t.crouch = false;
-        t.walk = t.x - z.x0 < z.x1 - t.x ? -1 : 1; t.dodging = true; return;
+    const live = (z) => !(z.inside && t.inside !== z.inside) && z.until >= now && t.y >= z.y0 && t.y <= z.y1;
+    // (in one: out past the nearer end of all the zones round him together - lying, up on his feet first;
+    // getting down, up again. Asked of every zone before any 'not back in': in one zone and just out of
+    // another beside it, he stood still inside the first for good - s11 round 2 at 2b65e41, 46 men. A
+    // zone only to keep out of - a tree's: its tank waits for the men in it to walk on out - is not fled
+    // through: fleeing to its nearer end, men ran on under the falling tree, seed 3 at ?scale=2)
+    let x0 = Infinity, x1 = -Infinity;
+    for (const z of zones) if (live(z) && !z.keepOut && t.x >= z.x0 && t.x <= z.x1) { x0 = Math.min(x0, z.x0); x1 = Math.max(x1, z.x1); }
+    if (x0 <= x1) {
+      for (let grew = true; grew;) {
+        grew = false;
+        for (const z of zones) if (live(z) && !z.keepOut && z.x1 >= x0 && z.x0 <= x1 && (z.x0 < x0 || z.x1 > x1)) { x0 = Math.min(x0, z.x0); x1 = Math.max(x1, z.x1); grew = true; }
       }
+      if (t.prone && !(t.proneT > 0)) getUp(world, t, 'stand');
+      else if (t.proneT > 0 && t.proneTo === 'prone') t.proneTo = 'stand';
+      else if (!t.prone) t.crouch = false;
+      t.walk = t.x - x0 < x1 - t.x ? -1 : 1; t.dodging = true; return;
+    }
+    for (const z of zones) {
+      if (!live(z)) continue;
       // (just out of it: not back in)
       if ((t.walk > 0 && t.x < z.x0 && t.x >= z.x0 - FALL_PAD) || (t.walk < 0 && t.x > z.x1 && t.x <= z.x1 + FALL_PAD)) { t.walk = 0; t.dodging = true; return; }
     }

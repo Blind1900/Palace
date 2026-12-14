@@ -736,8 +736,13 @@
     if (!dir || !t.side || !world.buildings || !PW.troops || !PW.troops.warn) return false;
     const { mat, width: W, height: H } = world, seen = new Set();
     let hold = false;
+    // (only as far as it can get: stopped short of it - a face it cannot climb, an overhang - it brings
+    // down nothing past its stop, and says nothing of it. Stopped 'no room' 18 columns short of three
+    // buildings, thirteen of a base's tanks said them coming down every tick, and its men inside their
+    // zones stood there for good - s11 round 2 at 2b65e41)
+    const reach = t.blocked ? Math.max(0, t.room) + 1 : Infinity;
     // (as far ahead as a tree it holds for: room to brake before its nose is in it)
-    for (let u = dir * bxi(56); Math.abs(u) <= bxi(56) + HOLD_AHEAD; u += dir) for (let v = -t.art.height; v <= bci(6); v += bci(2)) {
+    for (let u = dir * bxi(56); Math.abs(u) <= bxi(56) + HOLD_AHEAD && Math.abs(u) - bxi(56) <= reach; u += dir) for (let v = -t.art.height; v <= bci(6); v += bci(2)) {
       const [wx, wy] = toWorld(t, u, v), x = Math.floor(wx), y = Math.floor(wy);
       if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) continue;
       const m = mat[y * W + x];
