@@ -689,7 +689,7 @@
         // (a building still going up for the first time is no ruin to expose - its cores are
         // already home in fresh beds; the flag drops once it first stands all but whole)
         // (N122: a paced seed building is a site till its kind's time is up - pw-repair lets it go)
-        if (b.underConstruction && (b.health || 0) >= 0.9
+        if (b.underConstruction && (b.health || 0) >= 0.9 && !b.accrete
           && !(b.paceSecs && b.buildFree && ((world.tick || 0) - (b.paceAt || 0)) / 60 * (world.buildSpeed || 1) < b.paceSecs)) b.underConstruction = false;
         if (b.ruined && !b.coresOpen && !b.underConstruction) expose(b);
         // N18O support checks. A settled unit whose vault floor is gone from under it is given
@@ -1046,6 +1046,9 @@
   // of the building (re-seat and re-found move it).
   const BREACH = 0.24;
   function vaultCells(b, core) {
+    // (a core kept across a level-up grown in place - stage 3 - has its vault's blueprint frozen from
+    // the canvas it was laid with: its world cells, in triples)
+    if (core.vaultPrint) return core.vaultPrint.length / 3;
     const key = `${b.ox},${b.oy},${b.canvas && b.canvas.width}`;
     if (core.vaultKey === key) return core.vaultN;
     const v = core.vault, c = b.canvas, M = PW.M, ID_MASK = PW.ID_MASK;
@@ -1066,6 +1069,15 @@
     if (!total) return 0;
     const v = core.vault, c = b.canvas, M = PW.M, ID_MASK = PW.ID_MASK;
     let have = 0;
+    if (core.vaultPrint) {
+      const p = core.vaultPrint;
+      for (let k = 0; k < p.length; k += 3) {
+        const x = p[k], y = p[k + 1], m = p[k + 2], wm = PW.get(world, x, y) & ID_MASK;
+        const standing = wm === m || (wm === M.PIPE && PW.laneAt && PW.laneAt(world, x, y));
+        if (PW.getOwner(world, x, y) === b.id && standing) have += 1;
+      }
+      return 1 - have / total;
+    }
     for (let y = v.lid; y <= v.bottom; y += 1) for (let x = v.x0; x <= v.x1; x += 1) {
       const lx = x - b.ox, ly = y - b.oy;
       if (lx < 0 || ly < 0 || lx >= c.width || ly >= c.height) continue;

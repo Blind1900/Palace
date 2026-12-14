@@ -562,6 +562,8 @@
     }
     const BUILD_MAX = 11;   // N139: seconds (at the build speed) any building takes at the most
     function paceOf(b) { return cellsOf(b) / b.paceSecs; }
+    const frozenVault = (b, x, y) => (b.cores || []).some((k) => k.vaultPrint && k.vault && x >= k.vault.x0 && x <= k.vault.x1
+      && y >= (k.vault.lid ?? k.vault.top) && y <= k.vault.bottom);
     function scan(b, job) {
       const c = b.canvas, W = c.width;
       for (let n = 0; n < SCAN_COLS && job.scanCol < W; n += 1, job.scanCol += 1) {
@@ -571,6 +573,9 @@
           const wanted = c.mat[i] & ID_MASK;
           const x = b.ox + lx, y = b.oy + ly;
           if (inUnit(b, x, y)) continue;
+          // (a core kept across a level-up grown in place keeps its own vault - frozen from the canvas
+          // it was laid with, pw-cores' vaultPrint: the new canvas's cells over its box are not built)
+          if (b.accrete !== undefined && frozenVault(b, x, y)) continue;
           if (wanted && c.role[i] !== ROLES.CORE && c.role[i] !== ROLES.GRATE) {
             const now = PW.get(G(b), x, y) & ID_MASK;
             if ((now !== wanted || PW.getOwner(G(b), x, y) !== b.id) && !job.seen.has(i)) {
@@ -738,6 +743,10 @@
         // as the building's own cells, 29 of them were lost for good - hearts are not rebuilt.)
         if (now === M.CORE) return 'skip';
         const openish = now === M.AIR || now === M.WATER || PW.mat.phase[now] === PW.PHASE.GAS;
+        // (STAGE 3, a building growing into its next canvas: only a cell PS's wouldHold says would
+        // stand is laid - the rest wait their support. One ask a placed cell, no notify on the way:
+        // the hold set made once follows the grown cells - PS's review)
+        if (b.accrete && openish && !force && PW.stability && PW.stability.wouldHold && !PW.stability.wouldHold(world, cell.x, cell.y, b.id)) return 'skip';
         if (!openish && !LOOSE[now] && PW.getOwner(G(b), cell.x, cell.y) !== b.id) {
           // A risen core standing in the cell moves on later: the work waits its turn again.
           if (now === M.CORE || now === M.STEEL) return 'skip';
@@ -839,6 +848,35 @@
     // over a seam of air a few rows deep has its own footing carried down to the ground - the building's
     // own cells, in its own grid; the land is not touched. Uncoated by the town's skin, the loose stuff
     // a ruin settled on can run out from under one column - pw-heap-rebuild s3/s11, 12-14)
+    // (STAGE 3's close: a building grown into its next canvas gives up what its old body had that the
+    // new one does not want - its old roof where the new canvas has a room, a column past a narrower
+    // body - taken out as material, as a heap is (counted to the job's heap credit). Never a core,
+    // never a vault's cell, never anyone else's)
+    function clearAccreted(b, job) {
+      const p = b.accrete;
+      b.accrete = null;
+      if (!p || !b.canvas) return 0;
+      const g = G(b), c = b.canvas;
+      const vault = (x, y) => (b.cores || []).some((k) => k.vault && x >= k.vault.x0 && x <= k.vault.x1 && y >= Math.min(k.vault.top, k.vault.lid ?? k.vault.top) && y <= k.vault.bottom);
+      let n = 0;
+      for (let y = p.y0; y <= p.y1; y += 1) for (let x = p.x0; x <= p.x1; x += 1) {
+        if (PW.getOwner(g, x, y) !== b.id) continue;
+        const id = PW.get(g, x, y) & ID_MASK;
+        if (id === M.CORE || vault(x, y)) continue;
+        const lx = x - b.ox, ly = y - b.oy, inC = lx >= 0 && ly >= 0 && lx < c.width && ly < c.height, i = ly * c.width + lx;
+        if (inC && c.mat[i]) continue;
+        if (inC && c.back[i] && id === M.AIR) continue;
+        if (id !== M.AIR) { PW.set(g, x, y, M.AIR, { quiet: true }); n += 1; }
+        if (!(inC && c.back[i])) { PW.setLayer(g, 'back', x, y, 0); PW.setOwner(g, x, y, 0); }
+        PW.setLayer(g, 'paint', x, y, 0);
+      }
+      if (n) {
+        job.heapCredit = (job.heapCredit || 0) + n * 0.5;
+        stats.accreteCleared = (stats.accreteCleared || 0) + n;
+        if (world.structure && world.structure.notify) world.structure.notify(b.id);
+      }
+      return n;
+    }
     function bedFooting(b) {
       if (!b || !b.body || b.ground === undefined) return 0;
       const g = G(b);
@@ -946,6 +984,7 @@
               if (!clearGates(b)) job.gateLookAt = (world.tick || 0) + 60;
             } else {
               if (b.mound && homeOf(b) <= b.ground + Li(3)) b.mound = null;
+              if (b.accrete) clearAccreted(b, job);
               bedFooting(b);
               const stock = world.stock && world.stock[b.side];
               if (stock && job.heapCredit) { stock.hm += job.heapCredit * HM_PER_DEBRIS; stats.hmFromDebris += job.heapCredit * HM_PER_DEBRIS; }

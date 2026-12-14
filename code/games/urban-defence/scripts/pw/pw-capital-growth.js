@@ -2566,10 +2566,71 @@
       lot.widenWhy = `extended L${nL} R${nR}`;
       return inPlaceTarget(city, lot, change);
     }
+    // THE GROWTH ENGINE, stage 3 (the user's 12-14: a building never erases itself to build its upgraded
+    // version - board/STAGE3-PLAN-wgm-12-14.md, PS's review): behind PW.GROW_ACCRETE the record keeps its
+    // id, its plate and its cores, and takes the next canvas where it stands; the repair crews grow the
+    // difference in the F2 order (each cell asked of PS's wouldHold), and what the old body had that the
+    // new one does not want is taken out as material once the work is done (pw-repair's job end). A
+    // SITE while it grows (PS's review: measured against the bigger blueprint it would read ruined at
+    // the first look).
+    const RETARGET_KEYS = ['canvas', 'ox', 'oy', 'ground', 'body', 'floors', 'stairs', 'doors', 'slots', 'panels', 'devices', 'windows',
+      'storage', 'hatches', 'spine', 'strikeBand', 'gates', 'hangar', 'pad', 'runway', 'shaft', 'pit', 'floating'];
+    function accreteInPlace(city, lot, t) {
+      const rec = world.buildings[lot.owner - 1];
+      if (!rec || !rec.canvas || rec.ruined || rec.dismantled || rec.takenUp || !world.repair || !t.host) return false;
+      const c = t.next;
+      const worldX = Math.round(lot.x - c.body.left - bodyWidth(c) / 2);
+      const plate = PW.plates.levelUnder(t.host, worldX + c.body.left, worldX + c.body.right);
+      if (!plate) return false;
+      const oy = PW.plates.deckRow(plate) - c.ground;
+      const prev = { x0: Math.min(rec.ox, worldX), x1: Math.max(rec.ox + rec.canvas.width, worldX + c.width) - 1,
+        y0: Math.min(rec.oy, oy), y1: Math.max(rec.oy + rec.canvas.height, oy + c.height) - 1 };
+      // (the cores stay where they are, their vaults with them - PS's review: each vault's blueprint is
+      // frozen from the OLD canvas, in world cells, so the breach rule and the crews read the vault
+      // it is, not whatever the new canvas draws over its box)
+      for (const core of rec.cores || []) {
+        const v = core.vault;
+        if (!v || core.vaultPrint) continue;
+        const cells = [];
+        const oc = rec.canvas;
+        for (let y = v.lid ?? v.top; y <= v.bottom; y += 1) for (let x = v.x0; x <= v.x1; x += 1) {
+          const lx = x - rec.ox, ly = y - rec.oy;
+          if (lx < 0 || ly < 0 || lx >= oc.width || ly >= oc.height) continue;
+          const m = oc.mat[ly * oc.width + lx] & 63;
+          if (m && m !== M.CORE) cells.push(x, y, m);
+        }
+        core.vaultPrint = cells;
+      }
+      const fresh = PW.buildingRecord(world, { canvas: c, x: worldX, y: oy }, {});
+      for (const k of RETARGET_KEYS) rec[k] = fresh[k];
+      rec.level = t.after.level;
+      // (pw-structure's caches, PS's list; the vents and the pace follow the canvas)
+      rec.blueprint = undefined; rec.bpJob = undefined; rec.basePrint = undefined; rec.area = null;
+      rec.vents = null; rec.paceCells = 0;
+      // (a site while it grows: never ruined for standing short of the bigger blueprint)
+      rec.site = true; rec.underConstruction = true; rec.asBuilt = null; rec.grownFrame = undefined; rec.mostSupport = null;
+      rec.buildFree = true; rec.growing = true; rec.grewAt = world.tick || 0;
+      rec.accrete = prev;
+      // (as seat() does: the building's own cells are no gallery - the seal stays on the plate's air)
+      for (let y = 0; y < c.height; y += 1) for (let x = 0; x < c.width; x += 1) {
+        const wx = worldX + x, wy = oy + y, i = y * c.width + x;
+        if (wx < 0 || wy < 0 || wx >= world.width || wy >= world.height || !(c.mat[i] || c.back[i])) continue;
+        if (PW.getFlags(world, wx, wy) & FLAG.HOLLOW) PW.setFlag(world, wx, wy, FLAG.HOLLOW, false);
+      }
+      Object.assign(lot, t.after);
+      lot.canvas = c;
+      lot.plate = t.host.id;
+      lot.placed = { ...lot.placed, x0: worldX, y0: oy, x1: worldX + c.width - 1, y1: oy + c.height - 1 };
+      world.repair.jobs.delete(rec.id);
+      world.repair.notify(rec.id);
+      city.accreted = (city.accreted || 0) + 1;
+      return true;
+    }
     function regrowInPlace(city, lot, change, opts = {}) {
       let t = inPlaceTarget(city, lot, change);
       if (!t && PW.GROWTH) t = widenTarget(city, lot, change);
       if (!t) return opts.widen && !PW.GROWTH ? regrowWider(city, lot, change) : false;
+      if (PW.GROW_ACCRETE && accreteInPlace(city, lot, t)) return true;
       const was = {};
       for (const k of LOT_KEYS) was[k] = lot[k];
       eraseLot(lot, { keepGround: true });
