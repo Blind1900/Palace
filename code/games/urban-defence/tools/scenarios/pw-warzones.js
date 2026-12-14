@@ -59,7 +59,8 @@ if (X > 0) {
   }
   info(`rubble heap weathered into the land after ${weathered < 0 ? '>20 min' : (weathered / 60).toFixed(1) + ' min'}`);
   check(weathered > 0, `the rubble heap weathers into the land within 20 game minutes (${weathered < 0 ? 'not yet' : (weathered / 60).toFixed(1) + ' min'})`);
+  // (only the warzone verdict: in twenty minutes a town may have grown over the spot and claimed it)
   const after = CG.canDrop(X, 'capital', 'modern', 'left');
-  check(after.ok, `the healed land takes a capital seed again (${after.note || 'ok'})`);
+  check(!after.war, `the healed land is no warzone any more (${after.ok ? 'a capital seed takes' : after.note})`);
 }
 return { checks };
