@@ -1260,12 +1260,24 @@
       const seen = (x) => !PW.vision || PW.vision.sees(world, side, x);
       const targets = [];
       for (const u of unitsOf(match, foe)) if (seen(u.x)) targets.push({ x: u.x, y: u.y, unit: u });
+      // (an advancing army takes the FOE's buildings for targets, not a neutral town's: PS's fronts, 12-14 -
+      // on all three seeds both armies parked from minute 5 at the neutral towns between their bases and
+      // the middle, shooting neutral buildings their rifles barely scratch while the town mended them,
+      // and no unit ever crossed the middle. They pass through a neutral town now; what of it fights
+      // back - its guns, its units - pw-ai's fight() still takes on. PS's recommendation, taken under the
+      // standing orders; PW.ADVANCE_NEUTRAL restores the old way)
+      // (and a building target the army has stood at a minute without taking any health off is let be
+      // for three: a target that never falls held the whole front - match.staleTargets)
+      const stale = match.staleTargets || (match.staleTargets = new Map());
       for (const b of world.buildings || []) {
         const o = ownerOf(b);
-        if (!standing(b) || (o !== foe && o !== 'neutral')) continue;
+        if (!standing(b) || (o !== foe && !(o === 'neutral' && PW.ADVANCE_NEUTRAL))) continue;
+        const s = stale.get(b.id);
+        if (s && match.clock < (s.skip || 0)) continue;
         const bx = (b.body.left + b.body.right) / 2;
         if (seen(bx)) targets.push({ x: bx, y: b.ground, building: b });
       }
+      const chosen = new Set();
       const front = frontOf(match, foe);
       for (const u of units) {
         let best = null;
@@ -1298,6 +1310,7 @@
         g.stalls = stalled ? (g.stalls || 0) + 1 : 0;
         g.lastX = u.x;
         const leg = LEG / (1 + Math.min(3, g.stalls));
+        if (best && best.t.building) chosen.add(best.t.building);
         let x = best ? best.t.x - dir * (best.t.building ? Li(160) : Li(90))
           : (front - u.x) * dir > leg + Li(300) ? u.x + dir * leg : front - dir * Li(300);
         // (THE CROSSING: a trooper whose way lies over the central massif walks the miners'
@@ -1346,8 +1359,18 @@
           : best ? { type: 'attack', x: Math.round(x), y: best.t.y - Li(30) } : { type: 'move', x: Math.round(x) });
         g.order = { type: 'auto' };
       }
+      // (the stale-target clock: from when the army first makes for a building; reset whenever it takes
+      // health off it; a minute with none and it is let be for three)
+      for (const b of chosen) {
+        let s = stale.get(b.id);
+        const h = b.health ?? 1;
+        if (!s || s.since === null) { stale.set(b.id, s = { since: match.clock, h, skip: s ? s.skip : 0 }); continue; }
+        if (h < s.h - 0.02) { s.h = h; s.since = match.clock; continue; }
+        if (match.clock - s.since > STALE_AFTER) { s.skip = match.clock + STALE_SKIP; s.since = null; s.h = h; }
+      }
     }
   }
+  const STALE_AFTER = 60, STALE_SKIP = 180;   // (seconds: a building target with no health off it, and how long it is let be)
 
   // ---- Cover (the user's rule): a side's own buildings never stop its rounds - so an enemy's
   // building gives a unit no cover from that enemy - while a friendly building in the way takes the
