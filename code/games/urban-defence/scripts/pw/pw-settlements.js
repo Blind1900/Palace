@@ -297,15 +297,25 @@
   // and skins its top two rows in the style's own concrete tones. Ground only: never a road's
   // paving, never water, a tunnel, anyone's cells or the supply line's bed; the shape of the
   // land is untouched (the user's rule) - only its coat changes.
+  // (one coat, of the land's own solid ground: groundTop reads through concrete, so a column already
+  // skinned read its ground two rows down and the next repave coated those too - and over a heap on a
+  // plate's deck it coated the heap, then the heap under that, till a lump of concrete stood ten rows
+  // over the deck (s7's right base, PS's round 2, 12-14; a column of it up a 25-row face on s3). Heaps,
+  // sand and debris keep their own stuff; a column with its skin on is let be.)
+  const SKINNABLE = new Uint8Array(64);
+  for (const id of [M.GRASS, M.TOPSOIL, M.SOIL, M.CLAY, M.GRAVEL, M.STONE]) SKINNABLE[id] = 1;
   function urbanSkin(world, x0, x1, styleAt) {
     if (!PW.BACK_GRID) return;
     for (let x = Math.max(2, x0); x <= Math.min(world.width - 3, x1); x += 1) {
       const gt = world.groundTop[x];
       if (gt === undefined || gt >= world.height - 3) continue;
+      let skinned = false;
+      for (let y = gt - 1; y >= Math.max(2, gt - 3) && !skinned; y -= 1) if ((PW.get(world, x, y) & 63) === M.CONCRETE && !PW.getOwner(world, x, y)) skinned = true;
+      if (skinned) continue;
       for (let r = 0; r < 2; r += 1) {
         const y = gt + r;
         const id = PW.get(world, x, y) & 63;
-        if (!PW.mat.ground[id] || id === M.WATER || id === M.ASPHALT || id === M.ROADBED || id === M.CONCRETE) continue;
+        if (!SKINNABLE[id]) continue;
         if (PW.getOwner(world, x, y) || (PW.getFlags(world, x, y) & (FLAG.ROAD | FLAG.TUNNEL | FLAG.HOLLOW))) continue;
         const P = PAVING[styleAt(x)] || PAVING.modern;
         const px = x * SCALE_K;
