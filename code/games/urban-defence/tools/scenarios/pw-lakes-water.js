@@ -88,7 +88,9 @@ if (lake) {
     // from the lake on purpose; what they drank meanwhile is counted back)
     const drunk = () => (world.roots && world.roots.stats ? world.roots.stats.drunk || 0 : 0), drunk0 = drunk();
     while (city.level < 5) eng._levelUp(city);
-    for (let s = 0; s < 300 && !(world.bridgeWorks || []).some((br) => br.x0 < lake.x && br.x1 > lake.x); s += 1) secs(1);
+    // (600 s, was 300 - the growth engine, 12-13: a level no longer re-seats the rings outward, so
+    // the town reaches its lake by spreading alone, a little later; the contract is the bridge)
+    for (let s = 0; s < 600 && !(world.bridgeWorks || []).some((br) => br.x0 < lake.x && br.x1 > lake.x); s += 1) secs(1);
     const br = (world.bridgeWorks || []).find((q) => q.x0 < lake.x && q.x1 > lake.x);
     check(!!br && br.cores.length === 2, `a town reaching the lake starts a bridge with a mini core on each bank (${br ? `${br.x0}..${br.x1}` : 'none'})`);
     if (br) {

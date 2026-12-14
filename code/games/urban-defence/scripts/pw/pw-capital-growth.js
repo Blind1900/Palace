@@ -70,6 +70,12 @@
     // (a neutral town in a match has no side to pay its way - N130: it grows on the match's own
     // clock, free; outside a match the world's own stock keeps it, as ever)
     const purseOf = (city) => (city && city.faction && !(city.faction === 'neutral' && city.neutralGrows) && world.stock && world.stock[city.faction]) || null;
+    // (can it pay - without paying: the growth engine judges a level's fit only for a town that could
+    // buy it, a canvas being dear to build)
+    function canPay(city, kind) {
+      const purse = purseOf(city);
+      return !purse || (purse.hm || 0) >= (COST_HM[kind] || 0) + RESERVE_HM;
+    }
     function pay(city, kind) {
       const purse = purseOf(city);
       if (!purse) return true;
@@ -2315,6 +2321,7 @@
           // (in place on its own plate - judged before it is paid for; a lot whose next level will
           // not lie on its plate is done growing at this level)
           if (lot.inPlaceMax === lot.level) continue;
+          if (!manual && !canPay(city, 'level')) continue;
           const up = (l) => { l.level += 1; };
           if (!inPlaceTarget(city, lot, up)) { lot.inPlaceMax = lot.level; continue; }
           if (!manual && !pay(city, 'level')) continue;
@@ -2323,7 +2330,7 @@
           if ((lot.mil || lot.variant === 'tower') && lot.level % 2 === 0) {
             const lots = city.rings[lot.side];
             const next = [lots[lot.ring - 1], lots[lot.ring + 1]].find((n) => n && n.placed && n.type === 'population' && !n.mil && !stillBuilding(n));
-            if (next && regrowInPlace(city, next, (l) => { l.mil = true; })) note(city, 'the armour spreads to the next tower');
+            if (next && regrowInPlace(city, next, (l) => { l.mil = true; }, { widen: true })) note(city, 'the armour spreads to the next tower');
           }
           return true;
         }
@@ -2405,9 +2412,9 @@
       if (!PW.plates.levelUnder(host, worldX + next.body.left, worldX + next.body.right)) return null;
       return { next, after, host };
     }
-    function regrowInPlace(city, lot, change) {
+    function regrowInPlace(city, lot, change, opts = {}) {
       const t = inPlaceTarget(city, lot, change);
-      if (!t) return false;
+      if (!t) return opts.widen ? regrowWider(city, lot, change) : false;
       const was = {};
       for (const k of LOT_KEYS) was[k] = lot[k];
       eraseLot(lot, { keepGround: true });
@@ -2416,6 +2423,33 @@
       if (placeLot(city, lot, lot.x, { onPlate: t.host })) return true;
       Object.assign(lot, was);
       if (!placeLot(city, lot, lot.x, { onPlate: t.host })) note(city, 'a building could not be set back on its plate');
+      return false;
+    }
+    // (a WING - a tower militarised, its second wing - is an add-on at the tower's side: it never lies
+    // on the tower's own plate. Its lot alone re-lays its plate wider round the same centre, and only
+    // where the wider works overlap no other lot's: nothing round it moves (pw-mil-join, s7, 12-13).
+    // Rare, the side's own act - not the churn the engine removes.)
+    function regrowWider(city, lot, change) {
+      if (!lot.placed) return false;
+      const was = {};
+      for (const k of LOT_KEYS) was[k] = lot[k];
+      change(lot);
+      lot.canvas = null;
+      const next = canvasFor(city, lot);
+      const after = {};
+      for (const k of LOT_KEYS) after[k] = lot[k];
+      Object.assign(lot, was);
+      const half = bodyWidth(next) / 2 + Li(30);
+      const a = lot.x - half, b = lot.x + half;
+      const others = [];
+      for (const c of cities) for (const l of [c.main, ...c.rings.left, ...c.rings.right]) if (l && l !== lot && l.placed) others.push(l);
+      if (others.some((l) => l.placed.worksR >= a && l.placed.worksL <= b)) return false;
+      eraseLot(lot);
+      Object.assign(lot, after);
+      lot.canvas = next;
+      if (placeLot(city, lot, lot.x)) return true;
+      Object.assign(lot, was);
+      if (!placeLot(city, lot, lot.x)) note(city, 'a building could not be set back');
       return false;
     }
     function regrowMain(city, level, variant) {
@@ -2443,6 +2477,11 @@
           city.capEdge = { left: city.main.placed.worksL - Li(2), right: city.main.placed.worksR + Li(2) };
         }
         city.level += 1;
+        // (a level lets a side stopped by water, upkeep or a mountain try again, as before - held
+        // blocked for good, s3's town never reached its lake to bridge it: pw-lakes-water, 12-13)
+        for (const side of ['left', 'right']) {
+          if (city.blocked[side] && city.blocked[side] !== 'merged' && city.blocked[side] !== 'edge') city.blocked[side] = null;
+        }
         paveSegment(city, city.edge.left, city.edge.right);
         note(city, `level ${city.level}`);
         return true;
@@ -2594,7 +2633,7 @@
         if (!pay(city, 'mil')) return { ok: false, note: 'the war chest is short' };   // N4
         if (PW.GROWTH) {
           clearWeld(l, 'weldL'); clearWeld(l, 'weldR');
-          if (!regrowInPlace(city, l, (q) => { q.milBoth = true; })) return { ok: false, note: 'the works would not fit' };
+          if (!regrowInPlace(city, l, (q) => { q.milBoth = true; }, { widen: true })) return { ok: false, note: 'the works would not fit' };
           note(city, 'the second wing goes up: add-ons both sides');
           return { ok: true, city };
         }
@@ -2626,7 +2665,7 @@
       if (nearBlast(best.placed.worksL, best.placed.worksR)) return { ok: false, note: 'under fire - wait for the dust' };
       if (!pay(city, 'mil')) return { ok: false, note: 'the war chest is short' };   // N4
       if (PW.GROWTH) {
-        if (!regrowInPlace(city, best, (q) => { q.mil = true; })) return { ok: false, note: 'the works would not fit' };
+        if (!regrowInPlace(city, best, (q) => { q.mil = true; }, { widen: true })) return { ok: false, note: 'the works would not fit' };
         layWingRunway(city, best);
         note(city, 'a tower is militarised: armour over its bones');
         return { ok: true, city };
