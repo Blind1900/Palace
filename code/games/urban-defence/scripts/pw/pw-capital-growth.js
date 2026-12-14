@@ -1320,11 +1320,11 @@
       if (!b || b.kind !== 'water') return { ok: false, note: 'no water there' };
       const have = bridgeAt(b);
       if (have) return { ok: true, bridge: have, note: have.built ? 'a bridge stands there' : 'a bridge is going up there' };
-      // (an army's ask reaches twice a town's own: s7's left base stood just past BRIDGE_NEAR from the
-      // lake at its door and every ask was refused - PS's round 2, 12-14. Any city of the side counts,
-      // its military bases among them; the one asked stands as the bridge's town while it is raised)
-      const near = cities.filter((c) => c.faction === side && !c.fallen && c.edge
-        && Math.min(Math.abs(c.edge.left - b.x1), Math.abs(c.edge.right - b.x0), Math.abs(c.x - (b.x0 + b.x1) / 2)) <= BRIDGE_NEAR * 2);
+      // (an army's ask is the ARMY's, standing at the water: any living city of the side pays for it, the
+      // nearest, its military bases among them, and stands as the bridge's town while it is raised (br.by).
+      // Twice a town's reach was still short - s7's left base stood 730 from the lake its army met,
+      // PS's round 2 at 7298123)
+      const near = cities.filter((c) => c.faction === side && !c.fallen && c.edge);
       const city = near.sort((p, q) => Math.abs(p.x - x) - Math.abs(q.x - x))[0];
       if (!city) return { ok: false, note: 'no town of yours near enough to raise it' };
       if (!pay(city, 'lot')) return { ok: false, note: 'the war chest is short' };
