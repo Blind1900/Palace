@@ -22,16 +22,23 @@ const lostOf = ({ b, core }) => Math.round(PW.cores.vaultLoss(PW.gridOf ? PW.gri
 const sealed = [];
 for (const b of world.buildings || []) {
   if (!b || !b.cores || !b.body || b.ruined || b.underConstruction) continue;
-  const clear = (core) => [-1, 0, 1].every((d) => { const x = Math.floor(core.x + 0.5 + d * sc(4)); for (let y = core.vault.lid - sci(10); y < core.vault.lid; y += 1) if (!PW.mat.open[PW.get(world, x, y) & PW.ID_MASK]) return false; return true; });
+  // (THREE LAYERS: the vault lies in the building's grid, sunk under its floor, the street's plate in
+  // front of it - the rounds down into it are a man's inside it, flying on its cells (PW.shots' inside),
+  // so the room over the grating is looked for there)
+  const G = PW.gridOf ? PW.gridOf(world, b) : world;
+  const clear = (core) => [-1, 0, 1].every((d) => { const x = Math.floor(core.x + 0.5 + d * sc(4)); for (let y = core.vault.lid - sci(10); y < core.vault.lid; y += 1) if (!PW.mat.open[PW.get(G, x, y) & PW.ID_MASK]) return false; return true; });
   for (const core of b.cores) if (core.vault && !core.orb && !core.breach && !core.lost && !core.dead && !core.standing && clear(core) && lostOf({ b, core }) === 0) sealed.push({ b, core });
 }
 if (sealed.length < 6) { check(false, `six sealed cores, whole, with room over their gratings (${sealed.length})`); return { checks }; }
 const tick = (n) => { for (let t = 0; t < n; t += 1) pwApp.stepWorld(1); };
-const down = (x, y) => { const s = S.fire(world, { kind: 'bullet', x, y, dx: 0, dy: 1 }); for (let t = 0; t < 120 && !s.done; t += 1) pwApp.stepWorld(1); return s; };
+// (fired inside the building - its id: with the layers on, the round flies on its grid's cells, the
+// street's plate over the vault no part of its way - see PW.shots' insideHit; fired in the street it
+// met the plate's deck and stopped there, and no round ever reached a vault: 'Infinity rounds')
+const down = (b, x, y) => { const s = S.fire(world, { kind: 'bullet', x, y, dx: 0, dy: 1, inside: PW.BACK_GRID ? b.id : 0 }); for (let t = 0; t < 120 && !s.done; t += 1) pwApp.stepWorld(1); return s; };
 // (rounds down into it till it opens - the breach looked for every 30 ticks - at most `most`)
-const roundsToOpen = ({ core }, most) => {
+const roundsToOpen = ({ b, core }, most) => {
   let n = 0;
-  for (; n < most && !core.breach; n += 1) { down(core.x + 0.5 + (n % 2 ? 1 : -1) * sc(4), core.vault.lid - sci(10)); tick(31); }
+  for (; n < most && !core.breach; n += 1) { down(b, core.x + 0.5 + (n % 2 ? 1 : -1) * sc(4), core.vault.lid - sci(10)); tick(31); }
   return core.breach ? n : Infinity;
 };
 // 1.
