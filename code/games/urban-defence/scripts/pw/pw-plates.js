@@ -909,6 +909,58 @@
     if (PW.workGate && !PW.workGate(world, { x0, y0: yTop, x1, y1: yBot }).open) return false;
     return takeUp(world, record).ok;
   }
+  // THE GROWTH ENGINE (the user's 12-14 correction): a building may still grow wider, a little, and
+  // its plate grows with it - new deck added OUTWARD past the head wall, the old cells never lifted,
+  // cut or re-laid, no ground under them dug. Each new column is solid foundation from the deck's top
+  // down to the land, laid into open air only; the deck's span, works, body and natural line grow
+  // with it, so a take-up still restores the land, and the new edge is re-banked (regrade). Refused,
+  // nothing laid, where a new column meets water, a road, a tunnel, a carve, anyone's works, a cliff
+  // or land standing over the deck (a hill is never cut). opts.dry: only asks. Returns the columns
+  // added (0: refused).
+  function extend(world, record, dir, n, opts = {}) {
+    if (!record || !record.plates || !record.plates.length || record.takenUp || record.dismantled || !(n > 0)) return 0;
+    const end = dir < 0 ? record.plates[0] : record.plates[record.plates.length - 1];
+    const top = end.level - P.DECK_T + 1;
+    const from = dir < 0 ? end.x0 - P.EDGE_T - 1 : end.x1 + P.EDGE_T + 1;
+    const BLOCK = PW.FLAG.ROAD | PW.FLAG.TUNNEL | PW.FLAG.CARVED | PW.FLAG.HOLLOW | PW.FLAG.BRIDGE;
+    const cols = [];
+    for (let k = 0; k < n; k += 1) {
+      const x = from + dir * k;
+      if (x < 3 || x > world.width - 4) return 0;
+      if (!opts.dry) PW.refreshGroundTop(world, x);
+      const g = world.groundTop[x];
+      if (g < top || g - top > P.DEEP_MAX) return 0;
+      const under = PW.getOwner(world, x, g);
+      if (under && under < 60000 && under !== record.id) return 0;
+      for (let y = top; y < g; y += 1) {
+        if ((PW.get(world, x, y) & 63) !== M.AIR || PW.getOwner(world, x, y) || (PW.getFlags(world, x, y) & BLOCK)) return 0;
+      }
+      cols.push([x, g]);
+    }
+    if (opts.dry) return n;
+    const Q = { quiet: true };
+    for (const [x, g] of cols) {
+      for (let y = top; y < g; y += 1) {
+        const r = y - top;
+        const paint = r === 0 ? (((x & 7) === 0) ? SEAM : (((x >> 2) + y) % 2 ? TREAD : TREAD_DARK)) : r < P.DECK_T ? tone(TREAD_DARK, 0.8 - 0.06 * r) : [118, 116, 110];
+        PW.set(world, x, y, M.FOUNDATION, Q);
+        PW.setLayer(world, 'paint', x, y, PW.abgr(paint[0], paint[1], paint[2]));
+        PW.setOwner(world, x, y, record.id);
+      }
+      PW.refreshGroundTop(world, x);
+    }
+    const nat = cols.map(([, g]) => g);
+    if (dir < 0) { end.x0 -= n; record.naturalX -= n; record.natural = nat.reverse().concat(record.natural || []); }
+    else { end.x1 += n; record.natural = (record.natural || []).concat(nat); }
+    const first = record.plates[0], last = record.plates[record.plates.length - 1];
+    record.works = [first.x0 - P.EDGE_T, last.x1 + P.EDGE_T];
+    if (record.body) { record.body.left = record.works[0]; record.body.right = record.works[1]; }
+    record.area = null;
+    record.extended = (record.extended || 0) + n;
+    regrade(world, record);
+    liftMen(world, Math.min(from, from + dir * n), Math.max(from, from + dir * n));
+    return n;
+  }
   function takeUp(world, record) {
     if (!record || !record.plate) return { ok: false, why: 'not a plate' };
     const standing = (world.buildings || []).some((b) => b && b.onPlate === record.id && !b.dismantled && !b.takenUp);
@@ -972,5 +1024,5 @@
     return { ok: true, why: null };
   }
 
-  PW.plates = { P, plan, planAround, groupsOf, compoundCanvas, build, seat, reseal, takeUp, deckRow, levelUnder, bridgeTo, regrade, housekeep, bridgeSlots };
+  PW.plates = { P, plan, planAround, groupsOf, compoundCanvas, build, seat, reseal, takeUp, extend, deckRow, levelUnder, bridgeTo, regrade, housekeep, bridgeSlots };
 })();

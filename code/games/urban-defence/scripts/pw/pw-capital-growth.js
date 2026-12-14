@@ -257,6 +257,9 @@
       const facing = toFoe ? (city.faction === 'left' ? 1 : -1) : lot.side === 'left' ? 1 : -1;
       const opts = { style: city.style, level, variant: lot.variant, seed: lot.seedN, facing };
       if (lot.type === 'population' && lot.ring >= 0) opts.storeys = skylineStoreys(level);
+      // (THE GROWTH ENGINE, the user's 12-14: buildings still grow wider, but less than before - half
+      // of each level's widening - and their plates are extended for it: see widenTarget)
+      if (PW.GROWTH && (lot.type === 'population' || lot.type === 'farm')) opts.widen = GROW_WIDEN;
       // N33: the capital's seat houses the MAIN core - the heart of the side's core tree.
       if (city.kind === 'capital' && lot.ring === -1 && lot.type === 'population') opts.mainCore = true;
       if (lot.type === 'military') {
@@ -279,6 +282,7 @@
       return PW.scaleCanvas ? PW.scaleCanvas(cv) : cv;
     }
     const bodyWidth = (canvas) => canvas.body.right - canvas.body.left + 1;
+    const GROW_WIDEN = 0.5;
 
     const apronSig = (p) => {
       let sig = 0;
@@ -2432,9 +2436,46 @@
       if (!PW.plates.levelUnder(host, worldX + next.body.left, worldX + next.body.right)) return null;
       return { next, after, host };
     }
+    // (the user's 12-14 correction: a building may still grow WIDER - by half of each level's widening,
+    // canvasFor's GROW_WIDEN - and its plate grows with it: new deck added outward past the plate's
+    // OUTER head walls (PW.plates.extend), the old cells never lifted or re-laid, nothing under them
+    // dug. Only where every new column lies clear of all other lots' works, by a berth; asked dry on
+    // both sides first, so a plate never grows for a building that then will not fit.)
+    function widenTarget(city, lot, change) {
+      if (!lot || !lot.placed || !PW.plates || !PW.plates.extend) return null;
+      const host = hostPlate(lot);
+      if (!host || !host.plates || !host.plates.length) return null;
+      const was = {};
+      for (const k of LOT_KEYS) was[k] = lot[k];
+      change(lot);
+      lot.canvas = null;
+      const next = canvasFor(city, lot);
+      Object.assign(lot, was);
+      const worldX = Math.round(lot.x - next.body.left - bodyWidth(next) / 2);
+      const bx0 = worldX + next.body.left, bx1 = worldX + next.body.right;
+      const first = host.plates[0], last = host.plates[host.plates.length - 1], E = PW.plates.P.EDGE_T;
+      const needL = Math.max(0, first.x0 - bx0), needR = Math.max(0, bx1 - last.x1);
+      if (!needL && !needR) return null;
+      if ((needL && bx1 > first.x1) || (needR && bx0 < last.x0)) return null;   // (off an OUTER deck only)
+      const pad = Li(4), nL = needL ? needL + pad : 0, nR = needR ? needR + pad : 0;
+      const berth = Li(8);
+      const spans = [];
+      if (nL) spans.push([first.x0 - E - nL - berth, first.x0 - E - 1]);
+      if (nR) spans.push([last.x1 + E + 1, last.x1 + E + nR + berth]);
+      for (const c of cities) for (const l of [c.main, ...c.rings.left, ...c.rings.right]) {
+        if (!l || l === lot || !l.placed) continue;
+        if (spans.some(([a, b]) => l.placed.worksR >= a && l.placed.worksL <= b)) return null;
+      }
+      if (nL && !PW.plates.extend(world, host, -1, nL, { dry: true })) return null;
+      if (nR && !PW.plates.extend(world, host, 1, nR, { dry: true })) return null;
+      if (nL && !PW.plates.extend(world, host, -1, nL)) return null;
+      if (nR && !PW.plates.extend(world, host, 1, nR)) return null;
+      return inPlaceTarget(city, lot, change);
+    }
     function regrowInPlace(city, lot, change, opts = {}) {
-      const t = inPlaceTarget(city, lot, change);
-      if (!t) return opts.widen ? regrowWider(city, lot, change) : false;
+      let t = inPlaceTarget(city, lot, change);
+      if (!t && PW.GROWTH) t = widenTarget(city, lot, change);
+      if (!t) return opts.widen && !PW.GROWTH ? regrowWider(city, lot, change) : false;
       const was = {};
       for (const k of LOT_KEYS) was[k] = lot[k];
       eraseLot(lot, { keepGround: true });

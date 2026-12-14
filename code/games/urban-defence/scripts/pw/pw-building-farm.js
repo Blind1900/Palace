@@ -33,7 +33,8 @@
     const facing = options.facing || 1, seed = options.seed || 1;
     const P = STYLES[style];
     const storeys = level >= 3 ? 3 : 2, wing = level >= 5;
-    const w = 150, wingW = wing ? 72 : 0, roofH = 40, margin = 20;
+    // (options.widen: the share of the loading wing's width drawn - see populationTower's)
+    const w = 150, wingW = wing ? Math.round(72 * (options.widen ?? 1)) : 0, roofH = 40, margin = 20;
     const ground = storeys * S.FLOOR + roofH + 30;
     const width = margin * 2 + w + wingW;
     const c = K.createCanvas(width, ground + K.VAULT_DEPTH + 5, ground);
