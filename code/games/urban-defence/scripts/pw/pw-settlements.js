@@ -72,7 +72,15 @@
         if (side < 0) from = x; else to = x;
       }
     }
-    for (const [x, goal] of goals) shapeColumn(world, x, goal, x >= x0 && x <= x1);
+    // (a plate's own ramp is engineered ground too, its soil no one's: a later pad's batter cut it
+    // away - seed 7's farmhouse pad took plate #1's west ramp, its deck left an 11-row face over
+    // the field and 32 men stood at it, 12-15. The ramp's columns are left as laid.)
+    const rampCols = new Set();
+    for (const b of world.buildings || []) {
+      if (!b || !b.plate || !b.fills || b.takenUp) continue;
+      for (let i = 0; i < b.fills.length; i += 2) if (goals.has(b.fills[i])) rampCols.add(b.fills[i]);
+    }
+    for (const [x, goal] of goals) if (!rampCols.has(x)) shapeColumn(world, x, goal, x >= x0 && x <= x1);
     // Plants and rocks that lost the ground under them (a hilltop cut away) fall, as after a blast.
     const box = { x0: from, y0: padY - Li(1200), x1: to, y1: padY + Li(300) };
     if (PW.flora) PW.flora.afterBlast(world, null, box);
