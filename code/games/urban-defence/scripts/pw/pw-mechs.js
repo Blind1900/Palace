@@ -129,7 +129,9 @@
   // cell/s k times the speed: times k)
   const FALL_SAFE = sc(330);    // cells/s it lands at unhurt
   const FALL_HURT = 0.25 * K;   // of its armour lost for each cell/s over that
-  const ARMOUR = 100;
+  // (the user's, 12-13: a mech fifteen times as hard to bring down - 1500 of armour, 100 before. What
+  // strikes it takes off what it did; its shares of it - tattered wings, smoke - are of the whole)
+  const ARMOUR = 1500;
   const SIGHT = sc(1500);       // cells off it sees a round coming
   const DODGE_LOOK = 0.7;       // s ahead it reads a round's way
   const DODGE_COOL = 3;         // s between its dodges
@@ -270,7 +272,7 @@
     const x = spec.x, y = spec.y ?? groundUnder(world, Math.round(x), 0);
     const crouch = CLIP.idle[0];
     const m = { kind: 'mech', x, y, vx: 0, vy: 0, accY: 0, facing: spec.facing || 1, side: spec.side || null, style: STYLES[spec.style] ? spec.style : 'modern',
-      hp: ARMOUR, dead: false, onGround: true, walk: 0, travel: 0, charge: 0, landT: 0, boosting: false, fuel: FUEL, dodgeT: 0, jetT: 0,
+      hp: ARMOUR, hpMax: ARMOUR, dead: false, onGround: true, walk: 0, travel: 0, charge: 0, landT: 0, boosting: false, fuel: FUEL, dodgeT: 0, jetT: 0,
       mag: MAG, ammo: MAG * 3, reload: 0, burst: 0, burstT: 0, missiles: MISSILES, aim: null, hurtBy: '', smoke: 0, P: null, seed: ++seq,
       // (its drawing: going from frame a to frame b, t of the way; its body this high over its soles)
       an: { a: crouch, b: crouch, t: 0, mode: 'idle' }, lift: mc(FR[crouch].lift) };

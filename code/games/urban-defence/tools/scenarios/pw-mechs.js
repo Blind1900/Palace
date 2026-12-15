@@ -547,7 +547,7 @@ if (PW.units && PW.units.order && PW.units.step && X.steer) {
     run(0.2);
     const solid = () => { let n = 0; for (let y = g - sci(80); y <= g + sci(20); y += 1) for (let x = x0 + sci(170); x <= x0 + sci(330); x += 1) if (!PW.mat.open[PW.get(world, x, y) & PW.ID_MASK]) n += 1; return n; };
     const s0 = solid(), frags0 = world.fragments ? world.fragments.list.length : 0, w0 = (world.wrecks || []).length;
-    X.hurt(world, m, 500, 'test');
+    X.hurt(world, m, X.ARMOUR * 5, 'test');
     const frags = world.fragments ? world.fragments.list.length - frags0 : 0, wrecks = (world.wrecks || []).length - w0;
     for (let k = 0; k < 60; k += 1) pwApp.stepWorld(1);
     await view('mech-wreck', x0 + sc(250), g - sc(40), 4);
