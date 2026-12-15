@@ -853,9 +853,10 @@
     for (let d = HALF; d <= PIT_REACH; d += 1) {
       const x = cx + dir * d;
       if (!blocks(world, x, t.y) && !blocks(world, x, t.y - 1)) continue;
+      // (its top, and the row he would stand in on it - one over: his rise, as the scramble reckons it)
       let top = t.y;
       while (top > t.y - SCRAMBLE_UP - 2 && blocks(world, x, top - 1)) top -= 1;
-      return t.y - top > SCRAMBLE_UP ? d : 0;
+      return t.y - (top - 1) > SCRAMBLE_UP ? d : 0;
     }
     return 0;
   }
