@@ -968,6 +968,26 @@
         layCell(line, xc + 8, vy, [205, 209, 213]);
         layCell(line, xc + 7, vy + 1, [205, 209, 213]);
         layCell(line, xc + 7, vy, STEEL);
+        // (WIDTH BY FLOW, a TEE-NODE's riser - PS's 2d, the contract of 12-15: its one small core sits in
+        // the T-piece's own hardware band, beside the valve where a plain tee has its handwheel, laid as the
+        // line's work ({ lay: true }: the bore bits stay right) - so every re-lay of the riser, a heal, a
+        // merge, lays it again)
+        const nodeRec = anchor.kind === 'tee' && anchor.building ? (world.buildings || [])[anchor.building - 1] : null;
+        if (nodeRec && nodeRec.junction) {
+          const r0 = Math.max(1, Li(4)), cx0 = xc + HALF + 2 + r0;
+          for (let dy = -r0; dy <= r0; dy += 1) for (let dx = -r0; dx <= r0; dx += 1) {
+            if (dx * dx + dy * dy > r0 * r0 + 0.5) continue;
+            const x = cx0 + dx, y = vy + dy;
+            if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) continue;
+            const o = PW.getOwner(world, x, y);
+            if (o && o !== line.owner) continue;
+            const hot = dx === 0 && dy === 0;
+            PW.set(world, x, y, M.CORE, { quiet: true, lay: true });
+            PW.setOwner(world, x, y, line.owner);
+            PW.setLayer(world, 'paint', x, y, rgb(hot ? [255, 244, 214] : [236, 168, 64]));
+          }
+          nodeRec.cores = [{ x: cx0, y: vy, standing: true, kind: 'sub', tier: 'sub', group: 1, half: r0, streak: 0 }];
+        }
       }
       // The user's slope rule (2026-12-07): a riser crossing a DIP in the ground is BERMED -
       // soil shoulders rise against the casing to the slope's own line between its two sides,
@@ -2365,6 +2385,37 @@
       if (r.mouth === undefined) return null;
       return { cell: r.mouth + W, riser: r, line, mouth: r.mouth };
     }
+    // A TEE-NODE (WIDTH BY FLOW, PS's 2d; the contract agreed 12-15): when an ore body has no sprouting node
+    // in its sense but its side's trunk is in reach, PS's nearestNode asks for one here. It is a routing node
+    // and nothing more - a junction record with ONE small core (group 1) in its tee's hardware band, laid as
+    // the line's own work in the T-piece's footprint, its root port the cell under the tee's mouth, where
+    // the tendril starts. No share group, no intake (PS (a)); no city's, so the win never counts it, no
+    // advance or siege target (pw-game, PS (c)). Asked again near a node it has: that node. null: no line
+    // near, or no room under a tee there (teeRoom).
+    const NODE_NEAR = Li(60), NODE_DROP = Li(24);
+    function teeNode(side, x) {
+      const line = lineNear(side, x);
+      if (!line) return null;
+      for (const b of world.buildings || []) {
+        if (b && b.junction && !b.ruined && b.side === side && b.onLine === line.owner && Math.abs(b.nodeX - x) <= NODE_NEAR) return b;
+      }
+      const id = world.buildings.length + 1;
+      const rec = { id, type: 'junction', junction: true, side, faction: side, level: 1, cores: [], canvas: null, plate: false, onLine: line.owner, nodeX: x, health: 1 };
+      world.buildings[id - 1] = rec;
+      const t = tee(side, x, 'hm', id, NODE_DROP);
+      if (!t || !rec.cores.length) {
+        // (no tee there: the record taken back, its id left as no building - as an erased lot's is)
+        world.buildings[id - 1] = undefined;
+        if (world.buildings.length === id) world.buildings.length = id - 1;
+        return null;
+      }
+      const r = t.riser, mx = t.mouth % W, my = (t.mouth / W) | 0;
+      rec.rootPort = { x: mx, y: my };
+      rec.ground = line.ys[Math.max(0, Math.min(line.ys.length - 1, r.x - line.x0))];
+      rec.body = { left: r.x - 8, right: r.x + 8, top: Math.min(r.tTop, r.y0), bottom: r.y1 + 1 };
+      stats.teeNodes = (stats.teeNodes || 0) + 1;
+      return rec;
+    }
     // (room under a tee for its tendril to grow: no other line or run in the ground under its mouth, and no
     // building in the first rows - s7's neutral towns sit over the left and right trunks: their tees' tendrils,
     // boxed between their own trunk and the other side's, grew a few hundred cells into dead ends and never
@@ -3471,7 +3522,7 @@
       }
     }
 
-    const api = { build, step, draw, attach, attachWell, carry, receive, connectCore, releaseBuilding, releaseSeedCore, notifyDamage, heal, openEnds, unite, lines, stats, tapWhy, retap: (id) => clearTap(id), flowing, lineFor, lineNear, contour, relayAlong, BORE, BED, LANES, TAPS, portOf, portsOf, tee };
+    const api = { build, step, draw, attach, attachWell, carry, receive, connectCore, releaseBuilding, releaseSeedCore, notifyDamage, heal, openEnds, unite, lines, stats, tapWhy, retap: (id) => clearTap(id), flowing, lineFor, lineNear, contour, relayAlong, BORE, BED, LANES, TAPS, portOf, portsOf, tee, teeNode };
     return api;
   }
 

@@ -1277,7 +1277,7 @@
       const stale = match.staleTargets || (match.staleTargets = new Map());
       for (const b of world.buildings || []) {
         const o = ownerOf(b);
-        if (!standing(b) || (o !== foe && !(o === 'neutral' && PW.ADVANCE_NEUTRAL))) continue;
+        if (b.junction || !standing(b) || (o !== foe && !(o === 'neutral' && PW.ADVANCE_NEUTRAL))) continue;   // (a tee-node is no target: WIDTH BY FLOW, PS (c))
         const s = stale.get(b.id);
         if (s && match.clock < (s.skip || 0)) continue;
         const bx = (b.body.left + b.body.right) / 2;
