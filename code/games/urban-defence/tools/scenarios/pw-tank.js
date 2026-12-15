@@ -297,9 +297,11 @@ else {
     const steepAt = c0 + sci(250), STEEP = T.MAX_SLOPE + 10;
     for (let d = 0; d <= sci(60); d += 1) fill(steepAt + d, cg - Math.min(sci(160), Math.round(d * Math.tan(STEEP * deg))), steepAt + d, cg - 1, M.STONE);
     const a = T.create(world, { style: 'asian', x: c0 + sci(120), y: cg, facing: 1 });
-    // (a roof 26 cells over the ground: a tunnel's height for troopers, not for a tank)
+    // (a roof 26 cells over the ground: a tunnel's height for troopers, not for a tank - the rock over
+    // it thicker than a tank climbs, a roof: a slab of it no thicker, its top in a tank's climb, is a
+    // hump it rides over - see 11)
     const roofAt = c0 + sci(520);
-    fill(roofAt, cg - bci(30), roofAt + sci(80), cg - bci(26), M.STONE);
+    fill(roofAt, cg - bci(26) - T.STEP - sci(4), roofAt + sci(80), cg - bci(26), M.STONE);
     const b = T.create(world, { style: 'gothic', x: c0 + sci(380), y: cg, facing: 1 });
     // (a drop deeper than it drives off: 40 cells when its DROP was 35, ten more than its DROP since -
     // the user's, 2026-12-07)
@@ -540,12 +542,17 @@ else {
     run(friend, 9);
     const through = friend.x > hx + sci(120) && !friend.falling, n1 = owned();
     world.tanks.length = 0;
-    // (a pier fallen - its cells rubble, no longer the building's: even its own side stops at it)
+    // (a pier fallen - its cells rubble, no longer the building's: even its own side meets it, never
+    // through it. A STEP over the floor and three cells wide, it is a hump narrower than the hull no
+    // higher than its ledge - the user's, 12-14: it rides up over it, its tracks on its top; it stopped
+    // at it before)
     for (let x = hx + sci(38); x <= hx + sci(40); x += 1) for (let y = g - clear; y <= g - 1; y += 1) PW.setOwner(world, x, y, 0);
     const again = T.create(world, { style: 'modern', side: 'left', x: x0 + sci(120), y: g, facing: 1 });
     T.drive(again, 1);
-    run(again, 9);
+    let rose = 0;
+    run(again, 9, () => { if (Math.abs(again.x - (hx + sci(39))) < bx(60)) rose = Math.max(rose, g - again.y); });
     const short = (hx + sci(38)) - (again.x + noseOf(again)), at = again.stopAt ? again.stopAt[0] - hx : null;
+    const met = again.v === 0 && short >= 0 && short < sc(12) ? 'stopped at it' : rose >= clear / 2 && again.x > hx + sci(60) ? 'over it' : '';
     world.tanks.length = 0;
     for (let x = hx + sci(38); x <= hx + sci(40); x += 1) for (let y = g - clear; y <= g - 1; y += 1) PW.setOwner(world, x, y, rec.id);
     const n2 = owned();
@@ -558,10 +565,11 @@ else {
     const crushed = n2 - owned();
     // (THE LAYERS' CONTRACT, 12-12 - the flag-off RAM RETIRES with the user's rule: EVERY
     // hull passes EVERY built thing, its own side's and the enemy's, touching none of it;
-    // nothing is crushed, the buildings stand; a pier fallen to RUBBLE still stops even a
-    // tank. Logged as a retired contract with the flip.)
-    check(through && n1 === n0 && again.v === 0 && short >= 0 && short < sc(12) && crushed === 0 && foe.x > hx + sci(60) && n2 === owned(),
-      `every hull passes the hall untouched - its own side's (${through ? `out the far side, ${(friend.x - hx).toFixed(0)} past its middle` : `stopped at ${(friend.x - hx).toFixed(0)}: ${friend.blocked}`}; ${n0 - n1} cells of it gone) and the enemy's (${crushed} cells crushed, out at ${(foe.x - hx).toFixed(0)} past its middle - the flag-off ram is retired, 12-12); a pier fallen to rubble stops even it (${again.blocked || 'not stopped'}, ${short.toFixed(0)} cells off)`);
+    // nothing is crushed, the buildings stand; a pier fallen to RUBBLE is met even by its own
+    // side's tank, never passed through - since 12-14 ridden over as a hump, see above. Logged as
+    // a retired contract with the flip.)
+    check(through && n1 === n0 && met === (PW.TANK_HUMPS !== false ? 'over it' : 'stopped at it') && crushed === 0 && foe.x > hx + sci(60) && n2 === owned(),
+      `every hull passes the hall untouched - its own side's (${through ? `out the far side, ${(friend.x - hx).toFixed(0)} past its middle` : `stopped at ${(friend.x - hx).toFixed(0)}: ${friend.blocked}`}; ${n0 - n1} cells of it gone) and the enemy's (${crushed} cells crushed, out at ${(foe.x - hx).toFixed(0)} past its middle - the flag-off ram is retired, 12-12); a pier fallen to rubble even it meets, never passing through it: ${met === 'over it' ? `it rides up over it, a hump (rising ${rose.toFixed(0)} rows on it)` : met === 'stopped at it' ? `stopped at it ('${again.blocked}', ${short.toFixed(0)} cells off)` : `NEITHER: ${again.blocked || 'not stopped'}, ${short.toFixed(0)} cells off, rising ${rose.toFixed(0)}`}`);
     world.tanks.length = 0;
     world.onDamage = damage0;
     for (let x = hx - sci(60); x <= hx + sci(60); x += 1) for (let y = g - roof; y <= g - 1; y += 1) PW.setOwner(world, x, y, 0);
@@ -572,7 +580,8 @@ else {
 // 5b. Loose debris it drives over is flattened under its tracks: a heap of rubble 20 cells high in
 // its way is pressed into a hard layer of rubble PACK as deep, and it drives on - none of the heap
 // lost: what is not packed under it is thrown out behind it, loose (it had kept a third: in a match
-// about two cells of every five the tanks pressed were gone, WGM's trace of s3's right town).
+// about two cells of every five the tanks pressed were gone, WGM's trace of s3's right town). (Its
+// tracks alone: the blade off - see 9)
 {
   const D = site(500);
   if (!D) check(false, 'a stretch of the wilds for the heap');
@@ -582,6 +591,8 @@ else {
     for (let x = hx - sci(40); x <= hx + sci(40); x += 1) for (let y = g - sci(20) + Math.round(Math.abs(x - hx) / 2); y < g; y += 1) { PW.set(world, x, y, M.DEBRIS, { quiet: true }); heap += 1; }
     const t = T.create(world, { style: 'asian', x: x0 + sci(110), y: g, facing: 1 });
     T.drive(t, 1);
+    const plow0 = PW.TANK_PLOW;
+    PW.TANK_PLOW = false;
     run(t, 8);
     const past = t.x - hx, spilled = t.spilled || 0;
     let rubble = 0, top = g;
@@ -601,9 +612,9 @@ else {
     check(past > sci(120) && rubble > heap * T.PACK * 0.5 && Math.abs(kept - heap) <= 2 && landed >= spilled * 0.8 && g - top <= Math.ceil(sci(20) * T.PACK) + sci(2) && t.flattened > 300 / (K * K),
       `loose debris it drives over is flattened: a heap 20 cells high in its way pressed into a layer of rubble ${g - top} cells thick (${rubble} cells of it), and it drives on (${past.toFixed(0)} past it); none of it lost - the ${heap} cells of the heap are ${kept.toFixed(1)} loose again (${rubble} packed ${T.PACK} to one, ${spilled} thrown out behind it, loose, ${landed} cells of debris lying behind it 4 s on; ${t.flattened} cells pressed)`);
     world.tanks.length = 0;
+    PW.TANK_PLOW = plow0;
   }
 }
-
 // 5c. Road tunnels and their barricades (N104, the user's: a mountain road tunnel takes vehicles, a
 // miners' tunnel only men; the boring side's units pass its barricades, an enemy's must run them
 // over or blow them apart). A tank drives into a road tunnel and through it, and stops at the mouth
@@ -1084,6 +1095,167 @@ else {
     check(spilled >= 1 && onTop.w - before.w <= sci(10) && lone > 50 / (K * K),
       `wrecks never stack: a tank destroyed on another's wreck ${H0} rows high left ${onTop.w - before.w} cells of wreck on it (it crumpled off: ${spilled} spilled, ${onTop.d - before.d} cells of debris lying over the old one's height); one destroyed on bare ground lies as a wreck (${lone} cells)`);
     world.tanks.length = 0;
+  }
+}
+// 9. Its blade (the user's, 12-14: tanks push forward and flatten the debris in front of them): the
+// same heap in its way, the blade on - its nose pushes the heap on ahead and spreads it, going at half
+// its pace as it pushes, and it drives on past where the heap stood; there it leaves a layer no more than
+// a few cells deep; none of the heap lost - what it pushed lies loose ahead of it, the rest packed or
+// thrown out behind (every cell of debris and rubble on the course counted, the world stepped on 4 s
+// after it stops); and only loose stuff moved - the stone of the course is as it was.
+{
+  const D = site(800);
+  if (!D) check(false, 'a stretch of the wilds for the heap to push');
+  else {
+    const { x0, g } = D, hx = x0 + sci(260), x1 = x0 + sci(800);
+    let heap = 0;
+    for (let x = hx - sci(40); x <= hx + sci(40); x += 1) for (let y = g - sci(20) + Math.round(Math.abs(x - hx) / 2); y < g; y += 1) { PW.set(world, x, y, M.DEBRIS, { quiet: true }); heap += 1; }
+    const count = () => { let d = 0, r = 0, s = 0; for (let x = x0; x <= x1; x += 1) for (let y = g - sci(80); y < g + sci(6); y += 1) { const id = PW.get(world, x, y) & 63; if (id === M.DEBRIS) d += 1; else if (id === M.RUBBLE) r += 1; else if (id === M.STONE && y >= g) s += 1; } return { d, r, s }; };
+    const c0 = count();
+    if (PW.tanks) await view('tank-plow-before', hx, g - sci(30), 6);
+    const t = T.create(world, { style: 'asian', x: x0 + sci(110), y: g, facing: 1 });
+    T.drive(t, 1);
+    let pushing = 0, slowest = Infinity, top = 0, shotMid = false;
+    for (let k = 0; k < 20 * 60; k += 1) {
+      run(t, DT);
+      if (t.plowLoad > 0 && t.x < hx + sci(40)) { pushing += 1; slowest = Math.min(slowest, Math.abs(t.v)); }
+      if (t.x > hx + sci(40) + sci(140)) T.drive(t, 0);
+      // (and a picture of it pushing: its middle at the heap's foot)
+      if (!shotMid && t.x >= hx - sci(40)) { shotMid = true; await view('tank-plow-pushing', hx, g - sci(30), 6); }
+    }
+    const past = t.x - (hx + sci(40));
+    // (where the heap stood: how deep what is left there lies)
+    for (let x = hx - sci(40); x <= hx + sci(40); x += 1) for (let y = g - sci(30); y < g; y += 1) { const id = PW.get(world, x, y) & 63; if (id === M.DEBRIS || id === M.RUBBLE) { top = Math.max(top, g - y); break; } }
+    // (all of it: what lies on the course - pushed on, packed - and what its tracks threw out behind it,
+    // in the air yet: only the tanks were stepped. Then the world stepped on, that it lands - more may
+    // come down on the course from elsewhere then, as in 5b - and lies loose behind it)
+    const c1 = count(), all0 = c0.d + c0.r, all1 = c1.d + c1.r + (t.spilled || 0);
+    pwApp.stepWorld(60 * 4);
+    await view('tank-plow-after', hx + sci(120), g - sci(30), 6);
+    check(past > sci(100) && pushing > 0 && slowest < T.VMAX * 0.8 && top <= sci(6) && Math.abs(all1 - all0) <= Math.max(2, all0 * 0.01) && c1.s === c0.s && (t.plowed || 0) > 100 / (K * K),
+      `its blade pushes the heap on and spreads it: a heap 20 cells high (${heap} cells) - ${t.plowed || 0} cells pushed on ahead, at ${Number.isFinite(slowest) ? (slowest / T.VMAX * 100).toFixed(0) : '-'}% of its top speed at the slowest pushing; it drove on ${past.toFixed(0)} past where the heap stood, leaving a layer ${top} cells deep there; none of it lost: ${all0} cells of debris and rubble on the course before, ${all1} after (${c1.d} loose, ${c1.r} packed, ${t.spilled || 0} thrown out behind it); the course's stone ${c1.s === c0.s ? 'untouched' : `CHANGED ${c0.s} -> ${c1.s}`}`);
+    world.tanks.length = 0;
+  }
+}
+
+// 10. Its gunner fires (the user's A, 12-14): kneeling on its turret, a manned tank's gunner fires his
+// machine gun - a rifleman's round, rate and reach - at an enemy soldier in sight and brings him down;
+// never at a man of his own side, an enemy tank, a crouched man who has not fired, nor through a rider
+// on his own back deck (an enemy behind it, past the riders: they come to no harm); flags=TANK_GUNNER:0
+// - PW.TANK_GUNNER false - and he fires none.
+{
+  const D = site(800), U = PW.troops;
+  if (!D || !U || !U.board || !T.gunnerAt) check(false, 'a stretch of the wilds for the gunner, and the gunner in');
+  else {
+    const { x0, g } = D, at = x0 + sci(300), S = T.stats;
+    const fired = () => S.gunnerFired || 0;
+    const tank = () => { const t = T.create(world, { style: 'modern', x: at, y: g, facing: 1, side: 'left' }); t.game = { side: 'left', base: 0, born: 0 }; return t; };
+    const man = (dx, side, spec = {}) => { const m = U.create(world, { x: at + dx + 0.5, y: g - 1, side, facing: dx > 0 ? -1 : 1 }); Object.assign(m, spec); return m; };
+    const trial = (lay, secs = 6) => { world.tanks.length = 0; world.troops = []; const t = tank(), r = lay(t) || {}, f0 = fired(); run(t, secs); r.t = t; r.fired = fired() - f0; return r; };
+    // (an enemy rifleman 250 cells ahead, standing in the open)
+    const foe = trial(() => ({ m: man(sci(250), 'right') }));
+    // (one of his own there; an enemy crouched there who has not fired; an enemy tank there; and the enemy rifleman with the gunner off)
+    const own = trial(() => ({ m: man(sci(250), 'left') }));
+    const hid = trial(() => ({ m: man(sci(250), 'right', { crouch: true }) }));
+    const armour = trial(() => { const e = T.create(world, { style: 'asian', x: at + sci(300), y: g, facing: -1, side: 'right' }); return { e }; });
+    PW.TANK_GUNNER = false;
+    const off = trial(() => ({ m: man(sci(250), 'right') }));
+    PW.TANK_GUNNER = true;
+    // (two riders on its back deck, an enemy 250 cells behind it - past them)
+    const back = trial((t) => { const r1 = man(-sci(10), 'left'), r2 = man(-sci(20), 'left'); const on = U.board(world, r1, t) && U.board(world, r2, t); return { m: man(-sci(250), 'right'), riders: [r1, r2], on }; }, 6);
+    const ridersOk = back.on && back.riders.every((r) => !r.dead && r.hp === 100);
+    check(foe.fired > 0 && (foe.m.dead || foe.m.hp < 100) && own.fired === 0 && own.m.hp === 100 && hid.fired === 0 && armour.fired === 0 && off.fired === 0 && off.m.hp === 100 && ridersOk,
+      `its gunner fires: at an enemy rifleman 250 cells ahead ${foe.fired} rounds in 6 s (he is ${foe.m.dead ? 'dead' : `at ${foe.m.hp.toFixed(0)}`}); at a man of his own side ${own.fired}; at an enemy crouched who has not fired ${hid.fired}; at an enemy tank ${armour.fired}; turned off (TANK_GUNNER false) ${off.fired}; an enemy behind it past two riders on its deck: ${back.fired} rounds, the riders ${ridersOk ? 'unhurt' : `HURT: ${back.riders.map((r) => (r.dead ? 'dead' : r.hp.toFixed(0))).join(', ')} (aboard ${back.on})`}, the enemy ${back.m.dead ? 'dead' : `at ${back.m.hp.toFixed(0)}`}`);
+    // (the picture: the gunner firing at a rifleman ahead)
+    {
+      world.tanks.length = 0; world.troops = [];
+      const t = tank(); man(sci(250), 'right');
+      // (at his first round)
+      const f0 = fired();
+      for (let q = 0; q < 6 * 60 && fired() === f0; q += 1) run(t, DT);
+      await view('tank-gunner', at + sci(125), g - sci(40), 4);
+    }
+    world.tanks.length = 0; world.troops = [];
+  }
+}
+// 11. Humps (the user's, 12-14, from their screenshot): what stands over a pocket in its way lower than
+// its hull, its top no higher than it climbs, it rides over - as round 2's tanks met them, each of
+// which stood a column of them 'no room' for minutes: a crust of a road's bed a row over the ground, a
+// tuft of grass left hanging 5 rows up, a lump of rubble over a hollow, a pipe's casing bared (a ring,
+// hollow), a plate's deck over a cavity blown under it 8 rows high; and a hump narrower than its hull
+// up to its ledge height (the user's limit): a stub of wall a row short of a DROP high, 10 wide. Each on
+// a course of its own, driven at full drive: it goes over every one; and a road's bed hanging over the
+// ground past a dip, too high to ride onto from the dip's floor, too low to pass under, it breaks. With
+// flags=TANK_HUMPS:0 - PW.TANK_HUMPS false - each is a roof over the pocket again, 'no room', the stub
+// a face, 'too steep'.
+// A stub higher than a DROP, and one as high but wider than its hull, stay faces: 'too steep' either way.
+{
+  const V = site(800);
+  if (!V) check(false, 'a stretch of the wilds for the humps');
+  else {
+    const hx = V.x0 + sci(420), g = V.g;
+    const course = (lay) => {
+      fill(V.x0, g - sci(170), V.x0 + sci(800), g - 1, M.AIR);
+      fill(V.x0, g, V.x0 + sci(800), g + sci(60), M.STONE);
+      lay();
+      PW.rebuildGroundTop(world);
+      const t = T.create(world, { style: 'modern', x: V.x0 + sci(120), y: g, facing: 1 });
+      T.drive(t, 1);
+      let k = 0, still = 0, lastX = t.x, why = '';
+      for (; k < 60 * 20 && t.x < V.x0 + sci(700) && still < 120; k += 1) {
+        T.step(world, DT);
+        if (t.blocked) why = t.blocked;
+        still = Math.abs(t.x - lastX) < sc(0.05) ? still + 1 : 0;
+        lastX = t.x;
+      }
+      const r = { over: t.x >= V.x0 + sci(700), why: t.blocked || why, at: Math.round(t.x - hx), secs: k * DT };
+      world.tanks.length = 0;
+      return r;
+    };
+    // (rows over the ground in whole cells at any scale: a pocket of `gap` rows under `thick` rows of it)
+    const R = M.RUBBLE, ROAD = M.ROADBED ?? M.ASPHALT, slab = (x0, x1, gap, thick, m) => fill(x0, g - gap - thick, x1, g - gap - 1, m);
+    const cases = {
+      // (its crust two rows thick, a row of pocket under it)
+      'a road bed\'s crust a row over the ground': () => slab(hx - sci(30), hx + sci(30), 1, Math.max(2, bci(6)), ROAD),
+      'a tuft of grass 5 rows up': () => slab(hx, hx + 1, Math.max(4, bci(14)), 1, M.GRASS),
+      // (a slab of rubble on a stub of it, the hollow under it open towards the tank)
+      'a lump of rubble over a hollow': () => { slab(hx - sci(24), hx + sci(24), Math.max(3, bci(10)), Math.max(1, bci(4)), R); slab(hx + sci(20), hx + sci(24), 0, Math.max(3, bci(10)), R); },
+      // (a pipe's casing - top and bottom, its far end shut - its open end towards the tank)
+      'a pipe\'s casing bared': () => { slab(hx - sci(20), hx + sci(20), 0, Math.max(5, bci(16)), M.STONE); slab(hx - sci(20), hx + sci(18), 1, Math.max(3, bci(10)), M.AIR); },
+      // (a deck over a cavity 8 rows high, the ground on at its height past it - thicker than a crust
+      // it breaks, as a plate's deck is: see pw-tank's breaks)
+      'a plate\'s deck over a cavity': () => { slab(hx - sci(60), hx + sci(60), Math.max(8, bci(26)), bci(8) + 1, M.CONCRETE); slab(hx + sci(60) + 1, hx + sci(120), 0, Math.max(8, bci(26)) + bci(8) + 1, M.STONE); },
+      'a stub of wall a row short of a DROP high, 10 wide': () => slab(hx, hx + sci(20), 0, T.DROP - 1, M.STONE),
+      // (a road's bed hanging 9 rows over the ground past a dip 12 deep - from the dip's floor its top
+      // higher than it climbs, under it too little room: its hull breaks it)
+      'a road\'s bed hanging over the ground past a dip': () => { fill(hx - sci(60), g, hx - 1, g + 11, M.AIR); slab(hx - sci(10), hx + sci(60), 9, 2, ROAD); },
+    };
+    // (what each is with the humps off: a roof - or a face)
+    const offWhy = (n) => (n.startsWith('a stub') ? 'too steep' : 'no room');
+    const faces = {
+      'a stub higher than a DROP': () => slab(hx, hx + sci(20), 0, T.DROP + 3, M.STONE),
+      'a stub a DROP high, wider than its hull': () => slab(hx, hx + sci(120), 0, T.DROP - 1, M.STONE),
+    };
+    const on = {}, off = {};
+    for (const [name, lay] of Object.entries(cases)) on[name] = course(lay);
+    const h0 = PW.TANK_HUMPS;
+    PW.TANK_HUMPS = false;
+    for (const [name, lay] of Object.entries(cases)) off[name] = course(lay);
+    PW.TANK_HUMPS = h0;
+    const walls = {};
+    for (const [name, lay] of Object.entries(faces)) walls[name] = course(lay);
+    const say = (r) => (r.over ? `over in ${r.secs.toFixed(1)} s` : `stopped '${r.why}' ${r.at} from it`);
+    check(Object.values(on).every((r) => r.over) && Object.entries(off).every(([n, r]) => !r.over && r.why === offWhy(n)) && Object.values(walls).every((r) => !r.over && r.why === 'too steep'),
+      `humps it rides over: ${Object.keys(cases).map((n) => `${n} - ${say(on[n])} (TANK_HUMPS off: ${say(off[n])})`).join('; ')}; faces it stops at: ${Object.keys(faces).map((n) => `${n} - ${say(walls[n])}`).join('; ')}`);
+    // (pictures: going up over the pipe's casing, and over the stub of wall - pitched on it)
+    for (const [name, shot, at] of [['a pipe\'s casing bared', 'tank-hump-pipe', -sci(10)], ['a stub of wall a row short of a DROP high, 10 wide', 'tank-hump-stub', sci(10)]]) {
+      course(cases[name]);
+      const t = T.create(world, { style: 'modern', x: V.x0 + sci(120), y: g, facing: 1 });
+      T.drive(t, 1);
+      for (let k = 0; k < 60 * 20 && t.x < hx + at; k += 1) T.step(world, DT);
+      await view(shot, hx, g - sci(30), 6);
+      world.tanks.length = 0;
+    }
   }
 }
 pwApp.setPaused(false);

@@ -369,6 +369,21 @@
   }
   // (does cell (x, y) bear tank t, or stand in its way?)
   const solidFor = (world, t, x, y, m) => isSupport(m) && (!t || meets(world, t, x, y, m) === PLAIN);
+  // (a crust of paving or rubble no one owns, HEAP_SLAB thick at most, hanging over open air - a road's
+  // bed left in the air when the ground under it was blown out, the town's concrete skin over a pit:
+  // its hull breaks it, as it does a ruin's - see ram - never a roof it stands under. Under one such, a
+  // road's bed 9 rows over a hollow, five tanks stood 'no room' up to 2.5 minutes, s3 at 12-14. With
+  // the humps - see ahead)
+  const breaks = (world, x, y, m) => {
+    if (PW.TANK_HUMPS === false || !LIES[m & ID_MASK] || PW.getOwner(world, x, y) > 0) return false;
+    const { mat, width: W, height: H } = world;
+    const crust = (yy) => yy > 0 && yy < H && LIES[mat[yy * W + x] & ID_MASK] === 1 && PW.getOwner(world, x, yy) <= 0;
+    let a = y, b = y;
+    while (crust(a - 1) && y - a < HEAP_SLAB) a -= 1;
+    while (crust(b + 1) && b - y < HEAP_SLAB) b += 1;
+    if (b - a + 1 > HEAP_SLAB || b + 1 >= H) return false;
+    return PW.mat.phase[mat[(b + 1) * W + x] & ID_MASK] <= PW.PHASE.GAS && !(PW.getFlags(world, x, b + 1) & PW.FLAG.BRIDGE);
+  };
   // (soft ground - its lips pressed down under the tracks: see surface)
   const SOFT = new Uint8Array(64);
   for (const id of [M.GRASS, M.TOPSOIL, M.SOIL, M.CLAY, M.SAND, M.GRAVEL, M.LOOSE_SOIL, M.LOOSE_STONE]) if (id !== undefined) SOFT[id] = 1;
@@ -409,22 +424,30 @@
     // under a floor, the hull pitched down off a bank onto the floor, its wheel looked for on the
     // hull's line through the floor - is the floor's: the hull could never stand in the floor. Its
     // nose's wheel read on the vault's bottom, the floor over it a roof, and the enemy's hull stood
-    // 'no room' on a capital's floor, ?scale=2 seed 11, pw-vehicle. Ahead of it, the ground under an
-    // overhang it does not fit under is that ground, as ever: 'no room' - see ahead)
+    // 'no room' on a capital's floor, ?scale=2 seed 11, pw-vehicle. Ahead of it the same - a hump, see
+    // ahead: the top of what stands over a pocket there lower than its hull is the ground it drives on,
+    // if it climbs to it; an overhang whose top is higher than it climbs - a tunnel's roof, a cliff's -
+    // stays a roof over the ground under it: 'no room')
+    // (and over that top another such - lumps one on another, a pipe's casing under a slab of a plate's
+    // gravel a row over it: the top of them all, each lower than its hull over the last. Ridden onto the
+    // first only, the next stood a tank 'no room' 3 minutes, s11 at 12-14)
+    // (a crust hanging over open air is no hump to ride onto: its hull breaks it - see breaks)
     const roofed = (y) => {
       if (!under || !t) return y;
       for (let gap = 1; gap < t.art.height; gap += 1) {
         const ry = y - gap - 1;
         if (ry <= y0) return y;
-        if (bears(ry)) { const r = top(ry); return r > y0 ? r : y; }
+        if (bears(ry) && !breaks(world, x, ry, mat[ry * W + x])) { const r = top(ry); return r > y0 ? roofed(r) : y; }
       }
       return y;
     };
     if (bears(f)) return roofed(top(f));
     // (`from` just under what bears it - a wheel hanging on its spring under the lip of a floor it
     // rolls onto, the hull pitched down off a step onto it: that floor, a spring's travel over it at
-    // most - never the ground under the floor, the tank through it)
-    for (let y = f - 1; y >= Math.max(y0, f - SPRING_UP - 1); y -= 1) if (bears(y)) return top(y);
+    // most - never the ground under the floor, the tank through it; and a hump over that floor's top,
+    // as over any ground found - see roofed. Found so, unroofed, a lump of concrete crust over a pocket
+    // a row over a soil bank's lip stood two tanks 'no room', s3 at 12-14)
+    for (let y = f - 1; y >= Math.max(y0, f - SPRING_UP - 1); y -= 1) if (bears(y)) return roofed(top(y));
     for (let y = f + 1; y <= y1; y += 1) if (bears(y)) return roofed(y);
     return -1;
   }
@@ -545,8 +568,51 @@
     }
     return 0;
   }
+  // Humps (the user's, 12-14, from their screenshot: tanks ride over humps): what stands over a pocket
+  // in its way lower than its hull - a lump of rubble or earth over a hollow, a single tuft of grass
+  // left hanging, a road's crust a row over the ground, a pipe's casing bared, a plate's deck over a
+  // cavity blown under it - is a hump to ride over, its top the ground there, if that top is no higher
+  // than it climbs (STEP); it climbs onto it and noses down off it, its hull pitching over it on its
+  // wheels, as its wheels already ride such a top under it (see surface's roofed). Read as a roof over
+  // the pocket, each stood whole columns of tanks at 'no room' for minutes (12-14, 20-minute matches on
+  // seeds 3, 11 and 7: 61 times a tank wanting to go stood 30 s or more, 50 of them 'no room', every
+  // one of those at such a lump 2-10 rows over the ground). An overhang whose top is higher than it
+  // climbs - a tunnel's roof, a cliff's - is a roof as before: 'no room'.
+  // And a hump narrower than its hull - a stub of wall, a heap's steep crown, a crater's lip: ground
+  // rising in its way more steeply than it climbs, higher than a STEP, and back down to a STEP over
+  // where it rose from within its hull's length (HUMP_W), its top no higher than a DROP over that
+  // (the user's limit, 12-14: up to its ledge height) - its hull bridges it, its wheels riding up
+  // over it and down, the hull pitching over it: no stop at its face, nor at its far side's fall.
+  // Wider, or higher, it is a face as before: 'too steep'. flags=TANK_HUMPS:0 - neither: as before.
+  if (PW.TANK_HUMPS === undefined) PW.TANK_HUMPS = true;
+  const HUMP_W = Math.round(2 * NOSE);   // columns its hull spans, nose to tail
+  const HT = new Float64Array(HUMP_W + 2);
+  // (what bears it in column x, from y up as far as `most` - the top of a face higher than surface
+  // looks up)
+  const climbTo = (world, t, x, y, most) => {
+    const { mat, width: W } = world;
+    for (let n = 0; n < most && y > 1 && solidFor(world, t, x, y - 1, mat[(y - 1) * W + x]); n += 1) y -= 1;
+    return y;
+  };
+  // (from column x0 - the foot of a face too steep, its ground `foot` - on `dir`: the columns of a hump
+  // over it, the first one back down; 0 if none. Its columns' tops in HT)
+  function humpOver(world, t, x0, dir, foot) {
+    let y = foot, peak = foot;
+    for (let m = 1; m <= HUMP_W + 1; m += 1) {
+      const x = x0 + dir * m;
+      let h = surface(world, x, y, t, true);
+      if (h < 0) return 0;
+      // (a face higher than surface looks up: its top, a DROP over the foot at most)
+      if (h <= y - STEP) h = climbTo(world, t, x, h, DROP + 2);
+      if (foot - h > DROP) return 0;
+      HT[m] = h; y = h; peak = Math.min(peak, h);
+      if (peak < foot - STEP && h >= foot - STEP) return h - foot <= DROP ? m : 0;
+    }
+    return 0;
+  }
   // (carried: borne along by a current, deep water ahead does not stop it - it is in it)
   function ahead(world, t, dir, carried = false) {
+    const humps = PW.TANK_HUMPS !== false;
     const { mat, width: W } = world;
     const { wheels } = t.art, lead = dir > 0 ? wheels.length - 1 : 0;
     const [lx, ly] = toWorld(t, wheels[lead], t.springs[lead]);
@@ -565,11 +631,11 @@
     }
     const tanMax = Math.tan(MAX_SLOPE * deg), tanDown = Math.tan(MAX_DESCENT * deg);
     HS[0] = prev;
-    let kNow = 0, lipK = -1;
+    let kNow = 0, lipK = -1, humpK = -1, humpJ = 0, humpFoot = 0;
     const stop = (k, why) => { t.room = k - t.art.nose; t.stopAt = [x, HS[kNow], why]; t.looked = kNow; return why; };
     for (let k = 1; k <= LOOK; k += 1) {
       x += dir;
-      let h = surface(world, x, prev, t);
+      let h = surface(world, x, prev, t, humps);
       // (a trench or a crack no wider than TRENCH it rolls over on its lips - its hull bridging it,
       // the road wheels over it finding nothing under them a moment (see settle) - not a drop: a seam
       // between two lots, a slot over a buried line, a fire trench; its columns up to the far lip
@@ -580,6 +646,10 @@
         if (k > lipK) { const m = lip(world, x, dir, prev, t); lipK = m ? k + m - 1 : -1; }
         if (k <= lipK) h = prev;
       }
+      // (over a hump it bridges - see humpOver: its columns lie at its foot's height to the planks and
+      // the drops; the room over it is over its top)
+      let ground = h;
+      if (k <= humpK) { ground = HT[k - humpJ]; h = humpFoot; }
       HS[k] = h; kNow = k;
       // (the top it climbs on to there a building's own - see STEP_BUILT; a foundation plate's is
       // the ground's, see meets)
@@ -600,18 +670,21 @@
           // face's own foot, up none of it: a road under a portal's bank stopped 11 short of it)
           while (j + 1 < k && HS[j + 1] >= HS[j]) j += 1;
           while (j > 0 && (HS[j - 1] > HS[j] || (j > 1 && HS[j - 1] === HS[j] && HS[j - 2] > HS[j - 1]))) j -= 1;
+          // (a hump narrower than its hull from that foot: bridged - see humpOver)
+          const m = humps && k > humpK && !BUILT[k] ? humpOver(world, t, x - dir * (k - j), dir, HS[j]) : 0;
+          if (m && j + m > k) { humpK = j + m - 1; humpJ = j; humpFoot = HS[j]; ground = HT[k - j]; h = humpFoot; HS[k] = h; break; }
           return stop(j, 'too steep');
         }
         least = Math.min(least, rise / s);
       }
       // (room for its height over its tracks: no tunnel, no overhang - its own side's buildings, and
       // what it rams or flattens, aside: see meets)
-      for (let up = 1; up <= t.art.height && h - up >= 0; up += 1) {
-        if (solidFor(world, t, x, h - up, mat[(h - up) * W + x])) { t.stopCell = [x, h - up]; return stop(k, 'no room'); }
-        if (up <= bci(4) && (PW.getFlags(world, x, h - up) & PW.FLAG.TUNNEL) && !PW.roadWay(world, x, h - up)) return stop(k, 'tunnel');
+      for (let up = 1; up <= t.art.height && ground - up >= 0; up += 1) {
+        if (solidFor(world, t, x, ground - up, mat[(ground - up) * W + x]) && !breaks(world, x, ground - up, mat[(ground - up) * W + x])) { t.stopCell = [x, ground - up]; return stop(k, 'no room'); }
+        if (up <= bci(4) && (PW.getFlags(world, x, ground - up) & PW.FLAG.TUNNEL) && !PW.roadWay(world, x, ground - up)) return stop(k, 'tunnel');
       }
       let water = 0;
-      while (water <= DEEP && h - water - 1 >= 0 && (mat[(h - water - 1) * W + x] & ID_MASK) === M.WATER) water += 1;
+      while (water <= DEEP && ground - water - 1 >= 0 && (mat[(ground - water - 1) * W + x] & ID_MASK) === M.WATER) water += 1;
       if (water > DEEP && !carried) return stop(k, 'deep water');
       prev = h;
     }
@@ -632,9 +705,9 @@
       lines.push(`wheel ${i} at (${x}, ${wy.toFixed(1)}): ${y < 0 ? 'no ground under it' : 'over ' + name(x, y)}`);
     });
     const why = ahead(world, t, Math.sign(dir) || 1), seen = [];
-    for (let k = 0; k <= t.looked; k += sci(4)) seen.push(HS[k]);
+    for (let k = 0; k <= t.looked; k += 1) seen.push(HS[k]);
     lines.push(`ahead: '${why}'${t.stopAt ? ` at column ${t.stopAt[0]} (ground there ${t.stopAt[1]})` : ''}${t.stopCell ? `, in its way ${name(t.stopCell[0], t.stopCell[1])}` : ''}, room ${t.room}`);
-    lines.push(`ground ahead, ${sci(4) > 1 ? `every ${sci(4)}th column` : 'column by column'} from its lead wheel: ${seen.join(' ')}`);
+    lines.push(`ground ahead, column by column from its lead wheel: ${seen.join(' ')}`);
     return lines;
   }
   // Ramming (N72, N77): as it drives, what of an enemy's building or a ruin its hull's leading edge
@@ -813,7 +886,10 @@
           }
         } else if (!(f & PW.FLAG.FIXTURE)) { fr.sweep(x, y, 8); sweeps += 1; }
       }
-      if (!isSupport(m) || meets(world, t, x, y, m) !== RAMS) continue;
+      // (and a crust hanging over open air - see breaks)
+      if (!isSupport(m)) continue;
+      const how = meets(world, t, x, y, m);
+      if (how !== RAMS && !(how === PLAIN && breaks(world, x, y, m))) continue;
       const o = PW.getOwner(world, x, y), fence = FENCE && (PW.getFlags(world, x, y) & FENCE);
       fr.crush(x, y, o, x - dir * bxi(60));
       t.v -= dir * hardness[m & ID_MASK] * RAM_COST;
@@ -897,6 +973,74 @@
       }
     }
     if (pressed) t.flattened = (t.flattened || 0) + pressed;
+  }
+  // Its blade (the user's, 12-14: tanks push forward and flatten the debris in front of them): driving
+  // into loose debris - a heap of rubble, spoil, ash before it - its nose pushes it on ahead as a
+  // dozer's blade does and spreads it. What of the heap stands over its blade's edge (PLOW_EDGE over
+  // the ground) up to its hull's height, in the columns its nose comes into, is carried on and let fall,
+  // loose as it was, over the ground ahead - on the lowest of it first, so it lies level - PLOW_SPREAD
+  // on at most (a hull's length), never over its hull's height there nor past a face it would not
+  // climb. What is under the edge its tracks press down (see flatten); what can go nowhere ahead - the
+  // ground there filled to its hull's height, a wall - stays where it is, for its tracks. Nothing is
+  // lost (a cell taken is a cell laid, its colours with it) and only loose stuff is moved - never the
+  // ground, a plate, a building; a wreck it rams (see ram). Pushing, it goes slower by what it pushes:
+  // a blade full - a heap its hull's height - at PLOW_PACE of its pace, a little litter hardly at all.
+  // flags=TANK_PLOW:0 turns the blade off.
+  if (PW.TANK_PLOW === undefined) PW.TANK_PLOW = true;
+  const PLOW_EDGE = bci(3);       // cells over the ground its blade's edge rides
+  const PLOW_W = sci(3);          // columns ahead of its nose its blade takes from in a tick (more than it goes in one)
+  const PLOW_SPREAD = bxi(116);   // columns on from its blade it spreads what it pushes over, at most - its hull's length
+  const PLOW_PACE = 0.5;          // of its pace it goes with its blade full
+  const PLOW_FOR = 0.5;           // s what it pushed weighs on its pace after (its load: cells pushed, fading over this)
+  // (its blade full: a heap its hull's height over the edge, pushed at PLOW_PACE - its load then)
+  const plowFull = (t) => Math.max(1, t.art.height - PLOW_EDGE) * VMAX * PLOW_PACE * PLOW_FOR;
+  const TAKE = [], TOPS = new Int32Array(PLOW_SPREAD + 1);
+  function plow(world, t) {
+    const dir = Math.sign(t.v);
+    if (!dir || PW.TANK_PLOW === false) return 0;
+    const { mat, width: W, height: H } = world, c = Math.cos(t.angle), s = Math.sin(t.angle);
+    // (its nose's column, and its tracks' line there; the top of its hull over that line)
+    const nu = dir * bxi(56), nx = Math.round(t.x + nu * c), ny = t.y + nu * s, cap = Math.round(ny) - t.art.height;
+    TAKE.length = 0;
+    for (let d = 1; d <= PLOW_W; d += 1) {
+      const x = nx + dir * d;
+      if (x < 1 || x >= W - 1) break;
+      const floor = surface(world, x, ny, t, true);
+      if (floor < 0 || floor - ny > PRESS_DEEP || ny - floor > STEP) continue;
+      // (from the top of it down to the edge: what is over the edge goes, the top first)
+      for (let y = Math.max(1, cap); y < floor - PLOW_EDGE; y += 1) {
+        const m = mat[y * W + x];
+        if (isSupport(m) && meets(world, t, x, y, m) === FLAT) TAKE.push(y * W + x);
+      }
+    }
+    if (!TAKE.length) return 0;
+    // (the ground ahead it can spread it over: each column's top, from its hull's top down - on till a
+    // face it would not climb, or a column filled to its hull's height)
+    let n = 0, prev = Math.round(ny);
+    for (let d = 1; d <= PLOW_SPREAD; d += 1) {
+      const x = nx + dir * (PLOW_W + d);
+      if (x < 1 || x >= W - 1) break;
+      let y = Math.max(1, cap);
+      while (y < H - 1 && (mat[y * W + x] & ID_MASK) === M.AIR) y += 1;
+      if (y <= cap || prev - y > STEP) break;
+      TOPS[n++] = y; prev = y;
+    }
+    let moved = 0;
+    for (const i of TAKE) {
+      // (the lowest top - the nearest of the lowest - takes it)
+      let best = -1;
+      for (let q = 0; q < n; q += 1) if (TOPS[q] - 1 > cap && (best < 0 || TOPS[q] > TOPS[best])) best = q;
+      if (best < 0) break;
+      const x = nx + dir * (PLOW_W + 1 + best), y = TOPS[best] - 1, sx = i % W, sy = (i / W) | 0;
+      const m = mat[i], paint = PW.getLayer(world, 'paint', sx, sy);
+      PW.set(world, sx, sy, M.AIR);
+      PW.set(world, x, y, m);
+      if (paint) { PW.setLayer(world, 'paint', x, y, paint); PW.setLayer(world, 'paint', sx, sy, 0); }
+      TOPS[best] = y;
+      moved += 1;
+    }
+    if (moved) { t.plowed = (t.plowed || 0) + moved; t.plowLoad = (t.plowLoad || 0) + moved; stats.plowed = (stats.plowed || 0) + moved; }
+    return moved;
   }
   // Troopers in its way as it drives (see pw-troops): its own side's step aside as it passes - out of
   // the picture's plane, as on a road, untouched; the other side's it runs down, by its speed (a tank
@@ -993,7 +1137,10 @@
       // smoking, burning - and as it wades), braking to a stop before it goes the other way; and
       // braking in time for what stops it ahead, its nose short of it.
       const lame = t.hp < BURNS ? 0.45 : t.hp < SMOKES ? 0.8 : 1;
-      const want = t.drive * (t.pace ?? 1) * VMAX * lame * Math.max(SLOPE_FLOOR, 1 - CLIMB * Math.max(0, -t.drive * Math.sin(t.angle))) * (1 - WADE_SLOW * t.wet);
+      // (pushing a heap on before it: slower by what it pushes - see plow)
+      if (t.plowLoad) t.plowLoad = t.plowLoad > 0.01 ? t.plowLoad * Math.max(0, 1 - dt / PLOW_FOR) : 0;
+      const plowing = t.plowLoad ? 1 - (1 - PLOW_PACE) * Math.min(1, t.plowLoad / plowFull(t)) : 1;
+      const want = t.drive * (t.pace ?? 1) * plowing * VMAX * lame * Math.max(SLOPE_FLOOR, 1 - CLIMB * Math.max(0, -t.drive * Math.sin(t.angle))) * (1 - WADE_SLOW * t.wet);
       t.blocked = want ? ahead(world, t, Math.sign(want)) : '';
       // (held up by paving or rubble no one owns standing over its way - left in the air when the
       // heap went from under it - its nose nudges it: the ground there is looked at again, and what
@@ -1009,7 +1156,17 @@
         }
       }
       let goal = want;
-      if (want && treeHold(world, t, Math.sign(want))) goal = 0;
+      // (a tree in its way with its men under its fall: it waits for them to walk out from under it -
+      // HOLD_MOST at most, as for a building (see below): men who cannot walk out of the zone it says,
+      // it waits on no longer. Waiting on them for good, five of a base's tanks stood 4 minutes on open
+      // grass at s7, 12-14. Its wait counted where it began, and begun again only a hull's length on:
+      // counted afresh each time the hold let go a moment, a tank stood over a minute at s11)
+      const treeHeld = !!want && treeHold(world, t, Math.sign(want));
+      if (treeHeld) {
+        if (t.treeAt == null || Math.abs(t.x - t.treeAt) > bx(116)) { t.treeAt = t.x; t.treeFor = 0; }
+        t.treeFor += dt;
+      }
+      if (treeHeld && t.treeFor <= HOLD_MOST) goal = 0;
       // (held up where it is - a roof over it, a face it cannot climb - it pushes nothing over, and says
       // nothing is coming down: on the hangar split a tank stopped under a neutral site's overhang
       // said so every tick, and its men waited out of the way for good)
@@ -1017,7 +1174,7 @@
       // way out blocked - it waits on no longer, and goes on, saying it all the same)
       const holds = goal && !(t.blocked && t.room < 1) && buildingHold(world, t, Math.sign(goal));
       t.heldFor = holds ? (t.heldFor || 0) + dt : 0;
-      if (holds && t.heldFor <= HOLD_MOST) { goal = 0; t.waiting = 'its men'; } else t.waiting = null;
+      if (holds && t.heldFor <= HOLD_MOST) { goal = 0; t.waiting = 'its men'; } else t.waiting = treeHeld && t.treeFor <= HOLD_MOST ? 'its men, a tree' : null;
       if (t.blocked) {
         const room = Math.max(0, t.room), safe = Math.sqrt(2 * BRAKE * grip * room);
         if (Math.abs(goal) > safe) goal = room < 1 ? 0 : Math.sign(want) * safe;   // (room: whole columns - 1 at any scale)
@@ -1055,9 +1212,11 @@
       t.travel += t.v * dt;
       settle(world, t, dt);
       // (driving: what it rams is crushed, what it drives over flattened)
-      if (Math.abs(t.v) > sc(0.5)) { ram(world, t); flatten(world, t); runOver(world, t); }
+      if (Math.abs(t.v) > sc(0.5)) { ram(world, t); plow(world, t); flatten(world, t); runOver(world, t); }
     }
     aim(t, dt);
+    // (its gunner, on his machine gun - see gunner)
+    if (t.crew) gunner(world, t, dt);
     // (a click's round - see click: fired once the turret is round to the mark and the gun laid on
     // it and loaded - or let go, never laid in TRIGGER_FOR)
     if (t.trigger > 0) {
@@ -1479,8 +1638,12 @@
       // (its gunner kneeling on its turret's roof - see seatAt; its riders are troopers, drawn with them)
       const A = PW.unitArt;
       if (t.crew && A) {
-        const s = A.sprite('trooper', 'crouchIdle', Math.floor((world.tick || 0) / 40) % 2, t.style);
-        if (s) { const [gx, gy] = gunnerAt(t); A.draw(renderer, s, gx, gy, t.facing); }
+        const [clip, frame, dir] = gunnerPose(world, t), s = A.sprite('trooper', clip, frame, t.style);
+        if (s) {
+          const [gx, gy] = gunnerAt(t);
+          A.draw(renderer, s, gx, gy, dir);
+          if (clip === 'crouchFire' && frame % 2 === 1 && A.flash) A.flash(renderer, s, gx, gy, dir);
+        }
       }
     }
   }
@@ -1736,6 +1899,102 @@
   }
   // (its gunner: kneeling on its turret's roof, behind its middle)
   const gunnerAt = (t) => toWorld(t, -t.facing * bx(8), t.art.ring[1] - bc(14));
+  // Its gunner's machine gun (the user's A, 12-14): about as strong as a rifleman - the rifleman's
+  // round, his rate and his belt (pw-troops' MAG, ROF, RELOAD), his reach and his crouched aim - at the
+  // enemy's soldiers only, never a tank, a mech or a building: the main gun is for those. He sees as a
+  // rifleman does (pw-units): a man crouched or lying unseen till he fires, a man inside a building's
+  // walls out of the street's rounds, nothing through solid ground; and he holds his fire where its
+  // line would cross a rider on his own back deck. On while manned (t.crew) and not hacked;
+  // flags=TANK_GUNNER:0 turns him off.
+  if (PW.TANK_GUNNER === undefined) PW.TANK_GUNNER = true;
+  const GUN_MAG = 30, GUN_ROF = 0.14, GUN_RELOAD = 2.4;
+  const GUN_REACH = sc(420);    // cells he sees and fires to - a rifleman's (pw-units' SIGHT)
+  const GUN_LOOK = 10;          // ticks between his looks about him - a rifleman's
+  const GUN_SPREAD = 0.01;      // radians, kneeling - a rifleman crouched; each round opens it as his
+  const GUN_SEEN = 120;         // ticks a crouched man who fired is seen for (pw-units' GIVES_AWAY)
+  const RIDER_CLEAR = sc(3);    // cells his line keeps clear of a rider's body
+  const gunMuzzle = (t, dir) => {
+    const [gx, gy] = gunnerAt(t);
+    return PW.troops && PW.troops.muzzle ? PW.troops.muzzle({ x: gx, y: Math.round(gy), facing: dir, crouch: true }) : { x: gx + dir * sc(4), y: gy - sc(8) };
+  };
+  // (nothing that hides a man on the line - as pw-units' sight: every LOS_STEP cells)
+  const LOS_STEP = sc(2);
+  function clearTo(world, x0, y0, x1, y1) {
+    const { mat, width: W, height: H } = world, ph = PW.mat.phase, pass = PW.mat.passable;
+    const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / LOS_STEP);
+    for (let q = 1; q < n; q += 1) {
+      const x = (x0 + (x1 - x0) * q / n) | 0, y = (y0 + (y1 - y0) * q / n) | 0;
+      if (x < 0 || y < 0 || x >= W || y >= H) return false;
+      const id = mat[y * W + x] & ID_MASK;
+      if (ph[id] >= PW.PHASE.POWDER && !pass[id] && id !== M.GLASS && id !== M.PLATFORM) return false;
+    }
+    return true;
+  }
+  // (a rider's body within RIDER_CLEAR of the line from (x0, y0) to (x1, y1))
+  function riderOnLine(t, x0, y0, x1, y1) {
+    const U = PW.troops, dx = x1 - x0, dy = y1 - y0, L2 = dx * dx + dy * dy || 1;
+    for (const r of t.riders || []) {
+      if (!r || r.dead || !r.aboard || r.aboard.tank !== t) continue;
+      const h = U.heightOf ? U.heightOf(r) : U.HEIGHT;
+      for (const py of [r.y - h * 0.2, r.y - h * 0.5, r.y - h * 0.8]) {
+        const f = Math.max(0, Math.min(1, ((r.x - x0) * dx + (py - y0) * dy) / L2));
+        if (Math.hypot(x0 + dx * f - r.x, y0 + dy * f - py) < RIDER_CLEAR + (U.HALF || 1)) return true;
+      }
+    }
+    return false;
+  }
+  function gunner(world, t, dt) {
+    const g = t.gun || (t.gun = { mag: GUN_MAG, cooldown: 0, reload: 0, firedAt: -1e9, bloom: 0, foe: null, dir: t.facing, lookIn: (t.seed || 0) % GUN_LOOK });
+    if (g.cooldown > 0) g.cooldown = Math.max(0, g.cooldown - dt);
+    g.bloom = Math.max(0, g.bloom - dt * 2);
+    if (g.reload > 0) { g.reload = Math.max(0, g.reload - dt); if (g.reload === 0) g.mag = GUN_MAG; return; }
+    if (PW.TANK_GUNNER === false || !t.crew || !t.side || !PW.shots || !PW.troops || (PW.units && PW.units.disabled && PW.units.disabled(world, t))) { g.foe = null; return; }
+    const U = PW.troops, now = world.tick || 0;
+    // (a look about him now and then: the nearest enemy soldier he sees)
+    g.lookIn -= 1;
+    if (g.lookIn <= 0) {
+      g.lookIn = GUN_LOOK;
+      let best = null, bd = Infinity;
+      const [gx, gy] = gunnerAt(t), eye = gy - (U.CROUCH || sc(14)) + sc(2);
+      for (const u of world.troops || []) {
+        if (u.dead || u.buried || !u.side || u.side === t.side || u.inside) continue;
+        const d = Math.hypot(u.x - gx, u.y - gy);
+        if (d >= bd || d > GUN_REACH) continue;
+        if ((u.crouch || u.prone) && now - (u.firedAt ?? -1e9) > GUN_SEEN) continue;
+        const p = PW.units && PW.units.body ? PW.units.body(u) : { x: u.x, y: u.y - sc(10) };
+        if (!clearTo(world, gx, eye, p.x, p.y)) continue;
+        bd = d; best = u;
+      }
+      g.foe = best;
+    }
+    const f = g.foe;
+    if (!f || f.dead || f.inside) { g.foe = null; return; }
+    if (g.cooldown > 0) return;
+    const p = PW.units && PW.units.body ? PW.units.body(f) : { x: f.x, y: f.y - sc(10) };
+    const dir = Math.sign(p.x - t.x) || g.dir || t.facing, m = gunMuzzle(t, dir);
+    if (riderOnLine(t, m.x, m.y, p.x, p.y)) return;
+    g.dir = dir; g.aim = { x: p.x, y: p.y };
+    PW.shots.fire(world, { kind: 'bullet', x: m.x, y: m.y, dx: p.x - m.x, dy: p.y - m.y, side: t.side, from: t, spread: GUN_SPREAD + g.bloom * 0.05 });
+    if (PW.shots.report) PW.shots.report(world, m.x, m.y, dir, 0, 1);
+    g.bloom = Math.min(1, g.bloom + 0.22);
+    g.mag -= 1; g.cooldown = GUN_ROF; g.firedAt = now;
+    stats.gunnerFired = (stats.gunnerFired || 0) + 1;
+    if (g.mag <= 0) g.reload = GUN_RELOAD;
+  }
+  // (how he is drawn: kneeling; firing - his rifle's pose, up or down at what he fires at, its recoil and
+  // flash - the way he fires; reloading - as a rifleman does)
+  const GUN_AIMED = 90, GUN_RECOIL = 4, GUN_BAND = 0.35;
+  function gunnerPose(world, t) {
+    const g = t.gun, now = world.tick || 0;
+    if (g && g.reload > 0) return ['crouchReload', Math.min(3, Math.floor((1 - g.reload / GUN_RELOAD) * 4)), g.dir];
+    const since = g ? now - g.firedAt : 1e9;
+    if (g && since >= 0 && since < GUN_AIMED && g.aim) {
+      const m = gunMuzzle(t, g.dir), a = Math.atan2(m.y - g.aim.y, Math.abs(g.aim.x - m.x) || 1);
+      const band = a > GUN_BAND ? 1 : a < -GUN_BAND ? 2 : 0;
+      return ['crouchFire', band * 2 + (since < GUN_RECOIL ? 1 : 0), g.dir];
+    }
+    return ['crouchIdle', Math.floor(now / 40) % 2, t.facing];
+  }
   function bail(world, t) {
     for (const r of t.riders || []) if (r && PW.troops && PW.troops.dismount) PW.troops.dismount(world, r);
     if (!t.crew || !PW.troops || !PW.troops.create) return;
