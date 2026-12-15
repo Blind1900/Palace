@@ -657,9 +657,49 @@
           for (let k = 1; k <= n; k += 1) setBore(world, index + step * k, false);
         }
       }
+      openShaft(world, index);
     }
   }
   const BORE_LANES = 4;   // (cells across a bore's lanes, and one: its three at the scale)
+  // A well's or a riser's bore - a SHAFT: a column of bore taller than a run's lanes - breached from its
+  // side or from under it is open air all through, not a slot by the break: its bore is opened as far
+  // as the shaft goes, every cell of it. A run's lanes either side keep their rule - shut but by the
+  // break, so what is put in a pit dug onto a line goes no further than the break (pw-bore). Broken from
+  // over it - a riser's flange torn off - it keeps today's rule: pw-pipes' capRisers lays the flange
+  // again, the lanes under it shut. (Opened by the break only, a breached well 13 wide and 12 deep stood
+  // open to the air at its side and shut all through: an invisible wall men and powder met - the pit 28
+  // of the right army dug at, s11 round 2 at 1fd9dc1, 13692-13704. The bits only: the lanes' flags, and
+  // what conducts in them, are the line's, untouched - WGM's yes, 12-15)
+  const SHAFT_MOST = 6000;   // cells of a breached shaft's bore opened at most, a break
+  const hollowAt = (world, j) => { const W = world.width; return (getFlags(world, j % W, (j / W) | 0) & FLAG.HOLLOW) !== 0; };
+  function shaftAt(world, j) {
+    const W = world.width, N = world.mat.length;
+    let n = 1;
+    for (let k = j - W; k >= 0 && n <= BORE_LANES && hollowAt(world, k); k -= W) n += 1;
+    for (let k = j + W; k < N && n <= BORE_LANES && hollowAt(world, k); k += W) n += 1;
+    return n > BORE_LANES;
+  }
+  function openShaft(world, index) {
+    const W = world.width, N = world.mat.length, x = index % W;
+    // (from a cell of it beside the break, or over it - its floor broken; never under it - its top torn off)
+    const start = [];
+    for (const s of [-1, 1, -W]) {
+      const j = index + s;
+      if (j < 0 || j >= N || (s === -1 && x === 0) || (s === 1 && x === W - 1)) continue;
+      if (hollowAt(world, j) && shaftAt(world, j)) start.push(j);
+    }
+    if (!start.length) return;
+    const seen = new Set(start), stack = start;
+    while (stack.length && seen.size <= SHAFT_MOST) {
+      const j = stack.pop(), jx = j % W;
+      setBore(world, j, false);
+      for (const s of [-W, W, -1, 1]) {
+        const q = j + s;
+        if (q < 0 || q >= N || (s === -1 && jx === 0) || (s === 1 && jx === W - 1) || seen.has(q) || !hollowAt(world, q) || !shaftAt(world, q)) continue;
+        seen.add(q); stack.push(q);
+      }
+    }
+  }
   // Sink column x by one cell between rows yTop and yBottom: everything in rows yTop..yBottom-1
   // moves down a row - its material, colours, back wall, pipe, owner, fittings and flags - into
   // yBottom (the hollow it sinks into, or ground pressed out from under it), and yTop opens. A

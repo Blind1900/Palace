@@ -155,6 +155,37 @@ else {
   for (let xx = c0; xx <= c1; xx += 1) for (let yy = y + 1; yy <= y + pipes.BORE + sci(3); yy += 1) if (id(xx, yy) === M.WATER) through += 1;
   for (const xx of [c0 - sci(2), c0 - sci(3), c1 + sci(2), c1 + sci(3)]) for (let yy = y + 1; yy < y + pipes.BORE - 1; yy += 1) if (id(xx, yy) === M.WATER) beside += 1;
   check(through > area(15) && beside === 0, `a shaft cut down through a line is open ground there: water poured in runs down through the cut (${through} cells of it in the cut and under the line), the bore beside the cut stays shut to it (${beside} in it)`);
+
+  // 7. A well or a riser - its bore a SHAFT, a column taller than a run's lanes - breached from its side
+  // is open air all through (opened by the break only, a breached well stood open at its side and shut
+  // all through: the pit 28 men dug at, s11 round 2); its flange torn off over it, it is opened by the
+  // break only, as a run is - pw-pipes' capRisers lays the flange again. (A shaft of the test's own, out
+  // in the open air, clear of every building's works: the line's bookkeeping is left alone.)
+  {
+    const SW = 6, SH = 14;
+    let wx = sx0 - sci(60);
+    for (let k = 0; k < 40 && inWorks(wx); k += 1) wx -= sci(20);
+    const wy = world.groundTop[wx] - sci(60);
+    const clear = () => { for (let yy = wy - 2; yy <= wy + SH + 3; yy += 1) for (let xx = wx - 2; xx <= wx + SW + 3; xx += 1) { PW.set(world, xx, yy, M.AIR, { lay: true }); PW.setFlag(world, xx, yy, FLAG.HOLLOW, false); } };
+    // (its casing round it - flange, walls, floor - its bore inside, flagged and shut)
+    const lay = () => {
+      clear();
+      for (let yy = wy; yy <= wy + SH + 1; yy += 1) for (let xx = wx; xx <= wx + SW + 1; xx += 1) {
+        if (yy === wy || yy === wy + SH + 1 || xx === wx || xx === wx + SW + 1) PW.set(world, xx, yy, M.PIPE); else PW.setFlag(world, xx, yy, FLAG.HOLLOW);
+      }
+    };
+    const shut = () => { let n = 0; for (let yy = wy + 1; yy <= wy + SH; yy += 1) for (let xx = wx + 1; xx <= wx + SW; xx += 1) if (sealed(xx, yy)) n += 1; return n; };
+    lay();
+    const whole = shut();
+    PW.set(world, wx + SW + 1, wy + (SH >> 1), M.AIR);   // (its wall broken)
+    const side = shut();
+    lay();
+    PW.set(world, wx + (SW >> 1), wy, M.AIR);            // (its flange broken, over it)
+    const top = shut();
+    clear();
+    check(whole === SW * SH && side === 0 && top >= SW * SH - 2,
+      `a well's or a riser's bore breached from its side is open air all through (${side} of ${whole} cells still shut); its flange broken over it, the break opens it there only (${SW * SH - top} of ${SW * SH} opened)`);
+  }
 }
 pipes.step = pipesStep;
 pwApp.setPaused(false);
