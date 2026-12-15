@@ -51,7 +51,7 @@
   // (a mountain beside a pad is not regraded), and no sheer earth face is left anywhere. Lakes and
   // ponds are left alone (no soil laid on water, no bed cut out from under it), and so is anything
   // built, paved or sown. Returns the span it shaped.
-  function terracePad(world, x0, x1, padY, ramp = 0.9) {
+  function terracePad(world, x0, x1, padY, ramp = 0.9, opts = {}) {
     const W = world.width;
     // The land as it was, for the edges and the batters.
     const lo = Math.max(1, x0 - Li(900)), hi = Math.min(W - 2, x1 + Li(900));
@@ -72,15 +72,20 @@
         if (side < 0) from = x; else to = x;
       }
     }
-    // (a plate's own ramp is engineered ground too, its soil no one's: a later pad's batter cut it
-    // away - seed 7's farmhouse pad took plate #1's west ramp, its deck left an 11-row face over
-    // the field and 32 men stood at it, 12-15. The ramp's columns are left as laid.)
+    // (a plate's own ramp is engineered ground too, its soil no one's: a later pad cut it away -
+    // seed 7's farmhouse plant pad took plate #1's west ramp, its deck left an 11-row face over the
+    // field and 32 men stood at it, 12-15. The ramp's columns are left as laid - but a defence
+    // wall's emplacement (opts.overRamps) still levels its own seat over a ramp's toe: s11's at
+    // 6355 needs its ground, and the line moved off it shifted the whole world's generation.)
     const rampCols = new Set();
     for (const b of world.buildings || []) {
       if (!b || !b.plate || !b.fills || b.takenUp) continue;
       for (let i = 0; i < b.fills.length; i += 2) if (goals.has(b.fills[i])) rampCols.add(b.fills[i]);
     }
-    for (const [x, goal] of goals) if (!rampCols.has(x)) shapeColumn(world, x, goal, x >= x0 && x <= x1);
+    for (const [x, goal] of goals) {
+      const pad = x >= x0 && x <= x1;
+      if ((pad && opts.overRamps) || !rampCols.has(x)) shapeColumn(world, x, goal, pad);
+    }
     // Plants and rocks that lost the ground under them (a hilltop cut away) fall, as after a blast.
     const box = { x0: from, y0: padY - Li(1200), x1: to, y1: padY + Li(300) };
     if (PW.flora) PW.flora.afterBlast(world, null, box);
@@ -1104,7 +1109,7 @@
       reach += 1;
     }
     if (reach < wall.width + Li(4)) return null;
-    terracePad(world, left - Li(2), left + wall.width + Li(2), seat);
+    terracePad(world, left - Li(2), left + wall.width + Li(2), seat, undefined, { overRamps: true });
     const cover = PW.props.place(world, wall, left + wall.anchorX, seat, { kind: 'sandbags', setting: 'defence' });
     if (!cover) {
       const blockers = {};
