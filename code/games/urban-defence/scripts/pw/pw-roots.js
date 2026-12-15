@@ -130,6 +130,20 @@
       // (asked by the building's id: a line's risers and cores keep their building's id, not its record)
       return world.pipes.portOf(sys.city.main.owner, 'hm');
     }
+    // (its main's own share groups on the lines - its core's, its in-riser's (pw-pipes' shareOf names:
+    // c<id>, r<id>) - every one of them there FULL, off till its round opens: true)
+    function mainFull(sys, kind) {
+      const id = sys.city && sys.city.main && sys.city.main.owner;
+      if (!id || !world.pipes || !world.pipes.lines || !PW.conduct.group) return false;
+      let any = false;
+      for (const line of world.pipes.lines) for (const nm of [`c${id}`, `r${id}`]) {
+        const g = PW.conduct.group(world, kind, `${line.owner}:${nm}`);
+        if (!g) continue;
+        if (g.on) return false;
+        any = true;
+      }
+      return any;
+    }
     function takers(sys) {
       const tick = world.tick || 0;
       if (sys.sinkIn === world.conduct && tick - (sys.takersAt ?? -Infinity) < CHECK) return;
@@ -158,6 +172,11 @@
           return;
         }
         if (tick - sys.tapAt < TAP_JUDGE || PW.conduct.distAt(world, tap.y * W + tap.x, conductKind(sys)) !== undefined) return;
+        // (its main's own share groups FULL - each round's share taken, their takers out of the field
+        // till the round opens again - is no dead tap: P is unreached only because nothing takes there
+        // for now. The judge waits and starts over when they open. A group cut off stays on and never
+        // fills, so a tap truly leading nowhere is still given up. WGM's s11 trace, PS's yes, 12-15)
+        if (mainFull(sys, conductKind(sys))) { sys.tapAt = tick; return; }
         sys.tapBack = tick + TAP_BACK; stats.tapBack += 1;
       }
       const near = [];
