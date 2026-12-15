@@ -162,7 +162,31 @@
     if (count !== old) cache.clear();
     defBoxes = next;
   }
+  // ---- COLOUR LANGUAGE (the user's 12-14 order; board/COLOUR-LANGUAGE-PLAN-wgm.md), behind PW.PALETTE:
+  // a building's cells keep their art's light and shade and take its category's hue, as seen by the
+  // side playing (world.fogSide): its own blue (it and its rounds pass them), the enemy's red (its rounds
+  // hit them), neutral amber; watching both sides, each faction's own hue.
+  const PAL = { own: [96, 150, 214], enemy: [226, 58, 40], neutral: [214, 176, 48], left: [222, 132, 64], right: [84, 146, 222] };
+  const PAL_A = 0.78;
+  function paletteOf(world, b) {
+    const s = (b && (b.faction || b.side)) || 'neutral', v = world.fogSide || null;
+    if (!v) return s === 'left' ? PAL.left : s === 'right' ? PAL.right : PAL.neutral;
+    return s === v ? PAL.own : s === 'neutral' ? PAL.neutral : PAL.enemy;
+  }
+  // (the hue and saturation of rgb at the packed colour's own lightness, mixed in by a)
+  function paletteTint(v, rgb, a = PAL_A) {
+    const r = v & 255, g = v >>> 8 & 255, bl = v >>> 16 & 255;
+    const L = 0.3 * r + 0.59 * g + 0.11 * bl, k = L / Math.max(1, 0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2]);
+    const tr = Math.min(255, rgb[0] * k), tg = Math.min(255, rgb[1] * k), tb = Math.min(255, rgb[2] * k);
+    return ((v >>> 24) << 24 | Math.round(bl + (tb - bl) * a) << 16 | Math.round(g + (tg - g) * a) << 8 | Math.round(r + (tr - r) * a)) >>> 0;
+  }
+  PW.paletteTint = paletteTint;
+  PW.paletteOf = paletteOf;
+  let paletteSig = '';
   function drawChunk(back, c) {
+    // (the palette switched, or the side looking changed: every chunk drawn again)
+    const sig = PW.PALETTE ? `on:${back.fogSide || ''}` : '';
+    if (sig !== paletteSig) { paletteSig = sig; cache.clear(); }
     const e = cache.get(c);
     if (e && e.version === back.chunkVersion[c]) return e;
     const canvas = (e && e.canvas) || new OffscreenCanvas(CHUNK, CHUNK);
@@ -185,6 +209,7 @@
         }
         if (!v) continue;
         const o = own ? own[lrow + lx] : 0;
+        if (PW.PALETTE && o && o < 60000) { const bb = back.buildings && back.buildings[o - 1]; if (bb && !bb.plate) v = paletteTint(v, paletteOf(back, bb)); }
         let front = false;
         if (o) {
           const boxes = defBoxes.get(o);

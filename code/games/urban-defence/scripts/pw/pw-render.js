@@ -222,6 +222,7 @@
 
     // Gas opacity by density (variant 0-3).
     const gasAlpha = new Array(64).fill(null);
+    const RIM = [255, 232, 140];   // (COLOUR LANGUAGE: the walkable tops' warm rim)
     // (thick smoke darker - it blocks the light: the user's, Q17; was 0.4 and 0.49 at its two thickest)
     gasAlpha[M.SMOKE] = [0.18, 0.3, 0.5, 0.66];
     gasAlpha[M.STEAM] = [0.18, 0.3, 0.42, 0.55];
@@ -541,7 +542,13 @@
             run = y > 0 && (OPEN[mat[(y - 1) * W + x] & ID_MASK] || FLOATS[mat[(y - 1) * W + x]]) ? 1
               : Math.max(2, Math.round(depth[(y - depthY0) * depthW + (x - depthX0)] / 3));
           }
-          const color = baseColor(x, y, paintChunk, backChunk, run, pipeChunk, flagsChunk);
+          let color = baseColor(x, y, paintChunk, backChunk, run, pipeChunk, flagsChunk);
+          // (COLOUR LANGUAGE, behind PW.PALETTE: every top a man can stand on - a solid cell with open
+          // air over it - wears a thin warm rim; board/COLOUR-LANGUAGE-PLAN-wgm.md)
+          if (PW.PALETTE && color && y > 0 && !isWater) {
+            const id = mat[y * W + x] & ID_MASK, up = mat[(y - 1) * W + x];
+            if (!OPEN[id] && !gasAlpha[id] && OPEN[up & ID_MASK] && (up & ID_MASK) !== M.WATER) color = mixPacked(color, RIM, 0.6);
+          }
           pixels[i++] = outline && color ? outlineShade(color, x, y) : color;
         }
       }
@@ -663,7 +670,9 @@
       const key = (c * 8 + lod) * 3 + (layer === 'deco' ? 1 : layer === 'decoMid' ? 2 : 0);
       let entry = cache.get(key);
       const version = world.chunkVersion[c];
-      if (entry && entry.version === version) { entry.used = frame; return entry; }
+      // (the palette switched: drawn again, whole)
+      const palOk = !entry || entry.pal === !!PW.PALETTE;
+      if (entry && palOk && entry.version === version) { entry.used = frame; return entry; }
       // N123: out of the watching side's sight, a chunk keeps the picture it had when last seen
       // (the fog greys it over); it is drawn afresh when the side sees it again
       if (entry && entry.canvas && world.fogSide && PW.vision && !PW.vision.chunkInSight(world, world.fogSide, c)) { entry.used = frame; return entry; }
@@ -672,7 +681,7 @@
       // visible chunk for seconds on end (the perf pass). Deco never shows gas, so it stays
       // cached outright; the base waits its turn, every third frame, staggered chunk by chunk.
       const hardV = world.chunkHardVersion;
-      if (entry && entry.canvas && hardV && entry.hardVersion === hardV[c]) {
+      if (entry && palOk && entry.canvas && hardV && entry.hardVersion === hardV[c]) {
         if (layer !== 'base' || (frame + c) % 3 !== 0) { entry.used = frame; return entry; }
       }
       // Out of budget - by count, or by the frame's raster time already spent (a storm of
@@ -680,7 +689,7 @@
       if (!allowNew || rastersThisFrame >= RASTER_BUDGET
         || (rastersThisFrame > 2 && performance.now() - rasterT0 > RASTER_MS)) return entry && entry.canvas ? entry : null;
       const rect = world.dirtyRect, o = c * 4;
-      if (layer === 'base' && lod === 0 && entry && entry.canvas && rect[o] >= 0) {
+      if (layer === 'base' && lod === 0 && entry && palOk && entry.canvas && rect[o] >= 0) {
         // Only part of the chunk changed: redraw that rectangle (snapped to 16-cell tiles so the
         // scratch image sizes stay few) into the cached canvas.
         const rx0 = rect[o] & ~15, ry0 = rect[o + 1] & ~15, rx1 = rect[o + 2] | 15, ry1 = rect[o + 3] | 15;
@@ -700,6 +709,7 @@
         : rasterDeco(c, lod, layer === 'decoMid' ? 'mid' : PW.BACK_GRID ? 'front' : 'all');
       if (!entry) { entry = { canvas: null, version, used: frame }; cache.set(key, entry); }
       entry.version = version;
+      entry.pal = !!PW.PALETTE;
       if (world.chunkHardVersion) entry.hardVersion = world.chunkHardVersion[c];
       entry.used = frame;
       if (layer === 'deco') entry.leaves = lod === 0 ? lastDecoLeaves : null;   // (N9: the stripped leaves ride the entry)
