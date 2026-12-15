@@ -138,7 +138,12 @@
     if (x < 0 || y < 0 || x >= world.width || y >= world.height) return true;
     if (inside !== null) return blocksIn(inside, x, y);
     const m = world.mat[y * world.width + x], id = m & ID_MASK;
-    if (!(phase[id] >= POWDER && !passable[id] && id !== M.PLATFORM)) return false;
+    // (a supply line's bore, shut - open air, but space only smoke and fire pass, as to every pixel (see
+    // PW.boreAt): no way for a man either - his way-finding took the bore's open air for a way and led
+    // him into it at a break in its casing, a dead end: 26 of the right army stood at one such mouth, no
+    // way on, s7 at minute 20, 12-14. Where a blast breaks the casing the cells by the break are open
+    // ground, as they are to the pixels)
+    if (!(phase[id] >= POWDER && !passable[id] && id !== M.PLATFORM)) return PW.boreAt(world, y * world.width + x);
     // (a burnt-out hull in the street he walks round, in the street's depth - see WRECK_PASS)
     if (id === M.WRECK && PW.WRECK_PASS !== false) return false;
     if (passing && ownWay(world, x, y, m, spansAt(world, x))) return false;
