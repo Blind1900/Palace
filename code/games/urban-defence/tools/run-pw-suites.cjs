@@ -76,6 +76,7 @@ const SUITES = [
   { name: 'pw-game-win', params: 'mode=game&start=versus&side=left&det=1&towns=1' },
   // N102: the unit in hand - stands unless its keys are held, jumps, fires where the mouse is
   { name: 'pw-game-hand', params: 'mode=game&start=versus&side=left&det=1&towns=1' },
+  { name: 'pw-lift-order', params: 'mode=game&start=versus&side=left&det=1&towns=1' },   // the player's lift (the user's 12-14): one mech in hand, a right-click on its own tank - the lift job
   // N103: turrets on their bases - on the roofs, the land and the tunnel rooms; set down by a click
   { name: 'pw-turret-mounts', params: 'mode=game&start=versus&side=left&det=1&towns=1&test=1' },
   // N111: the spawn pad in every hangar floor over the base's armoured core; units come up on it
