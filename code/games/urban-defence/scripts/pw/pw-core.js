@@ -703,7 +703,10 @@
         for (const st of [-W, W, -1, 1]) {
           const q = j + st;
           if (q < 0 || q >= N || (st === -1 && x === 0) || (st === 1 && x === W - 1)) continue;
-          if (open[mat[q] & ID_MASK] !== 1 || hollowAt(world, q)) continue;
+          // (not by a tunnel's air: a bundle fixed through a tunnel's wall face has no casing by design, and
+          // which of those bores are open ground is pw-pipes' to say - across a mountain's way, WGM's 12-15.
+          // Swept open there, a summit base's core riser crossing its rooms flooded open through the rock)
+          if (open[mat[q] & ID_MASK] !== 1 || hollowAt(world, q) || (getFlags(world, q % W, (q / W) | 0) & FLAG.TUNNEL)) continue;
           setBore(world, j, false);
           if (shaftAt(world, j)) openShaft(world, q);
           opened += 1;
