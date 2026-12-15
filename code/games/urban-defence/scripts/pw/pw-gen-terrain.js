@@ -1877,7 +1877,7 @@
   // a sheer face - s7's summit base at 7553 had no way down to its front, the cut at 7817 a 120-row
   // wall. At each end's cut a ladder joins the rim to the trench floor: troops climb it, hulls cannot
   // (N104 by nature). Returns the ladders laid.
-  function roadLadders(world, t, Li) {
+  function roadLadders(world, t, Li, wide = false) {
     const ladders = [];
     for (const end of ['a', 'b']) {
       const dirIn = end === 'a' ? 1 : -1, px = end === 'a' ? t.a : t.b;
@@ -1894,11 +1894,29 @@
         if (g2 < floorL - Li(30)) { benchTop = g2; break; }
       }
       if (benchTop === null) continue;   // no wall worth a ladder
-      for (let y = Math.max(8, benchTop); y <= floorL - 1; y += 1) {
-        const id = PW.get(world, last, y) & PW.ID_MASK;
-        if (id !== M.AIR && PW.mat.phase[id] > PW.PHASE.GAS) PW.set(world, last, y, M.AIR, { quiet: true });
-        PW.setFlag(world, last, y, PW.FLAG.LADDER, true);
+      // (`wide`: the side roads' ladders are two columns, the cut's own and the next one out over
+      // the trench - a man on a ladder spans his column and the one west of it, and at a west-facing
+      // wall that was the rock: s7's ladder at 7816 held no one, 12-15. The labyrinth keeps its one.)
+      for (const lx of wide ? [last, last - dirIn] : [last]) {
+        for (let y = Math.max(8, benchTop); y <= floorL - 1; y += 1) {
+          const id = PW.get(world, lx, y) & PW.ID_MASK;
+          if (id !== M.AIR && PW.mat.phase[id] > PW.PHASE.GAS) PW.set(world, lx, y, M.AIR, { quiet: true });
+          PW.setFlag(world, lx, y, PW.FLAG.LADDER, true);
+        }
       }
+      // (a LANDING at its head: the bench cut level with the ladder's top for a man's width and his
+      // head room - s7's west cut at 7816 rose ten rows in four columns off the rim, and the man who
+      // came down the flank found no room to stand over the ladder, stopped there all match)
+      for (let k = 1; k <= Li(8); k += 1) {
+        const x = Math.max(8, Math.min(world.width - 9, last + dirIn * k));
+        for (let y = Math.max(8, benchTop - Li(30)); y < benchTop; y += 1) {
+          const id = PW.get(world, x, y) & PW.ID_MASK;
+          const o = PW.getOwner(world, x, y);
+          if ((o > 0 && o < 50000) || id === M.PIPE || id === M.AIR || PW.mat.phase[id] <= PW.PHASE.GAS) continue;
+          PW.set(world, x, y, M.AIR, { quiet: true });
+        }
+      }
+      for (let k = -1; k <= Li(8); k += 1) PW.refreshGroundTop(world, Math.max(8, Math.min(world.width - 9, last + dirIn * k)));
       ladders.push({ x: last, top: benchTop, foot: floorL });
     }
     return ladders;
@@ -2222,7 +2240,7 @@
             if (joined) rec.joins = joined;
             // (its open cuts' ladderways too: without them a summit base's men had no way down -
             // s7's left and right sides deployed no one, the cut's wall 120 rows under the flank)
-            rec.ladders = roadLadders(world, t, Li);
+            rec.ladders = roadLadders(world, t, Li, true);
             passes.push(roadRec(t));
             continue;
           }
