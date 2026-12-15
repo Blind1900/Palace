@@ -362,9 +362,20 @@
     const row = (d.emitterY - 1) * W;
     for (let x = d.x0; x <= d.x1; x += 1) if (heavyCell(mat[row + x] & ID_MASK)) heavy += 1;
     d.choked = heavy >= (d.x1 - d.x0 + 1) * CHOKE_SHARE;
-    // (breached: the lowest cell of its walls gone that stood when it was made)
-    let low = -1;
-    for (let k = 0; k < d.wall.length; k += 1) { const i = d.wall[k]; if (PW.mat.phase[mat[i] & ID_MASK] !== PW.PHASE.SOLID) { const y = (i / W) | 0; if (y > low) low = y; } }
+    // (breached: the lowest cell of its walls gone that stood when it was made - but one its building's
+    // canvas has open now is no wall: the walls were read off an older canvas, and a level-up's storeys
+    // open doors onto the shaft. Read as gone, they put the breach at a finished tower's foot and its
+    // column lifted no one - s7's #6, #22 and #23 at minute 5, WGM's lift-breach find of 12-15. Dropped)
+    let low = -1, stale = 0;
+    const b = (g.buildings || [])[d.owner - 1], c = b && b.canvas;
+    for (let k = 0; k < d.wall.length; k += 1) {
+      const i = d.wall[k];
+      if (PW.mat.phase[mat[i] & ID_MASK] === PW.PHASE.SOLID) continue;
+      const y = (i / W) | 0;
+      if (c) { const lx = i % W - b.ox, ly = y - b.oy; if (lx >= 0 && ly >= 0 && lx < c.width && ly < c.height && !c.mat[ly * c.width + lx]) { d.wall[k] = -1; stale += 1; continue; } }
+      if (y > low) low = y;
+    }
+    if (stale) d.wall = d.wall.filter((i) => i >= 0);
     d.breachY = low;
     d.liftTop = low >= 0 ? low : d.yTop;
   }
