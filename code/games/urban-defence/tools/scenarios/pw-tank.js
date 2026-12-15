@@ -568,7 +568,10 @@ else {
     // nothing is crushed, the buildings stand; a pier fallen to RUBBLE is met even by its own
     // side's tank, never passed through - since 12-14 ridden over as a hump, see above. Logged as
     // a retired contract with the flip.)
-    check(through && n1 === n0 && met === (PW.TANK_HUMPS !== false ? 'over it' : 'stopped at it') && crushed === 0 && foe.x > hx + sci(60) && n2 === owned(),
+    // (the user's 12-14 answer, "recommended": a hump is pitched over only up to its NORMAL CLIMB, a STEP
+    // - old 21 / new 17 - and the fallen pier stands over that: it is met and stopped at, the 12-12 line
+    // again, with the humps on or off)
+    check(through && n1 === n0 && met === 'stopped at it' && crushed === 0 && foe.x > hx + sci(60) && n2 === owned(),
       `every hull passes the hall untouched - its own side's (${through ? `out the far side, ${(friend.x - hx).toFixed(0)} past its middle` : `stopped at ${(friend.x - hx).toFixed(0)}: ${friend.blocked}`}; ${n0 - n1} cells of it gone) and the enemy's (${crushed} cells crushed, out at ${(foe.x - hx).toFixed(0)} past its middle - the flag-off ram is retired, 12-12); a pier fallen to rubble even it meets, never passing through it: ${met === 'over it' ? `it rides up over it, a hump (rising ${rose.toFixed(0)} rows on it)` : met === 'stopped at it' ? `stopped at it ('${again.blocked}', ${short.toFixed(0)} cells off)` : `NEITHER: ${again.blocked || 'not stopped'}, ${short.toFixed(0)} cells off, rising ${rose.toFixed(0)}`}`);
     world.tanks.length = 0;
     world.onDamage = damage0;
@@ -1182,8 +1185,9 @@ else {
 // its hull, its top no higher than it climbs, it rides over - as round 2's tanks met them, each of
 // which stood a column of them 'no room' for minutes: a crust of a road's bed a row over the ground, a
 // tuft of grass left hanging 5 rows up, a lump of rubble over a hollow, a pipe's casing bared (a ring,
-// hollow), a plate's deck over a cavity blown under it 8 rows high; and a hump narrower than its hull
-// up to its ledge height (the user's limit): a stub of wall a row short of a DROP high, 10 wide. Each on
+// hollow), a plate's deck over a cavity blown under it 8 rows high. (A hump narrower than its hull is
+// pitched over up to its normal climb only - the user's 12-14 answer, old 21 / new 17 - so the stub of
+// wall a row short of a DROP high, 10 wide, is a face now: see faces.) Each on
 // a course of its own, driven at full drive: it goes over every one; and a road's bed hanging over the
 // ground past a dip, too high to ride onto from the dip's floor, too low to pass under, it breaks. With
 // flags=TANK_HUMPS:0 - PW.TANK_HUMPS false - each is a roof over the pocket again, 'no room', the stub
@@ -1225,7 +1229,8 @@ else {
       // (a deck over a cavity 8 rows high, the ground on at its height past it - thicker than a crust
       // it breaks, as a plate's deck is: see pw-tank's breaks)
       'a plate\'s deck over a cavity': () => { slab(hx - sci(60), hx + sci(60), Math.max(8, bci(26)), bci(8) + 1, M.CONCRETE); slab(hx + sci(60) + 1, hx + sci(120), 0, Math.max(8, bci(26)) + bci(8) + 1, M.STONE); },
-      'a stub of wall a row short of a DROP high, 10 wide': () => slab(hx, hx + sci(20), 0, T.DROP - 1, M.STONE),
+      // (the narrow stub a row short of a DROP high is a FACE now: the user's 12-14 answer lowered the
+      // pitch limit to its normal climb, old 21 / new 17 - see faces)
       // (a road's bed hanging 9 rows over the ground past a dip 12 deep - from the dip's floor its top
       // higher than it climbs, under it too little room: its hull breaks it)
       'a road\'s bed hanging over the ground past a dip': () => { fill(hx - sci(60), g, hx - 1, g + 11, M.AIR); slab(hx - sci(10), hx + sci(60), 9, 2, ROAD); },
@@ -1233,6 +1238,7 @@ else {
     // (what each is with the humps off: a roof - or a face)
     const offWhy = (n) => (n.startsWith('a stub') ? 'too steep' : 'no room');
     const faces = {
+      'a stub of wall a row short of a DROP high, 10 wide - over its climb (the user\'s 17)': () => slab(hx, hx + sci(20), 0, T.DROP - 1, M.STONE),
       'a stub higher than a DROP': () => slab(hx, hx + sci(20), 0, T.DROP + 3, M.STONE),
       'a stub a DROP high, wider than its hull': () => slab(hx, hx + sci(120), 0, T.DROP - 1, M.STONE),
     };
@@ -1248,7 +1254,7 @@ else {
     check(Object.values(on).every((r) => r.over) && Object.entries(off).every(([n, r]) => !r.over && r.why === offWhy(n)) && Object.values(walls).every((r) => !r.over && r.why === 'too steep'),
       `humps it rides over: ${Object.keys(cases).map((n) => `${n} - ${say(on[n])} (TANK_HUMPS off: ${say(off[n])})`).join('; ')}; faces it stops at: ${Object.keys(faces).map((n) => `${n} - ${say(walls[n])}`).join('; ')}`);
     // (pictures: going up over the pipe's casing, and over the stub of wall - pitched on it)
-    for (const [name, shot, at] of [['a pipe\'s casing bared', 'tank-hump-pipe', -sci(10)], ['a stub of wall a row short of a DROP high, 10 wide', 'tank-hump-stub', sci(10)]]) {
+    for (const [name, shot, at] of [['a pipe\'s casing bared', 'tank-hump-pipe', -sci(10)]]) {
       course(cases[name]);
       const t = T.create(world, { style: 'modern', x: V.x0 + sci(120), y: g, facing: 1 });
       T.drive(t, 1);

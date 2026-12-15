@@ -586,6 +586,10 @@
   // Wider, or higher, it is a face as before: 'too steep'. flags=TANK_HUMPS:0 - neither: as before.
   if (PW.TANK_HUMPS === undefined) PW.TANK_HUMPS = true;
   const HUMP_W = Math.round(2 * NOSE);   // columns its hull spans, nose to tail
+  // (the highest hump it pitches over: the user's 12-14 answer, "recommended" - its NORMAL CLIMB, a STEP
+  // (17 cells at k2), not the ledge height DROP (21) it was first given; PS's picture had a tank balanced
+  // on a 20-cell wall stub. Old 21 / new 17)
+  const HUMP_TOP = STEP;
   const HT = new Float64Array(HUMP_W + 2);
   // (what bears it in column x, from y up as far as `most` - the top of a face higher than surface
   // looks up)
@@ -603,10 +607,10 @@
       let h = surface(world, x, y, t, true);
       if (h < 0) return 0;
       // (a face higher than surface looks up: its top, a DROP over the foot at most)
-      if (h <= y - STEP) h = climbTo(world, t, x, h, DROP + 2);
-      if (foot - h > DROP) return 0;
+      if (h <= y - STEP) h = climbTo(world, t, x, h, HUMP_TOP + 2);
+      if (foot - h > HUMP_TOP) return 0;
       HT[m] = h; y = h; peak = Math.min(peak, h);
-      if (peak < foot - STEP && h >= foot - STEP) return h - foot <= DROP ? m : 0;
+      if (peak < foot - STEP && h >= foot - STEP) return h - foot <= HUMP_TOP ? m : 0;
     }
     return 0;
   }
