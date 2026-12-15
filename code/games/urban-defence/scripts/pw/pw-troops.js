@@ -1009,6 +1009,10 @@
     // no floor, a base's T-wall or fence not: see blocks. Planned as solid, a way could land on a built
     // top the man then fell through. Natural ground is never built: the owner looked up for the rest only)
     const built = PW.builtOn(), terrain = PW.mat.terrain, FENCE = PW.FLAG.FENCE, passWreck = PW.WRECK_PASS !== false;
+    // (a supply line's shut bore, open air, bars him as solid does and bears him over it - see blocks
+    // and bears. Planned as open, his way led west through a riser's bore he could not enter: 68 of
+    // the right army stood at one riser all match, round 2 s3 at 1fd9dc1, 13668,899)
+    const bores = world.boreBits || null;
     for (let y = y0 - FREE_CAP; y <= y1; y += 1) {
       const row = y * W, kept = y >= y0, chunkRow = (y >> SH) * chunksX, ly = (y & MASK) << SH;
       let ck = -1, chunk = null;
@@ -1017,8 +1021,10 @@
         const k = chunkRow + (x >> SH);
         if (k !== ck) { ck = k; chunk = flagChunks[k]; }
         const fl = chunk ? chunk[ly | x & MASK] : 0;
-        const solid = phase[id] >= POWDER && !passable[id] && id !== M.PLATFORM && !(id === M.WRECK && passWreck) && !(own[c] && ownWay(world, x, y, m, spans[c]))
-          && !(built && terrain[id] !== 1 && !(fl & FENCE) && PW.builtPass(world, x, y, m));
+        const hard = phase[id] >= POWDER && !passable[id] && id !== M.PLATFORM;
+        const solid = hard ? !(id === M.WRECK && passWreck) && !(own[c] && ownWay(world, x, y, m, spans[c]))
+          && !(built && terrain[id] !== 1 && !(fl & FENCE) && PW.builtPass(world, x, y, m))
+          : bores !== null && (bores[(row + x) >> 3] >> ((row + x) & 7) & 1) === 1;
         run[c] = solid ? 0 : Math.min(FREE_CAP, run[c] + 1);
         if (!kept) continue;
         free[i] = run[c];
