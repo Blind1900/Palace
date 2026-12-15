@@ -2791,6 +2791,25 @@
       taps.set(b.id, { cells, soil, spans, key, port: P, join, sinkIn: PW.conduct.state(world) });
       return true;
     }
+    // A riser's top is never left open to the sky: when what stood over it is gone - its building
+    // ruined and blown away, its flange torn off - its open lanes made a slot BORE wide and the riser's
+    // height deep, a pit no tank bridges and men fell into (PS's s11 13674-13677: a 4-wide, 18-deep
+    // slot between two ruined plates held 2 tanks; 26 men stood trapped at bared bores on s7). The cap
+    // flange is laid again over it, the lanes under it untouched. A tee's mouth is open by design.
+    function capRisers() {
+      for (const line of lines) for (const r of line.risers) {
+        if (!r || r.kind === 'tee') continue;
+        const yc = r.y0 - 1;
+        if (yc < 3) continue;
+        let open = false;
+        for (let x = r.x - HALF; x <= r.x - HALF + BORE - 1 && !open; x += 1) {
+          if (PW.mat.open[mat[yc * W + x] & ID_MASK] && PW.mat.open[mat[(yc - 1) * W + x] & ID_MASK] && !PW.getOwner(world, x, yc)) open = true;
+        }
+        if (!open) continue;
+        layFlange(line, r.x, yc);
+        stats.risersCapped = (stats.risersCapped || 0) + 1;
+      }
+    }
     function tapsStep() {
       if (PW.TAP === false) return;
       // THE TAP BELONGS TO THE CITY MAINS - the buildings whose roots go home through it
@@ -3286,6 +3305,7 @@
     function step(dt = 1 / 60) {
       tick += 1;
       runHeals();   // (N3: released beds' spans close before the watch looks)
+      if (tick % 120 === 90) capRisers();
       if (tick % 120 === 60) tapsStep();   // (the user's 12-12 item 1: every main keeps its TAP - laid once, RE-MARKED every two seconds against the lines' own take-up boxes blinking it, re-laid only when its join moves, cleared with its building)
       if (dirtyPending || tick % 30 === 0) check();
       if (trunkOn()) syncTrunks();
