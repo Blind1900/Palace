@@ -822,6 +822,39 @@ const fresh = () => { world.troops = []; world.grenades = []; };
     fresh();
   }
 }
+// 9. Out of a pit (the user's question of 12-15, A): a man in a pit in soil deeper than he scrambles, sent
+// to the ground past it - no way there - digs steps up its face after PIT_WAIT and goes on to where he
+// was sent; with PW.PIT_DIG false he stays in it; and in a pit in stone, harder than he digs, he stays.
+{
+  const S = site(sci(800));
+  if (!S || !U.SCRAMBLE_UP) check(false, 'a stretch of the wilds for the pit');
+  else {
+    const { x0, g } = S, D = Math.round(U.SCRAMBLE_UP * 2.5), p0 = x0 + sci(300), p1 = x0 + sci(400);
+    const lay = (m) => { fill(x0, g - sci(170), x0 + sci(800), g - 1, M.AIR); fill(x0 + sci(150), g - D, x0 + sci(650), g - 1, m); fill(p0, g - D, p1, g - 1, M.AIR); PW.rebuildGroundTop(world); };
+    const trial = (m, flag) => {
+      fresh(); lay(m);
+      const was = PW.PIT_DIG;
+      PW.PIT_DIG = flag;
+      const t = U.create(world, { x: (p0 + p1) / 2, y: g - 1, side: 'left', facing: 1 });
+      const gx = x0 + sci(560), gy = g - D - 1;
+      let out = false, k = 0;
+      for (; k < 60 * 45 && !(Math.abs(t.x - gx) < sci(8) && t.y <= gy + 1); k += 1) {
+        // (sent again now and then, as the computer's hand sends its men)
+        if (!t.route && k % 120 === 0) U.goTo(world, t, gx, gy);
+        U.step(world, DT);
+        if (t.y < g - D + 2) out = true;
+      }
+      PW.PIT_DIG = was;
+      return { t, out, there: Math.abs(t.x - gx) < sci(8) && t.y <= gy + 1, secs: k * DT };
+    };
+    const d0 = U.stats.pitDug || 0;
+    const soil = trial(M.SOIL, true), dug = (U.stats.pitDug || 0) - d0;
+    const off = trial(M.SOIL, false), stone = trial(M.STONE, true);
+    check(soil.out && soil.there && dug > 0 && !off.out && !stone.out,
+      `a man in a pit ${D} deep (he scrambles ${U.SCRAMBLE_UP}), sent past it: in soil he digs ${dug} steps up its face and goes on to where he was sent (${soil.there ? `there in ${soil.secs.toFixed(0)} s` : `not there - at ${Math.round(soil.t.x - x0)},${g - soil.t.y} up`}); with PIT_DIG off he stays in it (${off.out ? 'GOT OUT' : 'in it'}); in stone he stays in it (${stone.out ? 'GOT OUT' : 'in it'})`);
+    fresh();
+  }
+}
 fresh();
 pwApp.setPaused(false);
 return { checks, shots: shots.length };

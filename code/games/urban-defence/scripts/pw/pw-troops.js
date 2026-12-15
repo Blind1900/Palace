@@ -490,6 +490,13 @@
     if (t.hopFor) { waitRide(world, t); if (t.aboard) return; }
     wade(world, t);
     if (t.buried || buriedNow(world, t)) { dig(world, t, dt); return; }
+    // (no way to where he is sent, in a pit: he digs steps out - see PIT_DIG)
+    if (t.pitDig && (t.route || t.swim || t.climbing)) t.pitDig = null;
+    if (t.pitDig) { if (pitDigStep(world, t, dt)) return; }
+    else if (t.noWay && !t.route) {
+      t.noWay.for += dt;
+      if (t.noWay.for >= PIT_WAIT && PW.PIT_DIG !== false && t.onGround && !t.swim && !t.inside && !t.riding && !t.drilling && !t.scramble) startPitDig(world, t);
+    }
     if (t.route) follow(world, t, dt);
     dodgeFall(world, t);
     if (t.working) workStep(world, t, dt);
@@ -825,6 +832,68 @@
       return;
     }
     hurt(world, t, HP * 2, 'buried');
+  }
+  // Digging out of a pit (the user's question of 12-15, A - taken under the standing orders, vetoable:
+  // PW.PIT_DIG = false): a man with no way to where he is sent - his way-finding finds him none, or none
+  // a step from where he stands - PIT_WAIT running, at the foot of a pit's face higher than he scrambles,
+  // digs steps up it with his hands and his rifle butt, as he digs out when buried: a cell's step
+  // diagonally up the face every DIG_EVERY, what is no harder than DIG_HARD (soft ground, rubble, not
+  // stone), never a line, a building's or a plate's; the steps he cuts stay - the men after him walk up
+  // them. Out on the ground at the top, he goes on his way. (Round 2 at 12-14: men trapped for good in
+  // pits blasts left deeper than they scramble - 20 of s3's left army in two of them at minute 20.)
+  if (PW.PIT_DIG === undefined) PW.PIT_DIG = true;
+  const PIT_WAIT = 10;          // s with no way before he digs
+  const PIT_REACH = sci(40);    // cells either side he looks for the face to dig up
+  const PIT_MOST = 4 * HEIGHT;  // rows he digs up at most
+  const PIT_AGAIN = 30;         // s before he tries again where he could not dig
+  // (the face he would dig up, `dir` of him: the first column within PIT_REACH whose ground stands over
+  // his feet - higher than he scrambles: a face to dig; no higher, he walks out that way: none)
+  function pitFace(world, t, dir) {
+    const cx = Math.floor(t.x);
+    for (let d = HALF; d <= PIT_REACH; d += 1) {
+      const x = cx + dir * d;
+      if (!blocks(world, x, t.y) && !blocks(world, x, t.y - 1)) continue;
+      let top = t.y;
+      while (top > t.y - SCRAMBLE_UP - 2 && blocks(world, x, top - 1)) top -= 1;
+      return t.y - top > SCRAMBLE_UP ? d : 0;
+    }
+    return 0;
+  }
+  function startPitDig(world, t) {
+    const goal = t.noWay.goalX ?? t.x, first = Math.sign(goal - t.x) || t.facing || 1;
+    for (const dir of [first, -first]) {
+      const d = pitFace(world, t, dir);
+      if (!d) continue;
+      t.pitDig = { dir, rows: 0, t: 0 };
+      t.facing = dir; t.crouch = false;
+      stats.pitDigs = (stats.pitDigs || 0) + 1;
+      return true;
+    }
+    t.noWay.for = -PIT_AGAIN;
+    return false;
+  }
+  function pitDigStep(world, t, dt) {
+    const P = t.pitDig, h = heightOf(t), dir = P.dir, lead = Math.floor(t.x) + dir * HALF;
+    // (to the face's foot first, on his feet)
+    let atFace = false;
+    for (let k = 0; k < h && !atFace; k += 1) if (blocks(world, lead, t.y - k)) atFace = true;
+    if (!atFace && P.rows === 0) { t.walk = dir; return false; }
+    t.walk = 0; t.vx = 0;
+    // (out: the ground ahead at his feet's level open over his height and bearing him - the top)
+    if (P.rows > 0 && !atFace && bears(world, t, t.x + dir, t.y)) { t.pitDig = null; t.noWay = null; stats.pitDugOut = (stats.pitDugOut || 0) + 1; return false; }
+    P.t += dt;
+    if (P.t < DIG_EVERY) return true;
+    P.t = 0;
+    const nx = t.x + dir, ny = t.y - 1;
+    // (nothing of a building's or a plate's: what anyone owns is not his to dig)
+    let owned = false;
+    for (let yy = ny - h + 1; yy <= ny && !owned; yy += 1) for (let xx = Math.floor(nx) - HALF; xx < Math.floor(nx) + HALF && !owned; xx += 1) if (blocks(world, xx, yy) && PW.getOwner(world, xx, yy) > 0) owned = true;
+    if (P.rows >= PIT_MOST || owned || !diggable(world, nx, ny, h)) { t.pitDig = null; if (t.noWay) t.noWay.for = -PIT_AGAIN; stats.pitDigsStopped = (stats.pitDigsStopped || 0) + 1; return false; }
+    carve(world, t, nx, ny, h, dir);
+    t.x = nx; t.y = ny; t.onGround = true; t.vy = 0; t.fallFrom = ny;
+    P.rows += 1;
+    stats.pitDug = (stats.pitDug || 0) + 1;
+    return true;
   }
   const PINNED_FOR = 2;         // s shut in what he cannot dig before he works himself out from under it
   const PINNED_REACH = sci(40); // cells from where he was pinned he finds himself room, at most
@@ -1182,9 +1251,14 @@
   // (sent on its way: the way found, or null when there is none)
   function goTo(world, t, x, y) {
     if (!t || t.dead) return null;
+    // (digging out of a pit: on with that till he is out - see PIT_DIG)
+    if (t.pitDig) return null;
     passing = t.side || null;
     const p = plan(world, t, { x, y });
     passing = null;
+    // (no way there - none at all, or none past a step from where he stands: kept, for PIT_DIG)
+    const none = !p || (!p.reached && (!p.legs.length || Math.abs(p.legs[p.legs.length - 1].x - t.x) < HALF * 3));
+    if (none) { if (!t.noWay) t.noWay = { for: 0 }; t.noWay.goalX = x; } else t.noWay = null;
     if (!p) { t.route = null; return null; }
     t.route = { legs: p.legs, at: 0, goal: { x, y }, reached: p.reached, lastX: t.x, lastY: t.y, idle: 0, tries: 0, climbed: false };
     t.lost = false;
