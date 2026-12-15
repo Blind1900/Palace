@@ -415,7 +415,7 @@
     const groundY = (topLevel - P.DECK_T + 1) + c.ground;      // canvas.ground's world row
     // THE USER'S 12-12 RULE: a plate is engineered MIDDLE-layer ground, like a road - whatever
     // the layers switch says. Buildings ride the back grid; the deck they stand on is the land's.
-    const stamp = PW.stampBuilding(world, c, worldX, groundY, { owner: id, grid: world });
+    const stamp = PW.stampBuilding(world, c, worldX, groundY, { owner: id, grid: world, ignoreDoors: true });
     const record = PW.buildingRecord(world, stamp, {
       id, type: 'plate', plate: true, level: 1,
       plates: c.meta.plates, joints: c.joints, natural, naturalX: worldX,

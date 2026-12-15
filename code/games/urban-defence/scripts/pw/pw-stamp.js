@@ -28,8 +28,11 @@
     const passRole = g.isBackGrid && PW.FLAG.PASS && ROLE ? new Set([ROLE.STAIR, ROLE.ORNAMENT, ROLE.PROP, ROLE.DEVICE]) : null;
     // (the standing neighbours' doorways, within this stamp's span: no other record's door may
     // be filled by this canvas's matter)
+    // (a PLATE'S deck is the ground a door opens onto, never matter in its way: a hangar's door box,
+    // read against the deck being laid, cut a 13-wide hole through it - s3's plate #133 under military
+    // #132, a pit the tanks stood at 'no room' (WGM, from PS's tank-stops probe, 12-15))
     const neighbourDoors = [];
-    if (world.buildings) for (const b of world.buildings) {
+    if (world.buildings && !options.ignoreDoors) for (const b of world.buildings) {
       if (!b || !b.doors || b.dismantled || (owner && b.id === owner)) continue;
       for (const d of b.doors) if (d.x + 8 >= ox && d.x - 8 <= ox + width) neighbourDoors.push({ x0: d.x - 6, x1: d.x + 6, top: d.top, bottom: d.bottom });
     }
