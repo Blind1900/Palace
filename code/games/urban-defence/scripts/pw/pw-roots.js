@@ -601,7 +601,37 @@
         const sys = { kind: 'ore', city, side: city.faction || 'neutral', ox, oy, cells: new Set(), tips: [], budget: 0, dying: [], dyingSet: new Set(), owed: [], life: new Map(), lastCheck: world.tick || 0, linkSince: -1 };
         start(sys);
       }
-      if (units()) adoptJunctions();
+      if (units()) { teeForOre(); adoptJunctions(); }
+    }
+    // (WIDTH BY FLOW 2d, the contract with WGM: an ore body with ore left that no sprouting node of a side
+    // is in SENSE of is given a node on that side's trunk nearest it - world.pipes.teeNode(side, x), a
+    // junction record with its own small core, its root port the tee's mouth: adopted below as any
+    // junction. Its ore then goes into the trunk where it was mined, not round by a far capital. Asked
+    // again for that body and side only TEE_AGAIN on - refused (no trunk in reach, no room under it) it
+    // is not asked every look)
+    // (along the trunk: a node is near a body when it is within SENSE across - the body's depth is the
+    // tendril's to reach. Read in the round, a node under the trunk was never near the deep bodies, and
+    // each asked for its own: 134 tees on s7 in the first minute, 58 with one a look. And one new node a
+    // side every TEE_PACE at most, none across SENSE of another of its side's nodes)
+    const TEE_AGAIN = 1800, TEE_PACE = 600;
+    const teeAsked = new Map(), teeAt = new Map();
+    function teeForOre() {
+      const P = world.pipes;
+      if (!P || !P.teeNode) return;
+      const sides = new Set(systems.filter((s) => s.kind === 'ore' && s.side !== 'neutral' && !fallen(s)).map((s) => s.side));
+      const now = world.tick || 0;
+      for (const side of sides) {
+        if (now < (teeAt.get(side) ?? -Infinity)) continue;
+        const near = (x) => systems.some((s) => s.kind === 'ore' && s.side === side && !fallen(s) && Math.abs(x - s.ox) <= SENSE)
+          || (world.buildings || []).some((b) => b && b.junction && !b.ruined && b.side === side && b.rootPort && Math.abs(x - b.rootPort.x) <= SENSE);
+        for (const n of nodes()) {
+          if (n.lake || leftOf(n) <= 0 || near(n.x)) continue;
+          const key = `${side}:${Math.round(n.x)},${Math.round(n.y)}`;
+          if (now < (teeAsked.get(key) ?? -Infinity)) continue;
+          teeAsked.set(key, now + TEE_AGAIN);
+          if (P.teeNode(side, Math.round(n.x))) { stats.teeNodes = (stats.teeNodes || 0) + 1; teeAt.set(side, now + TEE_PACE); break; }
+        }
+      }
     }
     // (WIDTH BY FLOW: a JUNCTION node - WGM's tee-node, a record with junction true, a small core of its
     // own and its root port under the tee - sprouts roots as a capital's main does: one system each, its
