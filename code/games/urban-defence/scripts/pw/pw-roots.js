@@ -91,11 +91,15 @@
     const wave = () => !!(PW.PIPE_WAVE && PW.conduct);
     const OWED_MAX = 3;
     // WIDTH BY FLOW (the user's: a root thickens with what it carries - board/WIDTH-BY-FLOW-PLAN-ps.md),
-    // step 1: ore goes home a UNIT at a time - an ore cell's HM as that many quanta of 1, not one lump -
-    // so what a root can carry is what its lanes hold: OWED_UNITS waiting to go in, its tip waits.
-    // Behind PW.FLOW_WIDTH.
+    // step 1: ore goes home a UNIT at a time - an ore cell's HM as quanta of HM_UNIT, not one lump - so
+    // what a root can carry is what its lanes hold: OWED_UNITS waiting to go in, its tip waits.
+    // Behind PW.FLOW_WIDTH. (HM_UNIT k^2 - the HM of an ore cell of today's, at any scale: an ore cell's
+    // worth 1 to 3 of them. Quanta of 1 were 4 to 12 an ore cell at k2: the HM in flight six times as
+    // many quanta, held at the cells they share with the SM and the water about twenty times as often, and
+    // those delivered half as much - the width smoke, s7, 12-15)
     const units = () => PW.FLOW_WIDTH === true && wave();
-    const OWED_UNITS = Math.max(1, Math.round(3 * K * K));   // (an ore cell's worth at the most: HM_PER's top)
+    const HM_UNIT = K * K;
+    const OWED_UNITS = 3;         // (an ore cell's worth at the most: HM_PER's top over HM_UNIT)
     const conductKind = (sys) => (sys.kind === 'water' ? 'water' : 'hm');
     let rootKeys = 0;
     // (the kind a cell carries: an ore root's or a water root's - its cells, and those of it cut off and
@@ -988,7 +992,7 @@
     function deliver(sys, hm) {
       stats.hm += hm;
       // (item 15: through the root, a quantum of the ore cell's HM - see putIn and takers)
-      if (wave()) { if (units()) for (let u = 0; u < hm; u += 1) sys.owed.push(1); else sys.owed.push(hm); return; }
+      if (wave()) { if (units()) for (let u = 0; u < hm; u += HM_UNIT) sys.owed.push(Math.min(HM_UNIT, hm - u)); else sys.owed.push(hm); return; }
       if (PW.pipes && PW.pipes.receive && sys.city.main) { PW.pipes.receive(sys.city.main.owner, 'hm', hm); return; }
       const st = world.stock && world.stock[sys.side];
       if (st) st.hm += hm;
