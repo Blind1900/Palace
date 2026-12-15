@@ -54,5 +54,18 @@ pwApp.stepWorld(3600);
 const live1 = PW.conduit.nodeLive(world, node.id);
 for (let y = core.y - 4; y <= core.y + 4; y += 1) for (let x = core.x - 4; x <= core.x + 4; x += 1) if ((PW.get(world, x, y) & 63) === PW.M.CORE) PW.set(world, x, y, PW.M.DEBRIS);
 check(live1 && !PW.conduit.nodeLive(world, node.id), `5. a minute on it stands (${live1}); its core blown, it is a node no more (${!PW.conduit.nodeLive(world, node.id)})`);
+// 6. cut off from every live node of its side - its trunk broken both sides of its tee - it is no node, and
+// decays in 30-60 s (PS's ask, 12-15: the user's rule, a conduit joined to no live core dies back)
+if (other) {
+  const ln = P.lines.find((l) => l.owner === other.onLine), k = Math.round((other.body.left + other.body.right) / 2) - ln.x0;
+  const live0 = PW.conduit.nodeLive(world, other.id);
+  const cut = [k - 30, k + 30].filter((q) => q >= 0 && q < ln.ys.length);
+  for (const q of cut) ln.broken[q] = 1;
+  pwApp.stepWorld(120);
+  const cutNow = !!other.cutOff && !PW.conduit.nodeLive(world, other.id);
+  for (let s = 0; s < 70 && !other.ruined; s += 1) { for (const q of cut) ln.broken[q] = 1; pwApp.stepWorld(60); }
+  check(live0 && cutNow && other.ruined && (P.stats.teeNodesDecayed || 0) >= 1,
+    `6. cut off from every live node of its side it is no node at once (${cutNow}), and decays within a minute (${other.ruined ? 'ruined' : 'still standing'})`);
+} else info('6. no second node on this seed - the cut-off check skipped');
 info(`tee-nodes laid: ${P.stats.teeNodes || 0}`);
 return { checks };

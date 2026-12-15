@@ -2400,7 +2400,7 @@
         if (b && b.junction && !b.ruined && b.side === side && b.onLine === line.owner && Math.abs(b.nodeX - x) <= NODE_NEAR) return b;
       }
       const id = world.buildings.length + 1;
-      const rec = { id, type: 'junction', junction: true, side, faction: side, level: 1, cores: [], canvas: null, plate: false, onLine: line.owner, nodeX: x, health: 1 };
+      const rec = { id, type: 'junction', junction: true, side, faction: side, level: 1, cores: [], canvas: null, plate: false, onLine: line.owner, nodeX: x };
       world.buildings[id - 1] = rec;
       const t = tee(side, x, 'hm', id, NODE_DROP);
       if (!t || !rec.cores.length) {
@@ -2415,6 +2415,48 @@
       rec.body = { left: r.x - 8, right: r.x + 8, top: Math.min(r.tTop, r.y0), bottom: r.y1 + 1 };
       stats.teeNodes = (stats.teeNodes || 0) + 1;
       return rec;
+    }
+    // A tee-node LIVES while its trunk still reaches a live node of its side - an unbroken stretch of the line
+    // from its tee to a living city building's core or in-riser on it (PS's ask, 12-15: the user's rule, a
+    // conduit joined to no live core of its side dies back; a junction's core is never that core by itself,
+    // or a root network cut off from every city would live on through its tee). Cut off, it is b.cutOff -
+    // no node by the live-core rule - and after 30-60 s it decays as a cut-off core does: ruined, its core
+    // cells loose stone. The trunk mended, teeNode asked again lays a new one.
+    function trunkReaches(line, x) {
+      const live = new Set();
+      const ok = (id) => { const b = id ? (world.buildings || [])[id - 1] : null; return !!b && !b.junction && !b.ruined && (!PW.game || !PW.game.livingCore || PW.game.livingCore(b, world)); };
+      for (const c of line.cores) if (ok(c.building)) live.add(c.x - line.x0);
+      for (const r of line.risers) if (r && r.flow === 'in' && ok(r.building)) live.add(r.x - line.x0);
+      if (!live.size) return false;
+      const k0 = Math.max(0, Math.min(line.ys.length - 1, x - line.x0));
+      for (const dir of [-1, 1]) {
+        for (let k = k0; k >= 0 && k < line.ys.length; k += dir) {
+          if (line.broken[k]) break;
+          if (live.has(k)) return true;
+        }
+      }
+      return false;
+    }
+    function nodesStep() {
+      for (const b of world.buildings || []) {
+        if (!b || !b.junction || b.ruined) continue;
+        const line = lines.find((l) => l.owner === b.onLine);
+        const reach = !!line && trunkReaches(line, Math.round((b.body.left + b.body.right) / 2));
+        if (reach) { b.cutOff = false; b.cutSince = undefined; continue; }
+        b.cutOff = true;
+        if (b.cutSince === undefined) b.cutSince = tick;
+        if (tick - b.cutSince < (30 + (PW.hash2(b.id, 0x7ee) % 31)) * 60) continue;
+        // (ruined as a cut-off building is, its cores already out - no vault for pw-cores to open: coresOpen)
+        b.ruined = true; b.decayed = true; b.coresOpen = 1;
+        for (const c of b.cores) {
+          const r0 = (c.half || 2) + 1;
+          for (let y = Math.round(c.y) - r0; y <= Math.round(c.y) + r0; y += 1) for (let x = c.x - r0; x <= c.x + r0; x += 1) {
+            if ((mat[y * W + x] & ID_MASK) === M.CORE) PW.set(world, x, y, M.LOOSE_STONE, { quiet: true });
+          }
+          c.dead = true;
+        }
+        stats.teeNodesDecayed = (stats.teeNodesDecayed || 0) + 1;
+      }
     }
     // (room under a tee for its tendril to grow: no other line or run in the ground under its mouth, and no
     // building in the first rows - s7's neutral towns sit over the left and right trunks: their tees' tendrils,
@@ -3403,6 +3445,7 @@
       tick += 1;
       runHeals();   // (N3: released beds' spans close before the watch looks)
       if (tick % 120 === 90) capRisers();
+      if (tick % 60 === 30) nodesStep();
       if (tick % 120 === 60) tapsStep();   // (the user's 12-12 item 1: every main keeps its TAP - laid once, RE-MARKED every two seconds against the lines' own take-up boxes blinking it, re-laid only when its join moves, cleared with its building)
       if (dirtyPending || tick % 30 === 0) check();
       if (trunkOn()) syncTrunks();
