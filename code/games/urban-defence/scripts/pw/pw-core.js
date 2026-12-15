@@ -1735,10 +1735,17 @@
   // (live, FIELD_MS of the tick at most, FIELD_LEAST cells at least; ?det=1 - the suites, the storm
   // hash - FIELD_BUDGET cells, the same every run)
   const FIELD_MS = 0.25, FIELD_LEAST = 400;
+  // (each tick a different kind fills first - WGM's find 12-15, PS's yes: hm always first, a steady churn
+  // of hm fills - roots fading, lanes stamped - took the whole budget tick after tick, and the sm and
+  // water fills behind it never landed: a mended sm line's far takers starved (pw-conduct 6c with the
+  // stage 3 growth on), the width-by-flow smoke lost 55-60% of its SM and water. Taking turns, each
+  // kind has the budget first one tick in three, and whatever it leaves goes on to the next)
   function fieldStep(world, s) {
     let budget = PW.DETERMINISTIC ? FIELD_BUDGET : Infinity, done = 0;
     const t0 = PW.DETERMINISTIC ? 0 : performance.now();
-    for (let k = 0; k < 3 && budget > 0; k += 1) {
+    const first = s.fieldTurn = ((s.fieldTurn || 0) + 1) % 3;
+    for (let turn = 0; turn < 3 && budget > 0; turn += 1) {
+      const k = (first + turn) % 3;
       if (!s.job[k] && s.again[k]) {
         s.again[k] = false;
         // (the next fill's number - run out, every tile of every field cleared and begun again)
