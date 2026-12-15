@@ -303,9 +303,14 @@
       return buildingOwned(x, y) && !isTunnel(x, y) && !terrain[id];
     }
     // The row a road tunnel's bundle runs at in column x (its rows under the road), or -1.
+    // (and a mountain's troops' pass the same way - 12-15: s7's bundle ran a row under the pass's
+    // floor for 100 columns, its hollow lane a trench across the men's way)
     function roadRow(x) {
       const RT = PW.roadTunnels;
-      for (const t of world.roadTunnels || []) if (t.floorAt && x >= t.a && x <= t.b) return t.floorAt(x) + ((RT && RT.PIPE_UNDER) || Li(18));
+      const under = (RT && RT.PIPE_UNDER) || Li(18);
+      for (const t of world.roadTunnels || []) if (t.floorAt && x >= t.a && x <= t.b) return t.floorAt(x) + under;
+      const passes = world.layout && world.layout.passes;
+      if (passes) for (const p of passes) if (Number.isFinite(p.a) && x >= p.a && x <= p.b) return p.floor + under;
       return -1;
     }
     // Pipe top row per column: cover depth under the ground, then below anything in the way.
@@ -637,7 +642,14 @@
         const bare = y < world.groundTop[x] && !isTunnel(x, y) && !buildingOwned(x, y) && !PW.getLayer(world, 'back', x, y);
         if (bare && !through) return false;
         if (!bare) {
-          if (inside) PW.setFlag(world, x, y, FLAG.HOLLOW);
+          if (inside) {
+            PW.setFlag(world, x, y, FLAG.HOLLOW);
+            // (in a tunnel's open way the bore is fixed to the wall face with no casing round it -
+            // not shut in, so open ground: pw-core's own rule where a casing is broken. Its bit
+            // left set, a riser crossing a mountain's pass walled the men's way, 12-15; the flag
+            // stays, the line's own bookkeeping)
+            if (isTunnel(x, y) && world.boreBits) { const kb = y * W + x; world.boreBits[kb >> 3] &= ~(1 << (kb & 7)); }
+          }
           PW.setLayer(world, 'pipe', x, y, rgb(color));
           return true;
         }

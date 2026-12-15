@@ -2088,9 +2088,97 @@
     return (layout.labyrinth = { net: net.id, road, galleries, ramps, adits, stubs, ladders });
   }
 
+  // ---- The passes (PS's ask, 12-15): a high mountain OFF the centre has open ground over its
+  // crest line no man walks (N124, pw-troops' CREST) - and seed 7's range at 7583 had no tunnel
+  // mouth under that line on either flank, its men stood at the line all match. So each one gets
+  // a pass: ONE troops-only drift through it, its floor under the crest line, a daylight mouth on
+  // each flank - the labyrinth's kind (N104: no road laid, the hulls still go over the top).
+  // Carved with the labyrinth on the final world, deterministic; another floor is tried where
+  // the first meets water or finds no foot. A range already crossed by a pass under its own crest
+  // line is done.
+  // (its floor HALFWAY down from the crest line to the land's level, first: a base seated on the
+  // summit later digs its deck rooms just under its top - on seed 11 a pass 8 rows under the line
+  // had its floor eaten by them and men dropped into the room - and the shaft it sinks crosses a
+  // deep pass as a gap a man jumps, the base's own works left whole)
+  const PASS_CREST = 0.55;   // pw-troops' CREST: the crest line's share of a mountain's height
+  const PASS_DEPTHS = [0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0];   // of the way from the crest line down to the land's level
+  function carvePasses(world, layout) {
+    if (!layout || !layout.mountains || !Number.isFinite(layout.baseY) || !PW.tunnels || !PW.tunnels.createNetwork) return null;
+    const K = (PW.SCALE && PW.SCALE.k) || 1;
+    const Li = (n) => Math.max(1, Math.round(n / K));
+    const W = world.width, gT = world.groundTop;
+    const H = Li(30);          // a drift's rows: a trooper and head room (the labyrinth's)
+    const SILL = Li(4);        // the flank may stand this far over the floor at a mouth: a step
+    const REACH = Li(1600);    // how far out from the summit a flank's foot is looked for
+    const wet = (ax, ay, bx, by) => {
+      for (let y = Math.max(4, ay - 2); y <= Math.min(world.height - 5, by + 2); y += 2) {
+        for (let x = Math.max(4, ax - 2); x <= Math.min(W - 5, bx + 2); x += 2) {
+          if ((PW.get(world, x, y) & PW.ID_MASK) === M.WATER) return true;
+        }
+      }
+      return false;
+    };
+    // (the labyrinth's own ground - its road's portals and approaches, its adits, its galleries -
+    // is never cut: seed 11's range at 7950 runs on into the massif, and a pass through to a foot
+    // there broke the maze's way across. A side range that only comes down inside it takes a
+    // shallower floor - its saddle - or none.)
+    const lab = layout.labyrinth, MM = layout.mountains.find((q) => q.centre);
+    let c0 = Infinity, c1 = -Infinity;
+    if (lab) {
+      const rt = lab.road && lab.road.id ? (world.roadTunnels || []).find((t) => t.id === lab.road.id) : null;
+      if (rt) { c0 = Math.min(c0, rt.a - Li(120)); c1 = Math.max(c1, rt.b + Li(120)); }
+      for (const q of lab.galleries || []) { c0 = Math.min(c0, q.x0); c1 = Math.max(c1, q.x1); }
+      for (const q of lab.adits || []) { c0 = Math.min(c0, q.mouth - Li(80)); c1 = Math.max(c1, q.mouth + Li(80)); }
+    }
+    if (!(c1 > c0) && MM) { c0 = MM.x - MM.half; c1 = MM.x + MM.half; }
+    const passes = [];
+    for (const m of layout.mountains) {
+      if (m.centre) continue;   // (the labyrinth's)
+      const m0 = Math.max(8, Math.round(m.x - m.half)), m1 = Math.min(W - 9, Math.round(m.x + m.half));
+      const crest = layout.baseY - PASS_CREST * m.height;
+      let top = -1;
+      for (let x = m0; x <= m1; x += 1) if (gT[x] < crest && (top < 0 || gT[x] < gT[top])) top = x;
+      if (top < 0) continue;   // nothing over the line: walked over
+      if (passes.some((p) => p.a < m1 && p.b > m0 && p.floor >= crest)) continue;
+      const rec = { x: Math.round(m.x), crest: Math.round(crest), tried: [] };
+      for (const depth of PASS_DEPTHS) {
+        const floor = Math.round(crest + Math.max(Li(16), depth * (layout.baseY - crest)));
+        if (floor >= layout.baseY) continue;
+        // the feet: from the summit out each way to where the flank is down to the floor
+        let a = top, b = top;
+        while (a > top - REACH && a > 9 && gT[a] < floor - SILL) a -= 1;
+        while (b < top + REACH && b < W - 10 && gT[b] < floor - SILL) b += 1;
+        if (gT[a] < floor - SILL || gT[b] < floor - SILL) { rec.tried.push(`${floor}: no foot`); continue; }
+        if (b >= c0 && a <= c1) { rec.tried.push(`${floor}: the labyrinth's`); continue; }
+        if (wet(a, floor - H, b, floor)) { rec.tried.push(`${floor}: wet`); continue; }
+        const net = PW.tunnels.createNetwork(world, { side: 'neutral', style: 'modern', use: 'mine', x: a, y: floor });
+        const r = PW.tunnels.digBox(world, net, a, floor - H, b, floor, { kind: 'drift' });
+        if (!(r && r.ok)) { rec.tried.push(`${floor}: ${r && r.blocked ? 'blocked' : 'not dug'}`); continue; }
+        // (the floor made good: open ground under it - a cave's roof, a void - bridged in stone)
+        for (let x = a; x <= b; x += 1) {
+          for (let y = floor + 1; y <= floor + Li(3); y += 1) {
+            if ((PW.get(world, x, y) & PW.ID_MASK) !== M.AIR) continue;
+            PW.set(world, x, y, M.STONE, { quiet: true });
+            PW.setFlag(world, x, y, PW.FLAG.TUNNEL, false);
+          }
+        }
+        Object.assign(rec, { a, b, floor, net: net.id });
+        break;
+      }
+      passes.push(rec);
+    }
+    return (layout.passes = passes);
+  }
+
   PW.generateTerrain = generateTerrain;
   PW.reduceTerrain = reduceTerrain;
-  PW.carveLabyrinth = carveLabyrinth;
+  // (the passes ride the labyrinth's stage: the same world, the same moment - pw-app's call)
+  PW.carveLabyrinth = (world, layout, seed) => {
+    const lab = carveLabyrinth(world, layout, seed);
+    if (!PW.NO_PASSES) carvePasses(world, layout);
+    return lab;
+  };
+  PW.carvePasses = carvePasses;
   PW.terrainBlob = blob;
   // A stringer vein of ore at (x, y), for workings that found none within reach.
   PW.oreStringer = (world, x, y, random) => oreVein(world, x, y, ORE_TIERS[0], random);
