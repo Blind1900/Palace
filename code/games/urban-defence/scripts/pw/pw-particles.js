@@ -384,7 +384,9 @@
     // A chunk come to rest with its anchor at (x, y): its cells into the grid, from its bottom row
     // up. It lies there whole, a lump the shape it broke off in - each of its cells where it is,
     // on what it came down on (held as loose stuff lying still is: see pw-sim) - but for what of
-    // it is inside something, which settles on the heap as its stuff does.
+    // it is inside something, which settles on the heap as its stuff does. (A supply line's bore is
+    // inside something: a lump landing at a break laid its cells along the lane past it - the bore's
+    // air - ONE_CORE's seed 7 in pw-bore. Shut, as everywhere a grain lands; underSolid is in shut.)
     function depositChunk(i, x, y) {
       const c = chunkOf[i], base = c * CHUNK_CELLS, m = chunkN[c];
       const order = [];
@@ -392,7 +394,7 @@
       order.sort((a, b) => chunkDy[base + b] - chunkDy[base + a]);
       for (const q of order) {
         const gx = x + chunkDx[base + q], gy = y + chunkDy[base + q], byte = chunkByte[base + q];
-        if (gx >= 1 && gy >= 1 && gx < W - 1 && gy < H - 1 && (mat[gy * W + gx] & ID_MASK) === M.AIR && !underSolid(gy * W + gx)) {
+        if (gx >= 1 && gy >= 1 && gx < W - 1 && gy < H - 1 && (mat[gy * W + gx] & ID_MASK) === M.AIR && !shut(gy * W + gx)) {
           PW.set(world, gx, gy, byte);
           // (keeping its look: a piece of a building its colours, dulled with dust; any lump its
           // light and shadow - see launch)
