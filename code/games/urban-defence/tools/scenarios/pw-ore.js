@@ -20,11 +20,14 @@ const beasts = nodes.filter((n) => BEASTS.includes(n.form)).length;
 check(beasts >= nodes.length * 0.9 && new Set(nodes.filter((n) => BEASTS.includes(n.form)).map((n) => n.form)).size >= 4,
   `deposits are beasts' silhouettes, of four kinds or more (${beasts} of ${nodes.length}: ${Object.entries(forms).map(([f, list]) => `${f} ${list.length}`).join(', ')})`);
 // Lit as a body in the round: each beast shows its lit faces, its shadowed ones and a pale rim.
+// (the big ones as they STAND: a road bored through a side range breaks out the ore in its way -
+// seed 7's wolf at 7610, 411 cells drawn, kept 10 under the range's road, 12-15 - and a deposit
+// mostly gone is no big body to shade)
 const shading = nodes.filter((n) => n.amount > 200).map((n) => {
   const v = [0, 0, 0, 0];
   for (let y = n.box.y0; y <= n.box.y1; y += 1) for (let x = n.box.x0; x <= n.box.x1; x += 1) if (isOre(x, y)) v[cell(x, y) >> 6] += 1;
   return v;
-});
+}).filter((v) => v[0] + v[1] + v[2] + v[3] > 200);
 check(shading.length > 0 && shading.every((v) => v[0] > 0 && v[1] > 0 && v[2] > 0 && v[3] > 0), `the big ones are shaded as solid bodies - rim, lit, shadowed and bright (${shading.slice(0, 4).map((v) => v.join('/')).join(', ')})`);
 // (the rescale: a deposit is drawn at today's detail and its amount carried over as an area, over k^2)
 const K = (PW.SCALE && PW.SCALE.k) || 1, MIN = 20 / (K * K);
