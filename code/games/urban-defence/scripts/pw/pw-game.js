@@ -1313,9 +1313,18 @@
         g.stalls = stalled ? (g.stalls || 0) + 1 : 0;
         g.lastX = u.x;
         const leg = LEG / (1 + Math.min(3, g.stalls));
+        // (a STRIKE - pw-ai's siege, PS's hook of 12-15: a unit sent at a known enemy core, g.strike =
+        // { building, x, y }, makes for it by the same stage legs and the maze crossing as any advancing
+        // unit, its mark the core, not what it sees nor the front; within SIEGE_NEAR siege() turns it to
+        // the attack on the core, and clears it when the core is gone)
+        const sb = g.strike && g.strike.building ? (g.strike.building.id ? g.strike.building : (world.buildings || [])[g.strike.building - 1]) : null;
+        const strike = sb && standing(sb) && Number.isFinite(g.strike.x) ? g.strike : null;
+        if (strike) best = null;
+        const sdir = strike ? (Math.sign(strike.x - u.x) || dir) : dir;
         if (best && best.t.building) chosen.add(best.t.building);
-        let x = best ? best.t.x - dir * (best.t.building ? Li(160) : Li(90))
-          : (front - u.x) * dir > leg + Li(300) ? u.x + dir * leg : front - dir * Li(300);
+        let x = strike ? (Math.abs(strike.x - u.x) > leg + Li(300) ? u.x + sdir * leg : strike.x)
+          : best ? best.t.x - dir * (best.t.building ? Li(160) : Li(90))
+            : (front - u.x) * dir > leg + Li(300) ? u.x + dir * leg : front - dir * Li(300);
         // (THE CROSSING: a trooper whose way lies over the central massif walks the miners'
         // maze by waypoints - mouth, junctions, far mouth; a leg that makes no progress for
         // 45 s lets the path go and the normal hand resumes)
@@ -1324,7 +1333,7 @@
           // (the test reads the trooper's ULTIMATE mark, not the clamped leg: with nothing seen
           // across the mountain the legs stay short of it forever and the army piles at the foot -
           // the first playtest's stall. The enemy's front is strategic knowledge, not vision.)
-          const goalX = best ? x : front - dir * Li(300);
+          const goalX = strike ? strike.x : best ? x : front - dir * Li(300);
           // (a man ALREADY on the massif - at a mouth, milling on the apron - counts too: the
           // test is 'the goal lies beyond the far edge', not 'I stand clear of both edges')
           // (and only within reach of the massif: a man thousands of cells off in his own town
@@ -1354,7 +1363,7 @@
         }
         if (stalled && best) x = u.x + dir * leg;   // (no way to the target from here: closer first)
         // (a leg ending in a lake goes on to its far shore: men swim across, nobody stands on water)
-        x = dryAhead(world, Math.round(x), dir);
+        x = dryAhead(world, Math.round(x), sdir);
         if (!stalled && g.heading !== undefined && Math.abs(g.heading - x) < Li(60) && Math.abs(u.x - g.heading) > Li(80)) continue;   // (on its way)
         g.heading = x;
         // (a unit it goes for as its target; a building as a place to take under fire)
