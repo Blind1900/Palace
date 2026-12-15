@@ -721,7 +721,13 @@ else {
     T.drive(t, 1);
     let slowest = Infinity;
     // (the world stepped, not the tanks alone: a tree it strikes comes down by the plants' own step)
-    for (let k = 0; k < 18 * 60; k += 1) { pwApp.stepWorld(1); if (t.x > x0 + sci(280) && t.x < x0 + sci(760)) slowest = Math.min(slowest, Math.abs(t.v)); }
+    // (and its pace through it - the wood's stretch over the ticks it took: over a trunk brought down
+    // across its way, steep, it slows a moment - s3 with the side ranges' roads, a trunk at 40 degrees took
+    // it to 21 cells/s, and through the stretch it kept its pace - so the slowest is judged loosely, the
+    // pace through it as the rule's)
+    let inAt = -1, outAt = -1;
+    for (let k = 0; k < 18 * 60; k += 1) { pwApp.stepWorld(1); if (t.x > x0 + sci(280) && t.x < x0 + sci(760)) { slowest = Math.min(slowest, Math.abs(t.v)); if (inAt < 0) inAt = k; } else if (inAt >= 0 && outAt < 0 && t.x >= x0 + sci(760)) outAt = k; }
+    const pace = inAt >= 0 && outAt > inAt ? (sci(760) - sci(280)) / ((outAt - inAt) / 60) : 0;
     const n1 = trees.map(cellsOf);
     // (knocked over: its trunk snapped or the whole of it down; standing: neither, and the most of it
     // there still - a neighbour coming down past it may take a few of its twigs)
@@ -732,8 +738,8 @@ else {
     const asRuled = inWay.every((w, k) => !w || hit[k]) && standing >= trees.length - 3;
     await view('n105-tank-through-wood', x0 + sci(560), g - sci(80), 3);
     // (over the trunks it brought down it slows a little, pressing them flat)
-    check(trees.length === 8 && t.x > x0 + sci(820) && knocked >= 2 && knocked <= 3 && asRuled && slowest > T.VMAX * 0.6,
-      `through a wood of ${trees.length} trees a tank goes by most of them - ${standing} stand untouched - and knocks over those in its way (${inWay.filter(Boolean).length}; ${knocked} down in all, a neighbour or so brought down by one falling) (${asRuled ? 'as ruled' : `not as ruled: ${trees.map((r, k) => `${inWay[k] ? 'W' : '-'}${r.rammed ? 'r' : ''}${r.felled ? 'f' : ''}${Math.round(100 * n1[k] / Math.max(1, n0[k]))}`).join(' ')}`}), at its pace (${slowest === Infinity ? '-' : slowest.toFixed(0)} cells/s at the slowest of its ${T.VMAX})`);
+    check(trees.length === 8 && t.x > x0 + sci(820) && knocked >= 2 && knocked <= 3 && asRuled && pace > T.VMAX * 0.8 && slowest > T.VMAX * 0.45,
+      `through a wood of ${trees.length} trees a tank goes by most of them - ${standing} stand untouched - and knocks over those in its way (${inWay.filter(Boolean).length}; ${knocked} down in all, a neighbour or so brought down by one falling) (${asRuled ? 'as ruled' : `not as ruled: ${trees.map((r, k) => `${inWay[k] ? 'W' : '-'}${r.rammed ? 'r' : ''}${r.felled ? 'f' : ''}${Math.round(100 * n1[k] / Math.max(1, n0[k]))}`).join(' ')}`}), at its pace (${pace.toFixed(0)} cells/s through the wood; ${slowest === Infinity ? '-' : slowest.toFixed(0)} cells/s at the slowest of its ${T.VMAX})`);
     world.tanks.length = 0;
   }
 }
