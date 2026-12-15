@@ -198,12 +198,15 @@
     for (const list of ['troops', 'tanks', 'mechs']) {
       const man = list === 'troops';
       for (const u of world[list] || []) {
-        if (u.dead || !at[u.side] || !(u.hp < HP_FULL)) continue;
+        // (a unit's own full - a mech's 1500 since the user's x15, 12-13: u.hpMax - healed back to it in
+        // the time a 100 takes, the fitters' rate scaled by it; PS's ask)
+        const full = u.hpMax || HP_FULL;
+        if (u.dead || !at[u.side] || !(u.hp < full)) continue;
         const by = at[u.side].find((b) => (man || b.type === 'military')
           && u.x >= b.body.left - HEAL_REACH && u.x <= b.body.right + HEAL_REACH
           && u.y >= b.body.top - HEAL_REACH && u.y <= b.body.bottom + HEAL_REACH);
         if (!by) continue;
-        u.hp = Math.min(HP_FULL, u.hp + (man ? HEAL_MAN : HEAL_HULL));
+        u.hp = Math.min(full, u.hp + (man ? HEAL_MAN : HEAL_HULL * full / HP_FULL));
         u.healedAt = match.clock;
       }
     }
