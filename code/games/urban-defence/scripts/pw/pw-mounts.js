@@ -122,6 +122,16 @@
       } else y = world.groundTop[x];
       if (y > 0 && firm(world, x, y, room, !!opts.road) && clearOver(world, x, y, rows)) floor[k] = y;
     }
+    // (never on a mountain road's mouth or its approach: s3's side range road opened at 10604 and a
+    // land plate stood across its approach at 10587..10602, four rows over the road line - in the
+    // army's way, and broken by the portal's own works, 12-15)
+    if (!room) {
+      for (const t of world.roadTunnels || []) {
+        for (const [e0, e1] of [[t.a - Li(60), t.a + Li(4)], [t.b - Li(4), t.b + Li(60)]]) {
+          for (let x = Math.max(x0, e0); x <= Math.min(x1, e1); x += 1) floor[x - x0] = -1;
+        }
+      }
+    }
     const near = opts.near ?? (x0 + x1) / 2;
     let best = null, bestD = Infinity;
     for (let k = 0; k + W <= n; k += 1) {
