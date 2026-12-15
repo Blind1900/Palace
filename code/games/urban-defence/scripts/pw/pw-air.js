@@ -335,12 +335,20 @@
   // the emitter; past the column's end if none. What is under one has no way out of the shaft: the
   // column lifts it into that and it falls back, and is lifted again - a grain on a prop under a capped
   // vent went up and down every quarter second for good, the flip's s7 tower, and the crews waiting on
-  // the moving debris never went back to work. So the column carries nothing under one)
+  // the moving debris never went back to work. So the column carries nothing under one.
+  // (A cap too: what the shaft's grid's pixels stop at that is not its own solid - in a back grid the
+  // middle's solid, a supply line's shut bore: pw-particles' shut. A grain lifted to the middle's
+  // concrete across a new seat's shaft landed under it, rolled back down the shaft and was lifted
+  // again, for good - the seat's crews waiting on the moving debris, pw-game-win s3, WGM's find)
   function capsOf(d) {
     const g = d.grid, W = g.width, mat = g.mat, SOLID = PW.PHASE.SOLID;
+    const under = g.isBackGrid === true ? Object.getPrototypeOf(g) : null, bores = g.boreBits || null;
+    const capAt = (i) => PW.mat.phase[mat[i] & ID_MASK] === SOLID
+      || (under !== null && PW.mat.open[under.mat[i] & ID_MASK] !== 1 && (under.mat[i] & ID_MASK) !== M.WATER)
+      || (bores !== null && (bores[i >> 3] >> (i & 7) & 1) === 1);
     for (let x = d.x0; x <= d.x1; x += 1) {
       let t = d.emitterY;
-      for (let y = d.yTop - 1; y < d.emitterY; y += 1) if (y >= 0 && PW.mat.phase[mat[y * W + x] & ID_MASK] === SOLID) { t = y; break; }
+      for (let y = d.yTop - 1; y < d.emitterY; y += 1) if (y >= 0 && capAt(y * W + x)) { t = y; break; }
       d.top[x - d.x0] = t;
     }
   }
