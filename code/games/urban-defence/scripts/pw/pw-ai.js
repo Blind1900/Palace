@@ -21,6 +21,7 @@
   const SEED_ORDER = ['farm', 'capital', 'military'];
   const DEPLOY_EVERY = [3, 6];  // s between deployments
   const ARM_KEEP = 120;         // HM it keeps back from the army once it has a few units
+  const DEAR = 100;             // HM a unit or a piece of artillery costs that is kept to KEEP_HM back (see arm)
   const BOMBARD_EVERY = [18, 30]; // s between its launchers' and jets' strikes
   const SALVO_REACH = PW.sc(2400);     // cells a launcher is sent to lay a salvo at most
   const WAVE = 6;               // gathered units that make a wave
@@ -148,6 +149,11 @@
       // (a small army is built whatever it costs; past that it keeps HM back for its growth)
       const army = G.unitsOf(match, side).filter((u) => !u.building && !u.mount).length;
       const keep = army < 6 ? 20 : ARM_KEEP;
+      // (but its dear kit - a drone, a mech, its artillery: DEAR HM or more - keeps back what a seed costs,
+      // KEEP_HM, but fortifying. A side whose men could not get out of their base set a launcher and sent
+      // drone after drone off it at 140 HM, its purse under KEEP_HM all match: it never seeded - WGM's
+      // pw-game-menu s7 in the roads world, 12-15)
+      const keepFor = (hm) => (hm >= DEAR && brain.posture !== 'fortify' ? Math.max(keep, KEEP_HM) : keep);
       // (N103: now and then a turret on its base at its front, where the enemy will come - once it
       // has a few men out; fortifying, at once and twice as often)
       const fortify = brain.posture === 'fortify';
@@ -169,13 +175,13 @@
         // (N114: the rockets and the interceptors are set on bases behind its front, not deployed)
         if (G.ARTILLERY[kind]) {
           const A = G.ARTILLERY[kind];
-          if (G.purse(match, side).hm < A.hm + keep || !G.canArtillery(match, side, kind).ok) continue;
+          if (G.purse(match, side).hm < A.hm + keepFor(A.hm) || !G.canArtillery(match, side, kind).ok) continue;
           if (!placeArtillery(kind)) continue;
           brain.mixN = (brain.mixN + k + 1) % mix.length;
           return true;
         }
         const K = G.UNIT_KINDS[kind];
-        if (G.purse(match, side).hm < K.hm + keep) continue;
+        if (G.purse(match, side).hm < K.hm + keepFor(K.hm)) continue;
         if (!G.canDeploy(match, side, kind).ok) continue;
         const r = G.deploy(match, side, kind);
         if (!r.ok) continue;
