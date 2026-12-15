@@ -1739,11 +1739,16 @@
   // of hm fills - roots fading, lanes stamped - took the whole budget tick after tick, and the sm and
   // water fills behind it never landed: a mended sm line's far takers starved (pw-conduct 6c with the
   // stage 3 growth on), the width-by-flow smoke lost 55-60% of its SM and water. Taking turns, each
-  // kind has the budget first one tick in three, and whatever it leaves goes on to the next)
+  // kind LEADS - has the budget first - until its fill is done, then the lead passes to the next kind;
+  // a kind with nothing to fill passes it at once. One fill at a time still finishes fast (the turns taken
+  // tick by tick, all three crawled together, and the world's churn caught each mid-way: the fields never
+  // stood settled), and none waits behind another kind's churn for more than one fill of each)
   function fieldStep(world, s) {
     let budget = PW.DETERMINISTIC ? FIELD_BUDGET : Infinity, done = 0;
     const t0 = PW.DETERMINISTIC ? 0 : performance.now();
-    const first = s.fieldTurn = ((s.fieldTurn || 0) + 1) % 3;
+    let first = s.fieldLead || 0;
+    for (let n = 0; n < 3 && !s.job[first] && !s.again[first]; n += 1) first = (first + 1) % 3;
+    s.fieldLead = first;
     for (let turn = 0; turn < 3 && budget > 0; turn += 1) {
       const k = (first + turn) % 3;
       if (!s.job[k] && s.again[k]) {
@@ -1777,6 +1782,8 @@
       if (job.head >= job.queue.length) {
         s.spare[k] = s.field[k];
         s.field[k] = job.dist; s.job[k] = null; s.stats.fills += 1; s.fieldVer += 1;
+        // (its fill done, the lead passes on)
+        if (k === s.fieldLead) s.fieldLead = (k + 1) % 3;
         for (let q = 0; q < s.n; q += 1) if (s.kind[q] === k) { const d = job.dist.get(s.cell[q]); s.dist[q] = d === undefined ? Infinity : d; }
         // (the groups gone full or opened again while it was filled - WGM's find: the fill took its
         // takers as they were when it began - mended into it at once)
