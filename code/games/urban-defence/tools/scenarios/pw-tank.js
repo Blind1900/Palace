@@ -1095,8 +1095,23 @@ else {
     pwApp.stepWorld(60 * 8);
     let lone = 0;
     for (let x = x0; x <= x0 + sci(140); x += 1) for (let y = g - sci(30); y < g; y += 1) if ((PW.get(world, x, y) & 63) === M.WRECK) lone += 1;
-    check(spilled >= 1 && onTop.w - before.w <= sci(10) && lone > 50 / (K * K),
-      `wrecks never stack: a tank destroyed on another's wreck ${H0} rows high left ${onTop.w - before.w} cells of wreck on it (it crumpled off: ${spilled} spilled, ${onTop.d - before.d} cells of debris lying over the old one's height); one destroyed on bare ground lies as a wreck (${lone} cells)`);
+    // (and three stood on one another - a group's tanks at one spot - destroyed in the one tick; and one
+    // destroyed pitched steeply, as on a hump's face, its hull on end: no column of wreck taller than a
+    // lying hull's and its turret's - what stood over that spilled as debris. Towers of wreck 16-27 rows
+    // tall stood on s7's left town plates at minute 10-20, 12-15)
+    const tallest = (xa, xb) => { let best = 0; for (let x = xa; x <= xb; x += 1) { let run = 0; for (let y = g - sci(80); y < g; y += 1) { if ((PW.get(world, x, y) & 63) === M.WRECK) { run += 1; best = Math.max(best, run); } else run = 0; } } return best; };
+    const oneTall = tallest(x0, x0 + sci(140)), trimmed0 = world.fragments.stats.wrecksTrimmed || 0;
+    const xs = x0 + sci(300), three = [0, 1, 2].map(() => T.create(world, { style: 'modern', x: xs, y: g, facing: 1 }));
+    for (const tt of three) T.hurt(world, tt, 10000, 'blast');
+    pwApp.stepWorld(60 * 8);
+    const stackTall = tallest(xs - sci(80), xs + sci(80));
+    const xe = x0 + sci(440), onEnd = T.create(world, { style: 'modern', x: xe, y: g, facing: 1 });
+    onEnd.angle = -1.3;
+    T.hurt(world, onEnd, 10000, 'blast');
+    pwApp.stepWorld(60 * 8);
+    const endTall = tallest(xe - sci(60), xe + sci(60)), trimmed = (world.fragments.stats.wrecksTrimmed || 0) - trimmed0;
+    check(spilled >= 1 && onTop.w - before.w <= sci(10) && lone > 50 / (K * K) && stackTall <= oneTall + sci(8) && endTall <= oneTall + sci(8),
+      `wrecks never stack: a tank destroyed on another's wreck ${H0} rows high left ${onTop.w - before.w} cells of wreck on it (it crumpled off: ${spilled} spilled, ${onTop.d - before.d} cells of debris lying over the old one's height); one destroyed on bare ground lies as a wreck (${lone} cells, ${oneTall} rows tall); three stood on one another destroyed together leave wreck ${stackTall} rows tall at most; one destroyed on end, ${endTall} (${trimmed} cells spilled off the tops)`);
     world.tanks.length = 0;
   }
 }

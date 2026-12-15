@@ -64,6 +64,8 @@
   // along with the frame, weighing THIN_WEIGHT of a frame cell, strikes nothing, and broken up only
   // one in WALL_RUBBLE of them leaves a grain of rubble (the rest goes to dust).
   const THIN = 2, THIN_WEIGHT = 0.1, WALL_RUBBLE = 3;
+  // (a wreck's height at most, a column of it: a tank's hull and turret, and a little - see ruin)
+  const WRECK_TALL = sci(24);
   // A building coming down bursts outward: what gives way under its weight is squeezed out of its
   // sides, low and wide, not thrown up. SPILL scales how far out (sideways speed) rubble from its
   // crushed storeys and its breaking pieces is thrown; LOFT how much of it goes up.
@@ -2882,6 +2884,27 @@
         if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
       }
       if (!cells) return;
+      // (and a wreck never stands taller than one: what of a column's wreck stands over WRECK_TALL - two
+      // hulls come down one on the other together, each a piece till both lay, the upper ruined first
+      // with no wreck yet under it - spills as debris, as one coming down on a wreck does. Towers of
+      // wreck 16-27 rows tall stood on s7's left town plates at minute 10, 12-15, the hulls of tanks
+      // shot up stood on one another)
+      if (p.wreck) {
+        for (let x = x0; x <= x1; x += 1) {
+          let top = y0;
+          while (top <= y1 && (mat[top * W + x] & ID_MASK) !== M.WRECK) top += 1;
+          if (top > y1) continue;
+          let bottom = top;
+          while (bottom + 1 < H && (mat[(bottom + 1) * W + x] & ID_MASK) === M.WRECK) bottom += 1;
+          for (let y = top; y <= bottom - WRECK_TALL; y += 1) {
+            const m = mat[y * W + x], color = PW.getLayer(world, 'paint', x, y);
+            PW.set(world, x, y, M.AIR);
+            particles.spawn(x + 0.5, y + 0.5, (random() - 0.5) * CRACK_V * SPILL, -(CRACK_UP0 + random() * CRACK_UP1) * LOFT, debrisOf(m), color || 0, F.LAND, 6);
+            cells -= 1;
+            stats.wrecksTrimmed = (stats.wrecksTrimmed || 0) + 1;
+          }
+        }
+      }
       // (a back grid's on a list of its own: the world's ruins are the middle's, looked at in its cells)
       const ruins = under && !Object.prototype.hasOwnProperty.call(world, 'ruins') ? (world.ruins = []) : (world.ruins || (world.ruins = []));
       ruins.push({ from: p.from || p.owner, x0, y0, x1, y1, cells, wreck: p.wreck || undefined });
