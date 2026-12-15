@@ -19,6 +19,9 @@
 //       the bore first (its LANE off, so the substrate hands its cargo on or spills it; filled with
 //       loose stone, no 1-cell tunnel left), then the casing no other live bore of the run touches
 //   PW.conduit.ownerOf(i) -> the run a cell belongs to, or null
+//   WIDTH BY FLOW (PS's plan): run.widen(world, k, w) -> true when step k stands w lanes wide (1-3),
+//       lanes laid beside the standing bore, nothing cleared; run.lanesOf(k) -> its lane cells by x then y;
+//       stampStep(..., ok, width) lays a new step as wide as the ground lets it
 (() => {
   const PW = window.PW;
   const { M, FLAG } = PW;
@@ -40,10 +43,15 @@
   const byOwner = new Map();
   function run({ kind = 'hm', side = null, width = 1 } = {}) {
     seq += 1;
-    const r = { id: seq, owner: OWNER_BASE + seq, kind, side, width, steps: [], stepAt: new Map() };
+    // (WIDTH BY FLOW: a step's lanes beside its bore - wide.get(k), the cells; laneOf, a lane cell's step)
+    const r = { id: seq, owner: OWNER_BASE + seq, kind, side, width, steps: [], stepAt: new Map(), wide: new Map(), laneOf: new Map() };
+    r.widen = (world, k, w) => widen(world, r, k, w);
+    r.lanesOf = (k) => lanesOf(r, k);
     byOwner.set(r.owner, r);
     return r;
   }
+  // (a cell of the run's lanes: a step's bore, or a lane beside one)
+  const isLane = (r, j) => r.stepAt.has(j) || r.laneOf.has(j);
   const ownerOf = (world, i) => byOwner.get(PW.getOwner(world, i % world.width, (i / world.width) | 0)) || null;
   // (a cell the conduit may take: open ground or open space under the ground line - never a building's,
   // a line's or another run's, never water, never a tunnel or road)
@@ -71,13 +79,8 @@
     const id = PW.get(world, x, y) & ID_MASK;
     return id === M.STONE || id === M.GRAVEL || id === M.ORE ? 2.5 : 1;
   };
-  function stampStep(world, r, x, y, ok) {
-    const W = world.width, i = y * W + x;
-    if (r.stepAt.has(i)) return { cost: 1, cells: [] };
-    const own = PW.getOwner(world, x, y) === r.owner;   // (its own casing: the bore takes it over)
-    if ((!own && !free(world, x, y)) || (ok && !ok(x, y))) return { cost: 0, cells: [] };
-    const cost = costOf(world, x, y);
-    // the bore: open, HOLLOW, the cargo's kind in its LANE field, the lane's colour behind it
+  // (a lane cell laid: open, HOLLOW, the cargo's kind in its LANE field, the lane's colour behind it)
+  function laneCell(world, r, x, y) {
     PW.set(world, x, y, M.AIR, { quiet: true, lay: true });
     PW.setOwner(world, x, y, r.owner);
     PW.setFlag(world, x, y, FLAG.HOLLOW);
@@ -85,15 +88,15 @@
     PW.setLayer(world, 'back', x, y, rgb(LANE[r.kind][(x + y) & 1]));
     PW.setLayer(world, 'paint', x, y, 0);
     PW.setLayer(world, 'deco', x, y, 0);
-    r.stepAt.set(i, r.steps.length);
-    r.steps.push(i);
-    const cells = [i];
-    // the casing ring - all eight round it, every step, so a diagonal step closes too (two runs never
-    // meet corner to corner); ore stands as its own casing (a root grips the body, never wastes it)
+  }
+  // the casing ring - all eight round a lane cell, so a diagonal step closes too (two runs never
+  // meet corner to corner); ore stands as its own casing (a root grips the body, never wastes it)
+  function ringAround(world, r, x, y, cells) {
+    const W = world.width;
     for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
       if (!dx && !dy) continue;
       const cx = x + dx, cy = y + dy, j = cy * W + cx;
-      if (r.stepAt.has(j)) continue;
+      if (isLane(r, j)) continue;
       const o = PW.getOwner(world, cx, cy);
       if (o === r.owner) continue;   // (already its casing)
       if (!ringable(world, cx, cy)) continue;
@@ -107,9 +110,126 @@
       const edge = dy < 0 || dx < 0;
       PW.setLayer(world, 'paint', cx, cy, rgb(edge ? JACKET : CASING[(cx * 3 + cy) % 3]));
     }
+  }
+  // stampStep(world, run, x, y, ok?, width?) - width (WIDTH BY FLOW) lays the step at once as wide, as far
+  // as the ground lets it (see widen); left out, one lane, as ever
+  function stampStep(world, r, x, y, ok, width = 1) {
+    const W = world.width, i = y * W + x;
+    r.W = W;
+    if (r.stepAt.has(i)) return { cost: 1, cells: [] };
+    // (a lane beside a step grown on as a step of its own: the lane is its bore now - its cell as it is)
+    if (r.laneOf.has(i)) unLane(r, i);
+    const own = PW.getOwner(world, x, y) === r.owner;   // (its own casing: the bore takes it over)
+    if ((!own && !free(world, x, y)) || (ok && !ok(x, y))) return { cost: 0, cells: [] };
+    const cost = costOf(world, x, y);
+    laneCell(world, r, x, y);
+    r.stepAt.set(i, r.steps.length);
+    r.steps.push(i);
+    const cells = [i];
+    ringAround(world, r, x, y, cells);
     // (the substrate told at once - the new bore's steps to the taker - so no caller can forget)
     if (PW.conduct && PW.conduct.grew && PW.PIPE_WAVE) PW.conduct.grew(world, [i], r.kind);
+    if (width > 1) { const more = widenCells(world, r, r.steps.length - 1, width, false); if (more) cells.push(...more); }
     return { cost, cells };
+  }
+  // ---- WIDTH BY FLOW (PS's plan, board/WIDTH-BY-FLOW-PLAN-ps.md; the user's: a root thickens with the
+  // flow it carries) - a step's lanes beside its bore, across the way it runs: width 2 one beside it,
+  // 3 one either side (the trunk's three). Across a run going mostly along, the lanes stand over and
+  // under its bore; going mostly up or down, beside it. The lanes are bores of the run's kind, as the
+  // bore is - the conductor's wave carries them side by side, and where a run narrows the wider part
+  // funnels into the narrower by the 8 neighbours. Nothing standing is cleared: a lane goes only into
+  // the run's own casing or free ground, and the ring is laid round the new lanes only.
+  function across(r, k) {
+    const W = r.W || 0, i = r.steps[k];
+    let j = -1;
+    for (const q of [k - 1, k + 1]) if (q >= 0 && q < r.steps.length && r.steps[q] >= 0) { j = r.steps[q]; break; }
+    if (j < 0 || !W) return [0, 1];
+    const dx = Math.abs((j % W) - (i % W)), dy = Math.abs(((j / W) | 0) - ((i / W) | 0));
+    return dx >= dy ? [0, 1] : [1, 0];
+  }
+  function widenCells(world, r, k, w, strict) {
+    const W = world.width, i = r.steps[k];
+    if (i === undefined || i < 0) return null;
+    r.W = W; r.wd = world;
+    const x = i % W, y = (i / W) | 0, [ax, ay] = across(r, k);
+    const want = w >= 3 ? [1, -1] : w >= 2 ? [1] : [];
+    // (a lane of it blown or dug out since: forgotten, to be laid again)
+    const lane = KINDS.indexOf(r.kind) + 1;
+    for (const j of [...(r.wide.get(k) || [])]) if (PW.getOwner(world, j % W, (j / W) | 0) !== r.owner || PW.laneAt(world, j % W, (j / W) | 0) !== lane) unLane(r, j);
+    const have = r.wide.get(k) || [];
+    const lay = [];
+    for (const s of want) {
+      const lx = x + ax * s, ly = y + ay * s, j = ly * W + lx;
+      if (have.includes(j)) continue;
+      // (a cell of the run's lanes already - another step's bore or lane - counts as this step's lane)
+      if (isLane(r, j)) continue;
+      const own = PW.getOwner(world, lx, ly) === r.owner;
+      if (!own && !free(world, lx, ly)) { if (strict) return null; continue; }
+      lay.push([lx, ly, j]);
+    }
+    const cells = [];
+    for (const [lx, ly, j] of lay) {
+      laneCell(world, r, lx, ly);
+      have.push(j);
+      r.laneOf.set(j, k);
+      cells.push(j);
+    }
+    if (have.length) r.wide.set(k, have);
+    for (const [lx, ly] of lay) ringAround(world, r, lx, ly, cells);
+    if (lay.length && PW.conduct && PW.conduct.grew && PW.PIPE_WAVE) PW.conduct.grew(world, lay.map((c) => c[2]), r.kind);
+    return cells;
+  }
+  // run.widen(world, k, w) -> true when step k stands w lanes wide (PS's thicken asks it, a lane more at a
+  // time): its lanes and their ring laid about the standing bore - cargo in flight untouched, no lane
+  // cell cleared; false (nothing laid) when the ground beside it will not take them
+  function widen(world, r, k, w) {
+    if (w <= 1) return r.steps[k] !== undefined && r.steps[k] >= 0;
+    return widenCells(world, r, k, w, true) !== null;
+  }
+  // run.lanesOf(k) -> step k's lane cells, its bore among them, in lane order (by x, then y - as
+  // pipes.portsOf's, so a thick neck's lanes pair with the ports left to right)
+  function lanesOf(r, k) {
+    const i = r.steps[k];
+    if (i === undefined || i < 0) return [];
+    const W = r.W || 1, wd = r.wd, lane = KINDS.indexOf(r.kind) + 1;
+    // (a lane blown or dug out since is no lane: left out)
+    const live = (j) => !wd || (PW.getOwner(wd, j % W, (j / W) | 0) === r.owner && PW.laneAt(wd, j % W, (j / W) | 0) === lane);
+    const out = [i, ...(r.wide.get(k) || []).filter(live)];
+    return out.sort((a, b) => (a % W) - (b % W) || a - b);
+  }
+  // (a lane cell given up: its lane off, filled - the substrate hands its cargo on or spills it)
+  function unLane(r, j) {
+    const k = r.laneOf.get(j);
+    r.laneOf.delete(j);
+    const l = r.wide.get(k);
+    if (l) { const at = l.indexOf(j); if (at >= 0) l.splice(at, 1); if (!l.length) r.wide.delete(k); }
+  }
+  function dropLane(world, r, j, out) {
+    const W = world.width, x = j % W, y = (j / W) | 0;
+    unLane(r, j);
+    if (PW.getOwner(world, x, y) !== r.owner) return;
+    PW.setLane(world, x, y, 0);
+    PW.setFlag(world, x, y, FLAG.HOLLOW, false);
+    PW.setLayer(world, 'back', x, y, 0);
+    PW.setOwner(world, x, y, 0);
+    if (PW.mat.open[PW.get(world, x, y) & ID_MASK]) PW.set(world, x, y, M.LOOSE_STONE, { quiet: true });
+    out.push(j);
+  }
+  // (the casing round a cell no lane of the run touches any more: released)
+  function releaseAround(world, r, x, y, out) {
+    const W = world.width;
+    for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
+      if (!dx && !dy) continue;
+      const cx = x + dx, cy = y + dy;
+      if (PW.getOwner(world, cx, cy) !== r.owner || isLane(r, cy * W + cx)) continue;
+      let held = false;
+      for (let ey = -1; ey <= 1 && !held; ey += 1) for (let ex = -1; ex <= 1 && !held; ex += 1) if (isLane(r, (cy + ey) * W + cx + ex)) held = true;
+      if (held) continue;
+      PW.setOwner(world, cx, cy, 0);
+      PW.setLayer(world, 'paint', cx, cy, 0);
+      if ((PW.get(world, cx, cy) & ID_MASK) === M.PIPE) PW.set(world, cx, cy, M.LOOSE_STONE, { quiet: true });
+      out.push(cy * W + cx);
+    }
   }
   function cutStep(world, r, k) {
     const i = r.steps[k];
@@ -133,19 +253,12 @@
     }
     r.stepAt.delete(i);
     r.steps[k] = -1;
-    // then the casing no other live bore of the run touches
-    for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
-      if (!dx && !dy) continue;
-      const cx = x + dx, cy = y + dy;
-      if (PW.getOwner(world, cx, cy) !== r.owner || r.stepAt.has(cy * W + cx)) continue;
-      let held = false;
-      for (let ey = -1; ey <= 1 && !held; ey += 1) for (let ex = -1; ex <= 1 && !held; ex += 1) if (r.stepAt.has((cy + ey) * W + cx + ex)) held = true;
-      if (held) continue;
-      PW.setOwner(world, cx, cy, 0);
-      PW.setLayer(world, 'paint', cx, cy, 0);
-      if ((PW.get(world, cx, cy) & ID_MASK) === M.PIPE) PW.set(world, cx, cy, M.LOOSE_STONE, { quiet: true });
-      out.push(cy * W + cx);
-    }
+    // (its lanes beside it - width by flow - go with it)
+    const side = r.wide.get(k) ? [...r.wide.get(k)] : [];
+    for (const j of side) dropLane(world, r, j, out);
+    // then the casing no other live lane of the run touches
+    releaseAround(world, r, x, y, out);
+    for (const j of side) releaseAround(world, r, j % W, (j / W) | 0, out);
     if (out.length && PW.conduct && PW.conduct.dirty && PW.PIPE_WAVE) PW.conduct.dirty(world, [r.kind], out);
     return out;
   }
@@ -159,19 +272,19 @@
   function stamp(world, o, { keep } = {}) {
     const r = runFor(o), W = world.width;
     const ok = keep ? (x, y) => !keep(y * W + x) : null;
-    const res = stampStepKeep(world, r, o.x, o.y, ok, keep);
+    const res = stampStepKeep(world, r, o.x, o.y, ok, keep, o.width);
     if (!res.cost) return { bore: -1, cells: [], cost: 0, run: r };
     return { bore: o.y * W + o.x, cells: res.cells, cost: res.cost, run: r };
   }
   // (the stamp with `keep` honoured for the casing too - a kept cell is never made casing)
-  function stampStepKeep(world, r, x, y, ok, keep) {
-    if (!keep) return stampStep(world, r, x, y, ok);
+  function stampStepKeep(world, r, x, y, ok, keep, width = 1) {
+    if (!keep) return stampStep(world, r, x, y, ok, width);
     const W = world.width, saved = [];
     for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
       const j = (y + dy) * W + x + dx;
       if ((dx || dy) && keep(j)) saved.push([x + dx, y + dy, PW.get(world, x + dx, y + dy), PW.getOwner(world, x + dx, y + dy), PW.getLayer(world, 'paint', x + dx, y + dy)]);
     }
-    const c = stampStep(world, r, x, y, ok);
+    const c = stampStep(world, r, x, y, ok, width);
     for (const [sx, sy, v, o, p] of saved) { PW.set(world, sx, sy, v, { quiet: true, lay: true }); PW.setOwner(world, sx, sy, o); PW.setLayer(world, 'paint', sx, sy, p); }
     return c;
   }
@@ -180,6 +293,7 @@
   function unstamp(world, bore, run) {
     const r = run || ownerOf(world, bore);
     if (!r) return [];
+    if (r.laneOf.has(bore)) { const out = []; dropLane(world, r, bore, out); releaseAround(world, r, bore % world.width, (bore / world.width) | 0, out); if (out.length && PW.conduct && PW.conduct.dirty && PW.PIPE_WAVE) PW.conduct.dirty(world, [r.kind], out); return out; }
     const k = r.stepAt.get(bore);
     return k === undefined ? [] : removeStep(world, r, k);
   }
@@ -204,6 +318,14 @@
       if (!r) { PW.setOwner(world, x, y, 0); continue; }
       const k = r.stepAt.get(i);
       if (k !== undefined) { for (const j of removeStep(world, r, k)) { const l = gone.get(r.kind) || []; l.push(j); gone.set(r.kind, l); } continue; }
+      // (a lane beside a step: that lane alone given up - the step goes on narrower)
+      if (r.laneOf.has(i)) {
+        const out = [];
+        dropLane(world, r, i, out);
+        releaseAround(world, r, x, y, out);
+        const l = gone.get(r.kind) || []; l.push(...out); gone.set(r.kind, l);
+        continue;
+      }
       PW.setOwner(world, x, y, 0);
       PW.setLayer(world, 'paint', x, y, 0);
       const l = gone.get(r.kind) || []; l.push(i); gone.set(r.kind, l);
@@ -266,5 +388,5 @@
     if (PW.game && PW.game.livingCore) return PW.game.livingCore(b, world);
     return (b.cores || []).some((c) => !c.dead && !c.lost) && !b.decayed && !b.cutOff;
   }
-  PW.conduit = { run, stampStep, cutStep, removeStep, ownerOf, stamp, unstamp, boreOK, yieldCells, isRunOwner, nodeLive, naturalFill, OWNER_BASE, KINDS };
+  PW.conduit = { run, stampStep, cutStep, removeStep, ownerOf, stamp, unstamp, boreOK, yieldCells, isRunOwner, nodeLive, naturalFill, widen, lanesOf, OWNER_BASE, KINDS };
 })();

@@ -2926,6 +2926,38 @@
       }
       return -1;
     }
+    // portsOf(building, resource) -> its live port cells, 1 to 3, by x then y (WIDTH BY FLOW: a thick
+    // neck leaves by as many ports as it has lanes - PS's pairs them with run.lanesOf in the same order).
+    // Its own ways in only: its in-risers' mouths and its core's ports either side of its bed on a
+    // through line; none of them live, portOf's answer alone (the nearest live in-riser), or none.
+    function portsOf(building, resource = 'hm') {
+      if (building && typeof building === 'object') building = building.id;
+      const lane = LANE_OF[resource], found = new Set();
+      // (wire truth, as portOf's: the cell's own junction set aside for the look)
+      const conducts = (cell) => {
+        if (cell < 0) return false;
+        if (!PW.conduct || !PW.conduct.conducts) return true;
+        const S = PW.conduct.state ? PW.conduct.state(world) : null, j = S && S.junc ? S.junc.get(cell) : null;
+        if (!j) return PW.conduct.conducts(world, cell, resource);
+        S.junc.delete(cell);
+        const ok = PW.conduct.conducts(world, cell, resource);
+        S.junc.set(cell, j);
+        return ok;
+      };
+      for (const line of lines) {
+        for (const r of line.risers) {
+          if (r.building !== building || r.flow !== 'in') continue;
+          const path = riserPath(line, r, lane);
+          if (conducts(path[path.length - 1])) found.add(path[0]);
+        }
+        for (const core of line.cores) {
+          if (core.building !== building || !throughAt(line, core.x)) continue;
+          for (const p of portCells(line, core, lane)) if (conducts(p)) found.add(p);
+        }
+      }
+      if (!found.size) { const p = portOf(building, resource); return p >= 0 ? [p] : []; }
+      return [...found].sort((a, b) => (a % W) - (b % W) || a - b).slice(0, 3);
+    }
     // A source's next unit: into the wire under the wave, as a packet otherwise.
     const feed = (line, resource, source) => (wave() ? injectAt(line, resource, source) : spawnAt(line, resource, source));
     // A re-lay's orphans, each moved to its lane's cell on the new run - its own column, else one
@@ -3439,7 +3471,7 @@
       }
     }
 
-    const api = { build, step, draw, attach, attachWell, carry, receive, connectCore, releaseBuilding, releaseSeedCore, notifyDamage, heal, openEnds, unite, lines, stats, tapWhy, retap: (id) => clearTap(id), flowing, lineFor, lineNear, contour, relayAlong, BORE, BED, LANES, TAPS, portOf, tee };
+    const api = { build, step, draw, attach, attachWell, carry, receive, connectCore, releaseBuilding, releaseSeedCore, notifyDamage, heal, openEnds, unite, lines, stats, tapWhy, retap: (id) => clearTap(id), flowing, lineFor, lineNear, contour, relayAlong, BORE, BED, LANES, TAPS, portOf, portsOf, tee };
     return api;
   }
 
