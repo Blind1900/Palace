@@ -555,11 +555,14 @@
   const DECK_OVER = sci(24);    // rows under a street cell struck a vault's lid may lie for the round to chip it (B, 12-14)
   // (one core as tough as the old group of core.group cores - WGM's N(L), the one-core plan: a round
   // chips a group's share of what it chipped of one, so 4 x group rounds open it; the fraction carried
-  // on to the next round on the core, core.chipped. A core with no group - every core today - as before)
+  // on to the next round on the core, core.chipped. Rounded up, as one core's is: n rounds have broken
+  // out n shares rounded up - the carry a cell ahead, never short - so the 4 x group-th reaches BREACH,
+  // not one round later (a floor left 117 cells at 28 of 28.08 after 12). A core with no group - every
+  // core with PW.ONE_CORE off - as before)
   function chipVault(world, s, x, y, { b, core, cells }) {
     const v = core.vault, c = b.canvas, group = core.group || 1;
     let want;
-    if (group > 1) { const owed = (core.chipped || 0) + CORE_CHIP * cells / group; want = Math.floor(owed); core.chipped = owed - want; }
+    if (group > 1) { const owed = (core.chipped || 0) + CORE_CHIP * cells / group; want = Math.max(0, Math.ceil(owed - 1e-9)); core.chipped = owed - want; }
     else want = Math.ceil(CORE_CHIP * cells);
     if (!v || !c || (!want && group <= 1)) return;
     // (a round of a group's share under a cell: it sparks off the vault, nothing broken out yet)

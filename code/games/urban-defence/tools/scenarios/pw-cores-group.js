@@ -41,7 +41,10 @@ const roundsToOpen = ({ b, core }, most) => {
   return core.breach ? n : Infinity;
 };
 // 1.
+// (each core's group set here for the rule being looked at - with PW.ONE_CORE every core carries its
+// level's own, WGM's N(L))
 const one = sealed[0], three = sealed[1];
+one.core.group = 1;
 three.core.group = 3;
 const lost1 = lostOf(one), lost3 = lostOf(three);
 const r1 = roundsToOpen(one, 10), r3 = roundsToOpen(three, 30);
@@ -62,6 +65,8 @@ check(!after1 && !after2 && after3 && shell,
   `2. a group-3 core opens to the third grenade at its grating (after the first ${after1}, second ${after2}, third ${after3}); a shell of power 2.4 counts as three (${shell})`);
 // 3.
 const a = sealed[4], c = sealed[5];
+// (cores of a group of one: one blast of a shell's power is an opening, and opens - see 2 for a group's)
+a.core.group = 1; c.core.group = 1;
 PW.explode(world, world.particles, { x: a.core.x + 0.5, y: a.core.vault.lid - 1, radius: sc(10), power: 1.3, noBreach: true });
 const kept = !a.core.breach;
 PW.explode(world, world.particles, { x: c.core.x + 0.5, y: c.core.vault.lid - 1, radius: sc(10), power: 1.3 });

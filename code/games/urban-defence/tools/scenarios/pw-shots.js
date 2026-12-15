@@ -496,7 +496,8 @@ let duel = null;
 // rounds down through a building's floor into a sealed core's vault each chip their share of its
 // foundation, and the fourth opens the core; a round into the opened core destroys it, its death blast
 // following; a grenade going off at a sealed vault's grating opens it at once, an autocannon round's
-// burst there does not. (The world stepped whole: the breach and the death are looked for every 30 ticks.)
+// burst there does not. (With PW.ONE_CORE a core is as tough as its group: 4 x group rounds, group
+// grenades.) (The world stepped whole: the breach and the death are looked for every 30 ticks.)
 if (PW.cores && PW.cores.vaultAt) {
   const sealed = [];
   for (const b of world.buildings || []) {
@@ -515,15 +516,17 @@ if (PW.cores && PW.cores.vaultAt) {
   const coreLeft = (b, core) => { const G = PW.gridOf ? PW.gridOf(world, b) : world; let n = 0; for (let dy = -sci(8); dy <= sci(8); dy += 1) for (let dx = -sci(8); dx <= sci(8); dx += 1) if ((PW.get(G, core.x + dx, core.y + dy) & PW.ID_MASK) === M.CORE) n += 1; return n; };
   if (sealed.length < 3) check(false, `three standing buildings with sealed cores (${sealed.length})`);
   else {
-    const { b, core } = sealed[0], v = core.vault, cells = PW.cores.vaultCells(b, core), losses = [];
-    for (let r = 0; r < 4; r += 1) {
+    // (one core as tough as its group - PW.ONE_CORE, core.group = WGM's N(L): 4 x group rounds open it,
+    // a group's share each; a core of no group, 4)
+    const { b, core } = sealed[0], v = core.vault, cells = PW.cores.vaultCells(b, core), losses = [], group = core.group || 1, R = 4 * group;
+    for (let r = 0; r < R; r += 1) {
       down(b, core.x + 0.5 + (r % 2 ? 1 : -1) * sc(4), v.lid - sci(10));
       losses.push(PW.cores.vaultLoss(PW.gridOf ? PW.gridOf(world, b) : world, b, core));
     }
     tick(40);
     const opened = !!core.breach, exposed = PW.cores.exposedAt(PW.gridOf ? PW.gridOf(world, b) : world, core.x, core.y);
-    check(cells > 0 && losses[2] < PW.cores.BREACH && losses[3] >= PW.cores.BREACH && opened && exposed,
-      `rounds into a sealed core's vault chip its foundation, a share each - ${losses.map((l) => `${(l * 100).toFixed(0)}%`).join(', ')} of ${cells} cells - and the fourth opens the core (opened ${opened}, exposed ${exposed})`);
+    check(cells > 0 && losses[R - 2] < PW.cores.BREACH && losses[R - 1] >= PW.cores.BREACH && opened && exposed,
+      `rounds into a sealed core's vault chip its foundation, a share each - ${losses.map((l) => `${(l * 100).toFixed(0)}%`).join(', ')} of ${cells} cells - and round ${R} (4 x its group, ${group}) opens the core (opened ${opened}, exposed ${exposed})`);
     // (what lies over it in its vault - the plate its ball rests under - chipped through first, a round at a time)
     const hit0 = S.stats.coresHit;
     let rounds = 0;
@@ -536,9 +539,15 @@ if (PW.cores && PW.cores.vaultAt) {
     if (!g || !c) check(false, 'two more sealed cores, in other buildings');
     else {
       PW.explode(world, world.particles, { x: c.core.x + 0.5, y: c.core.vault.lid - 1, radius: sc(3.5), power: 0.45 });
-      PW.explode(world, world.particles, { x: g.core.x + 0.5, y: g.core.vault.lid - 1, radius: sc(10), power: 0.8 });
-      check(!!g.core.breach && !c.core.breach,
-        `a grenade going off at a sealed core's grating opens it; an autocannon round's burst there does not (grenade ${!!g.core.breach}, autocannon ${!!c.core.breach})`);
+      // (a grenade an opening: a core of a group, as many as its group - the last opens it, none before)
+      const gg = g.core.group || 1;
+      let soon = false;
+      for (let n = 1; n <= gg; n += 1) {
+        PW.explode(world, world.particles, { x: g.core.x + 0.5, y: g.core.vault.lid - 1, radius: sc(10), power: 0.8 });
+        if (n < gg && g.core.breach) soon = true;
+      }
+      check(!!g.core.breach && !soon && !c.core.breach,
+        `a grenade going off at a sealed core's grating opens it - a core of a group of ${gg}, the ${gg === 1 ? 'first' : `${gg}th`}, none before (opened ${!!g.core.breach}, sooner ${soon}); an autocannon round's burst there does not (${!!c.core.breach})`);
     }
   }
 }

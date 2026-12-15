@@ -1089,9 +1089,14 @@
     const HATCH_WAY = 1, OPENING = 2, TREAD = 3, PIER_WAY = 4;
     // (cell (x, y) outside building b that what is carried out of it is set out to: room - air, or
     // water - not its own, and not in another building's body: see pw-sim's carried, which sets
-    // nothing down there)
+    // nothing down there). In a back grid, room only where the middle is open too - the sim's shut: the
+    // middle's ground or a town plate there is the floor what lies on it rests on, no way out. (A
+    // building with none of its own floor under its ground storey - one core, its one vault and no
+    // gallery between vaults - stands on the middle's: every cell of that storey's floor read as a way
+    // out, nothing carried to its real ones, its stuff let be - WGM's one core, seed 7)
+    const roomIn = (i) => ROOM[mat[i] & ID_MASK] === 1 && !(under && phase[under.mat[i] & ID_MASK] >= PW.PHASE.POWDER);
     function away(b, x, y) {
-      if (!ROOM[mat[y * W + x] & ID_MASK]) return false;
+      if (!roomIn(y * W + x)) return false;
       const o = ownerAt(x, y);
       if (o === b.id) return false;
       const ob = o > 0 && o < 50000 ? building(o) : null;
@@ -1175,6 +1180,9 @@
             c.roofed[kx] = 1;
             continue;
           }
+          // (its open cell over the middle's solid - the street's ground come in at its door, a step: no
+          // room - the sim's shut - but a face, climbed up as a step is, as the sim carries it up one)
+          if (!loose && !roomIn(i)) { dist[c.k] = -1; continue; }
           // (under the open sky - on its roof, between its ornaments: not inside it - what lies there
           // is left be, and no way out goes there)
           if (!c.roofed[kx]) { dist[c.k] = -1; continue; }
@@ -1190,8 +1198,8 @@
           for (let s = -1; s <= 1 && !opening; s += 2) {
             if (ownerAt(x + s, y) === b.id) continue;
             for (let up = 1; up <= CLEAR_STEP && y - up > 0; up += 1) {
-              if (!ROOM[mat[i - up * W] & ID_MASK]) break;
-              if (ROOM[mat[i - up * W + s] & ID_MASK]) { opening = away(b, x + s, y - up); break; }
+              if (!roomIn(i - up * W)) break;
+              if (roomIn(i - up * W + s)) { opening = away(b, x + s, y - up); break; }
             }
           }
           if (opening) { dist[c.k] = 0; if (!loose) c.queue[c.qn++] = c.k; }

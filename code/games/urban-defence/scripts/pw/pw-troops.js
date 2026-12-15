@@ -118,7 +118,10 @@
   const spansAt = (world, x) => (passing && PW.tanks && PW.tanks.gatesOf ? PW.tanks.gatesOf(world).get(x) : null);
   // THREE LAYERS (the user's, 12-11; plan R2a): a man INSIDE a building - t.inside, its id: in by its
   // lift, out by it or a hole blown in its wall - moves on the back grid's cells, the building's: its
-  // walls and slabs bar him, and under its ground floor the middle's ground, rubble lying there too;
+  // walls and slabs bar him, and under its ground floor the middle's ground, rubble lying there too -
+  // and a town plate's deck: the middle's engineered ground (the user's 12-12), what a building with
+  // none of its own floor under its ground storey stands on (one core: its one vault, no gallery
+  // between vaults - men put on that storey fell through the deck to its base course, WGM's seed 7);
   // no water reaches him in there (`inside`: the back grid, the man moving's - set for each man in
   // the step, as `passing` is)
   let inside = null;
@@ -127,8 +130,11 @@
   const blocksIn = (g, x, y) => {
     const i = y * g.width + x, id = g.mat[i] & ID_MASK;
     if (phase[id] >= POWDER && !passable[id] && id !== M.PLATFORM && !(PW.getFlags(g, x, y) & PW.FLAG.PASS)) return true;
-    const u = Object.getPrototypeOf(g).mat[i] & ID_MASK;
-    return phase[u] >= POWDER && PW.mat.terrain[u] === 1 && !passable[u];
+    const U = Object.getPrototypeOf(g), u = U.mat[i] & ID_MASK;
+    if (!(phase[u] >= POWDER) || passable[u]) return false;
+    if (PW.mat.terrain[u] === 1) return true;
+    const o = PW.getOwner(U, x, y), p = o > 0 && o < 50000 && U.buildings ? U.buildings[o - 1] : null;
+    return !!(p && p.plate);
   };
   // THREE LAYERS (plan R2a, the user's Q-R1): the buildings behind the street, a man in the street
   // passes every BUILT thing left in the middle as he passes them - a fence, a railing, a yard's wall,
