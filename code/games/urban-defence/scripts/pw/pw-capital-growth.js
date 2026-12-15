@@ -317,7 +317,12 @@
         // home and the health climbs, while its crews work on - s7's tower #6 was re-seated by an
         // age-up at t6362 with its job alive, the job died with the erase and its 240-cell heap lay
         // there for good, 12-13. A live repair job holds the lot.)
-        || (world.repair && world.repair.jobs && world.repair.jobs.has(r.id) && (r.ruined || (r.health !== undefined && r.health < 1)))));
+        || (world.repair && world.repair.jobs && world.repair.jobs.has(r.id) && (r.ruined || (r.health !== undefined && r.health < 1)))
+        // (nor while a RESURRECTED lot's crews are still finishing - whole again, its job still taking the
+        // heap down and bedding its footing (pw-repair's job end): s7's tower #6 at health 1 was aged up
+        // at t16573 with its job alive, the erase took its own deck and vault steel and the new stamp's
+        // footing hung over the hole - two air seams, pw-heap-rebuild 12-15. A parked job holds nothing.)
+        || (r.coresHome && world.repair && world.repair.jobs && (() => { const j = world.repair.jobs.get(r.id); return !!j && !j.parked; })())));
     };
     // N132 (the user's): no building stands raised over the ground beside it - a lot set on falling
     // ground (a slope, the dip a road tunnel's approach or the supply line's trench left by a portal)
