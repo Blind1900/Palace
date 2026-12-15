@@ -679,7 +679,9 @@
       // top rows as their own footings - s7's plate #19: 12-53 of its own cells left in its top rows over
       // 571 columns, its blueprint's 369 a row - and judged so, it pancaked in peace when a neighbour's
       // level-up had it looked at. What is cut off of it still comes away; a blast still breaks it)
-      const judge = (!site || lost) && !(b.plate && under !== null);
+      // (in either grid: a plate in the middle, its deck blown by three r9 blasts under a compound, was
+      // judged row by row, pancaked whole and read ruined 15 s on - WGM's plate-mend lab, 12-15)
+      const judge = (!site || lost) && !b.plate;
       const ref = site ? b.asBuilt : bp;
       const rows = bp.load.length, rowLoad = new Float32Array(rows), rowSup = new Int32Array(rows);
       const cx0 = Math.max(S.fx0, b.body.left - BODY_PAD), cx1 = Math.min(S.fx1, b.body.right + BODY_PAD);
@@ -758,7 +760,7 @@
       // it, the lowest break of all. Struck before its print was taken, it is taken as it stands now;
       // re-founded on its heap - see PW.cores - it is taken again there. A site going up is judged so
       // only struck or much lost, as above: built up again over a deck long gone, the works hold it)
-      if (raised(b) && (!site || lost || struck)) {
+      if (raised(b) && !b.plate && (!site || lost || struck)) {
         if (b.basePrint === undefined || (b.basePrint && b.basePrint.G !== b.ground)) b.basePrint = printOf(b);
         const under = baseCheck(b, S, state, bp, load, loadX);
         if (under) fail = under;
