@@ -51,7 +51,10 @@ for (const line of pipes.lines) {
     let flat = true;
     // (and ground over it to dig the pit in - THREE LAYERS: under a building the street's grid in front of it
     // is open air, a pit there no pit: its water ran off sideways, the flip's s7)
-    const ground = (xx) => !PW.mat.open[id(xx, y - sci(34))] && !PW.mat.open[id(xx, y - sci(17))];
+    // (and SOLID ground - not a lake's sand bed under its water: s3's world with the side ranges'
+    // roads chose a stretch at 3547 under a pond, the cut filled with its sand, 12-15)
+    const solidAt = (xx, yy) => PW.mat.phase[id(xx, yy)] === PW.PHASE.SOLID;
+    const ground = (xx) => solidAt(xx, y - sci(34)) && solidAt(xx, y - sci(17)) && solidAt(xx, y - sci(6));
     for (let d = 0; d < sci(120) && flat; d += 1) flat = line.ys[k + d] === y && !line.broken[k + d] && sealed(x + d, y + TOP) && sealed(x + d, y + MID) && id(x + d, y) === M.PIPE && ground(x + d);
     if (flat && y > world.groundTop[x + sci(40)] + sci(10)) at = { line, x, y };
   }
