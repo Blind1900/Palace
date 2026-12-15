@@ -209,7 +209,15 @@
         }
         if (!v) continue;
         const o = own ? own[lrow + lx] : 0;
-        if (PW.PALETTE && o && o < 60000) { const bb = back.buildings && back.buildings[o - 1]; if (bb && !bb.plate) v = paletteTint(v, paletteOf(back, bb)); }
+        if (PW.PALETTE && o && o < 60000) {
+          const bb = back.buildings && back.buildings[o - 1];
+          if (bb && !bb.plate) {
+            const cat = paletteOf(back, bb);
+            v = paletteTint(v, cat);
+            // (an enemy building's top edge - the cell over it not its own - bright: shoot here)
+            if (cat === PAL.enemy && (ly === 0 || own[lrow - CHUNK + lx] !== o)) v = PW.abgr(Math.round((v & 255) * 0.3 + 255 * 0.7), Math.round((v >>> 8 & 255) * 0.3 + 92 * 0.7), Math.round((v >>> 16 & 255) * 0.3 + 70 * 0.7));
+          }
+        }
         let front = false;
         if (o) {
           const boxes = defBoxes.get(o);
