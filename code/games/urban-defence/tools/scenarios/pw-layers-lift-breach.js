@@ -57,7 +57,9 @@ if (core) {
   // (up to three throwers at closing distances: a seed's tower may stand its thrower further
   // from the vault than another's arming likes - the contract is the BITE, not one man's spot)
   let inman = null;
-  outer2: for (const dx of [-20, -14, -26]) {
+  // (and from the vault's other side too, 12-15: seed 3's tower with the side ranges' roads in -
+  // 31 ducts, not 27 - took five lobs from the left and none bit; the contract is the bite)
+  outer2: for (const dx of [-20, -14, -26, 20, 14, 26]) {
     inman = T.create(world, { x: core.x + dx, y: b.ground - 1, side: t.side, inside: b.id });
     world.troops.push(inman); T.hold(inman);
     for (let k = 0; k < 3; k += 1) {

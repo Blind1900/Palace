@@ -313,6 +313,13 @@
       if (passes) for (const p of passes) if (Number.isFinite(p.a) && x >= p.a && x <= p.b) return p.floor + under;
       return -1;
     }
+    // Is (x, y) in a mountain's way through - a road's clearance, or a range's troops' pass?
+    function throughWay(x, y) {
+      if (PW.roadTunnels && PW.roadTunnels.onRoad && PW.roadTunnels.onRoad(world, x, y)) return true;
+      const passes = world.layout && world.layout.passes;
+      if (passes) for (const p of passes) if (!p.road && Number.isFinite(p.a) && x >= p.a && x <= p.b && y <= p.floor && y >= p.floor - Li(48)) return true;
+      return false;
+    }
     // Pipe top row per column: cover depth under the ground, then below anything in the way.
     function contour(x0, x1, depth) {
       // A reversed span must never ask for a negative array: under the adoption era's
@@ -644,11 +651,13 @@
         if (!bare) {
           if (inside) {
             PW.setFlag(world, x, y, FLAG.HOLLOW);
-            // (in a tunnel's open way the bore is fixed to the wall face with no casing round it -
-            // not shut in, so open ground: pw-core's own rule where a casing is broken. Its bit
-            // left set, a riser crossing a mountain's pass walled the men's way, 12-15; the flag
-            // stays, the line's own bookkeeping)
-            if (isTunnel(x, y) && world.boreBits) { const kb = y * W + x; world.boreBits[kb >> 3] &= ~(1 << (kb & 7)); }
+            // (across a mountain's way through - a road's clearance, a range's pass - the bore is
+            // fixed to the wall face with no casing round it: not shut in, so open ground, pw-core's
+            // own rule where a casing is broken. Its bit left set, a summit base's core riser
+            // crossing a range's road walled the way, 12-15. The flag stays, the line's own
+            // bookkeeping; other tunnels keep the bit - every tunnel opened, pw-layers-lift-breach
+            // s3's grenades no longer bit the vault)
+            if (world.boreBits && isTunnel(x, y) && throughWay(x, y)) { const kb = y * W + x; world.boreBits[kb >> 3] &= ~(1 << (kb & 7)); }
           }
           PW.setLayer(world, 'pipe', x, y, rgb(color));
           return true;

@@ -1839,6 +1839,39 @@
   // Carved AFTER the k-reduction on the final world (a gen-grid carve would lose the tunnel
   // layers and flags in the reduce), as a neutral pw-tunnels network: the drifts carry the real
   // raw-bore look (timber sets, overbreak) and develop like any dug tunnel.
+  // An UPHILL road mouth's entry bank, inside the bore (the labyrinth's road, 12-13 - and the side
+  // ranges' roads, 12-15): where the approach stands over the road's floor, the road's own first
+  // stretch is banked up to the lip at the road's grade. Returns what each end found. (`ends`: the
+  // ends that open on the land - a road joined onto another's portal banks only its free one)
+  function bankRoadMouths(world, t, Li, ends = ['a', 'b']) {
+    const banks = [];
+    for (const end of ends) {
+      const px = end === 'a' ? t.a : t.b, inward = end === 'a' ? 1 : -1;
+      const floor = t.floorAt(px);
+      let ground = 0;
+      for (let j = 2; j <= Li(40); j += 2) ground += world.groundTop[Math.max(4, Math.min(world.width - 5, px - inward * j))];
+      ground = Math.round(ground / Math.floor(Li(40) / 2));
+      banks.push({ end, px, floor, ground });
+      if (ground >= floor - Li(10)) continue;   // flush or downhill: the lip already walks
+      const GRADE_B = 0.45;
+      const len = Math.ceil((floor - ground) / GRADE_B);
+      for (let i = 0; i <= len; i += 1) {
+        const x = px + inward * i;
+        if (x < 8 || x > world.width - 9) break;
+        const topY = Math.min(floor, Math.round(ground + i * GRADE_B));
+        for (let y = topY; y <= floor; y += 1) {
+          const id = PW.get(world, x, y) & 63;
+          const o = PW.getOwner(world, x, y);
+          if ((o > 0 && o < 50000) || id === M.PIPE) continue;   // works and the bundle keep their cells
+          if (id !== 0 && PW.mat.phase[id] > PW.PHASE.GAS) continue;
+          PW.set(world, x, y, M.FOUNDATION, { quiet: true });
+          PW.setFlag(world, x, y, PW.FLAG.TUNNEL, false);
+        }
+      }
+    }
+    return banks;
+  }
+
   function carveLabyrinth(world, layout, seed) {
     const mtn = layout && layout.mountains ? layout.mountains.find((m) => m.centre) : null;
     if (!mtn || !PW.tunnels || !PW.tunnels.createNetwork) return null;
@@ -1904,31 +1937,7 @@
       // road's own first stretch is banked UP to the lip instead, at the road's grade).
       if (road && road.id) {
         const t = (world.roadTunnels || []).find((q) => q.id === road.id);
-        road.banks = [];
-        for (const end of t ? ['a', 'b'] : []) {
-          const px = end === 'a' ? t.a : t.b, inward = end === 'a' ? 1 : -1;
-          const floor = t.floorAt(px);
-          let ground = 0;
-          for (let j = 2; j <= Li(40); j += 2) ground += world.groundTop[Math.max(4, Math.min(world.width - 5, px - inward * j))];
-          ground = Math.round(ground / Math.floor(Li(40) / 2));
-          road.banks.push({ end, px, floor, ground });
-          if (ground >= floor - Li(10)) continue;   // flush or downhill: the lip already walks
-          const GRADE_B = 0.45;
-          const len = Math.ceil((floor - ground) / GRADE_B);
-          for (let i = 0; i <= len; i += 1) {
-            const x = px + inward * i;
-            if (x < 8 || x > world.width - 9) break;
-            const topY = Math.min(floor, Math.round(ground + i * GRADE_B));
-            for (let y = topY; y <= floor; y += 1) {
-              const id = PW.get(world, x, y) & 63;
-              const o = PW.getOwner(world, x, y);
-              if ((o > 0 && o < 50000) || id === M.PIPE) continue;   // works and the bundle keep their cells
-              if (id !== 0 && PW.mat.phase[id] > PW.PHASE.GAS) continue;
-              PW.set(world, x, y, M.FOUNDATION, { quiet: true });
-              PW.setFlag(world, x, y, PW.FLAG.TUNNEL, false);
-            }
-          }
-        }
+        road.banks = t ? bankRoadMouths(world, t, Li) : [];
       }
     }
     // THE MAZE. With the road through, every drift stays ABOVE the road's crown line - the deep
@@ -2091,8 +2100,8 @@
   // ---- The passes (PS's ask, 12-15): a high mountain OFF the centre has open ground over its
   // crest line no man walks (N124, pw-troops' CREST) - and seed 7's range at 7583 had no tunnel
   // mouth under that line on either flank, its men stood at the line all match. So each one gets
-  // a pass: ONE troops-only drift through it, its floor under the crest line, a daylight mouth on
-  // each flank - the labyrinth's kind (N104: no road laid, the hulls still go over the top).
+  // a pass: a neutral road through at the land's level where one plans (see THE ROAD below), else
+  // ONE troops-only drift through it, its floor under the crest line, a daylight mouth on each flank.
   // Carved with the labyrinth on the final world, deterministic; another floor is tried where
   // the first meets water or finds no foot. A range already crossed by a pass under its own crest
   // line is done.
@@ -2119,9 +2128,10 @@
       return false;
     };
     // (the labyrinth's own ground - its road's portals and approaches, its adits, its galleries -
-    // is never cut: seed 11's range at 7950 runs on into the massif, and a pass through to a foot
-    // there broke the maze's way across. A side range that only comes down inside it takes a
-    // shallower floor - its saddle - or none.)
+    // is never cut by a DRIFT: seed 11's range at 7950 runs on into the massif, and a pass through
+    // to a foot there broke the maze's way across. A side range that only comes down inside it
+    // takes a shallower floor - its saddle - or none. A side ROAD keeps off every road's bore,
+    // the labyrinth's among them - pw-labyrinth watches the maze.)
     const lab = layout.labyrinth, MM = layout.mountains.find((q) => q.centre);
     let c0 = Infinity, c1 = -Infinity;
     if (lab) {
@@ -2131,16 +2141,78 @@
       for (const q of lab.adits || []) { c0 = Math.min(c0, q.mouth - Li(80)); c1 = Math.max(c1, q.mouth + Li(80)); }
     }
     if (!(c1 > c0) && MM) { c0 = MM.x - MM.half; c1 = MM.x + MM.half; }
+    // A road from a range's free foot to another road's portal: its floor line meets the floor
+    // walked just inside that portal (its entry bank's top, where it has one); plan()'s own tests.
+    const joinPlan = (m0, m1, t, opts) => {
+      const RT = PW.roadTunnels, mid = (m0 + m1) / 2;
+      const atA = t.a >= mid;   // (the other road's a portal on this range's far side, east)
+      if (!atA && t.b > mid) return { why: 'the road runs under the range' };
+      const px = atA ? t.a : t.b, inward = atA ? 1 : -1, cx = px + inward * Li(2);
+      let walk = t.floorAt(px);
+      for (let y = t.floorAt(px) - RT.CLEAR + 2; y <= t.floorAt(px); y += 1) {
+        const id = PW.get(world, cx, y) & PW.ID_MASK;
+        if (id !== M.AIR && PW.mat.phase[id] > PW.PHASE.GAS) { walk = y; break; }
+      }
+      const free = atA ? RT.footOf(world, m0, -1, opts.flatRun, opts.flatGive) : RT.footOf(world, m1, 1, opts.flatRun, opts.flatGive);
+      if (free === null) return { why: 'no flat ground at the free foot' };
+      const a = atA ? free : px + 1, b = atA ? px - 1 : free;
+      if (b - a < Li(40)) return { why: 'no room' };
+      if (b - a > (opts.maxLen || RT.MAX_LEN)) return { why: `too long (${b - a})` };
+      const ya = atA ? gT[a] : walk, yb = atA ? walk : gT[b];
+      if (Math.abs(yb - ya) > (b - a) * RT.GRADE) return { why: 'too steep between the feet' };
+      const floorAt = (x) => Math.round(ya + (yb - ya) * (x - a) / (b - a));
+      for (let x = a; x <= b; x += 2) {
+        const f = floorAt(x);
+        if (gT[x] - f > 200) return { why: 'a chasm under the line' };   // (pw-road-tunnels' MAX_FILL)
+        for (let y = f - RT.CLEAR; y <= f; y += 3) if ((PW.get(world, x, y) & PW.ID_MASK) === M.WATER) return { why: 'water over the line' };
+      }
+      return { a, b, ya, yb, floorAt, end: atA ? 'b' : 'a' };
+    };
     const passes = [];
     for (const m of layout.mountains) {
       if (m.centre) continue;   // (the labyrinth's)
       const m0 = Math.max(8, Math.round(m.x - m.half)), m1 = Math.min(W - 9, Math.round(m.x + m.half));
       const crest = layout.baseY - PASS_CREST * m.height;
-      let top = -1;
-      for (let x = m0; x <= m1; x += 1) if (gT[x] < crest && (top < 0 || gT[x] < gT[top])) top = x;
+      let top = -1, cx0 = -1, cx1 = -1;
+      for (let x = m0; x <= m1; x += 1) {
+        if (gT[x] >= crest) continue;
+        if (top < 0 || gT[x] < gT[top]) top = x;
+        if (cx0 < 0) cx0 = x;
+        cx1 = x;
+      }
       if (top < 0) continue;   // nothing over the line: walked over
-      if (passes.some((p) => p.a < m1 && p.b > m0 && p.floor >= crest)) continue;
+      // (a way through counts only if it runs under the WHOLE crest: seed 3's labyrinth road began
+      // 8 columns inside the range at 7534 - east of its summit, no way over it at all)
+      const under = (a, b) => a <= cx0 && b >= cx1;
+      if (passes.some((p) => Number.isFinite(p.a) && under(p.a, p.b) && p.floor >= crest)) continue;
       const rec = { x: Math.round(m.x), crest: Math.round(crest), tried: [] };
+      // THE ROAD first (12-15, measured): a drift's mouth on a flank is a face its own height in the
+      // land's surface - pw-traverse's trooper and tank both stopped at all four on seed 7, and the
+      // hulls drove over these ranges before. A land-level road through, the labyrinth's kind
+      // (N104: anyone drives or walks it, neutral and unbarricaded), keeps every way open; the
+      // drift below is the fallback where no road plans.
+      if (PW.roadTunnels && PW.roadTunnels.plan && PW.roadTunnels.build) {
+        const opts = { side: 'neutral', style: 'modern', instant: true, flatRun: 16, flatGive: 10, maxLen: 4200 };
+        const roadRec = (t) => Object.assign(rec, { road: t.id, a: t.a, b: t.b, floor: Math.max(t.floorAt(t.a), t.floorAt(t.b)), net: t.net });
+        const have = (world.roadTunnels || []).find((t) => under(t.a, t.b));
+        if (have) { passes.push(roadRec(have)); continue; }
+        let p = PW.roadTunnels.plan(world, m0, m1, opts);
+        // (never into another road's bore - the labyrinth's, or a range's next door)
+        let clash = p && p.a !== undefined ? (world.roadTunnels || []).find((t) => p.a <= t.b + Li(4) && p.b >= t.a - Li(4)) : null;
+        // (a range whose foot on one side IS another road's portal - seed 3's 7534 and seed 11's 7950
+        // stand at the massif's west portal: their flats there are the road's own, found inside its
+        // bore - is bored from its free foot TO that portal, the two bores one way through)
+        let joined = null;
+        if (clash) {
+          const j = joinPlan(m0, m1, clash, opts);
+          if (j && j.a !== undefined) { p = j; joined = j.end; clash = null; } else rec.tried.push(`join: ${(j && j.why) || 'none'}`);
+        }
+        if (p && p.a !== undefined && !clash && under(p.a, p.b)) {
+          const t = PW.roadTunnels.build(world, p, opts);
+          if (t) { bankRoadMouths(world, t, Li, joined ? [joined === 'a' ? 'b' : 'a'] : ['a', 'b']); if (joined) rec.joins = joined; passes.push(roadRec(t)); continue; }
+          rec.tried.push('road: not built');
+        } else rec.tried.push(`road: ${p && p.a !== undefined ? `${clash ? 'meets a road' : 'not under the crest'} at ${p.a}..${p.b}` : (p && p.why) || 'no way through'}`);
+      }
       for (const depth of PASS_DEPTHS) {
         const floor = Math.round(crest + Math.max(Li(16), depth * (layout.baseY - crest)));
         if (floor >= layout.baseY) continue;
