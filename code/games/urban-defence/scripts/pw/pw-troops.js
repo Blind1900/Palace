@@ -918,9 +918,21 @@
     if (P.t < DIG_EVERY) return true;
     P.t = 0;
     const nx = t.x + dir, ny = t.y - 1;
-    // (nothing of a building's or a plate's: what anyone owns is not his to dig)
+    // (nothing of a building's or a plate's: what anyone owns is not his to dig - but what is broken: rubble
+    // and debris, whoever's, and any cell of a ruin. A ruin's rubble walled men in for good, owned by the
+    // fallen building: 25 right men in a pocket of a military command's rubble, 18 left men at a farmhouse's,
+    // s7 round 3 at 71316f5. A line's casing and the plates' decks stay his not to dig)
+    const broken = (xx, yy) => {
+      const o = PW.getOwner(world, xx, yy);
+      if (!(o > 0)) return true;
+      const id = world.mat[yy * world.width + xx] & ID_MASK;
+      if (o >= 50000) return false;
+      if (id === M.RUBBLE || id === M.DEBRIS) return true;
+      const b = world.buildings ? world.buildings[o - 1] : null;
+      return !b || (!!b.ruined && !b.plate);
+    };
     let owned = false;
-    for (let yy = ny - h + 1; yy <= ny && !owned; yy += 1) for (let xx = Math.floor(nx) - HALF; xx < Math.floor(nx) + HALF && !owned; xx += 1) if (blocks(world, xx, yy) && PW.getOwner(world, xx, yy) > 0) owned = true;
+    for (let yy = ny - h + 1; yy <= ny && !owned; yy += 1) for (let xx = Math.floor(nx) - HALF; xx < Math.floor(nx) + HALF && !owned; xx += 1) if (blocks(world, xx, yy) && !broken(xx, yy)) owned = true;
     if (P.rows >= PIT_MOST || owned || !diggable(world, nx, ny, h)) { t.pitDig = null; if (t.noWay) t.noWay.for = -PIT_AGAIN; stats.pitDigsStopped = (stats.pitDigsStopped || 0) + 1; return false; }
     carve(world, t, nx, ny, h, dir);
     t.x = nx; t.y = ny; t.onGround = true; t.vy = 0; t.fallFrom = ny;
