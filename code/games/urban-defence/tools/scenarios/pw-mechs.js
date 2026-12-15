@@ -661,5 +661,56 @@ if (PW.units && PW.units.order && PW.units.step && X.steer) {
   }
 }
 
+// 12. It lifts a stuck tank (the user's, 12-14): a tank of its side driven at a face higher than it climbs,
+// onto higher ground past it, stands stuck; LIFT_STUCK on, the mech free on its own (its order 'auto')
+// goes to it, grips it and flies it over the face on its jets, sets it down on its tracks on the higher
+// ground, and the tank drives on. And shot down carrying it, it lets it fall: the tank comes down from
+// over the face and takes the fall.
+{
+  const S = site(sci(900));
+  if (!S || !X.liftTank || !T.dropSpot) check(false, 'a stretch of the wilds for the lift, and the lift in');
+  else {
+    const { x0, g } = S, face = x0 + sci(420), H = sci(50);
+    const lay = () => { fill(x0, g - sci(200), x0 + sci(900), g - 1, M.AIR); fill(face, g - H, x0 + sci(900), g - 1, M.STONE); PW.rebuildGroundTop(world); };
+    fresh(); lay();
+    const t = T.create(world, { style: 'modern', side: 'left', x: x0 + sci(250), y: g, facing: 1 });
+    T.drive(t, 1);
+    const m = X.create(world, { x: x0 + sci(80), side: 'left', facing: 1, style: 'modern' });
+    PW.units.order(world, m, { type: 'auto' });
+    let stuckFor = 0, carried = 0, fuelLow = X.FUEL, setAt = null, highest = t.y, blocked = '', pictured = false;
+    for (let k = 0; k < 70 * 60; k += 1) {
+      run(DT);
+      if (t.blocked) blocked = t.blocked;
+      stuckFor = Math.max(stuckFor, t.stuckFor || 0);
+      if (t.carriedBy) { carried += 1; fuelLow = Math.min(fuelLow, m.fuel); highest = Math.min(highest, t.y); }
+      else if (carried && !setAt) setAt = { x: t.x, y: t.y };
+      // (a picture of it carrying the tank over the face)
+      if (!pictured && t.carriedBy && t.x > face - sci(30)) { pictured = true; await view('mech-lift', face, g - sci(60), 5); }
+      if (setAt && t.x > setAt.x + sci(60)) break;
+    }
+    const onTop = setAt && setAt.x > face + T.KX && Math.abs(setAt.y - (g - H)) < sci(3);
+    const drove = setAt && t.x > setAt.x + sci(30) && !t.carriedBy;
+    check(stuckFor >= X.LIFT_STUCK && carried > 0 && onTop && drove && fuelLow < X.FUEL && !m.dead,
+      `a tank stopped at a face ${H} rows high ('${blocked}', stuck ${stuckFor.toFixed(0)} s) is lifted by a mech of its side: carried ${(carried * DT).toFixed(1)} s on its jets (its fuel down to ${(fuelLow / X.FUEL * 100).toFixed(0)}%), its tracks up to ${(g - highest).toFixed(0)} rows over the ground, set down ${setAt ? `${(setAt.x - face).toFixed(0)} past the face, ${(g - setAt.y).toFixed(0)} rows up` : 'NOWHERE'}${onTop ? ' on the higher ground' : ''}, and it drives on (${setAt ? (t.x - setAt.x).toFixed(0) : '-'} cells on)`);
+    // (shot down carrying it)
+    fresh(); lay();
+    const t2 = T.create(world, { style: 'modern', side: 'left', x: x0 + sci(250), y: g, facing: 1 });
+    T.drive(t2, 1);
+    run(3);
+    const m2 = X.create(world, { x: t2.x - sci(10), side: 'left', facing: 1, style: 'modern' });
+    const took = X.liftTank(world, m2, t2);
+    let over = false;
+    run(30, () => { if (t2.carriedBy && t2.y < g - H) { over = true; return false; } });
+    const hp0 = t2.hp, y0 = t2.y;
+    X.hurt(world, m2, X.ARMOUR * 2, 'test');
+    let landed = false;
+    run(6, () => { if (!t2.falling && !t2.carriedBy) { landed = true; return false; } });
+    check(took && over && m2.dead && landed && !t2.carriedBy && t2.hp < hp0,
+      `shot down carrying it up the face (${over ? 'risen over its top' : 'never got there'}), the mech lets the tank fall from ${(g - y0).toFixed(0)} rows up: it comes down (${landed ? 'landed' : 'still falling'}) and takes the fall (armour ${hp0.toFixed(0)} -> ${t2.hp.toFixed(0)})`);
+    await view('mech-lift-dropped', face, g - sci(60), 5);
+    fresh();
+  }
+}
+
 pwApp.setPaused(false);
 return { checks, shots: shots.length };

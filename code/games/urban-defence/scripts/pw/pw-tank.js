@@ -1119,11 +1119,80 @@
     for (let q = 0; q < list.length; q += 1) if (!list[q].dead) list[w++] = list[q];
     list.length = w;
   }
+  // A drop from a mech's feet (see stepOne): a fall up to a DROP's height its springs take, as driving
+  // off a ledge; faster, its hull takes DROP_HURT of its armour for each cell/s over (a cell/s k times
+  // the speed: times k) - let fall three DROPs high, about half its armour
+  const DROP_SAFE = Math.sqrt(2 * G * DROP), DROP_HURT = 0.5 * K;
+  // Where a mech may set it down (the user's 12-14 lift, see PW.mechs): on its way, `dir`, past what
+  // stops it - its stop's column and half its hull on - the nearest ground within `range` it stands on
+  // and drives off: its wheels' columns' ground within half a STEP of each other, room for its height
+  // over them, no water deeper than it fords. { x, y } - its middle there, and the ground - or null.
+  function dropSpot(world, t, dir, range) {
+    const { mat, width: W } = world, span = bxi(46), half = bxi(56);
+    const from0 = t.stopAt && (t.stopAt[0] - t.x) * dir > 0 ? t.stopAt[0] : Math.round(t.x + dir * half);
+    const groundAt = (x) => {
+      if (x < 1 || x >= W - 1) return -1;
+      const top = Math.max(1, (world.groundTop[x] ?? world.height - 1) - t.art.height * 2);
+      return surface(world, x, top, t, true);
+    };
+    for (let d = half; d <= range; d += 1) {
+      const x = Math.round(from0 + dir * d);
+      if (x - span < 1 || x + span >= W - 1) break;
+      let lo = Infinity, hi = -Infinity, ok = true;
+      for (let u = -span; u <= span && ok; u += Math.max(1, Math.round(span / 3))) {
+        const y = groundAt(x + u);
+        if (y < 0) { ok = false; break; }
+        lo = Math.min(lo, y); hi = Math.max(hi, y);
+      }
+      if (!ok || hi - lo > STEP / 2) continue;
+      // (room over it, and no deep water on it)
+      for (let u = -half; u <= half && ok; u += 2) for (let up = 1; up <= t.art.height && ok; up += 1) {
+        const y = lo - up, xx = x + u;
+        if (y < 1 || solidFor(world, t, xx, y, mat[y * W + xx])) ok = false;
+      }
+      if (!ok) continue;
+      let water = 0;
+      while (water <= DEEP && lo - water - 1 > 0 && (mat[(lo - water - 1) * W + x] & ID_MASK) === M.WATER) water += 1;
+      if (water > DEEP) continue;
+      return { x, y: lo };
+    }
+    return null;
+  }
+  // (set down out of a mech's feet on its tracks: on its way again - what stopped it forgotten, and a
+  // match's tank its side's computer had given up on, holding where it stood, back in its hands)
+  function setDown(world, t) {
+    t.carriedBy = null; t.falling = false; t.tipping = false; t.vy = 0; t.v = 0;
+    t.stuckFor = 0; t.stopAt = null; t.blocked = '';
+    settle(world, t, 0);
+    if (t.game && t.game.stuck) {
+      t.game.stuck = null;
+      if (t.game.order && t.game.order.type === 'hold') t.game.order = { type: 'auto' };
+      if (PW.units && PW.units.order) PW.units.order(world, t, { type: 'auto' });
+    }
+    stats.setDown = (stats.setDown || 0) + 1;
+  }
   function stepOne(world, t, dt) {
     // (a match's tank: manned - see seatAt)
     if (t.crew === undefined && t.game) t.crew = true;
     if (t.reload > 0) t.reload = Math.max(0, t.reload - dt);
     if (t.recoil > 0) t.recoil = Math.max(0, t.recoil - dt);
+    // (carried in a mech's feet - the user's 12-14 lift, see PW.mechs: it goes where the mech takes it,
+    // its turret and its gunner at work; let go - the mech gone, or letting it fall - it falls)
+    if (t.carriedBy) {
+      const m = t.carriedBy;
+      if (m.dead || !m.liftJob || m.liftJob.tank !== t || !m.liftJob.carrying) { t.carriedBy = null; t.falling = true; t.fromCarry = true; t.vy = Math.max(0, t.vy || 0); }
+      else {
+        t.v = 0; t.blocked = ''; t.stuckFor = 0;
+        aim(t, dt);
+        if (t.crew) gunner(world, t, dt);
+        if (t.hp < SMOKES) fume(world, t, dt);
+        return;
+      }
+    }
+    // (how long it has been stuck: wanting to go and not going, something stopping it - or given up by
+    // its side's computer, holding where it is stopped: what a mech's lift looks for, see PW.mechs)
+    if ((t.drive && t.blocked && Math.abs(t.v) < sc(1)) || (t.game && t.game.stuck)) t.stuckFor = (t.stuckFor || 0) + dt;
+    else if (Math.abs(t.v) > sc(4)) t.stuckFor = 0;
     if (t.drive) t.rear = -t.drive;
     wade(world, t);
     const grip = 1 - BUOY * t.wet;
@@ -1204,7 +1273,11 @@
       t.y += t.vy * dt;
       t.x += t.v * dt;
       // (thrown up by a blast, it meets nothing under it until it comes down again)
+      const vy0 = t.vy;
       if (t.vy >= 0) settle(world, t, dt);
+      // (dropped from a mech's feet - the mech shot down, or let go of it hurt: it comes down hard, and
+      // what its springs do not take its hull does - see DROP_SAFE)
+      if (!t.falling && t.fromCarry) { t.fromCarry = false; if (vy0 > DROP_SAFE) hurt(world, t, (vy0 - DROP_SAFE) * DROP_HURT, 'fall'); }
       if (!t.falling && !t.tipping) t.vy = 0;          // (it came down on its tracks, the blow taken by its springs)
       if (t.y > world.height + sci(200)) t.dead = true;
     } else {
@@ -2206,7 +2279,7 @@
   }
 
   PW.tanks = { create, step, draw, drive, aimAt, muzzle, settle, ahead, explain, tool, key, click, release, hold, held: () => held, reach, gatesOf, STYLES: Object.keys(STYLES),
-    fire, hurt, blast, target, stats, poseOf, pixel, part: () => PART, PARTS: { GUN, TURRET, HULL, RUNNING }, touches, struck, seatAt, gunnerAt, RIDERS, DEEP,
+    fire, hurt, blast, target, stats, poseOf, pixel, part: () => PART, PARTS: { GUN, TURRET, HULL, RUNNING }, touches, struck, seatAt, gunnerAt, RIDERS, DEEP, dropSpot, setDown, DROP_SAFE,
     turretFrame: (style, f) => turnFrame(artOf(style), f), TURN_FRAMES,
     VMAX, ACCEL, GUN_UP, GUN_DOWN, MAX_SLOPE, STEP, STEP_BUILT, SLOPE_FLOOR, DROP, MAX_DESCENT, TRENCH, SPRING_UP, SPRING_DOWN, TURN, RELOAD, ARMOUR, KX, KY, PACK,
     roadTunnels: true,   // (N104: it drives into a road tunnel - no other - and its barricades are its side's to pass or another's to run over)

@@ -144,6 +144,10 @@
     }
     if (u.kind === 'tank' && (o.type === 'hold' || o.type === 'auto')) PW.tanks.drive(u, 0);
     if (u.kind === 'mech' && (o.type === 'hold' || o.type === 'auto')) PW.mechs.walk(u, 0);
+    // (a mech told to lift a stuck tank of its side - the user's 12-14: see PW.mechs' liftTank. A lift
+    // it is on it sees through - till the tank is set down, or it gives up on getting to it - whatever
+    // else it is told meanwhile, the computer's way-finding orders among them: see mech below)
+    if (u.kind === 'mech' && PW.mechs.liftTank && o.type === 'lift' && o.tank) return PW.mechs.liftTank(world, u, o.tank);
     // (a launcher told to attack a place lays its salvo on it; the batteries fight on their own)
     if (u.kind === 'defence' && u.type === 'launcher' && o.type === 'attack' && PW.defence) {
       const p = o.target && !o.target.dead ? o.target : o;
@@ -395,6 +399,12 @@
     // (fighting: a foe in sight, or one it saw a moment ago - out of its sight as it went round it -
     // it goes round, never still: see PW.mechs' circle. Not a jet's: that it shoots at where it stands)
     const fighting = f && !f.dead && f.kind !== 'jet' && o.type !== 'hold' && o.type !== 'move';
+    // (lifting a stuck tank of its side - the user's 12-14 - or, free of a fight on its own, looking for
+    // one to lift: see PW.mechs. Its guns fire at what it sees all the while)
+    if (X.seekLift && (m.liftJob || (!fighting && o.type !== 'hold' && o.type !== 'move' && X.seekLift(world, m)))) {
+      if (m.foeInSight && f && !f.dead) m.aim = body(f);
+      return;
+    }
     if (o.type === 'move' || (o.type === 'attack' && !fighting)) {
       const tgt = o.type === 'attack' && o.target && !o.target.dead ? o.target : null;
       const gx = tgt ? tgt.x : o.x, gy = tgt ? tgt.y : o.y;

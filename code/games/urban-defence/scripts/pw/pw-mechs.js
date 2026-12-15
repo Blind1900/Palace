@@ -376,6 +376,8 @@
     fireStep(world, m, dt);
     counter(world, m);
     watchRounds(world, m);
+    // (lifting a tank - see liftStep: carrying it, the two are flown as one)
+    if (m.liftJob && liftStep(world, m, dt)) { m.P = poseOf(world, m); return; }
     // (its leap: the crouch, then off its legs, on along the way it was going)
     if (m.charge > 0) {
       m.charge -= dt;
@@ -1323,6 +1325,168 @@
     for (let q = list.length - 1; q >= 0; q -= 1) if (list[q].dead) list.splice(q, 1);
   }
 
+  // ---- Lifting a stuck tank (the user's, 12-14) ------------------------------------------------------------------
+  // A mech free of a fight goes to a tank of its own side stuck LIFT_STUCK or more (a face too steep, a
+  // ledge, a roof - see PW.tanks' stuckFor) within LIFT_REACH of it, or is told to (an order { type:
+  // 'lift', tank }), grips its roof with its feet and flies it, on its jets, to the nearest ground past
+  // what stopped it on its way that it stands and drives off (PW.tanks' dropSpot), and sets it down on
+  // its tracks there - on its way again. Carrying it is heavy: it flies slowly - CARRY_V along, CARRY_UP
+  // up, CARRY_DOWN down - on its jets the whole way, and takes it on only with jets full enough to set it
+  // down there (its fuel spent on the way all the same - shot about - it sets it down where it is, rests
+  // till its jets are full and takes it on again). Both are shot at as ever: shot down - or hurt under
+  // TATTERS of its armour - it lets the tank fall, and the tank takes the fall (PW.tanks' DROP_SAFE).
+  // Answers A to the four questions put to the user, 12-14, taken under the standing orders, vetoable -
+  // but for its jets' fuel: burnt three times as fast its 1.6 s lifted a tank 16 rows at most, short of
+  // any face it is stuck at, so it burns as fast as its own flight's.
+  const LIFT_STUCK = 20;          // s a tank of its side stands stuck before it goes to lift it
+  const LIFT_REACH = sc(600);     // cells off such a tank it goes to it from, at most
+  const LIFT_LOOK = 120;          // ticks between its looks for one (its own clock)
+  const LIFT_RANGE = sc(400);     // cells past the tank's stop it looks for ground to set it on
+  const LIFT_GIVE_UP = 60 * 60;   // ticks it tries to get to the tank before it gives up on it
+  const LIFT_AGAIN = 60 * 120;    // ticks before a tank given up on is looked at again
+  const CARRY_V = sc(90), CARRY_UP = sc(110), CARRY_DOWN = sc(80);  // cells/s across (3/4 of its own in the air), up (half its jets'), down, carrying
+  const CARRY_BURN = 1;           // its jets' fuel burnt so many times as fast, carrying
+  const CARRY_OVER = sci(6);      // rows over the highest ground on its way it carries the tank's tracks
+  const GRIP_NEAR = sci(24);      // cells from the tank's middle it grips it from
+  const liftDir = (t) => Math.sign(t.drive || -(t.rear || 0) || t.facing || 1);
+  // (to lift tank t: a job - false if no ground to set it on)
+  function liftTank(world, m, t) {
+    const T = PW.tanks;
+    if (!T || !T.dropSpot || !t || t.dead || t.carriedBy || (t.liftBy && t.liftBy !== m && !t.liftBy.dead)) return false;
+    const dir = liftDir(t), drop = T.dropSpot(world, t, dir, LIFT_RANGE);
+    if (!drop) { t.liftTried = m.ticks || 0; return false; }
+    if (m.liftJob && m.liftJob.tank !== t) endLift(m);
+    m.liftJob = { tank: t, dir, drop, phase: 'go', carrying: false, at: m.ticks || 0 };
+    t.liftBy = m;
+    stats.liftsTaken = (stats.liftsTaken || 0) + 1;
+    return true;
+  }
+  // (a free mech's look for a tank of its side to lift: true if it has one)
+  function seekLift(world, m) {
+    if (m.liftJob) return true;
+    if (!m.side || !world.tanks || ((m.ticks || 0) + (m.seed || 0)) % LIFT_LOOK !== 0) return false;
+    let best = null, bd = LIFT_REACH;
+    for (const t of world.tanks) {
+      if (t.dead || t.side !== m.side || t.carriedBy || !(t.stuckFor >= LIFT_STUCK)) continue;
+      if (t.liftBy && !t.liftBy.dead && t.liftBy.liftJob && t.liftBy.liftJob.tank === t) continue;
+      if (t.liftTried !== undefined && (m.ticks || 0) - t.liftTried < LIFT_AGAIN && t.liftTriedBy === m) continue;
+      const d = Math.abs(t.x - m.x);
+      if (d < bd) { bd = d; best = t; }
+    }
+    if (!best) return false;
+    if (liftTank(world, m, best)) return true;
+    best.liftTriedBy = m;
+    return false;
+  }
+  function endLift(m) {
+    const L = m.liftJob;
+    if (!L) return;
+    if (L.tank && L.tank.liftBy === m) L.tank.liftBy = null;
+    m.liftJob = null; m.walk = 0;
+    // (told to lift it, its order done: on its own again)
+    if (m.order && m.order.type === 'lift') m.order = { type: 'auto', at: m.order.at };
+  }
+  // (letting it fall - shot down, hurt, or no way on: the tank falls from its feet, see PW.tanks)
+  function letFall(m, why) {
+    const L = m.liftJob;
+    if (!L) return;
+    if (L.carrying) { L.carrying = false; stats.liftsDropped = (stats.liftsDropped || 0) + 1; m.liftDropped = why; }
+    endLift(m);
+  }
+  // (what bars the tank's body - its hull, its height over its tracks at y - in column x)
+  function tankRoom(world, t, x, y) {
+    for (let yy = Math.round(y) - t.art.height; yy <= Math.round(y) - 1; yy += 1) if (blocks(world, x, yy)) return false;
+    return true;
+  }
+  // (the ground under the tank's wheels at x - the highest of them, looked for down from y)
+  function groundBelow(world, t, x, y) {
+    const span = Math.round(t.art.wheels[t.art.wheels.length - 1]);
+    let best = world.height - 1;
+    for (let u = -span; u <= span; u += Math.max(1, Math.round(span / 3))) {
+      const xx = Math.round(x + u);
+      for (let yy = Math.max(1, Math.round(y)); yy < world.height - 1; yy += 1) if (blocks(world, xx, yy)) { best = Math.min(best, yy); break; }
+    }
+    return best;
+  }
+  // Its lift, a tick of it: on its way to the tank, or carrying it. True while carrying - the two
+  // flown as one, not stepped as a mech on its feet.
+  function liftStep(world, m, dt) {
+    const L = m.liftJob, t = L.tank, T = PW.tanks, now = m.ticks || 0;
+    if (!t || t.dead || !T) { letFall(m, 'gone'); return false; }
+    if (L.carrying && m.hp < ARMOUR * TATTERS) { letFall(m, 'hurt'); return false; }
+    const half = Math.round(t.art.wheels[t.art.wheels.length - 1]) + HALF;
+    if (!L.carrying) {
+      // (resting, its jets filling: then back to it)
+      if (L.phase === 'rest') { walk(m, 0); if (m.onGround && m.fuel >= FUEL * 0.95) { L.phase = 'go'; L.at = now; } return false; }
+      if (now - L.at > LIFT_GIVE_UP) { t.liftTried = now; t.liftTriedBy = m; endLift(m); stats.liftsGivenUp = (stats.liftsGivenUp || 0) + 1; return false; }
+      // (to it, on its feet beside it - up on its roof it grips it)
+      if (Math.abs(m.x - t.x) > GRIP_NEAR || Math.abs(m.y - t.y) > STEP_UP * 2 || !m.onGround) {
+        if (m.onGround) steer(world, m, t.x, t.y); else walk(m, Math.sign(t.x - m.x));
+        return false;
+      }
+      walk(m, 0);
+      if (m.fuel < FUEL * 0.95) return false;
+      // (the ground to set it on, looked for afresh: what was there may be gone)
+      L.drop = T.dropSpot(world, t, L.dir, LIFT_RANGE) || L.drop;
+      // (the height it carries it at: over the highest ground between here and there, its hull's half
+      // either side)
+      let top = Math.min(t.y, L.drop.y);
+      for (let x = Math.min(t.x, L.drop.x) - half; x <= Math.max(t.x, L.drop.x) + half; x += 1) top = Math.min(top, groundBelow(world, t, x, Math.min(t.y, L.drop.y) - sci(200)) );
+      L.cruise = top - CARRY_OVER;
+      // (its jets full enough to set it down there: up, along and down on them - or, more than full
+      // jets ever hold, too far for it: it lets that tank be)
+      const need = ((t.y - L.cruise) / CARRY_UP + Math.abs(L.drop.x - t.x) / CARRY_V + Math.max(0, L.drop.y - L.cruise) / CARRY_DOWN) * CARRY_BURN;
+      if (need > FUEL) { t.liftTried = now; t.liftTriedBy = m; endLift(m); stats.liftsTooFar = (stats.liftsTooFar || 0) + 1; return false; }
+      if (need > m.fuel) return false;
+      L.carrying = true; L.phase = 'rise';
+      t.carriedBy = m; t.liftBy = m; t.falling = false; t.v = 0; t.angle = 0;
+      m.boosting = true; m.onGround = false; m.vx = 0; m.vy = 0; m.charge = 0;
+      stats.lifts = (stats.lifts || 0) + 1;
+    }
+    // Carrying: its jets alight, burning fast.
+    m.fuel = Math.max(0, m.fuel - dt * CARRY_BURN);
+    m.boosting = true; m.onGround = false;
+    if (m.fuel <= 0 && L.phase !== 'set') { m.fuel = 0; L.phase = 'set'; }
+    const h = t.art.height;
+    let vx = 0, vy = 0;
+    if (L.phase === 'rise') {
+      const ny = t.y - CARRY_UP * dt;
+      // (no room over it to climb - a roof: it sets the tank down again where it was)
+      if (!clear(world, m.x, Math.floor(ny - h) - 1)) L.phase = 'set';
+      else { vy = -CARRY_UP; t.y = Math.max(L.cruise, ny); if (t.y <= L.cruise) L.phase = 'cross'; }
+    } else if (L.phase === 'cross') {
+      const togo = L.drop.x - t.x, s = Math.sign(togo), step = Math.min(Math.abs(togo), CARRY_V * dt);
+      const nx = t.x + s * step, lead = Math.round(nx + s * (half - HALF + 1));
+      if (step < 1e-6) L.phase = 'set';
+      else if (!tankRoom(world, t, lead, t.y) || !clearCol(world, Math.floor(nx) + (s > 0 ? HALF - 1 : -HALF), Math.floor(t.y - h))) {
+        // (in its way: higher, if there is room over it - else it sets the tank down here)
+        if (clear(world, m.x, Math.floor(t.y - h - sci(2)) - 1)) { L.cruise -= sci(2); L.phase = 'rise'; } else L.phase = 'set';
+      } else { vx = s * CARRY_V; t.x = nx; }
+    }
+    if (L.phase === 'set') {
+      const ground = groundBelow(world, t, t.x, t.y - sci(2));
+      if (t.y + CARRY_DOWN * dt >= ground) {
+        t.y = ground; m.x = t.x; m.y = t.y - h;
+        T.setDown(world, t);
+        const there = Math.abs(t.x - L.drop.x) < sci(4);
+        L.carrying = false;
+        m.boosting = false; m.vy = 0; m.vx = -L.dir * AIR_V * 0.5; m.onGround = false;
+        if (there) { stats.liftsDone = (stats.liftsDone || 0) + 1; endLift(m); }
+        else { L.phase = 'rest'; L.drop = null; stats.liftsRested = (stats.liftsRested || 0) + 1; }
+        if (!L.drop) L.drop = T.dropSpot(world, t, L.dir, LIFT_RANGE);
+        if (!there && !L.drop) endLift(m);
+        return false;
+      }
+      vy = CARRY_DOWN; t.y += CARRY_DOWN * dt;
+    }
+    // (the mech on the tank's roof, its feet gripping it)
+    m.x = t.x; m.y = Math.round(t.y - h); m.vx = vx; m.vy = vy; m.accY = 0;
+    m.facing = L.dir;
+    animate(world, m, dt);
+    jets(world, m, dt);
+    return true;
+  }
+
   // ---- Drawn -----------------------------------------------------------------------------------------------------
   let canvas = null, ctx2 = null, image = null, px32 = null;
   function draw(renderer) {
@@ -1468,8 +1632,8 @@
   }
 
   decode();
-  PW.mechs = { create, step, draw, walk, leap, boost, fire, launch, reload, hurt, blast, touches, struck, target, tool, key, click, release, hold, held: () => held, pixel, pose, stats, clear, plan, steer, circle, reach,
+  PW.mechs = { create, step, draw, walk, leap, boost, liftTank, seekLift, endLift, fire, launch, reload, hurt, blast, touches, struck, target, tool, key, click, release, hold, held: () => held, pixel, pose, stats, clear, plan, steer, circle, reach,
     STYLES: Object.keys(STYLES), palette: (style) => STYLES[style], LENS, MARKER, DUST, LEGS, WINGS, DUSTED,
     frames: () => FR, clips: () => CLIP, bullet: () => BULLET, linkOf,
-    HIP, HEIGHT, HALF, get WALK() { return WALK; }, STEP_UP, JUMP, FUEL, FALL_SAFE, GLIDE_FALL, TATTERS, FRAME_T, ARMOUR, SIGHT, DODGE_COOL, MAG, MISSILES, WADE_SLOW };
+    HIP, HEIGHT, HALF, get WALK() { return WALK; }, STEP_UP, JUMP, FUEL, LIFT_STUCK, LIFT_REACH, CARRY_V, CARRY_BURN, FALL_SAFE, GLIDE_FALL, TATTERS, FRAME_T, ARMOUR, SIGHT, DODGE_COOL, MAG, MISSILES, WADE_SLOW };
 })();
