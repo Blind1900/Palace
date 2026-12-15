@@ -831,12 +831,15 @@ const fresh = () => { world.troops = []; world.grenades = []; };
   else {
     const { x0, g } = S, D = Math.round(U.SCRAMBLE_UP * 2.5), p0 = x0 + sci(300), p1 = x0 + sci(400);
     const lay = (m) => { fill(x0, g - sci(170), x0 + sci(800), g - 1, M.AIR); fill(x0 + sci(150), g - D, x0 + sci(650), g - 1, m); fill(p0, g - D, p1, g - 1, M.AIR); PW.rebuildGroundTop(world); };
-    const trial = (m, flag) => {
+    // (sent east, past the pit's east face; or west - `west` - past its west face: a man's body is cx - HALF
+    // to cx + HALF - 1, so the face he walks at going west is the column past cx - HALF. Read one column
+    // short, he walked at the west face for good: s11's right army, round 2 at 1fd9dc1)
+    const trial = (m, flag, west = false) => {
       fresh(); lay(m);
       const was = PW.PIT_DIG;
       PW.PIT_DIG = flag;
-      const t = U.create(world, { x: (p0 + p1) / 2, y: g - 1, side: 'left', facing: 1 });
-      const gx = x0 + sci(560), gy = g - D - 1;
+      const t = U.create(world, { x: (p0 + p1) / 2, y: g - 1, side: 'left', facing: west ? -1 : 1 });
+      const gx = west ? x0 + sci(240) : x0 + sci(560), gy = g - D - 1;
       let out = false, k = 0;
       for (; k < 60 * 45 && !(Math.abs(t.x - gx) < sci(8) && t.y <= gy + 1); k += 1) {
         // (sent again now and then, as the computer's hand sends its men)
@@ -849,9 +852,10 @@ const fresh = () => { world.troops = []; world.grenades = []; };
     };
     const d0 = U.stats.pitDug || 0;
     const soil = trial(M.SOIL, true), dug = (U.stats.pitDug || 0) - d0;
+    const west = trial(M.SOIL, true, true);
     const off = trial(M.SOIL, false), stone = trial(M.STONE, true);
-    check(soil.out && soil.there && dug > 0 && !off.out && !stone.out,
-      `a man in a pit ${D} deep (he scrambles ${U.SCRAMBLE_UP}), sent past it: in soil he digs ${dug} steps up its face and goes on to where he was sent (${soil.there ? `there in ${soil.secs.toFixed(0)} s` : `not there - at ${Math.round(soil.t.x - x0)},${g - soil.t.y} up`}); with PIT_DIG off he stays in it (${off.out ? 'GOT OUT' : 'in it'}); in stone he stays in it (${stone.out ? 'GOT OUT' : 'in it'})`);
+    check(soil.out && soil.there && dug > 0 && west.out && west.there && !off.out && !stone.out,
+      `a man in a pit ${D} deep (he scrambles ${U.SCRAMBLE_UP}), sent past it: in soil he digs ${dug} steps up its face and goes on to where he was sent (${soil.there ? `there in ${soil.secs.toFixed(0)} s` : `not there - at ${Math.round(soil.t.x - x0)},${g - soil.t.y} up`}); sent west, up its west face (${west.there ? `there in ${west.secs.toFixed(0)} s` : `not there - at ${Math.round(west.t.x - x0)},${g - west.t.y} up`}); with PIT_DIG off he stays in it (${off.out ? 'GOT OUT' : 'in it'}); in stone he stays in it (${stone.out ? 'GOT OUT' : 'in it'})`);
     fresh();
   }
 }

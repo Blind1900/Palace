@@ -864,6 +864,7 @@
   const PIT_REACH = sci(40);    // cells either side he looks for the face to dig up
   const PIT_MOST = 4 * HEIGHT;  // rows he digs up at most
   const PIT_AGAIN = 30;         // s before he tries again where he could not dig
+  const PIT_WALK = 5;           // s walking at the face no nearer it before the dig is given up
   // (the face he would dig up, `dir` of him: the first column within PIT_REACH whose ground stands over
   // his feet - higher than he scrambles: a face to dig; no higher, he walks out that way: none)
   function pitFace(world, t, dir) {
@@ -892,11 +893,18 @@
     return false;
   }
   function pitDigStep(world, t, dt) {
-    const P = t.pitDig, h = heightOf(t), dir = P.dir, lead = Math.floor(t.x) + dir * HALF;
-    // (to the face's foot first, on his feet)
+    // (the column his body steps into next: his body is cx - HALF to cx + HALF - 1, so to the left the
+    // one past cx - HALF - his own leftmost column read as the face's, never barred, and a man digging
+    // west walked at the face for good, 28 of the right army on s11, round 2 at 1fd9dc1)
+    const P = t.pitDig, h = heightOf(t), dir = P.dir, lead = Math.floor(t.x) + (dir > 0 ? HALF : -HALF - 1);
+    // (to the face's foot first, on his feet - and no nearer it for PIT_WALK, it is given up)
     let atFace = false;
     for (let k = 0; k < h && !atFace; k += 1) if (blocks(world, lead, t.y - k)) atFace = true;
-    if (!atFace && P.rows === 0) { t.walk = dir; return false; }
+    if (!atFace && P.rows === 0) {
+      if (P.x === undefined || Math.abs(t.x - P.x) > 0.5) { P.x = t.x; P.w = 0; }
+      else if ((P.w += dt) > PIT_WALK) { t.pitDig = null; t.walk = 0; if (t.noWay) t.noWay.for = -PIT_AGAIN; stats.pitDigsStopped = (stats.pitDigsStopped || 0) + 1; return false; }
+      t.walk = dir; return false;
+    }
     t.walk = 0; t.vx = 0;
     // (out: the ground ahead at his feet's level open over his height and bearing him - the top)
     if (P.rows > 0 && !atFace && bears(world, t, t.x + dir, t.y)) { t.pitDig = null; t.noWay = null; stats.pitDugOut = (stats.pitDugOut || 0) + 1; return false; }
