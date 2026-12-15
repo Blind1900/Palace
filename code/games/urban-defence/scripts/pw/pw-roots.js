@@ -29,7 +29,6 @@
   const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
   const GROW = sc(17);          // cells/s a core's roots grow, shared by its growing tips (the user's: 24 proposed, 17 ruled 2026-12-03 on the test's screenshots)
   const DRILL_TIME = 0.55 * K * K;   // s a gripping tip takes over an ore cell - the miners' rate (the user's)
-  const FLOW_HARVEST = 1;            // of that rate a tip drills at with PW.FLOW_WIDTH (the side's tip allowance first - see sideFull)
   const GRIP_MAX = 2;           // tips harvesting one ore body at once - as the miners' two
   const SENSE = sc(1600);       // cells: how far a tip feels for ore
   const REACH = sci(3);         // cells: a tip this near a body's ore grips it
@@ -94,13 +93,15 @@
     // WIDTH BY FLOW (the user's: a root thickens with what it carries - board/WIDTH-BY-FLOW-PLAN-ps.md),
     // step 1: ore goes home a UNIT at a time - an ore cell's HM as quanta of HM_UNIT, not one lump - so
     // what a root can carry is what its lanes hold: OWED_UNITS waiting to go in, its tip waits.
-    // Behind PW.FLOW_WIDTH. (HM_UNIT k^2 - the HM of an ore cell of today's, at any scale: an ore cell's
-    // worth 1 to 3 of them. Quanta of 1 were 4 to 12 an ore cell at k2: the HM in flight six times as
-    // many quanta, held at the cells they share with the SM and the water about twenty times as often, and
-    // those delivered half as much - the width smoke, s7, 12-15)
+    // Behind PW.FLOW_WIDTH. (HM_UNIT an ore cell's worth at the most - HM_PER's top, 3 k^2: a cell's HM
+    // one quantum, as with the flag off. Smaller, the HM in flight was that many more quanta, held at the
+    // cells they share with the SM and the water: quanta of 1, 4 to 12 an ore cell at k2, and the SM and
+    // water delivered half as much; of k^2, 1 to 3 a cell, s7 still delivered 13% less SM and 15% less
+    // water at minute 20. One a cell: ore, HM, SM and water within 3% of the flag off's at minute 20 on
+    // s7, s3 and s11 - the width smoke, 12-15, WGM's board ruling of within 10%)
     const units = () => PW.FLOW_WIDTH === true && wave();
-    const HM_UNIT = K * K;
-    const OWED_UNITS = 3;         // (an ore cell's worth at the most: HM_PER's top over HM_UNIT)
+    const HM_UNIT = 3 * K * K;
+    const OWED_UNITS = 3;         // (quanta waiting to go in before its tip waits)
     const conductKind = (sys) => (sys.kind === 'water' ? 'water' : 'hm');
     let rootKeys = 0;
     // (the kind a cell carries: an ore root's or a water root's - its cells, and those of it cut off and
@@ -603,7 +604,8 @@
         start(sys);
       }
       // (2d's tee nodes behind their own switch, PW.FLOW_TEES: with roots of their own a side mined far
-      // more - see sideFull - till a tee is a port only)
+      // more - s7/s3/s11 at minute 20, ore +11 to +58%, HM +30 to +137%, no shared tip allowance holding
+      // it - till a tee is a port only: WGM's board ruling of 12-15)
       if (units() && PW.FLOW_TEES) { teeForOre(); adoptJunctions(); }
     }
     // (WIDTH BY FLOW 2d, the contract with WGM: an ore body with ore left that no sprouting node of a side
@@ -938,11 +940,8 @@
       // (its root full of what it took and has not yet carried: it waits, the ore left in the ground)
       if (full(sys)) return;
       tip.timer += dt;
-      // (WIDTH BY FLOW: a tip drills at FLOW_HARVEST of the miners' rate - the side's income held by its
-      // tip allowance first (sideFull); PW.FLOW_HARVEST, a richer or poorer economy)
-      const drill = units() ? DRILL_TIME / (PW.FLOW_HARVEST ?? FLOW_HARVEST) : DRILL_TIME;
-      while (tip.timer >= drill) {
-        tip.timer -= drill;
+      while (tip.timer >= DRILL_TIME) {
+        tip.timer -= DRILL_TIME;
         const at = oreNear(n, tip.x, tip.y, REACH + 1);
         if (!at) { release(tip); if (leftOf(n) > 0) tip.since = 0; else tip.target = null; return; }
         let [x, y] = at;
@@ -1125,26 +1124,10 @@
     }
     // (a new tip, as the city's level allows - a farm's, one: from the joined root nearest the best body
     // still to be had - if its side holds the ground there; the core itself, if nothing of it is left)
-    // (WIDTH BY FLOW: a side's ore roots grow from one allowance of tips - what its cities' own systems
-    // would have, min(6, 1 + level) each - shared with its tee nodes': a tee changes WHERE the side's ore
-    // joins its trunk, not how much it mines. Each with its own, the tees' 11 systems on s7 mined 73% more
-    // ore and delivered 164% more HM - WGM's board ruling of 12-15, the side's income within 10% of the
-    // flag off's)
-    const wantOf = (sys) => (sys.kind === 'water' ? 1 : Math.min(6, 1 + (sys.city.level || 1)));
-    function sideFull(side) {
-      let allow = 0, live = 0;
-      for (const s of systems) {
-        if (s.kind !== 'ore' || s.side !== side || fallen(s)) continue;
-        if (s.city.kind !== 'junction') allow += wantOf(s);
-        for (const t of s.tips) if (!t.done) live += 1;
-      }
-      return live >= allow;
-    }
     function sprout(sys) {
-      const want = wantOf(sys);
+      const want = sys.kind === 'water' ? 1 : Math.min(6, 1 + (sys.city.level || 1));
       const live = sys.tips.filter((t) => !t.done);
       if (live.length >= want) return;
-      if (sys.kind === 'ore' && units() && sideFull(sys.side)) return;
       if (live.some((t) => t.neck > 0)) return;
       let from = null, bd = Infinity, target = null;
       const fresh = !sys.cells.size;
