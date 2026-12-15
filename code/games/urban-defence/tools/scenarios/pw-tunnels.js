@@ -12,8 +12,10 @@ const shots = [];
 if (PW.RETIRED && ((PW.SCALE && PW.SCALE.k) || 1) > 1) {
   const lab = world.layout && world.layout.labyrinth;
   const road = lab && lab.road && lab.road.id ? (world.roadTunnels || []).find((t) => t.id === lab.road.id) : null;
-  const own = new Set([lab && lab.net, road && road.net].filter(Boolean));
-  check(T.networks.every((n) => own.has(n.id) && n.side === 'neutral'), `retired at this scale: the only tunnel networks are the labyrinth's own, neutral (${T.networks.map((n) => `${n.id}:${n.side}/${n.use}`).join(', ')}; labyrinth ${[...own].join(',') || 'none'})`);
+  // (and the side ranges' passes, 12-15: one neutral troops' drift each, carved with it)
+  const passNets = ((world.layout && world.layout.passes) || []).map((p) => p.net).filter(Boolean);
+  const own = new Set([lab && lab.net, road && road.net, ...passNets].filter(Boolean));
+  check(T.networks.every((n) => own.has(n.id) && n.side === 'neutral'), `retired at this scale: the only tunnel networks are the labyrinth's own and the passes', neutral (${T.networks.map((n) => `${n.id}:${n.side}/${n.use}`).join(', ')}; labyrinth + passes ${[...own].join(',') || 'none'})`);
   return { checks, shots };
 }
 const view = async (name, x, y, zoomIndex) => { pwApp.focus(x, y, zoomIndex); for (let t = 0; t < 10; t += 1) await sleep(100); shots.push(await shot(name)); };

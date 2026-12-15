@@ -35,6 +35,11 @@ const built = (c) => { const r = world.buildings[c.main.owner - 1]; return r && 
 if (!base || !FENCE) check(false, `a military seed taking on open ground, and FLAG.FENCE (${!!base}, ${FENCE})`);
 else {
   for (let s = 0; s < 150 && !built(base); s += 1) secs(1);
+  // (no level-ups while the barriers are tried - the fixture's own: a level-up's growth job counts
+  // the T-wall this test lays as a walled doorway of the base's, and the site never closes. Seed 7
+  // with the side ranges' passes (12-15) levelled the base 2 -> 6 in its first half minute, its main
+  // a site for good and its own trooper stopped at the wall. MIL_TOP is 6: no level past it.)
+  base.level = Math.max(base.level, 6);
   secs(5);
   // (its main building's record as it stands now - eight times as fast the base levels up while it is
   // looked at, and a level-up sets its main down afresh, a new record in its place: the test's T-wall
