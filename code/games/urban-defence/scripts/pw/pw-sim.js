@@ -1224,6 +1224,7 @@
       return converted;
     }
 
+    const SWEEP_EVERY = 30, SWEEP_PASS = 20;   // (ticks between sweeps of the bores; sweeps to a pass over them all)
     function step(budgetMs = 3) {
       const started = performance.now();
       if (!BACK) world.tick += 1;
@@ -1233,6 +1234,9 @@
       bubbleBudget = 60;
       levelBudget = LEVEL_BUDGET;
       bore = BACK ? null : world.boreBits || null;
+      // (a slice of the bores swept for casing gone by no break of it - PW.sweepBores: every few ticks, the
+      // whole map's bits in about ten seconds)
+      if (bore !== null && world.tick % SWEEP_EVERY === 0 && PW.sweepBores) PW.sweepBores(world, Math.ceil(bore.length / SWEEP_PASS));
       // Wind: a slow swing of up to 14 cells/s (1 m/s) either way, with gusts on top.
       const t = world.tick / 60;
       if (!BACK) world.wind = WIND_SWING * windNoise(t / 45) + WIND_GUST * gustNoise(t / 4);

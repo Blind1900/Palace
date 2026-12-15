@@ -464,7 +464,7 @@
     // (V8's "dependent prototype chain changed", dozens of functions a time). A system that keeps
     // something new on the world adds its key here. (Named stores, one by one: a keyed loop would
     // turn the world into a slow dictionary.)
-    world.air = world.bankTakeUp = world.barricades = world.bendTick = world.bends = world.blastLog = world.boreBits = world.bores = undefined;
+    world.air = world.bankTakeUp = world.barricades = world.bendTick = world.bends = world.blastLog = world.boreBits = world.bores = world.boreSweep = undefined;
     world.backGrid = world.bridgeWorks = world.buildSpeed = world.buildings = world.bunkers = world.capitalGrowth = world.caveBases = undefined;
     world.clearing = world.colorAt = world.conduct = world.cores = world.craterSize = world.craterX = world.decoHits = world.defence = undefined;
     world.defenceIssues = world.districts = world.effects = world.emitBubble = world.explosionPhase = world.fallZones = world.fireByOwner = undefined;
@@ -678,6 +678,41 @@
     for (let k = j - W; k >= 0 && n <= BORE_LANES && hollowAt(world, k); k -= W) n += 1;
     for (let k = j + W; k < N && n <= BORE_LANES && hollowAt(world, k); k += W) n += 1;
     return n > BORE_LANES;
+  }
+  // The SWEEP: a bore whose casing went by a way that was no break of it - taken up by the line's own
+  // laying, by a lot erased under it, written past set - lay open to the air and shut all the same, out in
+  // the street: blocks of a well's bore 13 wide and 7 deep with open air over and beside them, and men
+  // walled in among them for good, s11 and s7 round 3 at 71316f5 (the 30 left men at 5820,900; the right
+  // army under plate #96). A slice of the bits a call, on from where the last left off: a shut cell beside
+  // open air that is no bore's (not HOLLOW) is opened, as a break beside it would have - and a shaft's
+  // through. A run's lanes: the cell by the open only, as a break's. (The bits only - see setBore.)
+  function sweepBores(world, bytes) {
+    const bits = world.boreBits;
+    if (!bits) return 0;
+    const W = world.width, N = world.mat.length, mat = world.mat, n = bits.length;
+    let at = world.boreSweep || 0, opened = 0;
+    for (let s = 0; s < bytes; s += 1, at += 1) {
+      if (at >= n) at = 0;
+      const v = bits[at];
+      if (!v) continue;
+      for (let b = 0; b < 8; b += 1) {
+        if (!((v >> b) & 1)) continue;
+        const j = (at << 3) + b;
+        if (j >= N) break;
+        const x = j % W;
+        for (const st of [-W, W, -1, 1]) {
+          const q = j + st;
+          if (q < 0 || q >= N || (st === -1 && x === 0) || (st === 1 && x === W - 1)) continue;
+          if (open[mat[q] & ID_MASK] !== 1 || hollowAt(world, q)) continue;
+          setBore(world, j, false);
+          if (shaftAt(world, j)) openShaft(world, q);
+          opened += 1;
+          break;
+        }
+      }
+    }
+    world.boreSweep = at;
+    return opened;
   }
   function openShaft(world, index) {
     const W = world.width, N = world.mat.length, x = index % W;
@@ -1136,7 +1171,7 @@
     createWorld, chunkIndex, inside, markDirty, markWaterDirty, wake, wakeCell, wakeArea, clearSimRect, stir, stirred,
     get, id, set, swapCells, sinkColumn, touchGroundTop, refreshGroundTop, rebuildGroundTop, shapeChanged,
     getLayer, setLayer, layerCell, clearPaintAt, isSolid, isOpen, groundBelow, supportBelow, traceShot,
-    getOwner, setOwner, growing, isGrowing, getFlags, setFlag, laneAt, setLane, LANE_SHIFT, boreAt, AMBIENT, heatAt, setHeat, addHeat, heatChunk, clearHeatBox, roadWay, barricadeAt,
+    getOwner, setOwner, growing, isGrowing, getFlags, setFlag, laneAt, setLane, LANE_SHIFT, boreAt, sweepBores, AMBIENT, heatAt, setHeat, addHeat, heatChunk, clearHeatBox, roadWay, barricadeAt,
     GLOW_FROM, GLOW_FULL, glowAt, glowing,
   });
   // THREE LAYERS (the user's, 12-11: "a building's debris lands 50/50 in the back and middle layers"):
