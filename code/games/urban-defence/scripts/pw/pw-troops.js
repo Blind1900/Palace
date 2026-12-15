@@ -414,6 +414,24 @@
     t.liftPlan = { owner: buildingId, targetY, thenX: thenX ?? null, phase: 'door' };
     t.route = null;
   }
+  // A man inside a building sent off his storey - an order, the match's advance - rides its lift down to
+  // the street and steps off it on the side his way lies, a body's width past the shaft; there the
+  // street's way-finding has him again. (Planned in the street's grid from a storey, he had no way, ever:
+  // guards come back to a hacked base on its panel's storey, sent on by the advance, stood there for
+  // good - 30 men, round 2 s7 at 1fd9dc1, minute 25.) Riding or on the lift's way already, left be; on
+  // his own storey, the building's, sent along it, as before. No live column: no way out (noWay).
+  function outByLift(world, t, x, y) {
+    if (t.riding || t.liftPlan) return;
+    const b = (world.buildings || [])[t.inside - 1];
+    if (b && b.body && x >= b.body.left && x <= b.body.right && Math.abs(y - t.y) <= uci(6)) return;
+    const d = ductOf(world, t.inside);
+    if (!d || d.strength < 0.5) { if (!t.noWay) t.noWay = { for: 0 }; t.noWay.goalX = x; return; }
+    const side = Math.sign(x - (d.x0 + d.x1 + 1) / 2) || t.facing || 1;
+    const street = rideStops(world, d)[0];
+    rideTo(world, t, t.inside, street, side > 0 ? d.x1 + 2 + HALF * 2 : d.x0 - 2 - HALF * 2);
+    t.noWay = null;
+    stats.outByLift = (stats.outByLift || 0) + 1;
+  }
   function ductOf(world, owner) {
     const f = PW.ducts && PW.ducts.of ? PW.ducts.of(world) : null;
     return f ? f.list.find((d) => d.owner === owner) || null : null;
@@ -1254,6 +1272,9 @@
     if (!t || t.dead) return null;
     // (digging out of a pit: on with that till he is out - see PIT_DIG)
     if (t.pitDig) return null;
+    // (inside a building - up a storey of it, the back grid's - the street's way-finding does not see
+    // where he stands: sent anywhere off his storey, he goes out by its lift - see outByLift)
+    if (t.inside && PW.BACK_GRID) { outByLift(world, t, x, y); return null; }
     passing = t.side || null;
     const p = plan(world, t, { x, y });
     passing = null;
