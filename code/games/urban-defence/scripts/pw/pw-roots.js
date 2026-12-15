@@ -29,6 +29,7 @@
   const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
   const GROW = sc(17);          // cells/s a core's roots grow, shared by its growing tips (the user's: 24 proposed, 17 ruled 2026-12-03 on the test's screenshots)
   const DRILL_TIME = 0.55 * K * K;   // s a gripping tip takes over an ore cell - the miners' rate (the user's)
+  const FLOW_HARVEST = 1;            // of that rate a tip drills at with PW.FLOW_WIDTH (the side's tip allowance first - see sideFull)
   const GRIP_MAX = 2;           // tips harvesting one ore body at once - as the miners' two
   const SENSE = sc(1600);       // cells: how far a tip feels for ore
   const REACH = sci(3);         // cells: a tip this near a body's ore grips it
@@ -601,7 +602,9 @@
         const sys = { kind: 'ore', city, side: city.faction || 'neutral', ox, oy, cells: new Set(), tips: [], budget: 0, dying: [], dyingSet: new Set(), owed: [], life: new Map(), lastCheck: world.tick || 0, linkSince: -1 };
         start(sys);
       }
-      if (units()) { teeForOre(); adoptJunctions(); }
+      // (2d's tee nodes behind their own switch, PW.FLOW_TEES: with roots of their own a side mined far
+      // more - see sideFull - till a tee is a port only)
+      if (units() && PW.FLOW_TEES) { teeForOre(); adoptJunctions(); }
     }
     // (WIDTH BY FLOW 2d, the contract with WGM: an ore body with ore left that no sprouting node of a side
     // is in SENSE of is given a node on that side's trunk nearest it - world.pipes.teeNode(side, x), a
@@ -935,8 +938,11 @@
       // (its root full of what it took and has not yet carried: it waits, the ore left in the ground)
       if (full(sys)) return;
       tip.timer += dt;
-      while (tip.timer >= DRILL_TIME) {
-        tip.timer -= DRILL_TIME;
+      // (WIDTH BY FLOW: a tip drills at FLOW_HARVEST of the miners' rate - the side's income held by its
+      // tip allowance first (sideFull); PW.FLOW_HARVEST, a richer or poorer economy)
+      const drill = units() ? DRILL_TIME / (PW.FLOW_HARVEST ?? FLOW_HARVEST) : DRILL_TIME;
+      while (tip.timer >= drill) {
+        tip.timer -= drill;
         const at = oreNear(n, tip.x, tip.y, REACH + 1);
         if (!at) { release(tip); if (leftOf(n) > 0) tip.since = 0; else tip.target = null; return; }
         let [x, y] = at;
@@ -1119,10 +1125,26 @@
     }
     // (a new tip, as the city's level allows - a farm's, one: from the joined root nearest the best body
     // still to be had - if its side holds the ground there; the core itself, if nothing of it is left)
+    // (WIDTH BY FLOW: a side's ore roots grow from one allowance of tips - what its cities' own systems
+    // would have, min(6, 1 + level) each - shared with its tee nodes': a tee changes WHERE the side's ore
+    // joins its trunk, not how much it mines. Each with its own, the tees' 11 systems on s7 mined 73% more
+    // ore and delivered 164% more HM - WGM's board ruling of 12-15, the side's income within 10% of the
+    // flag off's)
+    const wantOf = (sys) => (sys.kind === 'water' ? 1 : Math.min(6, 1 + (sys.city.level || 1)));
+    function sideFull(side) {
+      let allow = 0, live = 0;
+      for (const s of systems) {
+        if (s.kind !== 'ore' || s.side !== side || fallen(s)) continue;
+        if (s.city.kind !== 'junction') allow += wantOf(s);
+        for (const t of s.tips) if (!t.done) live += 1;
+      }
+      return live >= allow;
+    }
     function sprout(sys) {
-      const want = sys.kind === 'water' ? 1 : Math.min(6, 1 + (sys.city.level || 1));
+      const want = wantOf(sys);
       const live = sys.tips.filter((t) => !t.done);
       if (live.length >= want) return;
+      if (sys.kind === 'ore' && units() && sideFull(sys.side)) return;
       if (live.some((t) => t.neck > 0)) return;
       let from = null, bd = Infinity, target = null;
       const fresh = !sys.cells.size;
