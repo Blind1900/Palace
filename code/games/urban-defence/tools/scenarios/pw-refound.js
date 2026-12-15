@@ -135,7 +135,12 @@ async function scene(name, A, blast, undermined) {
   SA();
   const h0 = A.health;
   const w0b = (world.repair.jobs.get(A.id) || {}).built || 0;
-  for (let k = 0; k < 20; k += 1) pwApp.stepWorld(60);
+  // (the window is 20 s of the crews' OWN time - the gate open - within 240 s: the heap's slides shut
+  // the gate on and off for a minute and more after the first calm, and a fixed 20 s from it judged the
+  // luck of the slides, not the crews; seed 7's one-core heap was held 80 of its first 90 s, 12-15)
+  let openT = 0, allT = 0;
+  while (openT < 60 * 20 && allT < 60 * 240) { pwApp.stepWorld(30); allT += 30; const jw = world.repair.jobs.get(A.id); if (!jw || !jw.waiting) openT += 30; }
+  if (allT > 60 * 20) checks.push(`INFO ${name} - the window ran ${(allT / 60).toFixed(0)} s for 20 s of open gate`);
   SA();
   const w1b = (world.repair.jobs.get(A.id) || {}).built || 0;
   const jEnd = world.repair.jobs.get(A.id);

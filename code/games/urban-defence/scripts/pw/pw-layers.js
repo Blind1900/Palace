@@ -23,6 +23,11 @@
   // with the layers (the user's ruling: build and test with the layers on); flags=GROWTH:0 is
   // the emergency switch.
   if (PW.GROWTH === undefined) PW.GROWTH = !!PW.BACK_GRID;
+  // STAGE 3 ON with the engine (the user's 12-14: a building never erases itself to build its upgraded
+  // version - it grows into its next canvas cell by cell, its record, plate and cores kept;
+  // board/STAGE3-PLAN-wgm-12-14.md). Flip gate x3 green at 371dc8c; flags=GROW_ACCRETE:0 is the
+  // emergency switch.
+  if (PW.GROW_ACCRETE === undefined) PW.GROW_ACCRETE = !!PW.GROWTH;
   // (ON with the flag since 12-12: group B closed the ownership gap, and PS's eyeball found no
   // false condemnation - a peaceful flag-on world ruins 14/9/6 by minute 5 against today's 19/5/1,
   // real collapses both; flags=BACK_GRID_STRUCTURE:0 holds it off for an A/B)
