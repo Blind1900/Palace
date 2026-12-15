@@ -40,7 +40,11 @@
     // a tank's armour-piercing fin-stabilised dart (APFSDS): very fast, flat, boring through
     ap: { speed: sc(5200), drag: 0.02, punch: 9, damage: 60, tracer: [255, 222, 150], len: sc(30), life: 5 },
     // a tank's high-explosive shell
-    he: { speed: sc(4000), drag: 0.04, blast: [sc(9), 0.9], ignite: 0.35, damage: 22, tracer: [255, 196, 120], len: sc(24), life: 6 },
+    // (bigger - the user's, 12-13: tank shells and launchers' rockets blow bigger, to even out the
+    // heaps of debris that building and battle leave: radius 18, power 1.0 - 9 and 0.9 before. Three
+    // at the crest of a heap 15 rows high and 57 wide leave it 7 high if loose debris, 8 if packed
+    // rubble; they left it 11 and 10-11. ?scale=2, seed 7, i10ps/pt-blastheap.js)
+    he: { speed: sc(4000), drag: 0.04, blast: [sc(18), 1.0], ignite: 0.35, damage: 22, tracer: [255, 196, 120], len: sc(24), life: 6 },
     // a mech's (or a turret's) autocannon round: a small high-explosive one
     cannon: { speed: sc(3000), drag: 0.1, blast: [sc(3.5), 0.45], ignite: 0.08, damage: 4, tracer: [255, 210, 140], len: sc(14), life: 4, brush: true },
     // (N142, the user's: missiles' and rockets' blasts medium - 32 cells, the medium blast)
@@ -51,7 +55,10 @@
     missile: { speed: sc(1500), launch: sc(340), thrust: sc(2600), burn: 4, turn: 5, drag: 0.05, blast: [sc(32), 1.3], ignite: 0.5, damage: 45, len: sc(7), life: 12, missile: true },
     // a launcher's artillery rocket (a salvo's - Grad, MLRS): off its tube at its speed, flying
     // straight on its motor a moment, then on a high arc, unguided, to burst where it comes down
-    rocket: { speed: sc(1100), launch: sc(1100), thrust: 0, burn: 0.8, turn: 0, drag: 0.004, blast: [sc(32), 1.1], ignite: 0.4, damage: 40, len: sc(6), life: 30, missile: true },
+    // (bigger - the user's, 12-13, as the tank's shell: radius 44, power 1.2 - 32 and 1.1 before, the
+    // medium blast. Three at the crest of that heap leave it 3 high if loose, 4 if packed; they left
+    // it 4 and 6)
+    rocket: { speed: sc(1100), launch: sc(1100), thrust: 0, burn: 0.8, turn: 0, drag: 0.004, blast: [sc(44), 1.2], ignite: 0.4, damage: 40, len: sc(6), life: 30, missile: true },
     // interceptors (N90, the user's Iron Dome and Patriot): fast, turning hard for the threat they
     // were launched at - led, where it will be - and bursting beside it on their proximity fuse,
     // destroying it more often than not (kill: the share of their bursts that do). Each climbs off its
