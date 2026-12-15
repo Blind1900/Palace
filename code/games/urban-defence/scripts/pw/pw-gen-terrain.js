@@ -1872,6 +1872,38 @@
     return banks;
   }
 
+  // Miners' LADDERWAYS at a road's cut-to-bore transitions (the labyrinth's, 12-02 plan; the side
+  // ranges' roads, 12-15): where the road runs in its open cut, the flank over it is an island over
+  // a sheer face - s7's summit base at 7553 had no way down to its front, the cut at 7817 a 120-row
+  // wall. At each end's cut a ladder joins the rim to the trench floor: troops climb it, hulls cannot
+  // (N104 by nature). Returns the ladders laid.
+  function roadLadders(world, t, Li) {
+    const ladders = [];
+    for (const end of ['a', 'b']) {
+      const dirIn = end === 'a' ? 1 : -1, px = end === 'a' ? t.a : t.b;
+      let last = null;
+      for (let x = px; x >= t.a && x <= t.b; x += dirIn) {
+        if (Math.abs(world.groundTop[x] - t.floorAt(x)) <= Li(10)) last = x;
+        else if (last !== null && Math.abs(x - last) > Li(20)) break;
+      }
+      if (last === null) continue;
+      const floorL = t.floorAt(last);
+      let benchTop = null;
+      for (let k = 1; k <= Li(16); k += 1) {
+        const g2 = world.groundTop[Math.max(8, Math.min(world.width - 9, last + dirIn * k))];
+        if (g2 < floorL - Li(30)) { benchTop = g2; break; }
+      }
+      if (benchTop === null) continue;   // no wall worth a ladder
+      for (let y = Math.max(8, benchTop); y <= floorL - 1; y += 1) {
+        const id = PW.get(world, last, y) & PW.ID_MASK;
+        if (id !== M.AIR && PW.mat.phase[id] > PW.PHASE.GAS) PW.set(world, last, y, M.AIR, { quiet: true });
+        PW.setFlag(world, last, y, PW.FLAG.LADDER, true);
+      }
+      ladders.push({ x: last, top: benchTop, foot: floorL });
+    }
+    return ladders;
+  }
+
   function carveLabyrinth(world, layout, seed) {
     const mtn = layout && layout.mountains ? layout.mountains.find((m) => m.centre) : null;
     if (!mtn || !PW.tunnels || !PW.tunnels.createNetwork) return null;
@@ -2069,31 +2101,7 @@
     // runs in its open cut, the flank over it is an island - the maze's west approach ended on
     // a 113-row overlook of the trench. At each cut-to-bore transition a ladder joins the rim
     // to the trench floor: troops climb it, hulls cannot (N104 by nature).
-    const ladders = [];
-    if (t2) {
-      for (const end of ['a', 'b']) {
-        const dirIn = end === 'a' ? 1 : -1, px = end === 'a' ? t2.a : t2.b;
-        let last = null;
-        for (let x = px; x >= t2.a && x <= t2.b; x += dirIn) {
-          if (Math.abs(world.groundTop[x] - t2.floorAt(x)) <= Li(10)) last = x;
-          else if (last !== null && Math.abs(x - last) > Li(20)) break;
-        }
-        if (last === null) continue;
-        const floorL = t2.floorAt(last);
-        let benchTop = null;
-        for (let k = 1; k <= Li(16); k += 1) {
-          const g2 = world.groundTop[Math.max(8, Math.min(world.width - 9, last + dirIn * k))];
-          if (g2 < floorL - Li(30)) { benchTop = g2; break; }
-        }
-        if (benchTop === null) continue;   // no wall worth a ladder
-        for (let y = Math.max(8, benchTop); y <= floorL - 1; y += 1) {
-          const id = PW.get(world, last, y) & PW.ID_MASK;
-          if (id !== M.AIR && PW.mat.phase[id] > PW.PHASE.GAS) PW.set(world, last, y, M.AIR, { quiet: true });
-          PW.setFlag(world, last, y, PW.FLAG.LADDER, true);
-        }
-        ladders.push({ x: last, top: benchTop, foot: floorL });
-      }
-    }
+    const ladders = t2 ? roadLadders(world, t2, Li) : [];
     return (layout.labyrinth = { net: net.id, road, galleries, ramps, adits, stubs, ladders });
   }
 
@@ -2209,7 +2217,15 @@
         }
         if (p && p.a !== undefined && !clash && under(p.a, p.b)) {
           const t = PW.roadTunnels.build(world, p, opts);
-          if (t) { bankRoadMouths(world, t, Li, joined ? [joined === 'a' ? 'b' : 'a'] : ['a', 'b']); if (joined) rec.joins = joined; passes.push(roadRec(t)); continue; }
+          if (t) {
+            bankRoadMouths(world, t, Li, joined ? [joined === 'a' ? 'b' : 'a'] : ['a', 'b']);
+            if (joined) rec.joins = joined;
+            // (its open cuts' ladderways too: without them a summit base's men had no way down -
+            // s7's left and right sides deployed no one, the cut's wall 120 rows under the flank)
+            rec.ladders = roadLadders(world, t, Li);
+            passes.push(roadRec(t));
+            continue;
+          }
           rec.tried.push('road: not built');
         } else rec.tried.push(`road: ${p && p.a !== undefined ? `${clash ? 'meets a road' : 'not under the crest'} at ${p.a}..${p.b}` : (p && p.why) || 'no way through'}`);
       }
