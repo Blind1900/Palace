@@ -1092,6 +1092,52 @@
     if (moved) { t.plowed = (t.plowed || 0) + moved; t.plowLoad = (t.plowLoad || 0) + moved; stats.plowed = (stats.plowed || 0) + moved; }
     return moved;
   }
+  // A face of loose stuff - a heap of rubble, debris, ash, loose soil or stone - that stops it, too steep
+  // to climb or a drop off a heap's crest too deep to nose down, its blade pressing at it brings down to
+  // the slope loose stuff lies at: the top of a column over its neighbour by more than a cell a column
+  // slides on to that neighbour, a few cells at a time, while it stands there - the face's foot built up
+  // into a ramp before it, a crest's edge let down over the drop. A dozer's work, the user's blade (12-14:
+  // tanks push forward and flatten the debris in front of them): stopped, it pushed nothing, and the
+  // heaps of fallen buildings stood tanks for good - 4 of s3's 12 stops in WGM's audit of the ways, 12-16.
+  // Nothing else moves: the ground, a plate, a building, a line, a tunnel. Cells moved, never lost.
+  const SLUMP_EVERY = 10;       // ticks between its pushes
+  const SLUMP_CELLS = 6;        // cells brought down a push, at most
+  const SLUMPS = new Uint8Array(64);
+  for (const id of [M.RUBBLE, M.DEBRIS, M.LOOSE_SOIL, M.LOOSE_STONE, M.ASH]) if (id !== undefined) SLUMPS[id] = 1;
+  const SLUMP_W = sci(16), STOPS = new Int32Array(64);
+  function slumpAt(world, t) {
+    const { mat, width: W, height: H } = world, [sx, sy] = t.stopAt;
+    const d = Math.sign(sx - t.x) || t.facing || 1;
+    const a = Math.max(1, Math.min(sx - d * sci(3), sx + d * SLUMP_W)), b = Math.min(W - 2, Math.max(sx - d * sci(3), sx + d * SLUMP_W));
+    const n = Math.min(STOPS.length, b - a + 1);
+    const solid = (i) => { const id = mat[i] & ID_MASK; return PW.mat.phase[id] >= PW.PHASE.POWDER && !PW.mat.passable[id]; };
+    for (let c = 0; c < n; c += 1) {
+      const x = a + c;
+      let y = Math.max(1, Math.round(sy) - sci(40));
+      while (y < H - 1 && y < sy + sci(60) && !solid(y * W + x)) y += 1;
+      STOPS[c] = y;
+    }
+    let moved = 0;
+    for (let pass = 0; pass < SLUMP_CELLS && moved < SLUMP_CELLS; pass += 1) {
+      let any = false;
+      for (let c = 0; c + 1 < n && moved < SLUMP_CELLS; c += 1) {
+        const hi = STOPS[c] < STOPS[c + 1] ? c : c + 1, lo = hi === c ? c + 1 : c;
+        if (STOPS[lo] - STOPS[hi] <= 1) continue;
+        const hx = a + hi, lx = a + lo, i = STOPS[hi] * W + hx, j = (STOPS[lo] - 1) * W + lx;
+        const m = mat[i];
+        if (!SLUMPS[m & ID_MASK] || PW.getOwner(world, hx, STOPS[hi]) || (PW.getFlags(world, hx, STOPS[hi]) & PW.FLAG.TUNNEL) || (PW.boreAt && PW.boreAt(world, i))) continue;
+        if ((mat[j] & ID_MASK) !== M.AIR || PW.getOwner(world, lx, STOPS[lo] - 1) || (PW.boreAt && PW.boreAt(world, j))) continue;
+        const paint = PW.getLayer(world, 'paint', hx, STOPS[hi]);
+        PW.set(world, hx, STOPS[hi], M.AIR);
+        PW.set(world, lx, STOPS[lo] - 1, m);
+        if (paint) { PW.setLayer(world, 'paint', lx, STOPS[lo] - 1, paint); PW.setLayer(world, 'paint', hx, STOPS[hi], 0); }
+        STOPS[hi] += 1; STOPS[lo] -= 1; moved += 1; any = true;
+      }
+      if (!any) break;
+    }
+    if (moved) { t.slumped = (t.slumped || 0) + moved; stats.slumped = (stats.slumped || 0) + moved; }
+    return moved;
+  }
   // Troopers in its way as it drives (see pw-troops): its own side's step aside as it passes - out of
   // the picture's plane, as on a road, untouched; the other side's it runs down, by its speed (a tank
   // at a walk hurts a man, one at speed kills him).
@@ -1243,6 +1289,8 @@
     // its side's computer, holding where it is stopped: what a mech's lift looks for, see PW.mechs)
     if ((t.drive && t.blocked && Math.abs(t.v) < sc(1)) || (t.game && t.game.stuck)) t.stuckFor = (t.stuckFor || 0) + dt;
     else if (Math.abs(t.v) > sc(4)) t.stuckFor = 0;
+    // (stopped at a face or a drop of loose stuff, its blade at it brings it down - see slumpAt)
+    if (t.stopAt && (t.stopAt[2] === 'too steep' || t.stopAt[2] === 'drop') && Math.abs(t.v) < sc(1) && PW.TANK_PLOW !== false && ((world.tick || 0) + t.seed) % SLUMP_EVERY === 0) slumpAt(world, t);
     if (t.drive) t.rear = -t.drive;
     wade(world, t);
     const grip = 1 - BUOY * t.wet;
