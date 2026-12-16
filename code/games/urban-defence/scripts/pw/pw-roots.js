@@ -29,6 +29,11 @@
   const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
   const GROW = sc(17);          // cells/s a core's roots grow, shared by its growing tips (the user's: 24 proposed, 17 ruled 2026-12-03 on the test's screenshots)
   const DRILL_TIME = 0.55 * K * K;   // s a gripping tip takes over an ore cell - the miners' rate (the user's)
+  // (WIDTH BY FLOW's harvest: with PW.FLOW_WIDTH a gripping tip drills at FLOW_HARVEST times the miners'
+  // rate - the one named setting the user's 12-15 answer keeps the roots' total HM by, within about 10%
+  // of today's; theirs to raise for a richer economy, PW.FLOW_HARVEST. 1, today's balance: flag on within
+  // 3% of flag off at minute 20 on s7, s3 and s11. Was none)
+  const FLOW_HARVEST = 1;
   const GRIP_MAX = 2;           // tips harvesting one ore body at once - as the miners' two
   const SENSE = sc(1600);       // cells: how far a tip feels for ore
   const REACH = sci(3);         // cells: a tip this near a body's ore grips it
@@ -940,8 +945,11 @@
       // (its root full of what it took and has not yet carried: it waits, the ore left in the ground)
       if (full(sys)) return;
       tip.timer += dt;
-      while (tip.timer >= DRILL_TIME) {
-        tip.timer -= DRILL_TIME;
+      // (WIDTH BY FLOW: at FLOW_HARVEST of the miners' rate - a number set on PW, none under 0)
+      const h = typeof PW.FLOW_HARVEST === 'number' ? Math.max(0, PW.FLOW_HARVEST) : FLOW_HARVEST;
+      const drill = units() ? DRILL_TIME / h : DRILL_TIME;
+      while (tip.timer >= drill) {
+        tip.timer -= drill;
         const at = oreNear(n, tip.x, tip.y, REACH + 1);
         if (!at) { release(tip); if (leftOf(n) > 0) tip.since = 0; else tip.target = null; return; }
         let [x, y] = at;
@@ -1328,7 +1336,7 @@
       }
       return deep;
     }
-    const api = { step, draw, stats, systems, watered, band, GROW, DRILL_TIME, DRINK_TIME };
+    const api = { step, draw, stats, systems, watered, band, GROW, DRILL_TIME, DRINK_TIME, FLOW_HARVEST };
     world.roots = api;
     return api;
   }
