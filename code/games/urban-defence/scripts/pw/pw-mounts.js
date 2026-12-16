@@ -44,6 +44,8 @@
   const kindOf = (k) => KINDS[k] || KINDS.turret;
   // (what PS's PW.defence seats on a base of this kind)
   const typeFor = (rec, level = 1) => rec.type || (rec.kind === 'launcher' ? 'launcher' : rec.kind === 'interceptor' ? (level >= 3 ? 'patriot' : 'dome') : 'turret');
+  // (a side's live turrets - set down or a base's own - for the turret cap)
+  const turretsAlive = (world, side) => (world.defence || []).reduce((n, u) => n + (!u.dead && u.type === 'turret' && (u.placedBy || u.side) === side ? 1 : 0), 0);
   const FLAT = 1;                  // rows of give along the stretch a base stands on
   const SPACING = Li(48);              // cells between two bases at the most crowded
   const SWEEP_EVERY = 60;          // ticks between looks over the bases
@@ -256,6 +258,10 @@
       }
       if (!standing || rec.spent || !intact(world, rec.base, owner)) return;
       if (st.deadAt !== undefined && tick - st.deadAt < REARM * 60) return;
+      // (the 12-16 defence-side cap, behind PW.TURRET_CAP: a base's own turret is not seated while its
+      // side already has that many alive - s7's right stood 21 by minute 20, a base's each, the wall
+      // no attack got through; looked at again each sweep, so one lost is made good)
+      if (PW.TURRET_CAP > 0 && rec.side && rec.side !== 'neutral' && typeFor(rec, rec.level) === 'turret' && turretsAlive(world, rec.side) >= PW.TURRET_CAP) return;
       // (N114: a launcher's base takes PS's launcher, an interceptor's its Iron Dome - a Patriot on a
       // level-3 building or up, or as placed)
       u = PW.defence.create(world, { type: typeFor(rec, rec.level), x: rec.x, y: rec.y, facing: rec.facing || 1, normal: rec.normal || [0, -1],
@@ -336,5 +342,5 @@
     return place(world, x0 + Li(6), x1 - Li(6), { ...info, room: true, top: floor - height + Li(3), bottom: floor + Li(2), at: 'room' });
   }
 
-  PW.mounts = { find, lay, place, relay, room, intact, sweep, step, seed, BASE_W, BASE_H, CLEAR, KINDS, typeFor };
+  PW.mounts = { find, lay, place, relay, room, intact, sweep, step, seed, BASE_W, BASE_H, CLEAR, KINDS, typeFor, turretsAlive };
 })();

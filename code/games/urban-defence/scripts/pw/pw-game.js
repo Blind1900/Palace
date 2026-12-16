@@ -924,6 +924,9 @@
     if (purse(match, side).hm < TURRET.hm) return { ok: false, note: `needs ${TURRET.hm} HM` };
     const cap = turretCap(match, side);
     if (turretsOf(match, side) >= cap) return { ok: false, note: `${cap} at most: more bases, more turrets` };
+    // (the 12-16 defence-side cap, (a) - behind PW.TURRET_CAP till the user's go: every live turret of
+    // the side counts, the ones it set down and its bases' own alike; at the cap, no more)
+    if (PW.TURRET_CAP > 0 && PW.mounts && PW.mounts.turretsAlive && PW.mounts.turretsAlive(match.world, side) >= PW.TURRET_CAP) return { ok: false, note: `${PW.TURRET_CAP} turrets at most` };
     return { ok: true };
   }
   function placeTurret(match, side, x, y) {
