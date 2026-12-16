@@ -4358,7 +4358,32 @@
       if (!e.done) {
         const nx = e.x + e.dir * ADIT_STEP, a = Math.min(e.x, nx), b = Math.max(e.x, nx);
         // (meeting a mountain road tunnel the adit stops there: that is its way out)
-        if (PW.mining.crossesRoad && PW.mining.crossesRoad(world, a, e.row - ADIT_H - Li(4), b, e.row + Li(4))) { e.done = true; e.via = 'road tunnel'; return; }
+        if (PW.mining.crossesRoad && PW.mining.crossesRoad(world, a, e.row - ADIT_H - Li(4), b, e.row + Li(4))) {
+          e.done = true; e.via = 'road tunnel';
+          // (and it is driven ON INTO the road - before, it stopped short in the rock and its men had
+          // no way out but over the top: s11's base over the side range's road, 12-15. The last stretch
+          // joins the road's own floor - a gravel step-ramp where the levels differ - and the way out is
+          // the road's portal on the adit's side, its daylight.)
+          const t = (world.roadTunnels || []).find((q) => nx >= q.a - Li(8) && nx <= q.b + Li(8));
+          if (t && t.done) {
+            const ix = Math.max(t.a, Math.min(t.b, nx + e.dir * Li(6)));
+            const f = Math.round(t.floorAt(ix));
+            if (Math.abs(f - e.row) <= Li(24)) {
+              const lo = Math.min(e.x, ix), hi = Math.max(e.x, ix);
+              const top = Math.min(e.row, f) - ADIT_H + 1, bot = Math.max(e.row, f);
+              if (PW.tunnels.digBox(world, net, lo, top, hi, bot, { kind: 'drift', exact: true }).ok) {
+                // the step-ramp from the adit's floor to the road's, a row a column, gravel (muck)
+                for (let k = 0; k <= hi - lo; k += 1) {
+                  const x = e.dir > 0 ? lo + k : hi - k;
+                  const want = e.row + Math.sign(f - e.row) * Math.min(Math.abs(f - e.row), k);
+                  for (let y = want + 1; y <= bot; y += 1) if ((PW.get(world, x, y) & 63) === M.AIR) PW.set(world, x, y, M.GRAVEL | ((PW.hash2(x, y) & 3) << 6), Q);
+                }
+                e.x = ix; e.mouth = e.dir > 0 ? t.b : t.a; e.joined = t.id;
+              }
+            }
+          }
+          return;
+        }
         // (a way out is cut clean: ore in its way is broken out with the rock, and a cave it crosses
         // gets a floor laid level across it - no lump to climb, no pit to fall in)
         if (Math.abs(nx - s.x) > ADIT_MAX || !PW.tunnels.digBox(world, net, a, e.row - ADIT_H + 1, b, e.row, { kind: 'drift', exact: true }).ok) { e.why = 'blocked'; return; }
@@ -4451,7 +4476,8 @@
         const r = e.room;
         for (let y = r.y0 + 2; y < r.y1; y += 2) for (let x = r.x0 + 2; x < r.x1 - 2; x += 2) {
           const id = PW.get(world, x, y) & 63;
-          if (!PW.mat.open[id]) { e.room.at = T.time; return; }
+          // (a road-joined adit's own gravel step-ramp may run through the room: that is its floor)
+          if (!PW.mat.open[id] && !(e.joined && id === M.GRAVEL)) { e.room.at = T.time; return; }
         }
         // (the spawn core carries its adit's daylight mouth, so the deploy's way-out aims there -
         // not at the front: an outpost on a flank that rises to its front drives its adit DOWNHILL
