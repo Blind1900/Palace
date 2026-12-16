@@ -401,7 +401,11 @@
     const fighting = f && !f.dead && f.kind !== 'jet' && o.type !== 'hold' && o.type !== 'move';
     // (lifting a stuck tank of its side - the user's 12-14 - or, free of a fight on its own, looking for
     // one to lift: see PW.mechs. Its guns fire at what it sees all the while)
-    if (X.seekLift && (m.liftJob || (!fighting && o.type !== 'hold' && o.type !== 'move' && X.seekLift(world, m)))) {
+    // (and on its way on its own - the match's advance gives it its legs as moves: a mech of the computer's
+    // advancing looked for no tank to lift, and held tanks stood all match, 27 of 29 at minute 20, s7 at
+    // d3d78c9; a move a player gave it it keeps to)
+    const ownWay = o.type === 'move' && !!(m.game && m.game.order && m.game.order.type === 'auto');
+    if (X.seekLift && (m.liftJob || (!fighting && o.type !== 'hold' && (o.type !== 'move' || ownWay) && X.seekLift(world, m)))) {
       if (m.foeInSight && f && !f.dead) m.aim = body(f);
       return;
     }
