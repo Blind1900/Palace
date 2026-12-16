@@ -1057,5 +1057,5 @@
     return { ok: true, why: null };
   }
 
-  PW.plates = { P, plan, planAround, groupsOf, compoundCanvas, build, seat, reseal, takeUp, extend, deckRow, levelUnder, bridgeTo, regrade, housekeep, bridgeSlots };
+  PW.plates = { P, plan, planAround, groupsOf, compoundCanvas, build, seat, reseal, takeUp, extend, deckRow, levelUnder, bridgeTo, regrade, housekeep, bridgeSlots, liftMen };
 })();

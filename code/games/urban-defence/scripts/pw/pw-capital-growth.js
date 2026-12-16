@@ -1006,6 +1006,26 @@
         // laid beside the bridge after it was finished, s3's at 3836, the deck's end at 3832 over a
         // gap to the beach, 34 men on the ladder there, 12-16 - is carried on to the bank's face at
         // its own level: an abutment, the step onto the bank a step)
+        // (its LAND ends are SOLID: under the deck, from each end inward over dry ground, the space down
+        // to the ground is filled - an abutment, as a real bridge's - and anyone standing in it is
+        // set on top. Left open, the bank's slope under the deck was a pocket capped by it: s3's west
+        // end at 3533..3577, two men walked down it before the deck came and stood there all match,
+        // PS's trace 12-16)
+        for (const [xe, inward] of [[br.x0, 1], [br.x1, -1]]) {
+          let filled = 0;
+          for (let k = 0; k <= Li(120); k += 1) {
+            const x = xe + inward * k;
+            if (x <= br.x0 - 1 || x >= br.x1 + 1) break;
+            const under = deckRowAt(br, x) + (br.off ? br.off[x - br.x0] || 0 : 0) + (br.rows || 1);
+            let g = under;
+            while (g < world.height - 4 && (PW.get(world, x, g) & 63) === M.AIR) g += 1;
+            if ((PW.get(world, x, g) & 63) === M.WATER || g - under > Li(160)) break;   // the water's edge: the span begins
+            for (let y = under; y < g; y += 1) if (!inAnyBody(x, y)) { PW.set(world, x, y, M.FOUNDATION, { quiet: true }); filled += 1; }
+            PW.refreshGroundTop(world, x);
+          }
+          if (filled && PW.plates && PW.plates.liftMen) PW.plates.liftMen(world, Math.min(xe, xe + inward * Li(120)), Math.max(xe, xe + inward * Li(120)));
+          laid += filled;
+        }
         for (const [xe, out] of [[br.x0, -1], [br.x1, 1]]) {
           // (the deck where it lies NOW: a sagged span's end has come down with it - br.off)
           const row = deckRowAt(br, xe) + (br.off ? br.off[xe - br.x0] || 0 : 0);
