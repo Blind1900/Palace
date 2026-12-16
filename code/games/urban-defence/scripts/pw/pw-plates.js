@@ -965,6 +965,60 @@
     if (n) liftMen(world, first.x0 - P.EDGE_T - Li(4), last.x1 + P.EDGE_T + Li(4));
     return n + filled;
   }
+  // (12-16, PS's s7 count: the right's first tank base #69 sent no tank out all match. The junction
+  // between its plate #74 and the lower #88 was laid right - #88's wedge climbs to #74's level - but a
+  // line's paved trench ran down through the 13-column gap between them, a V 30 rows deep, and the
+  // wedge's top stood over it as a wall: every hull 'too steep' at 16007. Where two plates' ends face
+  // each other across a short gap, their tops within a ledge of each other, and the ground between has
+  // fallen away under them, the gap gets bridgeSlots' FOUNDATION bridge from top to top: a line's
+  // reserved air yields to it, its solid cells, a bore, a tunnel and anyone's works never do; not while
+  // anyone stands in the gap.)
+  function junctionBridge(world, record) {
+    if (!record || !record.plates || !record.plates.length || !record.works || record.takenUp || record.dismantled || record.ruined) return 0;
+    const LEDGE = Li(21), GAP = Li(40), Q = { quiet: true };
+    const solid = (x, y) => { const id = PW.get(world, x, y) & 63; return PW.mat.phase[id] >= PW.PHASE.POWDER && !PW.mat.passable[id]; };
+    let did = 0;
+    for (const dir of [-1, 1]) {
+      const edge = dir < 0 ? record.works[0] : record.works[1];
+      let other = null, oEdge = 0;
+      for (const ob of world.buildings) {
+        if (!ob || !ob.plate || ob === record || !ob.works || !ob.plates || !ob.plates.length || ob.takenUp || ob.dismantled || ob.ruined) continue;
+        const e = dir < 0 ? ob.works[1] : ob.works[0], gap = (e - edge) * dir;
+        if (gap > 1 && gap <= GAP && (!other || gap < (oEdge - edge) * dir)) { other = ob; oEdge = e; }
+      }
+      if (!other) continue;
+      // each end's top as it stands - the deck, or the wedge a junction laid on it - looked for from
+      // over the higher deck's walking row
+      const y0 = Math.max(3, Math.min(...record.plates.map((p) => p.level), ...other.plates.map((p) => p.level)) - P.DECK_T - Li(4));
+      const yMax = Math.max(...record.plates.map((p) => p.level), ...other.plates.map((p) => p.level));
+      const topAt = (x) => { let y = y0; while (y <= yMax && !solid(x, y)) y += 1; return y; };
+      const tA = topAt(edge), tB = topAt(oEdge);
+      if (tA > yMax || tB > yMax || Math.abs(tA - tB) > LEDGE) continue;   // (a drop: the wedge's or the ladder's)
+      const lo = Math.min(edge, oEdge) + 1, hi = Math.max(edge, oEdge) - 1;
+      const line = (x) => Math.round(tA + (tB - tA) * (x - edge) / (oEdge - edge));
+      let fallen = false;
+      for (let x = lo; x <= hi && !fallen; x += 1) { let g = line(x); while (g < world.height - 4 && !solid(x, g)) g += 1; if (g - line(x) > LEDGE) fallen = true; }
+      if (!fallen) continue;
+      if ((world.troops || []).some((t) => !t.dead && t.x >= lo - 1 && t.x <= hi + 1 && t.y > Math.min(tA, tB))) continue;
+      const hull = (u) => u && !u.dead && u.x >= lo - Li(8) && u.x <= hi + Li(8);
+      if ((world.tanks || []).some(hull) || (world.mechs || []).some(hull)) continue;
+      let n = 0;
+      for (let x = lo; x <= hi; x += 1) {
+        for (const y of [line(x), line(x) + 1]) {
+          const o = PW.getOwner(world, x, y);
+          if ((o && o < 60000) || (PW.get(world, x, y) & 63) !== M.AIR) continue;
+          if (PW.getFlags(world, x, y) & (PW.FLAG.TUNNEL | PW.FLAG.HOLLOW)) continue;
+          PW.set(world, x, y, M.FOUNDATION, Q);
+          PW.setLayer(world, 'paint', x, y, PW.abgr(118, 116, 110));
+          PW.setOwner(world, x, y, record.id);
+          n += 1;
+        }
+        PW.refreshGroundTop(world, x);
+      }
+      if (n) { did += 1; (record.rampWhy = record.rampWhy || []).push(`${dir < 0 ? 'L' : 'R'}@${edge}:junction bridge ${lo}..${hi} (${n})`); }
+    }
+    return did;
+  }
   function housekeep(world) {
     const recs = (world.buildings || []).filter((r) => r && r.plate && r.plates && r.plates.length && !r.takenUp && !r.dismantled);
     if (!recs.length) return;
@@ -972,6 +1026,7 @@
     skirt(world, recs[sweepN]);
     regrade(world, recs[sweepN]);
     bridgeSlots(world, recs[sweepN]);
+    junctionBridge(world, recs[sweepN]);
     const ruins = recs.filter((r) => r.ruined);
     if (ruins.length) { ruinN = (ruinN + 1) % ruins.length; clearRuin(world, ruins[ruinN]); }
   }
@@ -1114,5 +1169,5 @@
     return { ok: true, why: null };
   }
 
-  PW.plates = { P, plan, planAround, groupsOf, compoundCanvas, build, seat, reseal, takeUp, extend, deckRow, levelUnder, bridgeTo, regrade, housekeep, bridgeSlots, liftMen };
+  PW.plates = { P, plan, planAround, groupsOf, compoundCanvas, build, seat, reseal, takeUp, extend, deckRow, levelUnder, bridgeTo, regrade, housekeep, bridgeSlots, junctionBridge, liftMen };
 })();
