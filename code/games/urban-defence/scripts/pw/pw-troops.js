@@ -1711,7 +1711,11 @@
       if (!list || !list.length) return null;
       let best = null;
       for (const t of list) {
-        if (t.dead || t === s.from) continue;
+        // (nor a man of the shooter's side: a side's rounds pass its own men as they pass its own buildings
+        // (the cover rule) - the user's 12-16, recommended answer: 19% of the rounds that struck men, s7 to
+        // minute 20 at 2e80379, were a man's own side's, fired past him at the neutral guns and the enemy.
+        // A blast still hurts all in it)
+        if (t.dead || t === s.from || (s.side && t.side && s.side === t.side)) continue;
         // (THREE LAYERS: a round inside a building meets the men inside it, one in the street the men
         // in the street - see PW.shots' insideHit)
         if ((t.inside || 0) !== (s.inside || 0)) continue;
