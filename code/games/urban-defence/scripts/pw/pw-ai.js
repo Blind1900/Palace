@@ -18,6 +18,8 @@
   const THINK = [1.0, 2.2];     // s between looks at the field (a person's pace)
   const SEED_EVERY = [24, 40];  // s between seeds while it can afford them
   const KEEP_HM = 300;          // HM it keeps back for war and repair
+  const CLAIM_PAD = PW.sc(120);       // cells past a town's built edge its claim refuses a seed (the engine's CLAIM and a seed's half-width, and some)
+  const TOWN_PAD = PW.sc(240);        // the same for a standing town not yet in the engine (PW.game's seed rules: 220)
   const SEED_ORDER = ['farm', 'capital', 'military'];
   const DEPLOY_EVERY = [3, 6];  // s between deployments
   const ARM_KEEP = 120;         // HM it keeps back from the army once it has a few units
@@ -81,8 +83,24 @@
         for (let n = 0; n < 160 && wetNear(x) && x > 1 && x < world.width - 2; n += 1) x += dir() * PW.sc(20);
         if (!wetNear(x)) from = x - dir() * PW.sc(120);
       }
-      for (let k = 0; k < 6; k += 1) {
+      // (and on past a town not its own standing before it - its claim, a neutral town's most: s7's left
+      // tried 180 spots in front of the neutral town at 5659-6014 from minute 10 to 20, each 'claimed by
+      // capital 1' or, a military seed pressed into that town's gaps, 'the works would not fit', and
+      // planted 3 - its town stood at 21 buildings while the right's grew to 42 and raised 16 roof guns.
+      // PS's growth trace, 12-16)
+      const pastTown = (x) => {
+        for (const c of world.capitalGrowth.cities) {
+          if (!c.fallen && c.faction !== side && x > c.edge.left - CLAIM_PAD && x < c.edge.right + CLAIM_PAD) return dir() > 0 ? c.edge.right : c.edge.left;
+        }
+        for (const s of world.settlements || []) {
+          if (!s.adopted && x > s.streetLeft - TOWN_PAD && x < s.streetRight + TOWN_PAD) return (dir() > 0 ? s.streetRight : s.streetLeft) + dir() * (TOWN_PAD - CLAIM_PAD);
+        }
+        return null;
+      };
+      for (let k = 0, jumps = 0; k < 6; k += 1) {
         const x = from + dir() * PW.sc(160 + k * 110 + random() * 80);
+        const edge = jumps < 3 ? pastTown(x) : null;
+        if (edge !== null) { from = edge + dir() * (CLAIM_PAD - PW.sc(160)); jumps += 1; k = -1; continue; }
         brain.tried += 1;
         const r = G.seed(match, side, kind, x);
         if (r.ok) {
