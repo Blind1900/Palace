@@ -683,7 +683,10 @@
     else {
       const goal = frontGround(world, b, dir);
       const exits = [at];
-      if (kind === 'trooper' && tunnelCore(b)) { const k = tunnelCore(b); exits.push({ x: k.x, y: k.y, core: k, tunnel: true }); }
+      // (a tunnel spawn core is tried FIRST: N130's own way out - the men come up there and walk out by
+      // the adit. The summit's floor-walk ignores the crest rule, so with a road under the range it
+      // read 'a way' where the man's own plan had none - s11's base sent him to stand on its deck, 12-15)
+      if (kind === 'trooper' && tunnelCore(b)) { const k = tunnelCore(b); exits.unshift({ x: k.x, y: k.y, core: k, tunnel: true }); }
       r = { ok: false, why: kind === 'trooper' ? 'no way out yet: no path down from the mountain' : 'no way out yet: the road tunnel is still to come' };
       for (const e of exits) {
         // (a tunnel spawn core's way out is its adit's DAYLIGHT MOUTH, not the front: a downhill
