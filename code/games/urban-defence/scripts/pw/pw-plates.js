@@ -909,10 +909,67 @@
   // the measure is a 40-column look and costs nothing when the edges are sound. Called from the
   // app loop every few seconds.)
   let sweepN = 0, ruinN = 0;   // (module-local: a key added to the WORLD mid-game throws away every hot function - pw-collapse 12-13)
+  // A plate's HEAD WALLS kept down to the ground: stamped to the land as it lay, a wall's foot left
+  // a gap once the ground under it went - blown, cleared, slumped - and men walked in under the deck
+  // into the pier bays, where the piers walled them in: s7's plate #117 at 5223, 50 men in its bays
+  // by minute 20, PS's first-frames trace 12-16. Air only, the plate's own; anyone in it set on top.
+  function skirt(world, record) {
+    if (!record || !record.plates || !record.plates.length || record.ruined) return 0;
+    const first = record.plates.reduce((a, p) => (p.x0 < a.x0 ? p : a)), last = record.plates.reduce((a, p) => (p.x1 > a.x1 ? p : a));
+    let n = 0;
+    for (const [edge, dir, level] of [[first.x0, -1, first.level], [last.x1, 1, last.level]]) {
+      for (let t = 1; t <= P.EDGE_T; t += 1) {
+        const x = edge + dir * t;
+        if (x < 3 || x > world.width - 4) continue;
+        for (let y = level - P.DECK_T + 1, k = 0; k < Li(200) && y < world.height - 4; y += 1, k += 1) {
+          const id = PW.get(world, x, y) & 63;
+          if (id !== M.AIR) { if (y > level) break; continue; }   // (the ground under it: the wall stands on it)
+          if (PW.getFlags(world, x, y) & PW.FLAG.TUNNEL) break;
+          const o = PW.getOwner(world, x, y);
+          if (o && o !== record.id) break;
+          PW.set(world, x, y, M.CONCRETE, { quiet: true });
+          PW.setOwner(world, x, y, record.id);
+          n += 1;
+        }
+      }
+    }
+    // (and the POCKET under the deck filled: a plate laid over a slope - its deck on piers over the
+    // dip - left the bays between the piers open to the ground, and men who had walked down that
+    // slope before it stood were shut in under it: s7's #117, laid after minute 4.5 over men already
+    // there, PS's trace 12-16. Below the sealed service band, down to the ground, is made ground now -
+    // the plate IS the flat ground layer. Air only: the band, a line's lanes, roots, anyone's cells
+    // and a tunnel's are left.)
+    let filled = 0;
+    for (const p of record.plates) {
+      for (let x = p.x0; x <= p.x1; x += 1) {
+        for (let y = p.level + P.GALLERY_H + 1, k = 0; k < Li(200) && y < world.height - 4; y += 1, k += 1) {
+          const id = PW.get(world, x, y) & 63;
+          if (id !== M.AIR) break;
+          if (PW.getOwner(world, x, y) || (PW.getFlags(world, x, y) & (PW.FLAG.TUNNEL | PW.FLAG.HOLLOW))) break;
+          PW.set(world, x, y, M.FILL, { quiet: true });
+          filled += 1;
+        }
+      }
+    }
+    if (filled) {
+      // anyone under the deck goes up on to it - lifted to the first clear row he would stand in the
+      // service band, so he is set on the deck's top instead
+      for (const t of world.troops || []) {
+        if (t.dead || t.inside) continue;
+        const p = record.plates.find((q) => t.x >= q.x0 && t.x <= q.x1);
+        if (!p || t.y <= p.level - P.DECK_T) continue;
+        if ((PW.get(world, Math.floor(t.x), Math.round(t.y) - 1) & 63) !== M.FILL) continue;   // (only one the fill closed in: a man in a tunnel under it is left be)
+        t.y = p.level - P.DECK_T; t.vy = 0; t.onGround = true; t.fallFrom = t.y; t.buried = false; t.route = null;
+      }
+    }
+    if (n) liftMen(world, first.x0 - P.EDGE_T - Li(4), last.x1 + P.EDGE_T + Li(4));
+    return n + filled;
+  }
   function housekeep(world) {
     const recs = (world.buildings || []).filter((r) => r && r.plate && r.plates && r.plates.length && !r.takenUp && !r.dismantled);
     if (!recs.length) return;
     sweepN = (sweepN + 1) % recs.length;
+    skirt(world, recs[sweepN]);
     regrade(world, recs[sweepN]);
     bridgeSlots(world, recs[sweepN]);
     const ruins = recs.filter((r) => r.ruined);
