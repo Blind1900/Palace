@@ -380,6 +380,11 @@
   // find, 12-13: an uncapped 2-a-column wedge for a 158-row drop ran 79 columns over a 74-column
   // farm deck and buried the farm whole, every plan ending at its foot)
   const BANK_SHARE = 1 / 3;
+  // (the STEEP banks' grade - the fallback edge ramp, regrade's re-banks, bridgeTo's - rows a column.
+  // It was 2.5, meant as 'under what a tank climbs' (MAX_SLOPE 70: 2.75 a column), but laid in whole
+  // cells a 2.5 bank steps 2,3,2,3 and pw-tank reads its 3-row columns as faces: PW.tanks.drivable
+  // stopped 'too steep' on s3's #39 bank at 3253, 12-16. At 2 every column is under the climb.)
+  const BANK_GRADE = 2;
   function build(world, platesIn) {
     let plates = Array.isArray(platesIn) ? platesIn : [platesIn];
     if (!plates.length) return null;
@@ -462,7 +467,7 @@
       // (the user's 12-12 rule, behind the layers switch: if the gentle grade finds no land in
       // reach - a grown town's cliffs - a STEEPER stepped bank goes instead, still under what
       // a tank climbs; the live game keeps the one gentle grade it always had)
-      const grades = PW.BACK_GRID ? [P.RAMP_GRADE, 2.5] : [P.RAMP_GRADE];
+      const grades = PW.BACK_GRID ? [P.RAMP_GRADE, BANK_GRADE] : [P.RAMP_GRADE];
       let grade = 0, why = '';
       for (const tryGrade of grades) {
         for (let k = 1; k < Li(200); k += 1) {
@@ -690,7 +695,7 @@
   // Never over water, a tunnel, or anyone else's cells; groundTop re-read per column.)
   function bridgeTo(world, record) {
     if (!record || !record.plates || !record.plates.length) return 0;
-    const GRADE = 2.5, LEDGE = Li(21);
+    const GRADE = BANK_GRADE, LEDGE = Li(21);
     let banked = 0;
     for (const other of world.buildings || []) {
       if (!other || !other.plate || other.id === record.id || other.takenUp || other.dismantled || !other.plates || !other.plates.length) continue;
@@ -761,7 +766,7 @@
   // after each one.)
   function regrade(world, record) {
     if (!record || !record.plates || !record.plates.length || record.takenUp || record.dismantled) return 0;
-    const GRADE = 2.5, LEDGE = Li(21), Q = { quiet: true };
+    const GRADE = BANK_GRADE, LEDGE = Li(21), Q = { quiet: true };
     const works = (x, y) => { const o = PW.getOwner(world, x, y); return o > 0 && o < 60000 && o !== record.id; };
     let banked = 0;
     for (const [edge, dir, level] of [[record.plates[0].x0 - P.EDGE_T, -1, record.plates[0].level], [record.plates[record.plates.length - 1].x1 + P.EDGE_T, 1, record.plates[record.plates.length - 1].level]]) {
