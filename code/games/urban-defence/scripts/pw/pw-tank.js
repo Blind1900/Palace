@@ -568,6 +568,19 @@
     }
     return 0;
   }
+  // (a hole in loose ground - see ahead: deeper than its springs give, HOLE_W across at most - and its
+  // far side within the springs of the near one's height, the column it starts at's m columns on; 0 if
+  // none: a step down, the ground going on lower, is no hole)
+  const LOOSE = new Uint8Array(64);
+  for (const id of [M.RUBBLE, M.DEBRIS, M.LOOSE_SOIL, M.LOOSE_STONE, M.ASH, M.WRECK]) if (id !== undefined) LOOSE[id] = 1;
+  const HOLE_DEEP = SPRING_DOWN + bc(2), HOLE_W = Math.max(2, Math.round(NOSE / 2));
+  function hole(world, x, dir, prev, t) {
+    for (let m = 1; m <= HOLE_W; m += 1) {
+      const y = surface(world, x + dir * m, prev, t);
+      if (y >= 0 && Math.abs(y - prev) <= HOLE_DEEP) return m;
+    }
+    return 0;
+  }
   // Humps (the user's, 12-14, from their screenshot: tanks ride over humps): what stands over a pocket
   // in its way lower than its hull - a lump of rubble or earth over a hollow, a single tuft of grass
   // left hanging, a road's crust a row over the ground, a pipe's casing bared, a plate's deck over a
@@ -635,7 +648,7 @@
     }
     const tanMax = Math.tan(MAX_SLOPE * deg), tanDown = Math.tan(MAX_DESCENT * deg);
     HS[0] = prev;
-    let kNow = 0, lipK = -1, humpK = -1, humpJ = 0, humpFoot = 0;
+    let kNow = 0, lipK = -1, humpK = -1, humpJ = 0, humpFoot = 0, holeK = -1;
     const stop = (k, why) => { t.room = k - t.art.nose; t.stopAt = [x, HS[kNow], why]; t.looked = kNow; return why; };
     for (let k = 1; k <= LOOK; k += 1) {
       x += dir;
@@ -649,6 +662,14 @@
       if (h < 0 || h - prev > Math.min(STEP, DROP)) {
         if (k > lipK) { const m = lip(world, x, dir, prev, t); lipK = m ? k + m - 1 : -1; }
         if (k <= lipK) h = prev;
+      } else if (h - prev > HOLE_DEEP && (LOOSE[mat[h * W + x] & ID_MASK] || LOOSE[mat[prev * W + x - dir] & ID_MASK])) {
+        // (a hole in a heap of loose stuff - a gap between its lumps a few cells across, its far side
+        // back up at this one's height - its tracks span it, as a trench: no dip in the ground ahead.
+        // Read as ground, a fallen building's heap looked jagged - 892 905 898 891 889 890 903 904 902,
+        // column by column - and its holes' walls stopped the tanks before it as faces too steep, or
+        // as drops: s7's left, 27 of 29 tanks held, minute 20 at d3d78c9)
+        if (k > holeK) { const m = hole(world, x, dir, prev, t); holeK = m ? k + m - 1 : -1; }
+        if (k <= holeK) h = prev;
       }
       // (over a hump it bridges - see humpOver: its columns lie at its foot's height to the planks and
       // the drops; the room over it is over its top)
