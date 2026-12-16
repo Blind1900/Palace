@@ -25,6 +25,7 @@
   const LEVY_RICH = 1500;       // HM it keeps past a levy's price before it levies (see arm)
   const RICH_EVERY = 1;         // s between deployments while it is rich, with PW.ARMY_LEVY (see arm)
   const BOMBARD_EVERY = [18, 30]; // s between its launchers' and jets' strikes
+  const SALVO_SAFE = PW.sc(240);       // cells round its mark a salvo is held off for its own men there
   const SALVO_REACH = PW.sc(2400);     // cells a launcher is sent to lay a salvo at most
   const WAVE = 6;               // gathered units that make a wave
   const HACK_EVERY = [70, 110]; // s between hack attempts
@@ -288,6 +289,8 @@
 
     // Bombard: what fights at range - the launchers' salvos on high arcs, the jets' strikes - goes for
     // the nearest enemy building it can see, over whatever lake or mountain stops the men.
+    // (its own men within SALVO_SAFE of x: no salvo there)
+    const ownNear = (x) => G.unitsOf(match, side).some((u) => !u.dead && u.kind !== 'jet' && u.kind !== 'defence' && Math.abs(u.x - x) < SALVO_SAFE);
     function bombard() {
       if (match.clock < brain.bombardAt) return false;
       brain.bombardAt = match.clock + between(BOMBARD_EVERY);
@@ -299,11 +302,14 @@
       for (const u of shooters) {
         let best = null;
         for (const b of world.buildings || []) {
-          // (the enemy's - and a neutral town standing in its way, ahead of its army)
+          // (the enemy's - never a neutral town now, nor where its own men stand: the neutral towns lie at
+          // each side's front, and its salvos fell on its own men going through them - 32 of the left's and
+          // 68 of the right's killed by blasts with no enemy within 800 cells, s7 at 2e80379; the advance has
+          // passed through neutral towns since 12-14)
           const owner = G.ownerOf(b);
-          if (!G.standing(b) || (owner !== foe && owner !== 'neutral')) continue;
+          if (!G.standing(b) || owner !== foe) continue;
           const bx = (b.body.left + b.body.right) / 2;
-          if (owner === 'neutral' && (bx - G.frontOf(match, side)) * dir() < 0) continue;
+          if (ownNear(bx)) continue;
           if (PW.vision && !PW.vision.sees(world, side, bx)) continue;
           const d = Math.abs(bx - u.x);
           if (u.kind !== 'jet' && d > SALVO_REACH) continue;
@@ -549,6 +555,10 @@
     function fight() {
       const foe = G.other(side);
       const enemies = G.unitsOf(match, foe).filter((u) => !u.dead && u.kind !== 'jet' && (!PW.vision || PW.vision.sees(world, side, u.x)));
+      // (and a NEUTRAL town's gun in its sight - it fires on any side's men going by (the user's 12-08):
+      // the neutral towns stand at each side's front, and their guns made 37% of the round hits on men,
+      // s7 to minute 20 at 2e80379, while none was ever sent at them)
+      for (const d of world.defence || []) if (!d.dead && d.side === 'neutral' && (!PW.vision || PW.vision.sees(world, side, d.x))) enemies.push(d);
       if (!enemies.length) return 0;
       let acted = 0;
       for (const u of G.unitsOf(match, side)) {
