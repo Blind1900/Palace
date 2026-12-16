@@ -23,6 +23,7 @@
   const ARM_KEEP = 120;         // HM it keeps back from the army once it has a few units
   const DEAR = 100;             // HM a unit or a piece of artillery costs that is kept to KEEP_HM back (see arm)
   const LEVY_RICH = 1500;       // HM it keeps past a levy's price before it levies (see arm)
+  const RICH_EVERY = 1;         // s between deployments while it is rich, with PW.ARMY_LEVY (see arm)
   const BOMBARD_EVERY = [18, 30]; // s between its launchers' and jets' strikes
   const SALVO_REACH = PW.sc(2400);     // cells a launcher is sent to lay a salvo at most
   const WAVE = 6;               // gathered units that make a wave
@@ -156,7 +157,10 @@
     // its bases too low, no runway - is passed over).
     function arm() {
       if (match.clock < brain.deployAt) return false;
-      brain.deployAt = match.clock + between(DEPLOY_EVERY);
+      // (rich, it deploys at RICH_EVERY: one unit every 3-6 s was all it ever spent - some 300 a side a
+      // match - and its HM piled to 5-18 thousand by minute 30 even with its army raised, s7/s3/s11 with
+      // PW.ARMY_LEVY at 0620b40; behind the same switch)
+      brain.deployAt = match.clock + (PW.ARMY_LEVY && G.purse(match, side).hm >= LEVY_RICH ? RICH_EVERY : between(DEPLOY_EVERY));
       // (a small army is built whatever it costs; past that it keeps HM back for its growth)
       const army = G.unitsOf(match, side).filter((u) => !u.building && !u.mount).length;
       const keep = army < 6 ? 20 : ARM_KEEP;
