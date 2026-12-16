@@ -482,6 +482,17 @@
     // captured at generation, rebuilt by the same translators as the canvas).
     const printCells = (b) => (b.prints ? (b.printList || (b.printList = b.prints.flatMap((p) => p.cells))) : EMPTY_PRINT);
     const EMPTY_PRINT = [];
+    // (a plate's crews: those of the buildings standing on it - their living cores)
+    const plateCrew = (p) => (world.buildings || []).reduce((n, o) => n + (o && o.onPlate === p.id && !o.ruined && !o.dismantled && !o.takenUp && o.canvas ? coresAlive(o) : 0), 0);
+    // (the stock a building's work draws on: its side's - a PLATE has no side of its own, its mend
+    // is paid by the side of the buildings standing on it; read off b.side the plate's crews
+    // starved, 9 cells a minute off the rubble, PS's lab 12-15)
+    const stockOf = (b) => {
+      if (!world.stock) return null;
+      if (!b.plate || b.side) return world.stock[b.side] || null;
+      const on = (world.buildings || []).find((o) => o && o.onPlate === b.id && !o.ruined && !o.dismantled && !o.takenUp && o.side);
+      return on ? world.stock[on.side] || null : null;
+    };
     const coresAlive = (b) => (b.cores || []).filter((core) => {
       // A core is alive while any of its own heart cells still stands.
       // (the livingCore rule, 12-12: an exposed, risen or settled-home ball is a MIDDLE thing -
@@ -708,7 +719,7 @@
         // its first rise draws no stock. A world with no economy at all (the lab) builds free.
         if (b.buildFree || !world.stock) { job.pool += 1 - 1 / CELLS_PER_HM; return true; }
         // The bundle's HM tops the pool up, one unit at a time.
-        const stock = world.stock && world.stock[b.side];
+        const stock = stockOf(b);
         if (stock && stock.hm >= 1) { stock.hm -= 1; job.pool += 1 - 1 / CELLS_PER_HM; stats.hmFromStock += 1; job.drawn = (job.drawn || 0) + 1; return true; }
         stats.waiting += 1;
         return false;
@@ -928,7 +939,9 @@
         // (a building going up for the first time counts too: its cores are already home in
         // fresh beds, nothing ever rose - but below the ruin line it must still be worked)
         const risen = PW.REBUILD_RUINS && b.ruined && (!!b.underConstruction
-          || (b.cores || []).some((core) => core.free || core.settled) || !!b.coresHome);
+          || (b.cores || []).some((core) => core.free || core.settled) || !!b.coresHome
+          // (a ruined PLATE with a building still standing on it is that building's to mend - see alive)
+          || (!!b.plate && plateCrew(b) > 0));
         if (b.ruined && !risen) continue;
         // (WARZONES, the user's 12-13: a ruined population building or farm rises again only once
         // nature has grown back over its ground - never a city's own main, or a shelled city could
@@ -956,7 +969,7 @@
         // when HM reaches its side's stock, or when fresh damage calls notify (scanCol 0),
         // and the scan rebuilds its work from the blueprint.
         if (job.parked) {
-          const stock = world.stock && world.stock[b.side];
+          const stock = stockOf(b);
           if (job.scanCol === 0 || (stock && stock.hm >= 1)) { job.parked = false; job.scanCol = 0; job.printAt = 0; }
           else continue;
         }
@@ -993,7 +1006,7 @@
               if (b.mound && homeOf(b) <= b.ground + Li(3)) b.mound = null;
               if (b.accrete) clearAccreted(b, job);
               bedFooting(b);
-              const stock = world.stock && world.stock[b.side];
+              const stock = stockOf(b);
               if (stock && job.heapCredit) { stock.hm += job.heapCredit * HM_PER_DEBRIS; stats.hmFromDebris += job.heapCredit * HM_PER_DEBRIS; }
               jobs.delete(id); b.growing = false; b.waiting = null;
               // N73: the first build is over - the site opens, and later wounds pay their way.
@@ -1003,7 +1016,12 @@
           }
           continue;
         }
-        const alive = coresAlive(b);
+        // (a PLATE has no cores of its own: it is mended by the crews of the buildings standing on it -
+        // engineered ground under a building that still stands is that building's to keep. Round 3 on
+        // 71316f5, s7: plate #96's deck blown out from under standing military #95, a 25-wide hole 40
+        // rows deep that no man could cross onto, 95 of the right army jammed at it. With no building
+        // standing on it, a ruined plate is taken up whole instead - pw-plates' clearRuin)
+        const alive = b.plate ? plateCrew(b) : coresAlive(b);
         if (!alive) continue;
         b.growing = true;
         // (the user's 2026-12-08 rule: a NEUTRAL building's crews clear, mend, rebuild and raise
@@ -1049,7 +1067,7 @@
         if (worked > 0) vent(b, job, worked);   // N98: the work's dust and gas out through the roof
         if (worked !== 0) job.idle = 0;
         else if ((job.idle = (job.idle || 0) + 1) > 1800 && job.pool < 1 / CELLS_PER_HM
-          && !(world.stock && world.stock[b.side] && world.stock[b.side].hm >= 1)) {
+          && !(stockOf(b) && stockOf(b).hm >= 1)) {
           job.queue = []; job.seen = new Set(); job.dead = 0; job.rot = 0; job.sinceReady = 0;
           job.scanCol = b.canvas.width; job.parked = true; job.idle = 0;
           b.growing = false;
