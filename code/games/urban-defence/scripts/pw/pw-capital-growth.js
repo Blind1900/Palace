@@ -1799,7 +1799,10 @@
         if (mm.centre && Math.abs(x - mm.x) <= (mm.half || 0)) return { ok: false, note: 'the centre mountains are neutral ground' };
       }
       const other = claimed(x - Li(60), x + Li(60), null);
-      if (other && !(kind === 'military' && other.kind === 'capital')) return { ok: false, note: `claimed by ${other.kind} ${other.id}` };
+      // (a military seed joins only its OWN side's capital: dropped in a neutral town's claim - or the
+      // enemy's - it merged into that city all the same, and s7's left pressed its seeds into the
+      // neutral town's gaps 75 times in ten minutes, 'the works would not fit', PS's trace 12-16)
+      if (other && !(kind === 'military' && other.kind === 'capital' && other.faction === faction)) return { ok: false, note: `claimed by ${other.kind} ${other.id}` };
       const start = kind === 'capital' && !!opts.start;
       const type = start ? 'core' : kind === 'capital' ? 'population' : kind;
       const key = `${type}|${style}|${faction}`;
@@ -1851,7 +1854,7 @@
       if (other) {
         // N55: the military is the most versatile - dropped inside a capital's claim it
         // squeezes a hangar tower into a gap, or merges into the nearest tower outright.
-        if (kind === 'military' && other.kind === 'capital') return militariseDrop(other, x);
+        if (kind === 'military' && other.kind === 'capital' && other.faction === faction) return militariseDrop(other, x);
         return { ok: false, note: `claimed by ${other.kind} ${other.id}` };
       }
       if (kind !== 'military' && !opts.start && !opts.overRuins) {
