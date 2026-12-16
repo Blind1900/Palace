@@ -1039,6 +1039,46 @@
     }
     return did;
   }
+  // (12-16, PS's s7 l@5736 at 2e80379: plate #1 ruined, its deck gone, its under-fill left as the floor;
+  // the line's two risers through it stood 11-13 rows proud of that fill, 14 columns apart, the ruined
+  // building's stub between them passable but no floor - a well 55 of the left's men stood in with no way
+  // out (a casing is no face to scramble: the lines stay whole). Over a RUINED plate's works every riser
+  // face standing more than a step over the floor beside it gets the line's maintenance ladder - N37's
+  // kind - in the open or a ruin's passable cells, never inside a standing building's body.)
+  function ruinLadders(world, record) {
+    if (!record || !record.ruined || !record.plates || !record.works) return 0;
+    const B = world.buildings || [];
+    const STEP = Li(22);
+    const solidMen = (x, y) => {
+      const id = PW.get(world, x, y) & 63;
+      if (!(PW.mat.phase[id] >= PW.PHASE.POWDER) || PW.mat.passable[id]) return false;
+      const o = PW.getOwner(world, x, y);
+      const b = o > 0 && o < 60000 ? B[o - 1] : null;
+      return !(b && !b.plate);   // (a building's cells are no wall to a man - the 12-05 rule - nor a floor)
+    };
+    const liveBody = (x, y) => B.some((b) => b && b.body && !b.plate && !b.ruined && !b.dismantled && !b.takenUp && x >= b.body.left && x <= b.body.right && y >= b.body.top && y <= (b.ground ?? b.body.bottom));
+    const from = Math.max(3, Math.min(...record.plates.map((p) => p.level)) - Li(200));
+    const floorAt = (x) => { let y = from; while (y < world.height - 4 && !solidMen(x, y)) y += 1; return y; };
+    let n = 0;
+    for (let x = Math.max(3, record.works[0]); x <= Math.min(world.width - 4, record.works[1]); x += 1) {
+      const top = floorAt(x);
+      for (const nb of [x - 1, x + 1]) {
+        const foot = floorAt(nb);
+        if (foot - top <= STEP || PW.getOwner(world, nb, foot) >= 60000) continue;
+        // (the face is a riser's if a line's cell stands in it anywhere from its top down to the floor
+        // beside it - s7's two risers wore a cap of loose stone over the casing, 12-16)
+        let riser = false;
+        for (let y = top; y <= foot && !riser; y += 1) if (PW.getOwner(world, x, y) >= 60000) riser = true;
+        if (!riser) continue;
+        for (let y = top - 1; y < foot; y += 1) {
+          if (solidMen(nb, y) || liveBody(nb, y) || (PW.getFlags(world, nb, y) & PW.FLAG.LADDER)) continue;
+          PW.setFlag(world, nb, y, PW.FLAG.LADDER, true); n += 1;
+        }
+      }
+    }
+    if (n) (record.rampWhy = record.rampWhy || []).push(`ruin riser ladders (${n})`);
+    return n;
+  }
   function housekeep(world) {
     const recs = (world.buildings || []).filter((r) => r && r.plate && r.plates && r.plates.length && !r.takenUp && !r.dismantled);
     if (!recs.length) return;
@@ -1047,6 +1087,7 @@
     regrade(world, recs[sweepN]);
     bridgeSlots(world, recs[sweepN]);
     junctionBridge(world, recs[sweepN]);
+    ruinLadders(world, recs[sweepN]);
     const ruins = recs.filter((r) => r.ruined);
     if (ruins.length) { ruinN = (ruinN + 1) % ruins.length; clearRuin(world, ruins[ruinN]); }
   }
@@ -1189,5 +1230,5 @@
     return { ok: true, why: null };
   }
 
-  PW.plates = { P, plan, planAround, groupsOf, compoundCanvas, build, seat, reseal, takeUp, extend, deckRow, levelUnder, bridgeTo, regrade, housekeep, bridgeSlots, junctionBridge, liftMen };
+  PW.plates = { P, plan, planAround, groupsOf, compoundCanvas, build, seat, reseal, takeUp, extend, deckRow, levelUnder, bridgeTo, regrade, housekeep, bridgeSlots, junctionBridge, ruinLadders, liftMen };
 })();
