@@ -1018,6 +1018,10 @@
         if (o && o < 60000 && !(world.buildings[o - 1] && world.buildings[o - 1].plate)) continue;   // (a building's wall: its own lifts and doors)
         if ((PW.get(world, lowX, foot) & 63) === M.WATER) continue;
         for (let y = top - Li(6); y < foot; y += 1) {
+          // (it stops at the first solid it meets on the way down - a bridge's deck laid across the
+          // face's foot is where the way down ENDS: carried on through it, s3's ladder at 4171 led
+          // under the deck into a closed bay over the water and 10 men stood on its head, 12-15)
+          if (y > top && (PW.get(world, lowX, y) & 63) !== M.AIR && PW.mat.phase[PW.get(world, lowX, y) & 63] > PW.PHASE.GAS) break;
           if ((PW.get(world, lowX, y) & 63) !== M.AIR || (PW.getFlags(world, lowX, y) & FLAG.LADDER) || body(lowX, y)) continue;
           PW.setFlag(world, lowX, y, FLAG.LADDER);
           laid += 1;
@@ -1427,13 +1431,33 @@
         if (br.laid.every(Boolean)) {
           br.built = true; br.broken = false;
           for (let x = br.x0 - 1; x <= br.x1 + 1; x += 1) PW.refreshGroundTop(world, x);
+          // (a bank's face ladder laid before the deck came across its foot stops at the deck now: its
+          // rungs in and under the deck are taken off - s3's 4171 led into the bay under it, 12-15)
+          for (let x = br.x0 - Li(3); x <= br.x1 + Li(3); x += 1) {
+            const dr = deckRowAt(br, Math.max(br.x0, Math.min(br.x1, x)));
+            for (let y = dr; y <= deckLow(br) + Li(24); y += 1) if (PW.getFlags(world, x, y) & FLAG.LADDER) PW.setFlag(world, x, y, FLAG.LADDER, false);
+          }
           // (what the deck could not meet at an end: a ladderway between it and its bank - up the bank's
           // face from the deck's end where the deck ends under the bank (a span too short to climb), or
           // down from the deck to the bank where it stands over it (the water's clearance held it up))
           for (const [xe, out] of [[br.x0, -1], [br.x1, 1]]) {
             const top = bankTop(xe, out), row = deckRowAt(br, xe), dy = row - top;
             if (dy > Li(6)) {
-              for (let y = top - Li(6); y < row; y += 1) if ((PW.get(world, xe, y) & 63) === M.AIR && !inAnyBody(xe, y)) PW.setFlag(world, xe, y, FLAG.LADDER);
+              // (the ladder stands AT THE BANK'S FACE, the deck carried on to it as an abutment: at the
+              // deck's own end a gap of open columns lay between it and the bank - s3's west end at 4173,
+              // the bank's edge at 4170 - and men off the bank took a face ladder at 4171 down past the
+              // deck into the bay under it, 12-15. Two columns, the face's and the next: a man on a
+              // ladder spans his column and the one beside it.)
+              // (the face: the last open column outward from the deck's end that is still as deep as the deck)
+              let faceX = xe;
+              for (let k = 1; k <= Li(14); k += 1) { const x = xe + out * k; if (world.groundTop[x] > row - Li(4)) faceX = x; else break; }
+              for (let x = faceX; x !== xe; x -= out) {
+                for (let y = row; y <= row + Li(2); y += 1) if ((PW.get(world, x, y) & 63) === M.AIR && !inAnyBody(x, y)) PW.set(world, x, y, M.FOUNDATION, { quiet: true });
+                PW.refreshGroundTop(world, x);
+              }
+              for (const lx of [faceX, faceX - out]) {
+                for (let y = top - Li(6); y < row; y += 1) if ((PW.get(world, lx, y) & 63) === M.AIR && !inAnyBody(lx, y)) PW.setFlag(world, lx, y, FLAG.LADDER);
+              }
               br.ladder = (br.ladder || 0) + dy;
             } else if (dy < -Li(6)) {
               const lx = xe + out;
