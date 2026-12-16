@@ -20,7 +20,9 @@
   // PW.PIPE_CAVITY on (flags=REBUILD_RUINS:0 turns one off) before anything is generated.
   // (a setting that is a number keeps it: flags=FLOW_HARVEST:1.5 - the user's richer-economy knob,
   // 12-15; 0 and 1 stay off and on as ever)
-  for (const f of (params.get('flags') || '').split(',')) {
+  // (EVERY flags= in the address, in order - the suite runner's --flags adds its own after a suite's,
+  // and reading the first alone dropped it: a flag-off gate ran flag-on wherever a suite had flags)
+  for (const f of params.getAll('flags').join(',').split(',')) {
     if (!f) continue;
     const [name, v] = f.split(':');
     PW[name] = v === undefined ? true : v === '0' ? false : v === '1' ? true : Number.isFinite(Number(v)) ? Number(v) : true;
