@@ -175,7 +175,11 @@
   const isWater = (world, x, y) => inside === null && x >= 0 && y >= 0 && x < world.width && y < world.height && (world.mat[y * world.width + x] & ID_MASK) === M.WATER;
   // (a building's stairs and ladders, left in the middle, are passed as the rest of it - see blocks)
   // (inside, the drawn stairs and ladders - PASS - are never walked, never climbed: the lift is the way up)
-  const builtWay = (world, x, y) => (inside === null ? PW.builtOn() && PW.builtPass(world, x, y, world.mat[y * world.width + x]) : (PW.getFlags(inside, x, y) & PW.FLAG.PASS) !== 0);
+  // (but a RUIN's: no wall and no floor to him, a ladder on its cells is the one way to climb in it - the
+  // plates' ruinLadders, laid from a line's riser down into the well between them, all on a fallen
+  // building's cells: 55 men stood in such a well all match, s7 at 2e80379, WGM's ask 12-16)
+  const ruinAt = (world, x, y) => { const o = PW.getOwner(world, x, y), b = o > 0 && o < 50000 && world.buildings ? world.buildings[o - 1] : null; return !!(b && b.ruined && !b.plate); };
+  const builtWay = (world, x, y) => (inside === null ? PW.builtOn() && PW.builtPass(world, x, y, world.mat[y * world.width + x]) && !ruinAt(world, x, y) : (PW.getFlags(inside, x, y) & PW.FLAG.PASS) !== 0);
   const isPlatform = (world, x, y) => { const g = inside || world; return x >= 0 && y >= 0 && x < g.width && y < g.height && (g.mat[y * g.width + x] & ID_MASK) === M.PLATFORM && !builtWay(world, x, y); };
   const ladderAt = (world, x, y) => (PW.getFlags(inside || world, x, y) & PW.FLAG.LADDER) !== 0 && !builtWay(world, x, y);
   // (its body at x, its feet on row y, h tall: clear of what bars it - lying, half PRONE_HALF, its body
