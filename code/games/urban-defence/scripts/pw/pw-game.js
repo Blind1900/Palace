@@ -543,7 +543,30 @@
   function armyCap(match, side) {
     const p = purse(match, side), st = match.sides[side];
     st.popPeak = Math.max(st.popPeak || 0, p.pop);
-    return Math.max(8, p.pop, Math.round(st.popPeak * 0.8));
+    return Math.max(8, p.pop, Math.round(st.popPeak * 0.8)) + (PW.ARMY_LEVY ? (st.levied || 0) : 0);
+  }
+  // ---- B, the army LEVY (the 12-16 balance question, PS's split; behind PW.ARMY_LEVY till the user's go) ----
+  // Surplus HM raises the army past the population: each raise costs ARMY_RAISE.hm and adds
+  // ARMY_RAISE.slots to the side's army cap for good - bought, not a cap floating with the purse, which
+  // would strand units as the money went - at most the side's population in raised slots (twice its
+  // people at the most). The same rule for a player and the computer. (Named apart from the capitals'
+  // income levy above.)
+  const ARMY_RAISE = { hm: 300, slots: 2 };
+  function canRaiseArmy(match, side) {
+    if (!PW.ARMY_LEVY) return { ok: false, note: 'no levies' };
+    if (match.over) return { ok: false, note: 'the match is over' };
+    const st = match.sides[side], p = purse(match, side);
+    if ((st.levied || 0) + ARMY_RAISE.slots > Math.max(ARMY_RAISE.slots, p.pop)) return { ok: false, note: 'levied as many as its people' };
+    if (p.hm < ARMY_RAISE.hm) return { ok: false, note: `needs ${ARMY_RAISE.hm} HM` };
+    return { ok: true, cost: ARMY_RAISE.hm, slots: ARMY_RAISE.slots };
+  }
+  function raiseArmy(match, side) {
+    const can = canRaiseArmy(match, side);
+    if (!can.ok) return can;
+    match.world.stock[side].hm -= can.cost;
+    const st = match.sides[side];
+    st.levied = (st.levied || 0) + can.slots;
+    return { ok: true, levied: st.levied, cap: armyCap(match, side) };
   }
   // Whether this side may deploy this kind (from this base, or from any of its bases), and why not.
   function canDeploy(match, side, kind, b = null) {
@@ -1520,7 +1543,7 @@
   }
 
   PW.game = { create, step, alert, takeOver, handBack, purse, frontOf, seed, ownerOf, other, SIDES, mazeGraph, mazeRoute,
-    UNIT_KINDS, bases, unitsOf, kindOf, fielded, armyCap, canDeploy, deploy, order, standing, ruinsAt, buildingsOf, livingCore,
+    UNIT_KINDS, bases, unitsOf, kindOf, fielded, armyCap, ARMY_RAISE, canRaiseArmy, raiseArmy, canDeploy, deploy, order, standing, ruinsAt, buildingsOf, livingCore,
     GROUPS, groupPlan, canDeployGroup, deployGroup,   // N142: whole groups in one press
     HACK_TIME, HACK_REACH, rules, cover, standAt, TURRET, canTurret, placeTurret, turretCap, adopt, current: () => current,
     UPGRADE, RUSH, upgradeCost, cityAt, canUpgrade, upgrade, tunnelAt, rushTunnel, placeStart, thirdOf, seedPreview,
