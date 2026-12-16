@@ -633,7 +633,9 @@
   // at goal.x: each column's floor within its climb of the last, its height clear over it.
   function driveable(world, kind, x, y, dir, goal, passBuilt = false) {
     // (`passBuilt`: a standing building's cells are no wall - every unit passes them, the 12-05 rule -
-    // for the drive out of a town's own base)
+    // for the drive out of a town's own base. They are no wall, but they ARE floor: a hull stands on a
+    // street's deck as on the ground - read as air, the drive fell through s11's plate deck into its
+    // bundle and called it 'no headroom')
     const sol = (xx, yy) => {
       if (!solidAt(world, xx, yy)) return false;
       if (!passBuilt) return true;
@@ -645,7 +647,7 @@
     // (a tank no steeper than it climbs; a man or a mech up a step a stride)
     const climb = kind === 'tank' ? Math.tan(((PW.tanks && PW.tanks.MAX_SLOPE) || 43) * Math.PI / 180) * Li(4) + Li(2) : S.step;
     let fy = Math.round(y);
-    while (fy < world.height - 2 && !sol(x, fy)) fy += 1;   // (the floor under the exit)
+    while (fy < world.height - 2 && !solidAt(world, x, fy)) fy += 1;   // (the floor under the exit)
     for (let cx = x, n = 0; n < 3000; n += 1) {
       if ((cx - goal.x) * dir >= 0) return Math.abs(fy - (goal.y + 1)) < Li(30);
       const nx = cx + dir * Li(4);
@@ -653,7 +655,7 @@
       for (let k = 0; k <= Math.ceil(climb) + Li(6) && best === null; k += 1) {
         for (const f of [fy - k, fy + k]) {
           if (best !== null || f - fy > climb + Li(6) || fy - f > climb) continue;
-          if (sol(nx, f) && !sol(nx, f - 1)) best = f;
+          if (solidAt(world, nx, f) && !sol(nx, f - 1)) best = f;
         }
       }
       if (best === null) { driveable.stop = { x: nx, y: fy, why: 'no floor' }; return false; }
