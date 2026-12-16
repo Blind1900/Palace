@@ -658,7 +658,18 @@
         lot.plate = host.id;
       } else if (PW.PLATES && PW.plates) {
         const bL = worldX + canvas.body.left, bR = worldX + canvas.body.right;
-        const ps = PW.plates.planAround(world, bL - Li(24), bR + Li(24), [[bL, bR]]);
+        // (the plate's margin round the body stops short of a standing neighbour plate's works, its own
+        // head wall included: s3's #118, laid round its lot with the full margin, reached 7 columns into
+        // #1's west end, and its stamp carved its gallery through #1's head wall and first deck column -
+        // the two galleries one, and 104 of the left's men shut in them at minute 30, PS's round 3 12-16)
+        let pL = bL - Li(24), pR = bR + Li(24);
+        const ET = PW.plates.P ? PW.plates.P.EDGE_T : Li(6);
+        for (const r2 of world.buildings) {
+          if (!r2 || !r2.plate || !r2.works || r2.takenUp || r2.dismantled) continue;
+          if (r2.works[1] < bL) pL = Math.max(pL, Math.min(bL, r2.works[1] + 1 + ET));
+          if (r2.works[0] > bR) pR = Math.min(pR, Math.max(bR, r2.works[0] - 1 - ET));
+        }
+        const ps = PW.plates.planAround(world, pL, pR, [[bL, bR]]);
         const recs = ps.length ? PW.plates.build(world, ps) || [] : [];
         const host = recs.find((r) => PW.plates.levelUnder(r, bL, bR));
         const seated = host ? PW.plates.seat(world, host, canvas, worldX, { id: lot.owner, grow }) : null;

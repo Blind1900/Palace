@@ -931,7 +931,11 @@
         if (x < 3 || x > world.width - 4) continue;
         for (let y = level - P.DECK_T + 1, k = 0; k < Li(200) && y < world.height - 4; y += 1, k += 1) {
           const id = PW.get(world, x, y) & 63;
-          if (id !== M.AIR) { if (y > level) break; continue; }   // (the ground under it: the wall stands on it)
+          // (the ground under it: the wall stands on it - but its OWN cells are the wall: a hole blown
+          // INSIDE it, under wall that still stands, is walked into and filled too. s3's #118 at 697ca50:
+          // its west wall stood at 870-874 and 884-886 with the plate's own air between, 875-883, and
+          // the left's men climbed in off the ladderway beside it)
+          if (id !== M.AIR) { if (y > level && PW.getOwner(world, x, y) !== record.id) break; continue; }
           if (PW.getFlags(world, x, y) & PW.FLAG.TUNNEL) break;
           const o = PW.getOwner(world, x, y);
           if (o && o !== record.id) break;
