@@ -736,6 +736,53 @@
       }
     }
   }
+  // ---- The road crews ------------------------------------------------------------------------------
+  // (12-16, PS's s7 front trace: the right's mountain road #3 caved in the fighting - its own lining and
+  // the rock over it came down into the road at 12355-12397, a heap 20 rows high with a piece of the
+  // lining standing in it, every cell the road network's. The blade brings down only loose unowned stuff
+  // and nothing else ever cleared a road: the left's armour stood west of it from minute 14 to 30, the
+  // right's on top of it, the one hull way through that mountain shut for good. A road's crews keep its
+  // own way open: what has come down into the open rows over the floor - fallen lining, rubble, debris,
+  // slumped ground - is hauled out a sweep at a time, never a barricade, concrete or steel (a portal's,
+  // a barricade's), a line, bedrock or anyone's works, nor the crown's rows, and never while debris still
+  // moves there (the work gate).)
+  const CLEAR_RATE = 120, CLEAR_SWEEP = 300, CROWN_ROWS = 4;
+  const HAUL = new Uint8Array(64);
+  for (const id of [M.RUBBLE, M.DEBRIS, M.LOOSE_SOIL, M.LOOSE_STONE, M.ASH, M.WRECK, M.RUIN, M.REINFORCED, M.LINING,
+    M.GRASS, M.TOPSOIL, M.SOIL, M.CLAY, M.GRAVEL, M.STONE, M.SAND, M.FILL]) if (id !== undefined) HAUL[id] = 1;
+  function clearKeep(world, t, dt) {
+    if (!t.floorAt) return 0;
+    const W = world.width, bars = new Set();
+    for (const bar of t.barricades || []) for (const i of bar.cells || []) bars.add(i);
+    const x0 = Math.max(t.a, Math.min(t.b, t.clearAt ?? t.a)), x1 = Math.min(t.b, x0 + CLEAR_SWEEP);
+    t.clearAt = x1 >= t.b ? t.a : x1 + 1;
+    const cells = [];
+    let lo = Infinity, hi = -Infinity;
+    for (let x = x0; x <= x1; x += 1) {
+      const f = t.floorAt(x);
+      let yTop = Math.max(2, f - CLEAR + CROWN_ROWS), wo;
+      for (let y = yTop; y < f; y += 1) {
+        const id = idAt(world, x, y);
+        if (!HAUL[id] || bars.has(y * W + x) || works(world, x, y) || bundle(world, x, y)) continue;
+        // (under a building the bore kept SKIN rows of ground below its bottom: those stay)
+        if (wo === undefined) { wo = worksOver(world, x, f); if (wo !== null && y <= wo + SKIN) { yTop = wo + SKIN + 1; y = yTop - 1; continue; } }
+        cells.push(x, y); lo = Math.min(lo, y); hi = Math.max(hi, y);
+      }
+    }
+    if (!cells.length) return 0;
+    if (PW.workGate && !PW.workGate(world, { x0, y0: lo, x1, y1: hi }).open) return 0;
+    const n = Math.min(cells.length / 2, Math.round(CLEAR_RATE * dt));
+    for (let k = 0; k < n; k += 1) {
+      const x = cells[2 * k], y = cells[2 * k + 1];
+      PW.set(world, x, y, M.AIR, { quiet: true });
+      PW.setLayer(world, 'paint', x, y, 0); PW.setLayer(world, 'deco', x, y, 0);
+      PW.setOwner(world, x, y, 0);
+      PW.setFlag(world, x, y, PW.FLAG.TUNNEL, true);
+    }
+    t.cleared = (t.cleared || 0) + n;
+    if (n < cells.length / 2) t.clearAt = x0;   // (more here: the next look comes back to it)
+    return n;
+  }
   function step(world, dt) {
     const list = world.roadTunnels;
     if (!list || !list.length) return;
@@ -747,6 +794,7 @@
       for (const t of list) if (t.done) {
         keep(world, t, world.roadClock); apron(world, t, 'a'); apron(world, t, 'b');
         bedKeep(world, t, false);
+        if (!PW.NO_ROAD_CREWS) clearKeep(world, t, KEEP_EVERY);
       }
     }
   }
