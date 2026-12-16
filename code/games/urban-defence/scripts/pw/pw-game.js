@@ -1395,7 +1395,10 @@
         g.heading = x;
         // (a unit it goes for as its target; a building as a place to take under fire)
         carry(world, u, best && best.t.unit ? { type: 'attack', x: Math.round(x), target: best.t.unit }
-          : best ? { type: 'attack', x: Math.round(x), y: best.t.y - Li(30) } : { type: 'move', x: Math.round(x) });
+          // (a building's stand-off place is the ground AT that place - its own ground rows away was
+          // read there before: s3's men at 4172 sent to 4232 under the bridge deck at the water, the
+          // target's ground 15 rows below the deck - PS's jam trace, 12-15)
+          : best ? { type: 'attack', x: Math.round(x), y: world.groundTop[Math.max(0, Math.min(world.width - 1, Math.round(x)))] - 1 } : { type: 'move', x: Math.round(x) });
         g.order = { type: 'auto' };
       }
       // (the stale-target clock: from when the army first makes for a building; reset whenever it takes
