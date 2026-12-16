@@ -838,7 +838,11 @@
       // over ground its old banks had lost, and only a bank's absence ever laid this ladder.)
       {
         const lx = edge + dir;
-        if (lx > 2 && lx < world.width - 3) {
+        // (never into another plate's works: where two plates abut, the column outside one is the other's
+        // head wall - bridgeTo's bank is their join - and a ladder there stands in a building's body, the
+        // user's 12-12 belt: s3's #57 against #8 at 5702 once the lot margins stopped overlapping, 12-16)
+        const theirs = (world.buildings || []).some((r2) => r2 && r2 !== record && r2.plate && r2.works && !r2.takenUp && !r2.dismantled && lx >= r2.works[0] && lx <= r2.works[1]);
+        if (lx > 2 && lx < world.width - 3 && !theirs) {
           PW.refreshGroundTop(world, lx);
           const foot = world.groundTop[lx], walk = level - P.DECK_T;
           if (foot - walk > Li(16) && (PW.get(world, lx, foot) & 63) !== M.WATER && !(PW.getFlags(world, lx, foot - 1) & PW.FLAG.LADDER) && ladderUp(world, lx, walk, foot - 1)) {
