@@ -1045,8 +1045,13 @@
   // out (a casing is no face to scramble: the lines stay whole). Over a RUINED plate's works every riser
   // face standing more than a step over the floor beside it gets the line's maintenance ladder - N37's
   // kind - in the open or a ruin's passable cells, never inside a standing building's body.)
+  // (and the same for a LIVE plate's deck blown open with nobody to mend it: the s7 well on the next
+  // head was #1 at health 0.74, not ruined - two holes through its deck to the fill 14-20 rows down,
+  // its one building (#3) ruined so its crew was nobody (plateCrew 0), 44 men in them at minute 30.
+  // A pit is any column of the span whose floor lies more than a step under the deck; the faces round
+  // it get the ladders, risers or not.)
   function ruinLadders(world, record) {
-    if (!record || !record.ruined || !record.plates || !record.works) return 0;
+    if (!record || !record.plates || !record.works) return 0;
     const B = world.buildings || [];
     const STEP = Li(22);
     const solidMen = (x, y) => {
@@ -1063,20 +1068,19 @@
     for (let x = Math.max(3, record.works[0]); x <= Math.min(world.width - 4, record.works[1]); x += 1) {
       const top = floorAt(x);
       for (const nb of [x - 1, x + 1]) {
+        // (a pit: the floor beside lies more than a step under the deck of the plate over it - a ruined
+        // plate's whole span once its deck is gone; never a slope out past the works)
+        const p = record.plates.find((q) => nb >= q.x0 && nb <= q.x1);
+        if (!p) continue;
         const foot = floorAt(nb);
-        if (foot - top <= STEP || PW.getOwner(world, nb, foot) >= 60000) continue;
-        // (the face is a riser's if a line's cell stands in it anywhere from its top down to the floor
-        // beside it - s7's two risers wore a cap of loose stone over the casing, 12-16)
-        let riser = false;
-        for (let y = top; y <= foot && !riser; y += 1) if (PW.getOwner(world, x, y) >= 60000) riser = true;
-        if (!riser) continue;
+        if (foot - top <= STEP || foot <= p.level - P.DECK_T + 1 + STEP || PW.getOwner(world, nb, foot) >= 60000) continue;
         for (let y = top - 1; y < foot; y += 1) {
           if (solidMen(nb, y) || liveBody(nb, y) || (PW.getFlags(world, nb, y) & PW.FLAG.LADDER)) continue;
           PW.setFlag(world, nb, y, PW.FLAG.LADDER, true); n += 1;
         }
       }
     }
-    if (n) (record.rampWhy = record.rampWhy || []).push(`ruin riser ladders (${n})`);
+    if (n) (record.rampWhy = record.rampWhy || []).push(`ruin ${record.ruined ? '' : 'pit '}ladders (${n})`);
     return n;
   }
   function housekeep(world) {
