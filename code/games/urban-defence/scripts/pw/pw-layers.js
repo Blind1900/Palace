@@ -28,6 +28,12 @@
   // board/STAGE3-PLAN-wgm-12-14.md). Flip gate x3 green at 371dc8c; flags=GROW_ACCRETE:0 is the
   // emergency switch.
   if (PW.GROW_ACCRETE === undefined) PW.GROW_ACCRETE = !!PW.GROWTH;
+  // WIDTH BY FLOW ON (the user's 12-12: roots and lines thicken with what flows through them; the
+  // user's 12-15 ruling: on, with total HM within ~10% of today's - one named harvest setting,
+  // PW.FLOW_HARVEST, 1.0 = today's, raise it for a richer economy). PS's smoke on the flip head,
+  // FLOW_WIDTH 0 -> 1 at minutes 10/20, s7/s3/s11: HM within +2.6%, ore 0.5%, SM/water within 6%.
+  // 2d's tee roots stay behind PW.FLOW_TEES (off). flags=FLOW_WIDTH:0 is the emergency switch.
+  if (PW.FLOW_WIDTH === undefined) PW.FLOW_WIDTH = true;
   // (ON with the flag since 12-12: group B closed the ownership gap, and PS's eyeball found no
   // false condemnation - a peaceful flag-on world ruins 14/9/6 by minute 5 against today's 19/5/1,
   // real collapses both; flags=BACK_GRID_STRUCTURE:0 holds it off for an A/B)
