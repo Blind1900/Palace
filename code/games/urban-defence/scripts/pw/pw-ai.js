@@ -218,7 +218,19 @@
       const home = (world.settlements || []).find((s) => s.side === side);
       const gate = home ? (dir() > 0 ? home.streetRight : home.streetLeft) : match.sides[side].home;
       const x = Math.round(gate + dir() * PW.sc(260));
-      return u ? (dir() > 0 ? Math.max(x, Math.round(u.x + PW.sc(260))) : Math.min(x, Math.round(u.x - PW.sc(260)))) : x;
+      return dry(u ? (dir() > 0 ? Math.max(x, Math.round(u.x + PW.sc(260))) : Math.min(x, Math.round(u.x - PW.sc(260)))) : x, u ? u.x : gate);
+    };
+    // (and on dry ground: a point on a lake back to its near shore, not behind `least` - where the unit
+    // came out, or the gate; else on to its far one. Put mid-lake, s3's left men walked down to the
+    // shore by a bridge's pier, stood there with no way to the water's middle, and never gathered -
+    // in every s3 match, WGM's trace, 12-15)
+    const wet = (x) => (PW.get(world, x, world.groundTop[x]) & PW.ID_MASK) === PW.M.WATER;
+    const dry = (x, least) => {
+      const W = world.width, at = (v) => Math.max(1, Math.min(W - 2, Math.round(v)));
+      if (!wet(at(x))) return x;
+      for (let gx = at(x); (gx - least) * dir() > 0; gx = at(gx - dir() * PW.sc(10))) if (!wet(gx)) return at(gx - dir() * PW.sc(30));
+      for (let gx = at(x), k = 0; k < 300; k += 1, gx = at(gx + dir() * PW.sc(10))) if (!wet(gx)) return at(gx + dir() * PW.sc(30));
+      return x;
     };
 
     // Attack: a gathered wave big enough goes its own way.
