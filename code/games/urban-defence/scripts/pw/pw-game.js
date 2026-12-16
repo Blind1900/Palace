@@ -702,8 +702,12 @@
       const gx = Math.max(Li(60), Math.min(world.width - Li(60), ex + dir * Li(300)));
       const p = { x: ex, y: world.groundTop[ex] - 1 };
       driveable.stop = null;
-      if (driveable(world, kind, p.x, p.y + 1, dir, { x: gx, y: world.groundTop[gx] - 1 }, true)) r = { ok: true, from: at };
-      else r = { ok: false, why: 'no way out yet: the road tunnel is still to come', tried: [{ from: { x: p.x, y: p.y }, stop: driveable.stop }] };
+      // (a TANK by pw-tank's own rules - PS's PW.tanks.drivable, read only, ahead()'s faces, drops,
+      // humps and trenches: s7's base #69 at 16060 passed this walk, and its tanks stopped at the
+      // brink at 16008; a mech and a tank without it keep the walk)
+      const TD = kind === 'tank' && PW.tanks && PW.tanks.drivable ? PW.tanks.drivable(world, p.x, p.y, dir, Li(300), { side: ownerOf(b), style: b.style }) : null;
+      if (TD ? TD.ok : driveable(world, kind, p.x, p.y + 1, dir, { x: gx, y: world.groundTop[gx] - 1 }, true)) r = { ok: true, from: at };
+      else r = { ok: false, why: 'no way out yet: the road tunnel is still to come', tried: [{ from: { x: p.x, y: p.y }, stop: TD ? TD.stop : driveable.stop }] };
     }
     else {
       const goal = frontGround(world, b, dir);
