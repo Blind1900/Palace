@@ -22,6 +22,7 @@
   const DEPLOY_EVERY = [3, 6];  // s between deployments
   const ARM_KEEP = 120;         // HM it keeps back from the army once it has a few units
   const DEAR = 100;             // HM a unit or a piece of artillery costs that is kept to KEEP_HM back (see arm)
+  const LEVY_RICH = 1500;       // HM it keeps past a levy's price before it levies (see arm)
   const BOMBARD_EVERY = [18, 30]; // s between its launchers' and jets' strikes
   const SALVO_REACH = PW.sc(2400);     // cells a launcher is sent to lay a salvo at most
   const WAVE = 6;               // gathered units that make a wave
@@ -176,6 +177,15 @@
           if (r.ok) { brain.turrets = (brain.turrets || 0) + 1; brain.last = `turret at ${r.mount.x}`; return true; }
           brain.last = `turret: ${r.note}`;
         }
+      }
+      // (its army at its population and its purse rich: a levy first - more of the army for good, bought
+      // with HM (PW.game's raiseArmy, the user's option B of 12-16, behind PW.ARMY_LEVY): its HM lay unspent all
+      // match, 3 to 25 thousand at minute 30, its army held at its population, and its waves were too few
+      // to take a capital - s7/s3/s11 at 2e80379)
+      if (PW.ARMY_LEVY && G.canRaiseArmy && G.raiseArmy && G.fielded(match, side) + 1 > G.armyCap(match, side)
+        && G.purse(match, side).hm >= LEVY_RICH + ((G.ARMY_RAISE && G.ARMY_RAISE.hm) || 0) && G.canRaiseArmy(match, side).ok) {
+        const r = G.raiseArmy(match, side);
+        if (r && r.ok) { brain.levies = (brain.levies || 0) + 1; brain.last = `levy: army ${G.armyCap(match, side)}`; return true; }
       }
       // (fortifying, its artillery first; rushing, none - men, tanks, mechs and drones)
       const mix = fortify ? MIX.filter((k) => G.ARTILLERY[k]).concat(MIX.filter((k) => !G.ARTILLERY[k]))
