@@ -513,6 +513,7 @@
   const AUTO_EVERY = 3;        // s between looks for where the units on their own should head
   const LEG = Li(320);             // cells a unit on its own goes at a time when it sees nothing to go for
   const IMPASSABLE = { 'too steep': 1, drop: 1, 'deep water': 1 };   // (PS's tank stop reasons no leg gets past)
+  const HELD_RELOOK = 25;   // s: a held tank's look at the ground ahead again (PS's ask, 12-16)
   const SPREAD = Li(14);           // cells between the men of a group sent to one spot
 
   const standing = (b) => b && b.body && !b.coresOpen && !b.dismantled && (b.health ?? 1) > 0.25;
@@ -1341,8 +1342,15 @@
         }
         // (a tank stopped by ground no tank takes - too steep, a drop, deep water - holds there and
         // fights from where it stands; it has no way round)
+        // (and LOOKS AGAIN every 25 s: the ground ahead changes - a heap settles, other hulls plow it.
+        // PS's s7 trace, 12-16: 27 of 29 tanks held for good, one of them with the way open again by
+        // pw-tank's own ahead(). Open now: the hold is let go and the advance picks it up.)
+        if (u.kind === 'tank' && g.stuck && PW.tanks && PW.tanks.ahead && match.clock - (g.stuckLook || 0) >= HELD_RELOOK) {
+          g.stuckLook = match.clock;
+          if (!PW.tanks.ahead(world, u, dir)) { g.stuck = null; u.stopAt = null; g.heading = undefined; }
+        }
         if (u.kind === 'tank' && u.stopAt && IMPASSABLE[u.stopAt[2]] && (u.stopAt[0] - u.x) * dir >= -Li(40)) {
-          if (!g.stuck) { g.stuck = u.stopAt[2]; carry(world, u, { type: 'hold' }); }
+          if (!g.stuck) { g.stuck = u.stopAt[2]; g.stuckLook = match.clock; carry(world, u, { type: 'hold' }); }
           continue;
         }
         const stalled = g.lastX !== undefined && Math.abs(u.x - g.lastX) < Li(8) && !u.route;
