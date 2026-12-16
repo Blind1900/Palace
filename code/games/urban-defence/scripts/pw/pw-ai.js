@@ -192,8 +192,18 @@
         }
         const K = G.UNIT_KINDS[kind];
         if (G.purse(match, side).hm < K.hm + keepFor(K.hm)) continue;
-        if (!G.canDeploy(match, side, kind).ok) continue;
-        const r = G.deploy(match, side, kind);
+        const can = G.canDeploy(match, side, kind);
+        if (!can.ok) continue;
+        // (a base whose last hulls all stand held where the ground stopped them is passed over for
+        // that kind - not HM poured into the jam - till one of them goes on, or dies: s3's left sent
+        // tank after tank from #57 and #85, and they stood in its town by the dozen, 697ca50)
+        let from = null;
+        if (kind === 'tank') {
+          const open = (can.from || []).filter((b) => !jammed(b, kind));
+          if (!open.length) { brain.jammedSkips = (brain.jammedSkips || 0) + 1; continue; }
+          if (open.length < (can.from || []).length) from = open.sort((p, q) => ((q.body.left + q.body.right) - (p.body.left + p.body.right)) * dir())[0];
+        }
+        const r = from ? G.deploy(match, side, kind, from) : G.deploy(match, side, kind);
         if (!r.ok) continue;
         brain.mixN = (brain.mixN + k + 1) % mix.length;
         brain.deployed += 1;
@@ -205,6 +215,13 @@
         return true;
       }
       return false;
+    }
+    // (its last JAM_LAST units of a kind from base b, alive, all held by the ground - PW.game's advance,
+    // g.stuck - the base is jammed for that kind)
+    const JAM_LAST = 3;
+    function jammed(b, kind) {
+      const mine = G.unitsOf(match, side).filter((u) => !u.dead && u.kind === kind && u.game && u.game.base === b.id).sort((p, q) => (q.game.born || 0) - (p.game.born || 0)).slice(0, JAM_LAST);
+      return mine.length >= JAM_LAST && mine.every((u) => u.game.stuck);
     }
     // (a launcher a little behind its front, in reach of what the enemy holds; an interceptor further
     // back, over its own ground - and where its town has built that ground up, out just ahead of the
