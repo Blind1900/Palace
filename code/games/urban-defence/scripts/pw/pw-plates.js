@@ -765,7 +765,10 @@
   // ramps are untouched; this is the LATE seats' housekeeping, run over the neighbourhood
   // after each one.)
   function regrade(world, record) {
-    if (!record || !record.plates || !record.plates.length || record.takenUp || record.dismantled) return 0;
+    // (nor a RUINED plate's: its deck blown away, banks and ladders were laid each round against the
+    // edges of a deck no longer there - s11's #57 at minute 20, deck 0%, 'regraded' every sweep and its
+    // ladderways hanging in open air over the rubble. clearRuin takes it up once nothing stands on it.)
+    if (!record || !record.plates || !record.plates.length || record.takenUp || record.dismantled || record.ruined) return 0;
     const GRADE = BANK_GRADE, LEDGE = Li(21), Q = { quiet: true };
     const works = (x, y) => { const o = PW.getOwner(world, x, y); return o > 0 && o < 60000 && o !== record.id; };
     let banked = 0;
@@ -856,7 +859,7 @@
   // at deck level once NO ONE stands inside (bridging over a penned man would entomb him).
   // Reserved air yields to the bridge; the riser's solid cells never do; water pits are let be.)
   function bridgeSlots(world, record) {
-    if (!record || !record.plates || record.takenUp || record.dismantled) return 0;
+    if (!record || !record.plates || record.takenUp || record.dismantled || record.ruined) return 0;
     const Q = { quiet: true };
     let did = 0;
     for (const p of record.plates) {
