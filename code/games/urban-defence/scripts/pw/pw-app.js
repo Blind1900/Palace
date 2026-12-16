@@ -18,10 +18,12 @@
   const rootsOn = params.get('roots') === '1';   // (PS's roots, while they grow in)
   // Engine switches from the URL, for the labs and the suite runner: flags=PIPE_CAVITY turns
   // PW.PIPE_CAVITY on (flags=REBUILD_RUINS:0 turns one off) before anything is generated.
+  // (a setting that is a number keeps it: flags=FLOW_HARVEST:1.5 - the user's richer-economy knob,
+  // 12-15; 0 and 1 stay off and on as ever)
   for (const f of (params.get('flags') || '').split(',')) {
     if (!f) continue;
     const [name, v] = f.split(':');
-    PW[name] = v === undefined ? true : v !== '0';
+    PW[name] = v === undefined ? true : v === '0' ? false : v === '1' ? true : Number.isFinite(Number(v)) ? Number(v) : true;
   }
 
   // The world and the systems that work it, made by the generation stages below.
