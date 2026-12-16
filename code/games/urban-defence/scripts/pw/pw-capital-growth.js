@@ -1002,6 +1002,25 @@
       let laid = 0;
       for (const br of bridgeWorks()) {
         if (!br.built || br.broken) continue;
+        // (and a deck end LEVEL with a bank that came later but stands SHORT of it - a plate's deck
+        // laid beside the bridge after it was finished, s3's at 3836, the deck's end at 3832 over a
+        // gap to the beach, 34 men on the ladder there, 12-16 - is carried on to the bank's face at
+        // its own level: an abutment, the step onto the bank a step)
+        for (const [xe, out] of [[br.x0, -1], [br.x1, 1]]) {
+          // (the deck where it lies NOW: a sagged span's end has come down with it - br.off)
+          const row = deckRowAt(br, xe) + (br.off ? br.off[xe - br.x0] || 0 : 0);
+          // (the bank: the first column with something solid near the deck's level - a plate's deck counts,
+          // and groundTop does not read a building's cells)
+          const solidNear = (x) => { for (let y = row - Li(6); y <= row + Li(2); y += 1) { const id = PW.get(world, x, y) & 63; if (id !== M.AIR && id !== M.WATER && PW.mat.phase[id] >= PW.PHASE.POWDER && !PW.mat.passable[id]) return true; } return false; };
+          let bank = -1;
+          for (let k = 1; k <= Li(14); k += 1) if (solidNear(xe + out * k)) { bank = k; break; }
+          if (bank <= 1) continue;
+          for (let k = 1; k < bank; k += 1) {
+            const x = xe + out * k;
+            for (let y = row; y <= row + Li(2); y += 1) if ((PW.get(world, x, y) & 63) === M.AIR && !inAnyBody(x, y)) { PW.set(world, x, y, M.FOUNDATION, { quiet: true }); laid += 1; }
+            PW.refreshGroundTop(world, x);
+          }
+        }
         laid += faceSweep(br.x0 - Li(80), br.x0 + Li(10)) + faceSweep(br.x1 - Li(10), br.x1 + Li(80));
       }
       return laid;
@@ -1442,6 +1461,18 @@
           // down from the deck to the bank where it stands over it (the water's clearance held it up))
           for (const [xe, out] of [[br.x0, -1], [br.x1, 1]]) {
             const top = bankTop(xe, out), row = deckRowAt(br, xe), dy = row - top;
+            // (a deck level with its bank but SHORT of it - open columns down to the water between its
+            // end and the bank's face: s3's east end at 3832 stopped 4 columns off a plate's deck at 861,
+            // the men at the end over a gap to the beach, 12-16 - is carried on to the face, an abutment
+            // at its own level; a step up or down onto the bank stays a step)
+            if (Math.abs(dy) <= Li(6)) {
+              for (let k = 1; k <= Li(14); k += 1) {
+                const x = xe + out * k;
+                if (world.groundTop[x] <= row + Li(2)) break;   // the bank
+                for (let y = row; y <= row + Li(2); y += 1) if ((PW.get(world, x, y) & 63) === M.AIR && !inAnyBody(x, y)) PW.set(world, x, y, M.FOUNDATION, { quiet: true });
+                PW.refreshGroundTop(world, x);
+              }
+            }
             if (dy > Li(6)) {
               // (the ladder stands AT THE BANK'S FACE, the deck carried on to it as an abutment: at the
               // deck's own end a gap of open columns lay between it and the bank - s3's west end at 4173,
@@ -1460,8 +1491,12 @@
               }
               br.ladder = (br.ladder || 0) + dy;
             } else if (dy < -Li(6)) {
-              const lx = xe + out;
-              for (let y = row - Li(6); y < world.groundTop[lx]; y += 1) if ((PW.get(world, lx, y) & 63) === M.AIR && !inAnyBody(lx, y)) PW.setFlag(world, lx, y, FLAG.LADDER);
+              // (two columns, the deck's next and the one beyond: a man on a ladder spans his column and
+              // the one west of it, and at an EAST end the column west of the first is the deck's own end
+              // and its pier - s3's east end at 3832, 50 rows over the bank, held no one, 12-16)
+              for (const lx of [xe + out, xe + 2 * out]) {
+                for (let y = row - Li(6); y < world.groundTop[lx]; y += 1) if ((PW.get(world, lx, y) & 63) === M.AIR && !inAnyBody(lx, y)) PW.setFlag(world, lx, y, FLAG.LADDER);
+              }
               br.ladder = (br.ladder || 0) - dy;
             }
           }
