@@ -827,7 +827,11 @@
       }
       if (laidAny) {
         banked += 1;
-        (record.rampWhy = record.rampWhy || []).push(`${dir < 0 ? 'L' : 'R'}@${edge}:regraded g${GRADE}`);
+        // (once in the ledger per edge, then counted: a re-bank every sweep pushed a note every sweep - s7's
+        // #74 had 19 by minute 20, a ledger growing all match long)
+        const note = `${dir < 0 ? 'L' : 'R'}@${edge}:regraded g${GRADE}`, why = (record.rampWhy = record.rampWhy || []);
+        if (!why.includes(note)) why.push(note);
+        record.regrades = (record.regrades || 0) + 1;
         liftMen(world, Math.min(edge - dir * (P.EDGE_T + Li(4)), edge + dir * Li(120)), Math.max(edge - dir * (P.EDGE_T + Li(4)), edge + dir * Li(120)));
       }
       // (THE GROWTH ENGINE, stage 2: a plate is never re-laid now, so its edge is never left a cliff.
