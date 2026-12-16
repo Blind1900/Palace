@@ -1904,19 +1904,28 @@
           PW.setFlag(world, lx, y, PW.FLAG.LADDER, true);
         }
       }
-      // (a LANDING at its head: the bench cut level with the ladder's top for a man's width and his
-      // head room - s7's west cut at 7816 rose ten rows in four columns off the rim, and the man who
-      // came down the flank found no room to stand over the ladder, stopped there all match)
-      for (let k = 1; k <= Li(8); k += 1) {
-        const x = Math.max(8, Math.min(world.width - 9, last + dirIn * k));
-        for (let y = Math.max(8, benchTop - Li(30)); y < benchTop; y += 1) {
-          const id = PW.get(world, x, y) & PW.ID_MASK;
-          const o = PW.getOwner(world, x, y);
-          if ((o > 0 && o < 50000) || id === M.PIPE || id === M.AIR || PW.mat.phase[id] <= PW.PHASE.GAS) continue;
-          PW.set(world, x, y, M.AIR, { quiet: true });
+      // (its APPROACH, the side roads': the bench over the ladder's head graded back to a gentle
+      // slope - a short level stretch at the head, then half a row a column up the flank - cut only,
+      // never filled. s7's west cut at 7816 rose ten rows in four columns off the rim: the man who came
+      // down the flank at a run left the lip in the air, flew past the ladder and fell to the road; a
+      // notch cut level there only made the lip a drop. On a gentle grade he reaches the head on his
+      // feet and takes the ladder.)
+      if (wide) {
+        const RUNIN = Li(6), SPAN = Li(40);
+        for (let k = 1; k <= SPAN; k += 1) {
+          const x = Math.max(8, Math.min(world.width - 9, last + dirIn * k));
+          const line = benchTop - Math.max(0, Math.round((k - RUNIN) * 0.5));
+          if (world.groundTop[x] >= line) continue;   // the flank is already under the grade here
+          for (let y = Math.max(8, line - Li(60)); y < line; y += 1) {
+            const id = PW.get(world, x, y) & PW.ID_MASK;
+            const o = PW.getOwner(world, x, y);
+            if ((o > 0 && o < 50000) || id === M.PIPE || id === M.AIR || PW.mat.phase[id] <= PW.PHASE.GAS) continue;
+            PW.set(world, x, y, M.AIR, { quiet: true });
+            PW.setLayer(world, 'deco', x, y, 0);
+          }
         }
+        for (let k = -1; k <= SPAN; k += 1) PW.refreshGroundTop(world, Math.max(8, Math.min(world.width - 9, last + dirIn * k)));
       }
-      for (let k = -1; k <= Li(8); k += 1) PW.refreshGroundTop(world, Math.max(8, Math.min(world.width - 9, last + dirIn * k)));
       ladders.push({ x: last, top: benchTop, foot: floorL });
     }
     return ladders;
