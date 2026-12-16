@@ -1064,7 +1064,16 @@
     }
     if (PW.units && PW.units.order) {
       const q = o.type === 'hack' ? { type: 'move', x: o.x, y: o.y - 1, quiet: true } : o.type === 'gather' ? { ...o, type: 'move' } : { ...o };
-      if (Number.isFinite(q.x) && !Number.isFinite(q.y)) q.y = world.groundTop[Math.max(0, Math.min(world.width - 1, Math.round(q.x)))];
+      if (Number.isFinite(q.x) && !Number.isFinite(q.y)) {
+        const cx = Math.max(0, Math.min(world.width - 1, Math.round(q.x)));
+        q.y = world.groundTop[cx];
+        // (over water a BRIDGE's deck is where a man stands: groundTop reads the lake's surface under
+        // it, and a move to s3's 3717 went to the water under the deck at 810 - its men stood at the
+        // shore by the pier, noWay, PS's trace 12-16)
+        if ((PW.get(world, cx, q.y) & 63) === PW.M.WATER && PW.FLAG.BRIDGE) {
+          for (let y = Math.max(4, q.y - Li(240)); y < q.y; y += 1) if (PW.getFlags(world, cx, y) & PW.FLAG.BRIDGE && (PW.get(world, cx, y) & 63) !== PW.M.AIR) { q.y = y; break; }
+        }
+      }
       PW.units.order(world, u, q);
       return;
     }
