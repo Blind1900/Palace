@@ -1323,11 +1323,19 @@
       }
       const chosen = new Set();
       const front = frontOf(match, foe);
+      // (an enemy UNIT is a target for this unit only on its own level or in its own sight: the side's
+      // sight is by surface column, and a column deep in a road tunnel took the enemy standing on the
+      // mountain 185 rows over it for its nearest target and stood under it for good - s7 at ps-slump,
+      // the left's 8 tanks and 2 mechs in the right's mountain road at 12305-12319 from minute 14 to 30,
+      // their target a right mech up on the surface at 12312,716 through the rock, PS's front trace 12-16)
+      const UNIT_BAND = Li(60);
+      const canTarget = (u, t) => !t.unit || Math.abs(t.y - u.y) <= UNIT_BAND || !PW.units || !PW.units.sees || PW.units.sees(world, u, t.unit, false);
       for (const u of units) {
         let best = null;
         for (const t of targets) {
           const ahead = (t.x - u.x) * dir;
           if (ahead < -Li(200)) continue;
+          if (!canTarget(u, t)) continue;
           const d = Math.abs(t.x - u.x) + (t.building ? Li(400) : 0);
           if (!best || d < best.d) best = { d, t };
         }
