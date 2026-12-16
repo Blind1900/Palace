@@ -1354,12 +1354,18 @@
         if (t.proneT > 0 || getUp(world, t, w.crouch || t.sneak ? 'crouch' : 'stand')) t.walk = 0; else t.walk = w.dir || t.facing;
         return;
       }
-      if (t.prone) { const dx = w.x + 0.5 - t.x; if (Math.abs(dx) < 0.8 || Math.sign(dx) !== w.dir) { r.at += 1; if (!r.legs[r.at]) t.walk = 0; return; } t.walk = w.dir; return; }
+      // (its end reached: near its column - and in it, if its end is a step up or down from where he is,
+      // the step taken only as he crosses into it - or past it. Done 0.8 short of a step up's column, a man
+      // shut in a pocket of a fallen building's rubble was given his next leg on along the heap's top
+      // from the pocket's floor six rows under it, and walked into its wall for good: 26 men at 5412,908,
+      // s3 round 3 at 851a276, 12-15)
+      const reached = (dx) => (Math.abs(dx) < 0.8 && (Math.floor(t.x) === w.x || Math.abs(t.y - w.y) <= 1)) || Math.sign(dx) !== w.dir;
+      if (t.prone) { const dx = w.x + 0.5 - t.x; if (reached(dx)) { r.at += 1; if (!r.legs[r.at]) t.walk = 0; return; } t.walk = w.dir; return; }
       // (going quietly - see PW.units' order - it keeps crouched)
       if (w.crouch || (t.sneak && !(t.deep > KNEE_DEEP))) t.crouch = true;
       else if (t.crouch && clear(world, t.x, t.y, HEIGHT)) t.crouch = false;
       const dx = w.x + 0.5 - t.x;
-      if (Math.abs(dx) < 0.8 || Math.sign(dx) !== w.dir) { r.at += 1; if (!r.legs[r.at]) t.walk = 0; return; }
+      if (reached(dx)) { r.at += 1; if (!r.legs[r.at]) t.walk = 0; return; }
       // (its last leg: braking in time to stop at its end, not past it - at the nimbler pace it ran on
       // its stop's length past where it was told, off a lip it was to stand at the edge of)
       if (!r.legs[r.at + 1] && t.vx * w.dir > 0 && Math.abs(dx) <= (t.vx * t.vx) / (2 * BRAKE) + 0.3) { t.walk = 0; return; }
