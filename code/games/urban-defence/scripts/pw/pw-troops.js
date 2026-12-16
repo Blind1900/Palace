@@ -1411,6 +1411,21 @@
     if (r.climbed) { r.climbed = false; r.at += 1; return; }
     const on = up ? ladderAt(world, cx, t.y) : ladderAt(world, cx, t.y + 1);
     if (on && t.onGround) { t.walk = 0; t.vx = 0; t.climbing = true; t.wantUp = up ? 1 : -1; t.crouch = false; return; }
+    // (in the air over its head - come off a ledge above it at his pace: he drops on to its top rung, his
+    // way on held, not carried on past it into the cut it goes down - the side roads' east cuts, the
+    // ladder's head 7 to 10 rows under the slope's lip and a shelf a few cells wide: the first man out ran
+    // off the lip at 26 cells/s, over the ladder, and fell the cut's depth - WGM's pw-mil-exits s7/s3/s11, 12-15)
+    if (!up && !t.onGround && !t.swim && Math.abs(t.x - (w.x + 0.5)) <= HALF + 1) {
+      const lx = Math.floor(w.x + 0.5);
+      let below = false;
+      for (let k = 1; k <= SAFE_DROP && !below; k += 1) { if (blocks(world, lx, t.y + k)) break; below = ladderAt(world, lx, t.y + k); }
+      if (below) {
+        const nx = t.x + Math.max(-0.5, Math.min(0.5, w.x + 0.5 - t.x));
+        t.walk = 0; t.vx = 0;
+        if (clear(world, nx, t.y, heightOf(t))) t.x = nx;
+        return;
+      }
+    }
     t.walk = Math.sign(w.x + 0.5 - t.x) || 1;
   }
   // ---- The drill: hand-drilled dirt tunnels (N5) -----------------------------------------------------------
