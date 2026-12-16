@@ -714,6 +714,31 @@
     lines.push(`ground ahead, column by column from its lead wheel: ${seen.join(' ')}`);
     return lines;
   }
+  // (for the game's way-out of a base's hulls - WGM's ask, 12-16: can a tank drive len cells on dir from
+  // (x, y)? - by ahead()'s own rules, the faces it climbs, the drops it noses off, the humps and trenches
+  // it bridges, the room over it - for a tank of its side and style set down there, in no world's list:
+  // its look ahead taken stretch by stretch, the tank set down again at each stretch's end. ok, how far
+  // it got, and where and why it stopped if it did. Read only: nothing in the world is touched)
+  function drivable(world, x, y, dir, len, spec = {}) {
+    const art = artOf(spec.style || 'modern'), d = Math.sign(dir) || 1;
+    const t = { kind: 'tank', art, style: art.style, side: spec.side || null, x, y: y ?? world.groundTop[Math.round(x)], facing: d, angle: 0, spin: 0,
+      v: 0, vy: 0, drive: 0, falling: false, tipping: false, blocked: '', dead: false,
+      springs: new Float32Array(art.wheels.length), contact: new Uint8Array(art.wheels.length) };
+    settle(world, t, 0);
+    const x0 = t.x, step = Math.max(sci(8), LOOK - sci(16));
+    for (let n = 0; n < 400; n += 1) {
+      const why = ahead(world, t, d);
+      if (why) return { ok: false, reached: Math.abs(t.x - x0), stop: { x: t.stopAt ? t.stopAt[0] : Math.round(t.x), y: t.stopAt ? t.stopAt[1] : Math.round(t.y), why } };
+      if (Math.abs(t.x - x0) >= len) return { ok: true, reached: Math.abs(t.x - x0) };
+      const nx = t.x + d * step;
+      if (nx < 2 || nx > world.width - 3) return { ok: true, reached: Math.abs(t.x - x0) };
+      const ny = surface(world, Math.round(nx), t.y, t, true);
+      if (ny < 0) return { ok: false, reached: Math.abs(t.x - x0), stop: { x: Math.round(nx), y: Math.round(t.y), why: 'no ground' } };
+      t.x = nx; t.y = ny; t.angle = 0;
+      settle(world, t, 0);
+    }
+    return { ok: true, reached: Math.abs(t.x - x0) };
+  }
   // Ramming (N72, N77): as it drives, what of an enemy's building or a ruin its hull's leading edge
   // meets - from its tracks to its roof - is crushed, thrown on ahead of it as debris (pw-fragments'
   // crush), and the trees and street furniture there are knocked down (its sweep). Each cell crushed
@@ -2282,7 +2307,7 @@
     return true;
   }
 
-  PW.tanks = { create, step, draw, drive, aimAt, muzzle, settle, ahead, explain, tool, key, click, release, hold, held: () => held, reach, gatesOf, STYLES: Object.keys(STYLES),
+  PW.tanks = { create, step, draw, drive, aimAt, muzzle, settle, ahead, explain, drivable,tool, key, click, release, hold, held: () => held, reach, gatesOf, STYLES: Object.keys(STYLES),
     fire, hurt, blast, target, stats, poseOf, pixel, part: () => PART, PARTS: { GUN, TURRET, HULL, RUNNING }, touches, struck, seatAt, gunnerAt, RIDERS, DEEP, dropSpot, setDown, DROP_SAFE,
     turretFrame: (style, f) => turnFrame(artOf(style), f), TURN_FRAMES,
     VMAX, ACCEL, GUN_UP, GUN_DOWN, MAX_SLOPE, STEP, STEP_BUILT, SLOPE_FLOOR, DROP, MAX_DESCENT, TRENCH, SPRING_UP, SPRING_DOWN, TURN, RELOAD, ARMOUR, KX, KY, PACK,
