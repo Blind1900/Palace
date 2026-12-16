@@ -68,8 +68,18 @@
       const kind = SEED_ORDER[brain.seedN % SEED_ORDER.length];
       const front = G.frontOf(match, side, kind !== 'military');
       // (a few spots out from the front - the first the rules take; a person tries a few too)
+      // (and from a lake's far shore, if a lake lies before its front: every spot on its water, the left
+      // of s7 planted 3 seeds in a match - 981 tried, each 'open water' - and its army stood at the
+      // population its three towns gave it, while the right planted 13, 851a276 and d3d78c9)
+      let from = front;
+      const near = front + dir() * PW.sc(160);
+      if (wetNear(near)) {
+        let x = near;
+        for (let n = 0; n < 160 && wetNear(x) && x > 1 && x < world.width - 2; n += 1) x += dir() * PW.sc(20);
+        if (!wetNear(x)) from = x - dir() * PW.sc(120);
+      }
       for (let k = 0; k < 6; k += 1) {
-        const x = front + dir() * PW.sc(160 + k * 110 + random() * 80);
+        const x = from + dir() * PW.sc(160 + k * 110 + random() * 80);
         brain.tried += 1;
         const r = G.seed(match, side, kind, x);
         if (r.ok) {
@@ -225,6 +235,7 @@
     // shore by a bridge's pier, stood there with no way to the water's middle, and never gathered -
     // in every s3 match, WGM's trace, 12-15)
     const wet = (x) => (PW.get(world, x, world.groundTop[x]) & PW.ID_MASK) === PW.M.WATER;
+    const wetNear = (x) => [-PW.sc(40), 0, PW.sc(40)].some((d) => wet(Math.max(1, Math.min(world.width - 2, Math.round(x + d)))));
     const dry = (x, least) => {
       const W = world.width, at = (v) => Math.max(1, Math.min(W - 2, Math.round(v)));
       if (!wet(at(x))) return x;
