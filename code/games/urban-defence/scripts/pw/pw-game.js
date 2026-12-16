@@ -631,13 +631,21 @@
   };
   // A hull's drive along the floor from (x, floor y) towards dir until it stands on the open ground
   // at goal.x: each column's floor within its climb of the last, its height clear over it.
-  function driveable(world, kind, x, y, dir, goal) {
+  function driveable(world, kind, x, y, dir, goal, passBuilt = false) {
+    // (`passBuilt`: a standing building's cells are no wall - every unit passes them, the 12-05 rule -
+    // for the drive out of a town's own base)
+    const sol = (xx, yy) => {
+      if (!solidAt(world, xx, yy)) return false;
+      if (!passBuilt) return true;
+      const o = PW.getOwner(world, xx, yy);
+      return !(o > 0 && o < 60000);
+    };
     const S = { ...((PW.units && PW.units.SPAWN && PW.units.SPAWN[kind]) || { height: Li(36), step: Li(15) }) };
     if (kind === 'mech' && PW.mechs) { S.height = PW.mechs.HEIGHT; S.step = PW.mechs.STEP_UP; }   // (as PS's spawnPoint reads it)
     // (a tank no steeper than it climbs; a man or a mech up a step a stride)
     const climb = kind === 'tank' ? Math.tan(((PW.tanks && PW.tanks.MAX_SLOPE) || 43) * Math.PI / 180) * Li(4) + Li(2) : S.step;
     let fy = Math.round(y);
-    while (fy < world.height - 2 && !solidAt(world, x, fy)) fy += 1;   // (the floor under the exit)
+    while (fy < world.height - 2 && !sol(x, fy)) fy += 1;   // (the floor under the exit)
     for (let cx = x, n = 0; n < 3000; n += 1) {
       if ((cx - goal.x) * dir >= 0) return Math.abs(fy - (goal.y + 1)) < Li(30);
       const nx = cx + dir * Li(4);
@@ -645,11 +653,11 @@
       for (let k = 0; k <= Math.ceil(climb) + Li(6) && best === null; k += 1) {
         for (const f of [fy - k, fy + k]) {
           if (best !== null || f - fy > climb + Li(6) || fy - f > climb) continue;
-          if (solidAt(world, nx, f) && !solidAt(world, nx, f - 1)) best = f;
+          if (sol(nx, f) && !sol(nx, f - 1)) best = f;
         }
       }
       if (best === null) { driveable.stop = { x: nx, y: fy, why: 'no floor' }; return false; }
-      for (let h = 1; h <= S.height; h += Li(3)) if (solidAt(world, nx, best - h)) { driveable.stop = { x: nx, y: best, why: 'no headroom' }; return false; }
+      for (let h = 1; h <= S.height; h += Li(3)) if (sol(nx, best - h)) { driveable.stop = { x: nx, y: best, why: 'no headroom' }; return false; }
       cx = nx; fy = best;
     }
     return false;
@@ -679,7 +687,21 @@
     let r;
     const at = exitOf(match, b, kind);
     if (!at) r = { ok: false, why: 'no living core to deploy from' };
-    else if (kind === 'jet' || !perchedAt(world, b)) r = { ok: true, from: at };   // (a base on the land: its gate is the way)
+    else if (kind === 'jet' || (kind === 'trooper' && !perchedAt(world, b))) r = { ok: true, from: at };   // (a base on the land: its gate is the way)
+    else if (!perchedAt(world, b)) {
+      // (a land base's HULLS drive out first, a good way toward the front: PS's s7 trace, 12-15 - base #85
+      // at 15540 stood on a terrace whose edge at 15486 had only a men's ladderway, and every tank it
+      // sent out held at the drop for good, 31 of the right's 51 strikers. Its buildings pass, as all units
+      // pass them; a cliff or a sheer drop does not.)
+      // (judged from the land just outside its works on the front side - its hangar and pads are its
+      // own way out - on along the ground three hundred cells)
+      const ex = Math.max(Li(60), Math.min(world.width - Li(60), (dir > 0 ? b.body.right : b.body.left) + dir * Li(10)));
+      const gx = Math.max(Li(60), Math.min(world.width - Li(60), ex + dir * Li(300)));
+      const p = { x: ex, y: world.groundTop[ex] - 1 };
+      driveable.stop = null;
+      if (driveable(world, kind, p.x, p.y + 1, dir, { x: gx, y: world.groundTop[gx] - 1 }, true)) r = { ok: true, from: at };
+      else r = { ok: false, why: 'no way out yet: the road tunnel is still to come', tried: [{ from: { x: p.x, y: p.y }, stop: driveable.stop }] };
+    }
     else {
       const goal = frontGround(world, b, dir);
       const exits = [at];
