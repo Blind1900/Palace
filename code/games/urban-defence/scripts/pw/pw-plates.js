@@ -1095,19 +1095,53 @@
     for (const t of world.troops || []) {
       if (t.dead || t.inside) continue;
       const x = Math.floor(t.x), y = Math.round(t.y) - 1;
-      if (!(PW.getFlags(world, x, y) & PW.FLAG.HOLLOW) || (PW.get(world, x, y) & 63) !== M.AIR) continue;
-      const o = PW.getOwner(world, x, y), r = o > 0 && o < 60000 ? B[o - 1] : null;
-      if (!r || !r.plate || !r.plates || !r.plates.length) continue;
-      const p = r.plates.find((q) => x >= q.x0 && x <= q.x1) || r.plates.reduce((a, q) => (Math.abs((q.x0 + q.x1) / 2 - x) < Math.abs((a.x0 + a.x1) / 2 - x) ? q : a));
-      t.y = p.level - P.DECK_T; t.vy = 0; t.onGround = true; t.fallFrom = t.y; t.buried = false; t.route = null;
+      // (in a live plate's gallery band, whatever owns the cell - the band index - or in a plate's own
+      // sealed air where the index has not caught up)
+      let level = null;
+      if (bandAt(world, x, y) === 'gallery') level = world.plateBandLevel[x];
+      else {
+        if (!(PW.getFlags(world, x, y) & PW.FLAG.HOLLOW) || (PW.get(world, x, y) & 63) !== M.AIR) continue;
+        const o = PW.getOwner(world, x, y), r = o > 0 && o < 60000 ? B[o - 1] : null;
+        if (!r || !r.plate || !r.plates || !r.plates.length) continue;
+        const p = r.plates.find((q) => x >= q.x0 && x <= q.x1) || r.plates.reduce((a, q) => (Math.abs((q.x0 + q.x1) / 2 - x) < Math.abs((a.x0 + a.x1) / 2 - x) ? q : a));
+        level = p.level;
+      }
+      t.y = level - P.DECK_T; t.vy = 0; t.onGround = true; t.fallFrom = t.y; t.buried = false; t.route = null;
       n += 1;
     }
     if (n) world.galleryLifts = (world.galleryLifts || 0) + n;
     return n;
   }
+  // (12-17, PS's ask after the gallery pair: the bands by the PLATE's own geometry, whatever owns a cell -
+  // 13 men at s3's 5732 still stood in the gallery band in pockets not plate-owned: unowned air, and the
+  // core vault building #3 hangs through the deck, whose cells are no wall and no floor to a man - the
+  // way they came in. A column index over every live plate, rebuilt in housekeep: deckTop..level is the
+  // DECK, level+1..level+GALLERY_H the GALLERY. A ruined plate is left out - its deck is blown, its pits
+  // are ladders' work (ruinLadders), not a floor to read into the air.)
+  function rebuildBands(world) {
+    const W = world.width;
+    const top = world.plateBandTop && world.plateBandTop.length === W ? world.plateBandTop.fill(0) : (world.plateBandTop = new Int16Array(W));
+    const lv = world.plateBandLevel && world.plateBandLevel.length === W ? world.plateBandLevel.fill(0) : (world.plateBandLevel = new Int16Array(W));
+    for (const r of world.buildings || []) {
+      if (!r || !r.plate || !r.plates || r.takenUp || r.dismantled || r.ruined) continue;
+      for (const p of r.plates) for (let x = Math.max(0, p.x0); x <= Math.min(W - 1, p.x1); x += 1) { top[x] = deckRow(p); lv[x] = p.level; }
+    }
+  }
+  // 'deck' | 'gallery' | null at (x, y) - by the live plates' geometry (rebuilt each housekeep)
+  function bandAt(world, x, y) {
+    const top = world.plateBandTop;
+    if (!top || x < 0 || x >= top.length) return null;
+    const t = top[x];
+    if (!t || y < t) return null;
+    const l = world.plateBandLevel[x];
+    if (y <= l) return 'deck';
+    if (y <= l + P.GALLERY_H) return 'gallery';
+    return null;
+  }
   function housekeep(world) {
     const recs = (world.buildings || []).filter((r) => r && r.plate && r.plates && r.plates.length && !r.takenUp && !r.dismantled);
     if (!recs.length) return;
+    rebuildBands(world);
     liftGalleryMen(world);
     sweepN = (sweepN + 1) % recs.length;
     skirt(world, recs[sweepN]);
@@ -1257,5 +1291,5 @@
     return { ok: true, why: null };
   }
 
-  PW.plates = { P, plan, planAround, groupsOf, compoundCanvas, build, seat, reseal, takeUp, extend, deckRow, levelUnder, bridgeTo, regrade, housekeep, bridgeSlots, junctionBridge, ruinLadders, liftGalleryMen, liftMen };
+  PW.plates = { P, plan, planAround, groupsOf, compoundCanvas, build, seat, reseal, takeUp, extend, deckRow, levelUnder, bridgeTo, regrade, housekeep, bridgeSlots, junctionBridge, ruinLadders, liftGalleryMen, liftMen, bandAt, rebuildBands };
 })();
