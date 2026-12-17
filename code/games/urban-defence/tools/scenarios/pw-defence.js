@@ -268,5 +268,96 @@ const clearTrees = (x, r = sc(120), always = false) => {
   world.shots = [];
   fresh();
 }
+// 5. No range limit and no minimum (the user's, 12-17): a launcher's salvo laid at a mark a few metres
+// off, at one the high arc reaches, and at ones far past it comes down at each, within its spread; a
+// mech's missile strikes a tank 20 cells off; a Dome by its town takes a shell lobbed at the town from
+// afar, and lets one go that strikes before an interceptor could meet it.
+{
+  fresh();
+  const zone = layout.wilds[0];
+  let x = Math.round(zone.x0 + sci(300));
+  // (level ground from the launcher out past the near marks, the way it fires - the low line's rockets
+  // fly a few rows over it)
+  const dir = x < world.width / 2 ? 1 : -1;
+  if (PW.settlementTools && PW.settlementTools.terracePad) PW.settlementTools.terracePad(world, Math.min(x - dir * sci(60), x + dir * sci(500)), Math.max(x - dir * sci(60), x + dir * sci(500)), world.groundTop[x]);
+  const gy = world.groundTop[x] - 1;
+  clearTrees(x + dir * sci(200), sc(600), true);
+  world.stock = world.stock || {}; const stock0 = world.stock.left; world.stock.left = { hm: 100000, sm: 0 };
+  const off = [], at = [sci(6000), sci(1500), sci(300), sci(40)];
+  for (const d of at) {
+    // (a launcher of its own for each: the nearest mark's blast takes the launcher with it)
+    fresh();
+    const L = D.create(world, { type: 'launcher', x, y: gy, side: 'left', facing: dir });
+    const mx = Math.max(sci(40), Math.min(world.width - sci(40), x + dir * d)), my = world.groundTop[mx] - 1;
+    L.ammo = 4; L.reloadT = 0; L.salvo = 0; L.aim = { x: mx, y: my };
+    const fired = [], fireWas = S.fire;
+    S.fire = function (w, spec) { const s = fireWas.call(this, w, spec); if (spec.from === L) fired.push(s); return s; };
+    D.fire(world, L);
+    steps(40, () => {});
+    S.fire = fireWas;
+    const down = fired.filter((s) => s.done).map((s) => s.x);
+    const mean = down.length ? down.reduce((a, b) => a + b, 0) / down.length : NaN;
+    off.push({ d, n: fired.length, down: down.length, miss: Math.round(Math.abs(mean - mx)) });
+    world.shots = [];
+  }
+  const near = off.every((o) => o.n >= 4 && o.down === o.n && o.miss <= Math.max(sc(60), o.d * 0.06));
+  check(near, `a launcher's salvo comes down on its mark near and far - no minimum, no range limit: ${off.map((o) => `${o.d} cells off: ${o.down}/${o.n} down, ${o.miss} from the mark`).join('; ')}`);
+  world.stock.left = stock0;
+  fresh();
+  // (a mech's missile at a tank 20 cells off)
+  const mx = x + dir * sci(120), my = world.groundTop[mx] - 1;
+  const Mc = PW.mechs && PW.mechs.create(world, { x: mx, y: my, side: 'left', facing: dir });
+  const T = PW.tanks && PW.tanks.create(world, { x: mx + dir * sci(20), side: 'right', facing: -dir });
+  let struck = false;
+  if (Mc && T) {
+    for (let k = 0; k < 30; k += 1) pwApp.stepWorld(1);
+    const hp0 = T.hp; Mc.aim = { x: T.x, y: T.y - sc(6) };
+    const s = PW.mechs.launch(world, Mc);
+    for (let k = 0; k < 120 && s && !s.done; k += 1) pwApp.stepWorld(1);
+    struck = !!s && s.done && (T.hp < hp0 || T.dead);
+  }
+  check(struck, `a mech's missile strikes a tank 20 cells off (${struck ? 'struck' : 'missed'})`);
+  fresh();
+}
+{
+  // (a Dome by a town: a shell lobbed at the town from 1200 cells off, slow and high - taken; a
+  // shell fired flat at it, striking in under half a second - let go. The lob goes up from over its
+  // gun's hill: the course's own shell, clear of what stands by it)
+  fresh();
+  const sideOf = (b) => b.faction || b.side;
+  const town = (world.buildings || []).find((b) => b && b.body && sideOf(b) && b.ground && !b.ruined && b.type === 'population');
+  if (town) {
+    const side = sideOf(town), mid = Math.round((town.body.left + town.body.right) / 2), dir = mid < world.width / 2 ? 1 : -1;
+    const B = placeClear({ type: 'dome', side, facing: dir }, along(mid - sci(200), sci(40), 12));
+    const g = (x) => world.groundTop[Math.max(0, Math.min(world.width - 1, Math.round(x)))];
+    world.stock = world.stock || {}; const st0 = world.stock[side]; world.stock[side] = { hm: 100000, sm: 0 };
+    const i0 = S.stats.intercepted || 0;
+    // (the lob: the high angle that carries an 'he' shell at v from 1200 cells out onto the town's
+    // middle, drag and all - found as pw-defence's laying finds a salvo's)
+    const fx = mid + dir * sci(1200), fy = g(fx) - sc(200), v = sc(700), Gv = PW.GRAVITY || sc(260), HE = S.KINDS.he;
+    const landAt = (a) => { let px = fx, py = fy, vx = -dir * Math.cos(a) * v, vy = -Math.sin(a) * v; for (let t = 0; t < 30; t += 1 / 60) { vy += Gv / 60; const kp = 1 - HE.drag / 60; vx *= kp; vy *= kp; px += vx / 60; py += vy / 60; if (vy > 0 && py >= g(mid)) return px; } return px; };
+    let lo = 46 * Math.PI / 180, hi = 85 * Math.PI / 180;
+    for (let k = 0; k < 30; k += 1) { const m = (lo + hi) / 2; if ((landAt(m) - mid) * -dir > 0) lo = m; else hi = m; }
+    const up = (lo + hi) / 2;
+    const l0 = D.stats.launched;
+    const lob = S.fire(world, { kind: 'he', x: fx, y: fy, dx: -dir * Math.cos(up), dy: -Math.sin(up), side: 'raiders', speed: v });
+    steps(12);
+    const lobWas = `lob ${lob.intercepted ? 'intercepted' : lob.done ? 'down' : 'flying'} at ${Math.round(lob.x)},${Math.round(lob.y)}, ${D.stats.launched - l0} fired`;
+    const took = (S.stats.intercepted || 0) - i0;
+    world.shots = [];
+    // (the flat one from 900 cells off: it strikes in under half a second)
+    const cx = mid + dir * sci(900), cy = g(cx) - sc(16);
+    const flat = S.fire(world, { kind: 'he', x: cx, y: cy, dx: -dir * Math.cos(0.03), dy: Math.sin(0.03), side: 'raiders' });
+    const fAt = D.impactAt(world, flat), fOwn = fAt ? D.ownGround(world, side, fAt.x) : null, l1 = D.stats.launched;
+    steps(2);
+    const flatWas = `flat impact ${fAt ? `${Math.round(fAt.x)} in ${fAt.t.toFixed(2)} s` : 'none'} own ${fOwn}, ${D.stats.launched - l1} fired`;
+    // (let go: it struck, nothing was fired at it - judged as it went, or never looked at in time)
+    const letGo = flat.done && !flat.intercepted && D.stats.launched === l1 ? 1 : 0;
+    world.shots = [];
+    world.stock[side] = st0;
+    check(!!B && took >= 1 && letGo >= 1, `a Dome takes shells too: a shell lobbed at its town from 1200 cells off destroyed in the air (${took}); one fired flat from close by, striking before an interceptor could meet it, let go (${letGo}) [town #${town.id} ${side} at ${mid}; dome ${B ? `${Math.round(B.x)} ammo ${B.ammo} hold ${!!B.hold}` : 'none'}; ${lobWas}; ${flatWas}]`);
+  } else check(false, 'a town for the Dome and the shells');
+  fresh();
+}
 pwApp.setPaused(false);
 return { checks, shots: shots.length };

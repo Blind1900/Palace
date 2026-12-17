@@ -48,6 +48,9 @@
   const ENGAGE_LAST = 1;        // s: ... and no later - its interceptor would meet it too low
   const LOOK_EVERY = 6;         // ticks between a battery's looks at the sky
   const COVER = sc(70);         // cells: a threat coming down this near its side's building or unit is a threat to it
+  // (what a battery takes for a threat: rockets and missiles; a Dome - the user's, 12-17, "like the Iron
+  // Dome: incoming missiles AND SHELLS" - a tank's high-explosive shell too, coming down on its ground)
+  const THREATS = { rocket: true, missile: true }, THREATS_DOME = { rocket: true, missile: true, he: true };
   // (each side's paint - N128: dulled to the war photos' olive and grey)
   const STYLES = {
     modern: { body: [100, 101, 87], dark: [71, 72, 62], light: [127, 128, 111] },
@@ -129,10 +132,17 @@
   // ---- The launcher's salvo -----------------------------------------------------------------------------
   // (the angle - the high one - that brings a rocket from (x0, y0) down at (x1, y1): its straight
   // flight on its motor, then its arc under gravity and the air's drag, flown out and corrected)
+  // (the user's, 12-17: a launcher has NO range limit and NO minimum. The high arc, as ever, where it
+  // reaches - about 480 to 2,300 cells at k2; further, the motor burns on for the distance: laid at
+  // LONG_A, the rocket off its tube as fast as carries it there; nearer, a steep lob on a lighter
+  // charge, down to a mark a few metres off. Returns the angle and the speed off the tube)
+  const HIGH_LO = 46 * Math.PI / 180, HIGH_HI = 84 * Math.PI / 180;
+  const LONG_A = 50 * Math.PI / 180, LONG_V = 8;   // (its angle past the high arc's reach, and its speed at most, rocket speeds)
+  const SHORT_A = 60 * Math.PI / 180, SHORT_V = 0.02;   // (its angle short of the high arc's floor, and its speed at least)
   function laying(world, x0, y0, x1, y1) {
     const K = PW.shots.KINDS.rocket, g = G(), dir = Math.sign(x1 - x0) || 1;
-    const landAt = (a) => {
-      let x = x0, y = y0, vx = Math.cos(a) * dir * K.speed, vy = -Math.sin(a) * K.speed;
+    const landAt = (a, v = K.speed) => {
+      let x = x0, y = y0, vx = Math.cos(a) * dir * v, vy = -Math.sin(a) * v;
       const dt = 1 / 30;
       for (let t = 0; t < K.life; t += dt) {
         if (t >= K.burn) vy += g * dt;
@@ -143,13 +153,34 @@
       }
       return x;
     };
+    const past = (x) => (x - x1) * dir;
     // (the high arc: from steep down, the angle whose rocket comes down at x1)
-    let lo = 46 * Math.PI / 180, hi = 84 * Math.PI / 180;
-    for (let k = 0; k < 24; k += 1) {
-      const mid = (lo + hi) / 2, d = (landAt(mid) - x1) * dir;
-      if (d > 0) lo = mid; else hi = mid;
+    if (past(landAt(HIGH_LO)) >= 0 && past(landAt(HIGH_HI)) <= 0) {
+      let lo = HIGH_LO, hi = HIGH_HI;
+      for (let k = 0; k < 24; k += 1) {
+        const mid = (lo + hi) / 2;
+        if (past(landAt(mid)) > 0) lo = mid; else hi = mid;
+      }
+      return { a: (lo + hi) / 2, v: K.speed };
     }
-    return (lo + hi) / 2;
+    // (past its reach: as fast as lands it there)
+    if (past(landAt(HIGH_LO)) < 0) {
+      let lo = K.speed, hi = K.speed * LONG_V;
+      for (let k = 0; k < 24; k += 1) {
+        const mid = (lo + hi) / 2;
+        if (past(landAt(LONG_A, mid)) > 0) hi = mid; else lo = mid;
+      }
+      return { a: LONG_A, v: (lo + hi) / 2 };
+    }
+    // (short of where its steepest comes down: lobbed at SHORT_A on a lighter charge, as slow as brings it
+    // down on the mark - steep onto it, its spread a few cells. Fired on the low line instead, grazing
+    // in from a few rows up, a degree's spread put its rockets 10 to 100 cells off a mark 150 away - s3)
+    let lo = K.speed * SHORT_V, hi = K.speed;
+    for (let k = 0; k < 24; k += 1) {
+      const mid = (lo + hi) / 2;
+      if (past(landAt(SHORT_A, mid)) > 0) hi = mid; else lo = mid;
+    }
+    return { a: SHORT_A, v: (lo + hi) / 2 };
   }
   // A salvo: as many rockets as it has - and as its side can pay for (N114: each costs PRICE.rocket
   // HM of the side's stock, where one is kept) - its pod turned to the mark's side and raised to the
@@ -161,8 +192,7 @@
     u.facing = Math.sign(u.aim.x - u.x) || u.facing;
     // (the angle from where its tubes' mouths will be, raised to it: worked out twice)
     u.salvo = Math.min(u.ammo, TYPES.launcher.ammo, can);
-    u.laid = laying(world, tubeOf(u, u.facing).x, tubeOf(u, u.facing).y, u.aim.x, u.aim.y);
-    u.laid = laying(world, tubeOf(u, u.facing).x, tubeOf(u, u.facing).y, u.aim.x, u.aim.y);
+    for (let k = 0; k < 2; k += 1) { const L = laying(world, tubeOf(u, u.facing).x, tubeOf(u, u.facing).y, u.aim.x, u.aim.y); u.laid = L.a; u.laidV = L.v; }
     u.salvoT = 0;
     stats.salvos += 1;
     return true;
@@ -174,7 +204,7 @@
     while (u.salvo > 0 && u.salvoT <= 0) {
       if (!pay(world, u.side, 'rocket')) { u.salvo = 0; stats.noHm = (stats.noHm || 0) + 1; break; }
       const t = tubeOf(u), spread = ((PW.hash3(u.seed, u.salvo, 3) & 255) / 255 - 0.5) * 0.03, a = u.laid + spread;
-      PW.shots.fire(world, { kind: 'rocket', x: t.x, y: t.y, dx: Math.cos(a) * u.headF, dy: -Math.sin(a), side: u.side, from: u });
+      PW.shots.fire(world, { kind: 'rocket', x: t.x, y: t.y, dx: Math.cos(a) * u.headF, dy: -Math.sin(a), side: u.side, from: u, speed: u.laidV });
       if (PW.shots.report) PW.shots.report(world, t.x, t.y, -Math.cos(a) * u.headF, Math.sin(a), 2);
       u.salvo -= 1; u.ammo -= 1; u.salvoT += RIPPLE;
       stats.rockets += 1;
@@ -306,8 +336,9 @@
     // (threats it has fired at that are gone: forgotten)
     for (const s of u.engaged.keys()) if (s.done || s.dead) u.engaged.delete(s);
     const threats = [];
+    const takes = T.protect ? THREATS_DOME : THREATS;
     for (const s of world.shots || []) {
-      if (s.done || !s.k.blast || !(s.kind === 'rocket' || s.kind === 'missile') || !s.side || s.side === u.side) continue;
+      if (s.done || !s.k.blast || !takes[s.kind] || !s.side || s.side === u.side) continue;
       if (Math.hypot(s.x - u.x, s.y - u.y) > T.range) continue;
       if ((u.engaged.get(s) || 0) >= T.perThreat) continue;
       // (s till it strikes, closing at about 1000 cells/s)
@@ -316,7 +347,12 @@
         // (only what comes down on its side's ground - and that once it is on its way down to it)
         const at = impactAt(world, s);
         if (at === null || !ownGround(world, u.side, at.x)) { if (!s.letFall) { s.letFall = true; stats.ignored += 1; } continue; }
-        if (at.t > ENGAGE || at.t < ENGAGE_LAST) continue;
+        // (a shell: as soon as its interceptor could meet it before it strikes - its climb and the way to
+        // where it comes down; one that strikes sooner is let go, as a Dome's is. A rocket or a missile on
+        // its way down, ENGAGE_LAST at the latest, as ever)
+        const I = PW.shots.KINDS[T.kind];
+        const last = s.kind === 'he' ? (I.climb || 0) + Math.hypot(at.x - u.x, (world.groundTop[Math.max(0, Math.min(world.width - 1, Math.floor(at.x)))] || u.y) - u.y) / I.speed : ENGAGE_LAST;
+        if (at.t > ENGAGE || at.t < last) { if (s.kind === 'he' && at.t < last && !s.letFall) { s.letFall = true; stats.tooSoon = (stats.tooSoon || 0) + 1; } continue; }
         soon = at.t;
       }
       threats.push({ s, soon });

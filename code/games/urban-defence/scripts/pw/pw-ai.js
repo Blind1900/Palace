@@ -29,7 +29,6 @@
   const RICH_EVERY = 1;         // s between deployments while it is rich, with PW.ARMY_LEVY (see arm)
   const BOMBARD_EVERY = [18, 30]; // s between its launchers' and jets' strikes
   const SALVO_SAFE = PW.sc(240);       // cells round its mark a salvo is held off for its own men there
-  const SALVO_REACH = PW.sc(2400);     // cells a launcher is sent to lay a salvo at most
   const WAVE = 6;               // gathered units that make a wave
   const HACK_EVERY = [70, 110]; // s between hack attempts
   const GUARD_EVERY = [20, 35]; // s between looks at its towers' guard posts
@@ -351,7 +350,7 @@
           if (ownNear(bx)) continue;
           if (PW.vision && !PW.vision.sees(world, side, bx)) continue;
           const d = Math.abs(bx - u.x);
-          if (u.kind !== 'jet' && d > SALVO_REACH) continue;
+          // (no reach for a launcher's salvo - the user's, 12-17: no range limit; pw-defence lays it)
           if (!best || d < best.d) best = { d, x: bx, y: b.ground - (b.ground - b.body.top) / 3 };
         }
         if (!best) continue;

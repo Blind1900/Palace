@@ -111,6 +111,9 @@
       e: k.punch || 0, side: spec.side || null, from: spec.from || null, target: spec.target || null, aimDy: spec.aimDy || 0,
       age: 0, fuel: k.burn || 0, run: 0, wet: false, done: false, n: seq, id: stats.fired, look: spec.look || null, x0: spec.x, y0: spec.y,
       tier: Math.max(1, spec.tier | 0 || 1),
+      // (its top speed on its motor: its kind's, or what it was fired at if more - a launcher's rocket
+      // laid past the high arc's reach, the user's no-range-limit of 12-17)
+      top: Math.max(k.speed || 0, spec.speed || 0),
       // (THREE LAYERS: the building whose back-grid cell stands where it is fired from - the one the
       // shooter stands in front of, or in: its rounds pass it - the plan's pass rule, PS's half)
       pass: passAt(world, spec.x, spec.y),
@@ -263,7 +266,7 @@
     // interceptor whose mark is gone flies on straight)
     if (s.target && s.age > (k.climb || 0.2) && !(k.prox && (s.target.done || s.target.dead))) a = guide(s, a, dt);
     // (its motor holds it up against gravity as it flies: what gravity takes, the motor gives)
-    const v = Math.min(k.speed, sp + k.thrust * dt);
+    const v = Math.min(s.top || k.speed, sp + k.thrust * dt);
     s.vx = Math.cos(a) * v; s.vy = Math.sin(a) * v - G() * dt;
     trail(world, s, dt);
   }
