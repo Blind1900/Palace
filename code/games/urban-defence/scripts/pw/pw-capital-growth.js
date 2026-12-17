@@ -200,6 +200,15 @@
       }
       return [x0, x1];
     }
+    // (a road tunnel's WAY - its span, portal to portal, and a lot's breadth past each portal: no seed
+    // takes root on it. s3's growpast town #128 on plate #129 at 7167-7248 was seeded on road #2's floor
+    // near its portal (7087..7972), its works an 18-row step across the only hull way west to the left's
+    // capital - 18 siege tanks held at 7313 all match, PS's trace 12-17)
+    const ROAD_KEEP = L(120);
+    function onRoadWay(x) {
+      for (const t of world.roadTunnels || []) if (x >= t.a - ROAD_KEEP && x <= t.b + ROAD_KEEP) return t;
+      return null;
+    }
     function barrierIn(xa, xb) {
       const x0 = Math.min(xa, xb), x1 = Math.max(xa, xb);
       let hit = null;
@@ -1803,6 +1812,7 @@
       if (faction !== 'neutral') for (const mm of (world.layout && world.layout.mountains) || []) {
         if (mm.centre && Math.abs(x - mm.x) <= (mm.half || 0)) return { ok: false, note: 'the centre mountains are neutral ground' };
       }
+      if (!opts.start && onRoadWay(x)) return { ok: false, note: 'a road tunnel runs here' };
       const other = claimed(x - Li(60), x + Li(60), null);
       // (a military seed joins only its OWN side's capital: dropped in a neutral town's claim - or the
       // enemy's - it merged into that city all the same, and s7's left pressed its seeds into the
@@ -1855,6 +1865,7 @@
       if (faction !== 'neutral') for (const mm of (world.layout && world.layout.mountains) || []) {
         if (mm.centre && Math.abs(x - mm.x) <= (mm.half || 0)) return { ok: false, note: 'the centre mountains are neutral ground' };
       }
+      if (!opts.start && onRoadWay(x)) return { ok: false, note: 'a road tunnel runs here' };
       const other = claimed(x - Li(60), x + Li(60), null);
       if (other) {
         // N55: the military is the most versatile - dropped inside a capital's claim it
