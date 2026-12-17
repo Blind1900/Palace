@@ -1037,6 +1037,11 @@
           if (filled && PW.plates && PW.plates.liftMen) PW.plates.liftMen(world, Math.min(xe, xe + inward * Li(120)), Math.max(xe, xe + inward * Li(120)));
           laid += filled;
         }
+        // (and anyone the span itself has shut in - a deck raised over a man wading or standing on the
+        // bed, his bay between two piers lower than he is tall: s3's man at 4221,948 under the deck at
+        // 936, 11 rows over the bed, noWay since d444973, PS's trace 12-17 - comes up onto the deck;
+        // a man with his height clear under it, swimming or wading, is left)
+        if (PW.plates && PW.plates.liftMen) PW.plates.liftMen(world, br.x0, br.x1);
         for (const [xe, out] of [[br.x0, -1], [br.x1, 1]]) {
           // (the deck where it lies NOW: a sagged span's end has come down with it - br.off)
           const row = deckRowAt(br, xe) + (br.off ? br.off[xe - br.x0] || 0 : 0);
