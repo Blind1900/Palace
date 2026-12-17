@@ -1101,7 +1101,7 @@
       // (in the deck band too: a man in a seated building's cells through the deck - s3's 13 at 5731,878
       // in #3's block, PS's gx1 - comes up onto the deck as well)
       const band = bandAt(world, x, y);
-      if (band === 'gallery' || band === 'deck') level = world.plateBandLevel[x];
+      if (band === 'gallery' || band === 'deck') level = bandsOf(world).lv[x];
       else {
         if (!(PW.getFlags(world, x, y) & PW.FLAG.HOLLOW) || (PW.get(world, x, y) & 63) !== M.AIR) continue;
         const o = PW.getOwner(world, x, y), r = o > 0 && o < 60000 ? B[o - 1] : null;
@@ -1112,7 +1112,8 @@
       t.y = level - P.DECK_T; t.vy = 0; t.onGround = true; t.fallFrom = t.y; t.buried = false; t.route = null;
       n += 1;
     }
-    if (n) world.galleryLifts = (world.galleryLifts || 0) + n;
+    // (counted off the world, as the bands are: PW.plates.galleryLifts(world) reads it)
+    if (n) { const bd = BANDS.get(world); if (bd) bd.lifts += n; }
     return n;
   }
   // (12-17, PS's ask after the gallery pair: the bands by the PLATE's own geometry, whatever owns a cell -
@@ -1121,10 +1122,15 @@
   // way they came in. A column index over every live plate, rebuilt in housekeep: deckTop..level is the
   // DECK, level+1..level+GALLERY_H the GALLERY. A ruined plate is left out - its deck is blown, its pits
   // are ladders' work (ruinLadders), not a floor to read into the air.)
+  // (kept OFF the world: a key added to it mid-game throws away every hot function's shape - pw-collapse's
+  // 'no key added' check caught world.plateBandTop/Level, 12-17. Module-local by world, as sweepN is.)
+  const BANDS = new WeakMap();
+  const bandsOf = (world) => BANDS.get(world) || null;
   function rebuildBands(world) {
     const W = world.width;
-    const top = world.plateBandTop && world.plateBandTop.length === W ? world.plateBandTop.fill(0) : (world.plateBandTop = new Int16Array(W));
-    const lv = world.plateBandLevel && world.plateBandLevel.length === W ? world.plateBandLevel.fill(0) : (world.plateBandLevel = new Int16Array(W));
+    let bd = BANDS.get(world);
+    if (!bd || bd.top.length !== W) BANDS.set(world, bd = { top: new Int16Array(W), lv: new Int16Array(W), lifts: bd ? bd.lifts : 0 });
+    const top = bd.top.fill(0), lv = bd.lv.fill(0);
     for (const r of world.buildings || []) {
       if (!r || !r.plate || !r.plates || r.takenUp || r.dismantled || r.ruined) continue;
       for (const p of r.plates) for (let x = Math.max(0, p.x0); x <= Math.min(W - 1, p.x1); x += 1) { top[x] = deckRow(p); lv[x] = p.level; }
@@ -1133,16 +1139,16 @@
   // the deck's top row of the live plate spanning column x, or -1 (PS's builtPass: a building's cells at
   // or under it are the building's footing through the plate - ground to a man, not 'no wall, no floor')
   function deckAt(world, x) {
-    const top = world.plateBandTop;
-    return top && x >= 0 && x < top.length && top[x] ? top[x] : -1;
+    const bd = bandsOf(world);
+    return bd && x >= 0 && x < bd.top.length && bd.top[x] ? bd.top[x] : -1;
   }
   // 'deck' | 'gallery' | null at (x, y) - by the live plates' geometry (rebuilt each housekeep)
   function bandAt(world, x, y) {
-    const top = world.plateBandTop;
-    if (!top || x < 0 || x >= top.length) return null;
-    const t = top[x];
+    const bd = bandsOf(world);
+    if (!bd || x < 0 || x >= bd.top.length) return null;
+    const t = bd.top[x];
     if (!t || y < t) return null;
-    const l = world.plateBandLevel[x];
+    const l = bd.lv[x];
     if (y <= l) return 'deck';
     if (y <= l + P.GALLERY_H) return 'gallery';
     return null;
@@ -1300,5 +1306,5 @@
     return { ok: true, why: null };
   }
 
-  PW.plates = { P, plan, planAround, groupsOf, compoundCanvas, build, seat, reseal, takeUp, extend, deckRow, levelUnder, bridgeTo, regrade, housekeep, bridgeSlots, junctionBridge, ruinLadders, liftGalleryMen, liftMen, bandAt, deckAt, rebuildBands };
+  PW.plates = { P, plan, planAround, groupsOf, compoundCanvas, build, seat, reseal, takeUp, extend, deckRow, levelUnder, bridgeTo, regrade, housekeep, bridgeSlots, junctionBridge, ruinLadders, liftGalleryMen, liftMen, bandAt, deckAt, rebuildBands, galleryLifts: (world) => { const bd = BANDS.get(world); return bd ? bd.lifts : 0; } };
 })();
