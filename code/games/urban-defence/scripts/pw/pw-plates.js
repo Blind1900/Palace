@@ -1098,7 +1098,10 @@
       // (in a live plate's gallery band, whatever owns the cell - the band index - or in a plate's own
       // sealed air where the index has not caught up)
       let level = null;
-      if (bandAt(world, x, y) === 'gallery') level = world.plateBandLevel[x];
+      // (in the deck band too: a man in a seated building's cells through the deck - s3's 13 at 5731,878
+      // in #3's block, PS's gx1 - comes up onto the deck as well)
+      const band = bandAt(world, x, y);
+      if (band === 'gallery' || band === 'deck') level = world.plateBandLevel[x];
       else {
         if (!(PW.getFlags(world, x, y) & PW.FLAG.HOLLOW) || (PW.get(world, x, y) & 63) !== M.AIR) continue;
         const o = PW.getOwner(world, x, y), r = o > 0 && o < 60000 ? B[o - 1] : null;
@@ -1126,6 +1129,12 @@
       if (!r || !r.plate || !r.plates || r.takenUp || r.dismantled || r.ruined) continue;
       for (const p of r.plates) for (let x = Math.max(0, p.x0); x <= Math.min(W - 1, p.x1); x += 1) { top[x] = deckRow(p); lv[x] = p.level; }
     }
+  }
+  // the deck's top row of the live plate spanning column x, or -1 (PS's builtPass: a building's cells at
+  // or under it are the building's footing through the plate - ground to a man, not 'no wall, no floor')
+  function deckAt(world, x) {
+    const top = world.plateBandTop;
+    return top && x >= 0 && x < top.length && top[x] ? top[x] : -1;
   }
   // 'deck' | 'gallery' | null at (x, y) - by the live plates' geometry (rebuilt each housekeep)
   function bandAt(world, x, y) {
@@ -1291,5 +1300,5 @@
     return { ok: true, why: null };
   }
 
-  PW.plates = { P, plan, planAround, groupsOf, compoundCanvas, build, seat, reseal, takeUp, extend, deckRow, levelUnder, bridgeTo, regrade, housekeep, bridgeSlots, junctionBridge, ruinLadders, liftGalleryMen, liftMen, bandAt, rebuildBands };
+  PW.plates = { P, plan, planAround, groupsOf, compoundCanvas, build, seat, reseal, takeUp, extend, deckRow, levelUnder, bridgeTo, regrade, housekeep, bridgeSlots, junctionBridge, ruinLadders, liftGalleryMen, liftMen, bandAt, deckAt, rebuildBands };
 })();
