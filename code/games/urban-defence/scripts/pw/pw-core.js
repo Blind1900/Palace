@@ -1201,6 +1201,13 @@
     if (!(o > 0 && o < 50000) || id === M.FOUNDATION || id === M.REINFORCED || id === M.LINING) return false;
     const b = world.buildings && world.buildings[o - 1];
     if (b && b.plate) return false;
+    // (nor a building's cell at or under the deck top of a live town plate - PW.plates.deckAt, WGM's: its
+    // footing through the plate, a vault seat() hangs through the deck. Passed as a built thing, it was a
+    // man-sized hole in the deck over every vault: 13 of s3's left army fell through #3's into the
+    // gallery's rows at 5732 and stood boxed in its cells at minute 20 with the levy - PS's box, 12-17.
+    // Ground to men, tanks and mechs alike; the building's own grid is untouched)
+    const deck = PW.plates && PW.plates.deckAt ? PW.plates.deckAt(world, x) : -1;
+    if (deck >= 0 && y >= deck) return false;
     return !(world.barricades && world.barricades.length && PW.barricadeAt(world, x, y, m));
   };
   PW.debrisTo = (g, x, y) => {

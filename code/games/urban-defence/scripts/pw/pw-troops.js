@@ -145,6 +145,7 @@
     const o = PW.getOwner(world, x, y), b = o > 0 && o < 50000 && world.buildings ? world.buildings[o - 1] : null;
     return !!(b && b.plate);
   };
+  const bandOf = (world, x, y) => (PW.plates && PW.plates.bandAt ? PW.plates.bandAt(world, x, y) : null);
   const blocks = (world, x, y) => {
     if (x < 0 || y < 0 || x >= world.width || y >= world.height) return true;
     if (inside !== null) return blocksIn(inside, x, y);
@@ -161,7 +162,9 @@
     // s3's left army there at minute 20 with the levy - WGM's first-in trace, 12-17. Rounds and the
     // powders are not men: untouched. The bore bits can't say it: the sweep clears them there, the
     // gallery having no casing)
-    if (!(phase[id] >= POWDER && !passable[id] && id !== M.PLATFORM)) return PW.boreAt(world, y * world.width + x) || galleryAir(world, x, y);
+    // (the band by the live plates' geometry too - PW.plates.bandAt, WGM's: gallery air whatever owns it)
+    if (!(phase[id] >= POWDER && !passable[id] && id !== M.PLATFORM)) return PW.boreAt(world, y * world.width + x) || galleryAir(world, x, y) || bandOf(world, x, y) === 'gallery';
+    // (a building's cells at or under a live plate's deck top are its footing, not passed - see PW.builtPass)
     // (a burnt-out hull in the street he walks round, in the street's depth - see WRECK_PASS)
     if (id === M.WRECK && PW.WRECK_PASS !== false) return false;
     if (passing && ownWay(world, x, y, m, spansAt(world, x))) return false;
