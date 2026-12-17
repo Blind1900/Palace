@@ -268,6 +268,7 @@
     // banking, the lots by a portal stood raised on plinths over the road's level (a building's own
     // columns aside: they keep the ground they were laid on)
     if (world.surface0) for (let x = x0; x <= x1; x += 1) if (!builtAt(world, x)) world.surface0[x] = world.groundTop[x];
+    openBores(world, t, x0, x1);
   }
   // The bore goes on `cells` from where it stands, a box at a time; through, the far portal and the
   // barricades go in.
@@ -746,6 +747,30 @@
   // slumped ground - is hauled out a sweep at a time, never a barricade, concrete or steel (a portal's,
   // a barricade's), a line, bedrock or anyone's works, nor the crown's rows, and never while debris still
   // moves there (the work gate).)
+  // (12-17, PS's s3 trace: a road dug THROUGH a supply line - the line laid first - kept the line's cells
+  // as they were, so its lane air kept the bore bit inside the road's open rows, and blocks() reads a
+  // shut bore as wall: two diagonal bores across a road's west mouth, 65 of the left's men at their far
+  // end, noWay. In a road's open way a bore stands uncased, fixed to the wall face - open ground, as
+  // pw-pipes' layCell makes it when the line is the later one. The casing's solid cells and the line's
+  // own flags stay: the line is whole.)
+  function openBores(world, t, x0, x1) {
+    const bits = world.boreBits;
+    if (!bits || !t.floorAt) return 0;
+    const W = world.width;
+    let n = 0;
+    for (let x = Math.max(1, x0); x <= Math.min(W - 2, x1); x += 1) {
+      const f = t.floorAt(Math.max(t.a, Math.min(t.b, x)));
+      for (let y = Math.max(1, f - CLEAR); y < f; y += 1) {
+        const k = y * W + x;
+        if (!((bits[k >> 3] >> (k & 7)) & 1)) continue;
+        if (idAt(world, x, y) !== M.AIR) continue;
+        bits[k >> 3] &= ~(1 << (k & 7));
+        n += 1;
+      }
+    }
+    t.boresOpened = (t.boresOpened || 0) + n;
+    return n;
+  }
   const CLEAR_RATE = 120, CLEAR_SWEEP = 300, CROWN_ROWS = 4;
   const HAUL = new Uint8Array(64);
   for (const id of [M.RUBBLE, M.DEBRIS, M.LOOSE_SOIL, M.LOOSE_STONE, M.ASH, M.WRECK, M.RUIN, M.REINFORCED, M.LINING,
@@ -756,6 +781,9 @@
     for (const bar of t.barricades || []) for (const i of bar.cells || []) bars.add(i);
     const x0 = Math.max(t.a, Math.min(t.b, t.clearAt ?? t.a)), x1 = Math.min(t.b, x0 + CLEAR_SWEEP);
     t.clearAt = x1 >= t.b ? t.a : x1 + 1;
+    // (the bores across the way opened in the same sweep - a sweep at a portal reaching out over its
+    // approach, where s3's two crossed)
+    openBores(world, t, x0 === t.a ? x0 - FLAT_RUN : x0, x1 === t.b ? x1 + FLAT_RUN : x1);
     const cells = [];
     let lo = Infinity, hi = -Infinity;
     for (let x = x0; x <= x1; x += 1) {
