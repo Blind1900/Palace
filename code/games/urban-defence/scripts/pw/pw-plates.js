@@ -1083,9 +1083,32 @@
     if (n) (record.rampWhy = record.rampWhy || []).push(`ruin ${record.ruined ? '' : 'pit '}ladders (${n})`);
     return n;
   }
+  // (12-17, the class fix with PS's blocks() rule - a plate's gallery air is no way to a man: every man
+  // standing in a plate's sealed gallery is set on its deck top over him. Overlaps, head-wall holes and
+  // now the core vaults a seated building hangs through the deck - building cells are no floor to a man,
+  // so above each vault the deck had a man-sized hole: s3's #1 at 780c8b0 with the levy, 112 men in its
+  // gallery by minute 20, all in by building #3's vault, WGM's trace. Way in after way in; the gallery
+  // itself is shut to men now, and anyone found in it comes up.)
+  function liftGalleryMen(world) {
+    const B = world.buildings || [];
+    let n = 0;
+    for (const t of world.troops || []) {
+      if (t.dead || t.inside) continue;
+      const x = Math.floor(t.x), y = Math.round(t.y) - 1;
+      if (!(PW.getFlags(world, x, y) & PW.FLAG.HOLLOW) || (PW.get(world, x, y) & 63) !== M.AIR) continue;
+      const o = PW.getOwner(world, x, y), r = o > 0 && o < 60000 ? B[o - 1] : null;
+      if (!r || !r.plate || !r.plates || !r.plates.length) continue;
+      const p = r.plates.find((q) => x >= q.x0 && x <= q.x1) || r.plates.reduce((a, q) => (Math.abs((q.x0 + q.x1) / 2 - x) < Math.abs((a.x0 + a.x1) / 2 - x) ? q : a));
+      t.y = p.level - P.DECK_T; t.vy = 0; t.onGround = true; t.fallFrom = t.y; t.buried = false; t.route = null;
+      n += 1;
+    }
+    if (n) world.galleryLifts = (world.galleryLifts || 0) + n;
+    return n;
+  }
   function housekeep(world) {
     const recs = (world.buildings || []).filter((r) => r && r.plate && r.plates && r.plates.length && !r.takenUp && !r.dismantled);
     if (!recs.length) return;
+    liftGalleryMen(world);
     sweepN = (sweepN + 1) % recs.length;
     skirt(world, recs[sweepN]);
     regrade(world, recs[sweepN]);
@@ -1234,5 +1257,5 @@
     return { ok: true, why: null };
   }
 
-  PW.plates = { P, plan, planAround, groupsOf, compoundCanvas, build, seat, reseal, takeUp, extend, deckRow, levelUnder, bridgeTo, regrade, housekeep, bridgeSlots, junctionBridge, ruinLadders, liftMen };
+  PW.plates = { P, plan, planAround, groupsOf, compoundCanvas, build, seat, reseal, takeUp, extend, deckRow, levelUnder, bridgeTo, regrade, housekeep, bridgeSlots, junctionBridge, ruinLadders, liftGalleryMen, liftMen };
 })();
