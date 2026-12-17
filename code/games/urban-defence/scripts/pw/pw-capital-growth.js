@@ -1079,6 +1079,18 @@
         // 936, 11 rows over the bed, noWay since d444973, PS's trace 12-17 - comes up onto the deck;
         // a man with his height clear under it, swimming or wading, is left)
         if (PW.plates && PW.plates.liftMen) PW.plates.liftMen(world, br.x0, br.x1);
+        // (and anyone IN THE WATER under the deck: its piers run deck to bed, so each bay between two is a
+        // closed box - s3's man at 4221,948 had his height clear under the deck, 11 rows, and stood on the
+        // bed between the piers at 4217 and 4259 all match, noWay, round 3 on 47a8f42 (WGM's trace 12-17);
+        // set on the deck's top over him)
+        for (const t of world.troops || []) {
+          if (t.dead || t.inside || t.x < br.x0 || t.x > br.x1) continue;
+          const x = Math.round(t.x), top = deckRowAt(br, x) + (br.off ? br.off[x - br.x0] || 0 : 0);
+          if (t.y <= top) continue;
+          const id0 = PW.get(world, x, Math.round(t.y) - 1) & 63, id1 = PW.get(world, x, Math.round(t.y)) & 63;
+          if (id0 !== M.WATER && id1 !== M.WATER) continue;
+          t.y = top - 1; t.vy = 0; t.onGround = true; t.fallFrom = t.y; t.buried = false; t.route = null;
+        }
         for (const [xe, out] of [[br.x0, -1], [br.x1, 1]]) {
           // (the deck where it lies NOW: a sagged span's end has come down with it - br.off)
           const row = deckRowAt(br, xe) + (br.off ? br.off[xe - br.x0] || 0 : 0);
