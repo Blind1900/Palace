@@ -561,6 +561,10 @@
       NEAR: PW.bc(12), GAP: PW.bci(6), LINK_DX: sci(8),
       // (a hit's rows off a room's own that still light it - its floor and its ceiling, a cell or two)
       STOREY_IN: sci(3),
+      // (the user's 12-17, fire weakening what it burns: an engulfed room WEAKEN_AFTER s on burns through
+      // its ceiling's frame - WEAKEN_SHARE of its own cells over the rest of its fire, in a scatter -
+      // and the building's structure judges what still holds: a long fire brings a floor down)
+      WEAKEN_AFTER: 30, WEAKEN_SHARE: 0.2,
     };
     // (a patch of fire where a round struck: columns either side of the hit, PATCH)
     const PATCH = Math.max(1, sci(3));
@@ -689,7 +693,7 @@
     // ablaze at once; gl, gr: its growth owed to the left and right, in columns)
     const fresh = (g, b) => { const n = g.rooms.length; return { canvas: b.canvas, g, ox: b.ox, oy: b.oy, st: new Uint8Array(n), pts: new Float32Array(n), at: new Int32Array(n), t: new Int32Array(n),
       fuel: new Float32Array(n), fx: new Int16Array(n), boost: new Int32Array(n), vented: new Uint8Array(n), across: new Array(n).fill(null),
-      cols: new Array(n).fill(null), gl: new Float32Array(n), gr: new Float32Array(n) }; };
+      cols: new Array(n).fill(null), gl: new Float32Array(n), gr: new Float32Array(n), wk: new Float32Array(n), burnt: new Float32Array(n) }; };
     function carry(f, b, g) {
       const n = fresh(g, b), og = f.g;
       for (let j = 0; j < g.rooms.length; j += 1) {
@@ -906,6 +910,37 @@
       // (and the men are told to get out, those by it not to walk in - see PW.troops' dodgeFall)
       if (PW.troops && PW.troops.warnZone && (tick - f.t[i]) % 30 < EVERY) PW.troops.warnZone(world, `fire ${b.id}:${i}`, behind ? { x0: x0 - 1, x1: x1 + 1, y0, y1, inside: b.id } : { x0: x0 - 1, x1: x1 + 1, y0, y1 }, 60);
     }
+    // A burning room weakening its building: its ceiling's frame burnt through cell by cell - the slab
+    // over it, in the building's own cells - at WEAKEN_SHARE of its span over the fire's life after
+    // WEAKEN_AFTER s; the structure told (at most once a second a building), and it judges the storeys
+    // over it. (f.wk: the cells owed; f.burnt: those gone, the room's)
+    const weakTold = new Map();
+    function weaken(b, f, i) {
+      const r = f.g.rooms[i], c = f.canvas, runs = r.runs, n = runs.length / 3;
+      if (!c || !c.mat || !n) return;
+      // (what is still to go - WEAKEN_SHARE of the room's own cells: its back wall, that carries the
+      // storeys over it, as the structure counts it, and the slab over it - spread over the fuel it has left)
+      const target = R.WEAKEN_SHARE * r.cells;
+      f.wk[i] += Math.max(0, target - f.burnt[i]) / Math.max(2, f.fuel[i]) * DT;
+      let gone = 0;
+      for (; f.wk[i] >= 1 && f.burnt[i] < target; f.wk[i] -= 1) {
+        // (a cell of it by the hash of its count: a scatter through it - the slab over it in one go of four)
+        const h = PW.hash3(b.id, i, f.burnt[i] + 1) >>> 0, q = 3 * (h % n);
+        f.burnt[i] += 1;
+        const lx = runs[q + 1] + ((h >>> 12) % (runs[q + 2] - runs[q + 1] + 1)), ly = (h & 3) === 0 && r.by0 > 0 ? r.by0 - 1 : runs[q];
+        const wx = b.ox + lx, wy = b.oy + ly;
+        if (wx < 1 || wy < 1 || wx >= W - 1 || wy >= H - 1 || PW.getOwner(world, wx, wy) !== b.id) continue;
+        const id = mat[wy * W + wx] & ID_MASK;
+        if (!open[id]) PW.set(world, wx, wy, M.AIR, { quiet: true });
+        else if (!PW.getLayer(world, 'back', wx, wy)) continue;
+        PW.setLayer(world, 'back', wx, wy, 0);
+        PW.setOwner(world, wx, wy, 0);
+        for (const [nx, ny] of [[wx - 1, wy], [wx + 1, wy], [wx, wy - 1], [wx, wy + 1]]) { const back = PW.getLayer(world, 'back', nx, ny); if (back) PW.setLayer(world, 'back', nx, ny, scorched(back, 0.6)); }
+        gone += 1;
+        stats.frameBurnt = (stats.frameBurnt || 0) + 1;
+      }
+      if (gone && world.onDamage && tick - (weakTold.get(b.id) ?? -1e9) >= 60) { weakTold.set(b.id, tick); world.onDamage(b.id); }
+    }
     // (burnt out: its walls and what was in it blackened - its back wall's paint)
     function charRoom(b, f, i) {
       const r = f.g.rooms[i];
@@ -1003,6 +1038,7 @@
               if (!f.across[i]) f.across[i] = acrossOf(b, f, i);
               for (const [oid, j] of f.across[i]) { const o = recordOf(oid), g = o && fireOf(o); if (g && j < g.st.length && g.st[j] === NONE && !o.ruined) lightRoom(o, g, j); }
             }
+            if (age >= ticksOf(R.WEAKEN_AFTER)) weaken(b, f, i);
             if (f.fuel[i] <= 0) { f.st[i] = DYING; f.t[i] = tick; }
           } else if (s === DYING && age >= ticksOf(R.DYING)) { f.st[i] = BURNT; f.t[i] = tick; charRoom(b, f, i); continue; }
           const now = f.st[i];
