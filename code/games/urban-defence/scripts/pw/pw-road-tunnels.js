@@ -121,7 +121,11 @@
     const t = { id: ++seq, a: p.a, b: p.b, ya: p.ya, yb: p.yb, side, style, net: net.id, from, done: false,
       at: from === 'a' ? p.a : p.b, barricades: [], portals: [], by: opts.by || null, span: null,
       // (a side's own tunnel is barricaded; the match's neutral passes are no one's)
-      barricaded: opts.barricades !== false && side !== 'neutral' };
+      barricaded: opts.barricades !== false && side !== 'neutral' && !opts.plain };
+    // (the user's 12-17 order 4i: only the CENTRE mountain carries highway tunnels; a side mountain's
+    // way through is a PLAIN cut at the land's level - the bore and its bed for the hulls, no highway
+    // dressing: no tiled walls, lights and fans, no dressed portal, no barricades, no paving)
+    t.plain = !!opts.plain;
     t.floorAt = p.floorAt;
     t.instant = !!opts.instant;   // (the world's own passes, bored at once as it is made - see dig's tunnel rule)
     // (the walls' art reads its rows from the road under each column - pw-tunnels' typeBack 'road')
@@ -182,7 +186,7 @@
         dig(world, t, rest[i], rest[j], done);
         i = j + 1;
       }
-      if (PW.settlementTools && PW.settlementTools.paveStreet) for (const x of built.keys()) PW.settlementTools.paveStreet(world, x, x, (q) => t.floorAt(q), () => t.style);
+      if (!t.plain && PW.settlementTools && PW.settlementTools.paveStreet) for (const x of built.keys()) PW.settlementTools.paveStreet(world, x, x, (q) => t.floorAt(q), () => t.style);
       return;
     }
     // THE TUNNEL RULE (the user's 12-14): a bore in the match grows by adding to what is there - it never
@@ -194,7 +198,7 @@
     const lined = cover < COVER && !t.instant && !PW.OPEN_CUTS;
     if (cover >= COVER || lined) {
       const r = PW.tunnels.digBox(world, net, x0, top, x1, fLow - 1, { kind: 'drift', exact: true });
-      if (r && r.segment) { r.segment.type = 'road'; r.segment.span = t.span; }
+      if (r && r.segment) { if (!t.plain) r.segment.type = 'road'; r.segment.span = t.span; }
       // (the box is dug to its lowest floor; where the road runs a row or two higher in it, the road
       // bed is laid back under it - the road is paved on ground, never over a gap)
       for (let x = x0; x <= x1; x += 1) {
@@ -257,7 +261,7 @@
         PW.set(world, x, y, M.FOUNDATION, { quiet: true });
       }
     }
-    if (PW.settlementTools && PW.settlementTools.paveStreet) PW.settlementTools.paveStreet(world, x0, x1, (x) => t.floorAt(x), () => t.style);
+    if (!t.plain && PW.settlementTools && PW.settlementTools.paveStreet) PW.settlementTools.paveStreet(world, x0, x1, (x) => t.floorAt(x), () => t.style);
     // (from the SKY, not from over the crown: a bored box under a mountain refreshed from
     // crown-40 landed on the rock still standing there and ERASED the mountain from the sky
     // line - seed 11's labyrinth road read the massif's ground at the bore, 12-13. A cut box
@@ -317,7 +321,9 @@
       // (the face: from the slope down to the crown beam)
       for (let y = Math.max(2, g - 2); y < top; y += 1) {
         const beam = y >= top - 8, band = y === top - 8 || y === top - 7;
-        const c = band ? (((x + y) >> 2) & 1 ? STRIPE : STRIPE_DARK) : beam ? (y === top - 1 ? CONCRETE_DARK : CONCRETE_LIT) : ((y - g) % 10 === 0 ? CONCRETE_DARK : CONCRETE);
+        // (a plain cut's mouth: the same retaining face, in the rock's own dull colours - no striped beam)
+        const rock = [[96, 90, 82], [84, 78, 70], [108, 101, 92]][PW.hash2(x >> 1, y >> 1) % 3];
+        const c = t.plain ? rock : band ? (((x + y) >> 2) & 1 ? STRIPE : STRIPE_DARK) : beam ? (y === top - 1 ? CONCRETE_DARK : CONCRETE_LIT) : ((y - g) % 10 === 0 ? CONCRETE_DARK : CONCRETE);
         PW.set(world, x, y, M.REINFORCED, { quiet: true });
         PW.setLayer(world, 'paint', x, y, rgb(c));
         PW.setLayer(world, 'deco', x, y, 0);
@@ -325,10 +331,10 @@
       }
     }
     // (a lamp either side of the mouth, on the face)
-    for (const ly of [top - 4]) for (const lx of [px - dir * 2]) { PW.setLayer(world, 'deco', lx, ly, rgb([255, 236, 170])); }
-    if (!PW.NO_PORTAL_DETAIL) entrance(world, t, px, dir, top, owner);
+    if (!t.plain) for (const ly of [top - 4]) for (const lx of [px - dir * 2]) { PW.setLayer(world, 'deco', lx, ly, rgb([255, 236, 170])); }
+    if (!PW.NO_PORTAL_DETAIL && !t.plain) entrance(world, t, px, dir, top, owner);
     t.portals.push({ x: px, top, floor: t.floorAt(px), end });
-    if (!PW.NO_PORTAL_DETAIL) joinDoorway(world, t, px, dir, top, owner);
+    if (!PW.NO_PORTAL_DETAIL && !t.plain) joinDoorway(world, t, px, dir, top, owner);
     // (the flats are graded the moment the mouth stands - the keep clock's first tick can
     // come after the world has already asked whether the portal opens onto them)
     apron(world, t, end);

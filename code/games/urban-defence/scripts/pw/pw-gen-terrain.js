@@ -2227,7 +2227,8 @@
       // (N104: anyone drives or walks it, neutral and unbarricaded), keeps every way open; the
       // drift below is the fallback where no road plans.
       if (PW.roadTunnels && PW.roadTunnels.plan && PW.roadTunnels.build) {
-        const opts = { side: 'neutral', style: 'modern', instant: true, flatRun: 16, flatGive: 10, maxLen: 4200 };
+        // (plain: a side range's way through is a land-level cut, no highway dressing - the user's 12-17 4i)
+        const opts = { side: 'neutral', style: 'modern', instant: true, flatRun: 16, flatGive: 10, maxLen: 4200, plain: true };
         const roadRec = (t) => Object.assign(rec, { road: t.id, a: t.a, b: t.b, floor: Math.max(t.floorAt(t.a), t.floorAt(t.b)), net: t.net });
         const have = (world.roadTunnels || []).find((t) => under(t.a, t.b));
         if (have) { passes.push(roadRec(have)); continue; }

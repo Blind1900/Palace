@@ -34,7 +34,10 @@ const neutral0 = eng.cities.filter((c) => !c.faction || c.faction === 'neutral')
 m.neutralHold = true;   // (held while the base's parts run - they grow from part 8 on, on the match's clock)
 // 1. The capital, in the side's third.
 const [a, b] = G.thirdOf(world, 'left');
-let start = null;
+// (the user's 12-17 order 6: the bunker is set down by itself at the match's first step - taken as it
+// stands; placed here only where none stood)
+secs(1);
+let start = eng.cities.find((c) => c.faction === 'left' && c.start) || null;
 for (let k = 0; k < 30 && !start; k += 1) {
   const x = Math.round((a + b) / 2 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * sci(120));
   const r = G.placeStart(m, 'left', x);

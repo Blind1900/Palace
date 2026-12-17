@@ -205,10 +205,23 @@
     // near its portal (7087..7972), its works an 18-row step across the only hull way west to the left's
     // capital - 18 siege tanks held at 7313 all match, PS's trace 12-17)
     const ROAD_KEEP = L(120);
+    // (the WAY, not the mountain over it: past each portal, and inside the span only where the land stands
+    // within the road's clearance of its floor - the open cut and thin cover. A summit over a deep bore is
+    // anyone's: refusing the whole span refused every mountain base on a range with a road through its
+    // foot - pw-mil-exits' perch hunt found 'a road tunnel runs here' at every spot, 12-17)
+    const ROAD_CLEAR = (PW.roadTunnels && PW.roadTunnels.CLEAR) || 96;
     function onRoadWay(x) {
-      for (const t of world.roadTunnels || []) if (x >= t.a - ROAD_KEEP && x <= t.b + ROAD_KEEP) return t;
+      for (const t of world.roadTunnels || []) {
+        if (x < t.a - ROAD_KEEP || x > t.b + ROAD_KEEP) continue;
+        if (x < t.a || x > t.b || !t.floorAt) return t;
+        const xi = Math.max(0, Math.min(world.width - 1, Math.round(x)));
+        if (world.groundTop[xi] >= t.floorAt(xi) - ROAD_CLEAR - L(40)) return t;
+      }
       return null;
     }
+    // (the user's 12-17 order 4i: only the CENTRE massif carries highway tunnels - a city's road through any
+    // other range is a plain land-level cut)
+    const centreRange = (m0, m1) => ((world.layout && world.layout.mountains) || []).some((mm) => mm.centre && m0 <= mm.x + (mm.half || 0) && m1 >= mm.x - (mm.half || 0));
     function barrierIn(xa, xb) {
       const x0 = Math.min(xa, xb), x1 = Math.max(xa, xb);
       let hit = null;
@@ -2320,7 +2333,7 @@
         // till then its spread waits at the mountain's foot)
         if (city.level < TUNNEL_LEVEL) { city.blocked[side] = 'mountain'; return false; }
         const [m0, m1] = mountainRange(b);
-        const r = PW.roadTunnels.forMountain(world, m0, m1, { side: city.faction || 'neutral', style: city.style, by: city.id, from: dir > 0 ? 'a' : 'b' });
+        const r = PW.roadTunnels.forMountain(world, m0, m1, { side: city.faction || 'neutral', style: city.style, by: city.id, plain: !centreRange(m0, m1), from: dir > 0 ? 'a' : 'b' });
         if (!r.ok) { city.blocked[side] = 'mountain'; if (city.roadWhy !== r.note) { city.roadWhy = r.note; note(city, `the mountain: ${r.note}`); } return false; }
         const t = r.tunnel;
         if (!(city.tunnels || []).some((q) => q.road === t.id)) {
@@ -2909,7 +2922,7 @@
       const b = barrierIn(city.x - 400, city.x + 400);
       if (!b || b.kind !== 'mountain') return;
       const [m0, m1] = mountainRange(b);
-      const r = PW.roadTunnels.forMountain(world, m0, m1, { side: city.faction || 'neutral', style: city.style, by: city.id, from: city.x < (m0 + m1) / 2 ? 'a' : 'b' });
+      const r = PW.roadTunnels.forMountain(world, m0, m1, { side: city.faction || 'neutral', style: city.style, by: city.id, plain: !centreRange(m0, m1), from: city.x < (m0 + m1) / 2 ? 'a' : 'b' });
       if (r.ok) {
         (city.tunnels = city.tunnels || []).push({ road: r.tunnel.id, x0: m0, x1: m1 });
         note(city, r.tunnel.by === city.id ? 'the base bores a road through its mountain' : 'the base takes the road through its mountain');
