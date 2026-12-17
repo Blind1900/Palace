@@ -140,6 +140,11 @@
   // passes every BUILT thing left in the middle as he passes them - a fence, a railing, a yard's wall,
   // a frame tower, a turret's mount, a crate; the ground, rubble lying on it, the foundations and town
   // plates (his footing) and another side's barricade still bar him - see PW.builtPass
+  const galleryAir = (world, x, y) => {
+    if (!(PW.getFlags(world, x, y) & PW.FLAG.HOLLOW)) return false;
+    const o = PW.getOwner(world, x, y), b = o > 0 && o < 50000 && world.buildings ? world.buildings[o - 1] : null;
+    return !!(b && b.plate);
+  };
   const blocks = (world, x, y) => {
     if (x < 0 || y < 0 || x >= world.width || y >= world.height) return true;
     if (inside !== null) return blocksIn(inside, x, y);
@@ -149,7 +154,14 @@
     // him into it at a break in its casing, a dead end: 26 of the right army stood at one such mouth, no
     // way on, s7 at minute 20, 12-14. Where a blast breaks the casing the cells by the break are open
     // ground, as they are to the pixels)
-    if (!(phase[id] >= POWDER && !passable[id] && id !== M.PLATFORM)) return PW.boreAt(world, y * world.width + x);
+    // (and a town plate's GALLERY - the sealed run of its lanes and roots under the deck, HOLLOW-flagged
+    // air the plate owns: no way for a man, as a shut bore is none. Men walk the deck; a building's
+    // cells, no wall and no floor to them, open the deck above every vault that hangs through it into
+    // the gallery, and the third such way in after the overlaps and the head-wall holes held 112 of
+    // s3's left army there at minute 20 with the levy - WGM's first-in trace, 12-17. Rounds and the
+    // powders are not men: untouched. The bore bits can't say it: the sweep clears them there, the
+    // gallery having no casing)
+    if (!(phase[id] >= POWDER && !passable[id] && id !== M.PLATFORM)) return PW.boreAt(world, y * world.width + x) || galleryAir(world, x, y);
     // (a burnt-out hull in the street he walks round, in the street's depth - see WRECK_PASS)
     if (id === M.WRECK && PW.WRECK_PASS !== false) return false;
     if (passing && ownWay(world, x, y, m, spansAt(world, x))) return false;
