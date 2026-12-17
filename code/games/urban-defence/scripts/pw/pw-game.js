@@ -1216,8 +1216,23 @@
     const nCols = Math.floor((bx1 - bx0) / G2) + 1;
     const cols = new Array(nCols);
     const kinds = new Array(nCols);   // per spot: 1 a tunnel floor, 2 the open ground
+    // (the open ground's floor is the TOP of what a man stands on - land, made ground, a plate's deck,
+    // a road's bed and aprons - not groundTop, which reads natural ground only: s3's road apron laid
+    // foundation 7 rows over it at 10601-10637, the spot sat inside the foundation, the next column's
+    // real floor 7 rows off, the edge refused, and no route crossed the massif (pw-labyrinth s3 with the
+    // road at the units' size, 12-17). A standing building's cells are no floor: passed through.)
+    const B0 = world.buildings || [];
+    const floorTop = (x, gt) => {
+      for (let y = Math.max(4, gt - Li(120)); y < gt; y += 1) {
+        if (passableAt(x, y)) continue;
+        const o = PW.getOwner(world, x, y), b = o > 0 && o < 50000 ? B0[o - 1] : null;
+        if (b && !b.plate) continue;
+        return y;
+      }
+      return gt;
+    };
     for (let c = 0; c < nCols; c += 1) {
-      const x = bx0 + c * G2, gt = world.groundTop[x];
+      const x = bx0 + c * G2, gt = floorTop(bx0 + c * G2, world.groundTop[bx0 + c * G2]);
       const list = [], kind = [];
       if (gt >= crestTop) { list.push(gt - 1); kind.push(2); }   // standing on the open ground
       let run = 0;

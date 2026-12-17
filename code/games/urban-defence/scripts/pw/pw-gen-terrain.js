@@ -2017,7 +2017,7 @@
       // is a POLYLINE: legs alternating between two heights, every ramp joining at a leg's
       // END (floors continuous by construction), both outer ends at the LOW height with
       // adits out the flank under the crest bar. Winding, blind-stubbed, one true way.
-      const ROAD_CLEAR = 96;   // pw-road-tunnels' CLEAR: the open rows over the road
+      const ROAD_CLEAR = (PW.roadTunnels && PW.roadTunnels.CLEAR) || 96;   // pw-road-tunnels' CLEAR: the open rows over the road
       const crownA = t2.floorAt(t2.a) - ROAD_CLEAR, crownB = t2.floorAt(t2.b) - ROAD_CLEAR;
       const fLow = Math.min(crownA, crownB) - Li(30), fHigh = fLow - Li(170);
       let ax = -1, bx = -1;

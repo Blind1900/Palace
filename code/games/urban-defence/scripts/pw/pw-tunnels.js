@@ -28,7 +28,7 @@
   const LAMP_PITCH = Li(64);
   const ROOF_RAISE = 0.015;  // N109: roofs 1.5% higher than laid out, in whole rows (more head room)
   const ROOF_COVER = Li(6);  // ...but never within this many rows of the surface
-  const ROAD_CLEAR = 96;     // N104: a road tunnel's open rows over its road (pw-road-tunnels' CLEAR)
+  const ROAD_CLEAR = Math.max(1, Math.round(96 / SCALE_K));   // N104: a road tunnel's open rows over its road (pw-road-tunnels' CLEAR, at k - the user's 12-17 4c)
   const OWNER_BASE = 50000;
 
   const rgb = (c) => PW.abgr(c[0] | 0, c[1] | 0, c[2] | 0);
@@ -1157,24 +1157,28 @@
         // the wall, pale tiles to door height under an amber band, strip lights along the wall, jet
         // fans hung under the crown every 220 cells, an emergency niche - its green sign - every 250
         // (its floor slopes portal to portal: rows are read from the road under this column)
-        const f = s.floorAt ? s.floorAt(x) : s.floor, r = f - 1 - y, top = f - ROAD_CLEAR, ft = y - top;
+        // (the art is laid out in k=1 rows: each column's row and distance are read back at k=1, and a one-row
+        // line is a band one k wide - the user's 12-17 4c, the road at the units' size)
+        const f = s.floorAt ? s.floorAt(x) : s.floor, top = f - ROAD_CLEAR;
+        const r = (f - 1 - y) * SCALE_K, ft = (y - top) * SCALE_K, al = along * SCALE_K, xk = x * SCALE_K;
+        const at = (v, n) => v >= n && v < n + SCALE_K;
         if (r < 0) return c;
-        const niche = mod(along, 250);
+        const niche = mod(al, 250);
         if (niche >= 200 && niche < 230 && r >= 6 && r < 44) {
           if (r >= 38) return niche >= 206 && niche < 224 ? [46, 168, 92] : [36, 40, 38];                       // the green sign
-          return niche === 200 || niche === 229 || r === 37 ? [70, 74, 72] : [28, 32, 30];                       // the niche
+          return at(niche, 200) || at(niche, 229) || at(r, 37) ? [70, 74, 72] : [28, 32, 30];                     // the niche
         }
-        if (r <= 5) return r === 5 ? [198, 198, 190] : mod(x, 12) === 0 ? [104, 104, 98] : [132, 132, 126];      // walkway kerb
-        if (r < 34) return mod(x, 10) === 0 || mod(r, 9) === 0 ? [150, 156, 152] : [206, 212, 206];              // tiles
-        if (r === 34 || r === 35) return [204, 152, 40];                                                       // amber band
-        const fan = mod(along, 220);
+        if (r <= 5) return at(r, 5) ? [198, 198, 190] : mod(xk, 12) < SCALE_K ? [104, 104, 98] : [132, 132, 126]; // walkway kerb
+        if (r < 34) return mod(xk, 10) < SCALE_K || mod(r, 9) < SCALE_K ? [150, 156, 152] : [206, 212, 206];     // tiles
+        if (r < 36) return [204, 152, 40];                                                                     // amber band
+        const fan = mod(al, 220);
         if (ft >= 6 && ft <= 18 && fan >= 100 && fan < 140) {                                                    // jet fan
-          if (ft === 6 || ft === 18) return [58, 60, 64];
-          return mod(fan, 5) === 0 ? [40, 42, 46] : fan < 104 || fan > 135 ? [70, 72, 78] : [96, 100, 106];
+          if (at(ft, 6) || at(ft, 18)) return [58, 60, 64];
+          return mod(fan, 5) < SCALE_K ? [40, 42, 46] : fan < 104 || fan > 135 ? [70, 72, 78] : [96, 100, 106];
         }
-        if (ft >= 1 && ft < 6 && (fan === 108 || fan === 131)) return [70, 72, 76];                            // its hangers
-        if (r === 52 && mod(along, 24) < 14) return [242, 246, 236];                                           // strip lights
-        if (r === 51 || r === 53) return mod(along, 24) < 14 ? [180, 186, 176] : c;
+        if (ft >= 1 && ft < 6 && (at(fan, 108) || at(fan, 131))) return [70, 72, 76];                          // its hangers
+        if (at(r, 52) && mod(al, 24) < 14) return [242, 246, 236];                                              // strip lights
+        if (at(r, 51 - SCALE_K + 1) || at(r, 53)) return mod(al, 24) < 14 ? [180, 186, 176] : c;
         return ft < 10 ? dim(0.7 + ft * 0.03) : c;
       }
       default: return c;

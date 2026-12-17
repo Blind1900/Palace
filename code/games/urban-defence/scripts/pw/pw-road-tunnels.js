@@ -19,7 +19,14 @@
   const PW = window.PW;
   const { M, ID_MASK } = PW;
 
-  const CLEAR = 96;            // open rows over the road: a tank 58, a mech 48 and its leap, a man 25
+  // (the user's 12-17 order 4c: the road's CROSS-SECTION and its dressing at the units' own size. Every
+  // number here was today's k=1 and none was ever scaled: at the shipped k=2 the bore stood 96 rows for a
+  // man of 13 and a tank of 29 - five storeys of tiled box at a hill's thin foot, its mouth's stone face
+  // and parapet standing free in the air. The PLANNING distances - flats, search, lengths, cover - are
+  // left as tuned.)
+  const K = (PW.SCALE && PW.SCALE.k) || 1;
+  const Li = (v) => Math.max(1, Math.round(v / K));
+  const CLEAR = Li(96);        // open rows over the road: a tank 58, a mech 48 and its leap, a man 25 (at k=1)
   const GRADE = 0.45;          // the road's steepest grade (the hulls climb 0.58)
   const FLAT_RUN = 40;         // a portal opens where the land outside has run this far...
   const FLAT_GIVE = 3;         // ...within this many rows of level
@@ -32,8 +39,8 @@
   const STEP = 16;             // the bore advances a box at a time
   const BORE_RATE = 24;        // cells a second a growing city's bore advances
   const PIPE_UNDER = 18;       // rows under the road the bundle is laid again (clear of the road's bed)
-  const PORTAL_THICK = 10;     // the headwall's thickness
-  const BARRICADE_W = 70;      // a barricade across the road: jersey blocks and steel hedgehogs (five pieces, 14 apart -
+  const PORTAL_THICK = Li(10); // the headwall's thickness
+  const BARRICADE_W = Li(70);      // a barricade across the road: jersey blocks and steel hedgehogs (five pieces, 14 apart -
                                // its span covers the last of them: at 64 the end block stood outside it, read as rock)
   const KEEP_EVERY = 5;        // s between looks at the barricades
   const QUIET = 20;            // s with no enemy near before a broken barricade is laid again
@@ -128,8 +135,13 @@
     t.plain = !!opts.plain;
     t.floorAt = p.floorAt;
     t.instant = !!opts.instant;   // (the world's own passes, bored at once as it is made - see dig's tunnel rule)
+    // (the BORE is the road's one main covered stretch - its longest run with rock over the crown; a
+    // hillock out on the approach is cut open, never bored as a stub of tunnel of its own: with the road
+    // at the units' size a tree-topped bump in s7's flat covered the crown, took the west portal and stood
+    // as a box of tiled bore with square ends in the open, the user's 'cut-off end', 12-17 4a)
+    t.main = mainSpan(world, p);
     // (the walls' art reads its rows from the road under each column - pw-tunnels' typeBack 'road')
-    t.span = { x0: p.a, x1: p.b, top: Math.min(p.ya, p.yb) - CLEAR, floor: Math.max(p.ya, p.yb), kind: 'road', type: 'road', floorAt: p.floorAt };
+    t.span = { x0: p.a, x1: p.b, top: Math.min(p.ya, p.yb) - CLEAR, floor: Math.max(p.ya, p.yb), kind: 'road', type: t.plain ? 'plain' : 'road', floorAt: p.floorAt };   // (a plain cut: the drift's own look - typeBack's default)
     (world.roadTunnels || (world.roadTunnels = [])).push(t);
     // (the bundle goes through with the road: laid again under its bed, portal to portal, before a
     // cell is dug - a bore cut through it where it climbed the flank)
@@ -195,7 +207,9 @@
     // roof is cast as lining in place - rigid, owned by the bore - under the surface's own top rows, so
     // the hill keeps its line. The world's own passes, bored at once as it is made, keep their open
     // cuts (PW.OPEN_CUTS: every bore as before).
-    const lined = cover < COVER && !t.instant && !PW.OPEN_CUTS;
+    const inMain = !t.main || (x1 >= t.main[0] && x0 <= t.main[1]);
+    if (!inMain) cover = -1;   // (off the main bore: cut open)
+    const lined = inMain && cover < COVER && !t.instant && !PW.OPEN_CUTS;
     if (cover >= COVER || lined) {
       const r = PW.tunnels.digBox(world, net, x0, top, x1, fLow - 1, { kind: 'drift', exact: true });
       if (r && r.segment) { if (!t.plain) r.segment.type = 'road'; r.segment.span = t.span; }
@@ -306,8 +320,24 @@
   // portal's face, retaining the ground above the mouth - with a crown beam over the mouth, a hazard
   // band along it and a lamp either side. At the first column from that end where the rock over the
   // crown runs deep enough to bore; none where the whole way is an open cut.
+  // (the longest run, portal side to portal side, where the rock over the crown runs deep enough to bore -
+  // a gap of a few columns within it is no break; [x0, x1], or null when the whole way is an open cut)
+  function mainSpan(world, p) {
+    const GAP = Li(24);
+    let best = null, run0 = null, lastIn = null;
+    for (let x = p.a; x <= p.b; x += 2) {
+      const covered = p.floorAt(x) - CLEAR - world.groundTop[x] >= COVER;
+      if (covered) {
+        if (run0 === null || x - lastIn > GAP) run0 = x;
+        lastIn = x;
+        if (!best || lastIn - run0 > best[1] - best[0]) best = [run0, lastIn];
+      }
+    }
+    return best;
+  }
   function portal(world, t, end) {
-    const dir = end === 'a' ? 1 : -1, x0 = end === 'a' ? t.a : t.b, x1 = end === 'a' ? t.b : t.a;
+    const dir = end === 'a' ? 1 : -1, x1 = end === 'a' ? t.b : t.a;
+    const x0 = t.main ? (end === 'a' ? t.main[0] : t.main[1]) : (end === 'a' ? t.a : t.b);
     let px = null;
     for (let x = x0; (x - x1) * dir <= 0; x += dir * 2) {
       if (t.floorAt(x) - CLEAR - world.groundTop[x] >= COVER) { px = x; break; }
@@ -320,7 +350,7 @@
       const g = Math.min(world.groundTop[x], top - 2);
       // (the face: from the slope down to the crown beam)
       for (let y = Math.max(2, g - 2); y < top; y += 1) {
-        const beam = y >= top - 8, band = y === top - 8 || y === top - 7;
+        const beam = y >= top - Li(8), band = y === top - Li(8) || y === top - Li(8) + 1;
         // (a plain cut's mouth: the same retaining face, in the rock's own dull colours - no striped beam)
         const rock = [[96, 90, 82], [84, 78, 70], [108, 101, 92]][PW.hash2(x >> 1, y >> 1) % 3];
         const c = t.plain ? rock : band ? (((x + y) >> 2) & 1 ? STRIPE : STRIPE_DARK) : beam ? (y === top - 1 ? CONCRETE_DARK : CONCRETE_LIT) : ((y - g) % 10 === 0 ? CONCRETE_DARK : CONCRETE);
@@ -331,7 +361,7 @@
       }
     }
     // (a lamp either side of the mouth, on the face)
-    if (!t.plain) for (const ly of [top - 4]) for (const lx of [px - dir * 2]) { PW.setLayer(world, 'deco', lx, ly, rgb([255, 236, 170])); }
+    if (!t.plain) for (const ly of [top - Li(4)]) for (const lx of [px - dir * Li(2)]) { PW.setLayer(world, 'deco', lx, ly, rgb([255, 236, 170])); }
     if (!PW.NO_PORTAL_DETAIL && !t.plain) entrance(world, t, px, dir, top, owner);
     t.portals.push({ x: px, top, floor: t.floorAt(px), end });
     if (!PW.NO_PORTAL_DETAIL && !t.plain) joinDoorway(world, t, px, dir, top, owner);
@@ -345,7 +375,7 @@
   // with a cornice and a crenellated parapet over it, stepped wing walls running down to the
   // road's shoulders, a signal gantry hung inside the mouth (red and green lane lights, an amber
   // sign) and lamps on the face. Everything of it is the tunnel's own concrete (REINFORCED).
-  const HOOD = 14;            // how far the arch ring stands out from the face
+  const HOOD = Li(14);        // how far the arch ring stands out from the face
   const STONE = [132, 128, 120], STONE_LIT = [164, 160, 150], STONE_DARK = [92, 88, 82], MORTAR = [70, 68, 64];
   function entrance(world, t, px, dir, top, owner) {
     const out = -dir;   // (the mouth opens towards the flats: away from the hill)
@@ -364,16 +394,16 @@
     // ground the physics would hold up)
     for (let k = 0; k <= HOOD; k += 1) {
       const x = px + out * k, u = k / HOOD;
-      const soffit = top - 1 - Math.round(10 * (1 - Math.sqrt(Math.max(0, 1 - u * u))));
-      const crown = soffit - 9;
-      const lay = k <= 2 ? put : (xx, yy, c) => { if (xx >= 2 && xx <= world.width - 3 && PW.mat.open[idAt(world, xx, yy)]) { PW.setLayer(world, 'back', xx, yy, rgb(c)); PW.setFlag(world, xx, yy, PW.FLAG.FIXTURE); } };
+      const soffit = top - 1 - Math.round(Li(10) * (1 - Math.sqrt(Math.max(0, 1 - u * u))));
+      const crown = soffit - Li(9);
+      const lay = k <= Li(2) ? put : (xx, yy, c) => { if (xx >= 2 && xx <= world.width - 3 && PW.mat.open[idAt(world, xx, yy)]) { PW.setLayer(world, 'back', xx, yy, rgb(c)); PW.setFlag(world, xx, yy, PW.FLAG.FIXTURE); } };
       for (let y = crown; y <= soffit; y += 1) {
-        const v = (x * 5 + Math.floor((y - crown) / 3)) % 7;   // voussoir joints, radial-ish
+        const v = (x * 5 + Math.floor((y - crown) / Li(3))) % 7;   // voussoir joints, radial-ish
         const joint = v === 0 || y === crown;
         lay(x, y, joint ? MORTAR : y === soffit ? STONE_DARK : (k & 3) === 0 ? STONE_LIT : STONE);
       }
       // the keystone over the middle of the ring
-      if (k === Math.round(HOOD / 2)) for (let y = crown - 3; y < crown; y += 1) lay(x, y, STONE_LIT);
+      if (k === Math.round(HOOD / 2)) for (let y = crown - Li(3); y < crown; y += 1) lay(x, y, STONE_LIT);
     }
     // the portal face over the ring and the wing walls beside the road stand BEHIND it (the back
     // layer, where the cells are open): coursed stone up to a cornice and a crenellated parapet,
@@ -385,32 +415,34 @@
       PW.setLayer(world, 'back', x, y, rgb(c));
       PW.setFlag(world, x, y, PW.FLAG.FIXTURE);
     };
-    const faceTop = Math.min(world.groundTop[px] - 2, top - 34);
+    // (the face rises only as far as the hill itself stands over the mouth - it was forced 34 rows over
+    // the crown, and at a low foot its coursed stone, cornice and crenels stood free in the sky: the
+    // user's 'floating watchtower', 12-17 4b. Where the hill does not cover the crown, no face at all.)
+    const hill = world.groundTop[px];
+    const faceTop = hill <= top - Li(12) ? hill + 1 : null;
     const stoneAt = (x, y, y0) => {
-      const course = Math.floor((y - y0) / 5), stagger = (course & 1) * 4;
-      const joint = (y - y0) % 5 === 0 || ((x + stagger) % 9) === 0;
+      const course = Math.floor((y - y0) / Li(5)), stagger = (course & 1) * Li(4);
+      const joint = (y - y0) % Li(5) === 0 || ((x + stagger) % Li(9)) === 0;
       return joint ? MORTAR : ((x * 13 + course * 7) % 5 === 0 ? STONE_DARK : STONE);
     };
-    for (let k = -2; k <= HOOD + 2; k += 1) {
+    if (faceTop !== null) for (let k = -Li(2); k <= HOOD + Li(2); k += 1) {
       const x = px + out * k;
-      for (let y = faceTop; y < top - 10; y += 1) wall(x, y, stoneAt(x, y, faceTop));
-      wall(x, faceTop - 1, STONE_LIT); wall(x, faceTop - 2, STONE_LIT);            // the cornice
-      if (((k + 40) % 8) < 4) for (let y = faceTop - 7; y < faceTop - 2; y += 1) wall(x, y, (k & 1) ? STONE : STONE_LIT);   // the crenels
+      for (let y = faceTop; y < top - Li(10); y += 1) wall(x, y, stoneAt(x, y, faceTop));
     }
     for (let s = 0; s < 5; s += 1) {
-      for (let k = 0; k < 9; k += 1) {
-        const x = px + out * (HOOD + 3 + s * 9 + k), floor = t.floorAt(Math.max(t.a, Math.min(t.b, x)));
-        const stepTop = top - 12 + Math.round((s + 1) * (CLEAR - 4) / 6);
+      for (let k = 0; k < Li(9); k += 1) {
+        const x = px + out * (HOOD + Li(3) + s * Li(9) + k), floor = t.floorAt(Math.max(t.a, Math.min(t.b, x)));
+        const stepTop = top - Li(12) + Math.round((s + 1) * (CLEAR - Li(4)) / 6);
         for (let y = stepTop; y < floor; y += 1) wall(x, y, y === stepTop ? STONE_LIT : stoneAt(x, y, stepTop));
       }
     }
     // the signal gantry inside the mouth: a steel beam under the crown, red and green lane lights,
     // an amber sign between them; lamps on the face either side of the ring
-    const gx = px + dir * 10;
-    for (let k = -8; k <= 8; k += 1) { const x = gx + k; if ((PW.get(world, x, top + 3) & ID_MASK) === M.AIR) PW.setLayer(world, 'deco', x, top + 3, rgb(STEEL_DARK)); }
-    for (const [k, c] of [[-6, [60, 220, 110]], [-5, [60, 220, 110]], [5, [230, 60, 50]], [6, [230, 60, 50]]]) PW.setLayer(world, 'deco', gx + k, top + 4, rgb(c));
-    for (let k = -2; k <= 2; k += 1) for (const y of [top + 4, top + 5]) PW.setLayer(world, 'deco', gx + k, y, rgb(k & 1 ? [255, 168, 60] : [40, 30, 20]));
-    for (const lx of [px + out * (HOOD + 2)]) for (const ly of [top - 20, top - 21]) PW.setLayer(world, 'deco', lx, ly, rgb([255, 236, 170]));
+    const gx = px + dir * Li(10);
+    for (let k = -Li(8); k <= Li(8); k += 1) { const x = gx + k; if ((PW.get(world, x, top + Li(3)) & ID_MASK) === M.AIR) PW.setLayer(world, 'deco', x, top + Li(3), rgb(STEEL_DARK)); }
+    for (const [k, c] of [[-Li(6), [60, 220, 110]], [Li(6), [230, 60, 50]]]) PW.setLayer(world, 'deco', gx + k, top + Li(4), rgb(c));
+    for (let k = -Li(2); k <= Li(2); k += 1) PW.setLayer(world, 'deco', gx + k, top + Li(4), rgb(k & 1 ? [255, 168, 60] : [40, 30, 20]));
+    if (faceTop !== null) for (const lx of [px + out * (HOOD + Li(2))]) PW.setLayer(world, 'deco', lx, top - Li(20), rgb([255, 236, 170]));
   }
   // ...and where a base building's doorway stands by the mouth (its gate hall or hangar door at the
   // road's level, a short way out), the ring carries on to it as a covered way: a roof slab from the
@@ -423,19 +455,19 @@
       if (!b || !b.body || b.ruined || (b.type !== 'military' && b.type !== 'population')) continue;
       const face = out > 0 ? b.body.left : b.body.right;
       const gap = (face - (px + out * HOOD)) * out;
-      if (gap < 2 || gap > 60 || Math.abs((b.ground ?? floor) - floor) > 6) continue;
+      if (gap < 2 || gap > Li(60) || Math.abs((b.ground ?? floor) - floor) > Li(6)) continue;
       if (!best || gap < best.gap) best = { b, face, gap };
     }
     if (!best) return;
-    const roof = top - 10;
+    const roof = top - Li(10);
     for (let x = px + out * (HOOD + 1); (best.face - x) * out > 0; x += out) {
-      for (let y = roof; y < roof + 6; y += 1) {
+      for (let y = roof; y < roof + Li(6); y += 1) {
         if ((PW.get(world, x, y) & ID_MASK) !== M.AIR) continue;
         PW.set(world, x, y, M.REINFORCED, { quiet: true });
-        PW.setLayer(world, 'paint', x, y, rgb(y === roof ? STONE_LIT : y === roof + 5 ? STONE_DARK : (x & 7) === 0 ? MORTAR : STONE));
+        PW.setLayer(world, 'paint', x, y, rgb(y === roof ? STONE_LIT : y === roof + Li(6) - 1 ? STONE_DARK : (x & 7) === 0 ? MORTAR : STONE));
         PW.setOwner(world, x, y, owner);
       }
-      if (((x - px) & 15) === 0) PW.setLayer(world, 'deco', x, roof + 6, rgb([255, 236, 170]));
+      if (((x - px) & 15) === 0) PW.setLayer(world, 'deco', x, roof + Li(6), rgb([255, 236, 170]));
     }
     t.joined = best.b.id;
   }
@@ -446,8 +478,8 @@
   // apart (PS's). Each laid as real cells the tunnel's network owns, and laid again when it has been
   // broken and no enemy has come near it a while.
   function barricades(world, t) {
-    const ins = t.portals.map((p) => p.x + (p.end === 'a' ? 1 : -1) * 70);
-    const xs = [...ins, Math.round((t.a + t.b) / 2)].filter((x) => x > t.a + 40 && x < t.b - 40);
+    const ins = t.portals.map((p) => p.x + (p.end === 'a' ? 1 : -1) * Li(70));
+    const xs = [...ins, Math.round((t.a + t.b) / 2)].filter((x) => x > t.a + Li(40) && x < t.b - Li(40));
     for (const cx of xs) {
       const bar = { id: ++bseq, tunnel: t.id, side: t.side, x0: cx - BARRICADE_W / 2, x1: cx + BARRICADE_W / 2, y0: 0, y1: 0, cells: [], brokenAt: null };
       layBarricade(world, t, bar);
@@ -474,19 +506,21 @@
       const f = t.floorAt(x);
       if (kind === 'block') {
         // (a jersey barrier: wide foot, narrow top, a hazard stripe)
-        for (let h = 0; h < 12; h += 1) {
-          const inset = h < 3 ? 0 : h < 6 ? 1 : 2 + Math.floor((h - 6) / 3);
-          for (let dx = inset; dx < 12 - inset; dx += 1) put(x + dx, f - 1 - h, M.CONCRETE, h === 7 ? (((x + dx) >> 1) & 1 ? STRIPE : STRIPE_DARK) : h === 11 ? CONCRETE_LIT : dx === inset ? CONCRETE_DARK : CONCRETE);
+        const H = Li(12);
+        for (let h = 0; h < H; h += 1) {
+          const hk = h * K, inset = Math.round((hk < 3 ? 0 : hk < 6 ? 1 : 2 + Math.floor((hk - 6) / 3)) / K);
+          for (let dx = inset; dx < H - inset; dx += 1) put(x + dx, f - 1 - h, M.CONCRETE, h === Math.round(7 / K) ? (((x + dx) >> 1) & 1 ? STRIPE : STRIPE_DARK) : h === H - 1 ? CONCRETE_LIT : dx === inset ? CONCRETE_DARK : CONCRETE);
         }
-        x += 14;
+        x += Li(14);
       } else {
         // (a Czech hedgehog: three steel beams crossed - drawn as an X on a foot)
-        for (let k = 0; k < 12; k += 1) {
+        const H = Li(12);
+        for (let k = 0; k < H; k += 1) {
           put(x + k, f - 1 - k, M.STEEL, k % 3 ? STEEL : STEEL_DARK);
-          put(x + 11 - k, f - 1 - k, M.STEEL, k % 3 ? STEEL : STEEL_DARK);
+          put(x + H - 1 - k, f - 1 - k, M.STEEL, k % 3 ? STEEL : STEEL_DARK);
         }
-        for (let dx = 2; dx < 10; dx += 1) put(x + dx, f - 1, M.STEEL, STEEL_DARK);
-        x += 14;
+        for (let dx = Li(2); dx < H - Li(2); dx += 1) put(x + dx, f - 1, M.STEEL, STEEL_DARK);
+        x += Li(14);
       }
     }
     bar.y0 = y0; bar.y1 = y1; bar.laid = bar.cells.length;
