@@ -287,7 +287,9 @@
         t.done = true;
         portal(world, t, t.from === 'a' ? 'b' : 'a');
         if (t.barricaded) barricades(world, t);
-        if (!PW.OLD_BASES) spawnRig(world, t);
+        // (the parked spawn rig - the lorry with the core's reactor on its bed - is gone: the user's 12-17
+        // order 4d, 'remove the truck in the middle'. Its decor only; nothing spawned from it.)
+        if (PW.SPAWN_RIG) spawnRig(world, t);
         // (the bed clean AT completion: the world asks the instant the bore is done, and
         // the keep's first tick comes five seconds too late for every 'as bored' question)
         bedKeep(world, t, true);

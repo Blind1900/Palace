@@ -170,19 +170,10 @@ if (base) {
   if (hangar) await view('n155-hangar', (hangar.placed.worksL + hangar.placed.worksR) / 2, world.groundTop[Math.round(hangar.x)] - sci(60), 3);
 }
 
-// 3. A road tunnel through: the spawn rig parked in it. (where this world has one; the road tunnel's
-// own suite, pw-road-tunnel, bores one and checks its rig)
+// 3. A road tunnel through carries NO spawn rig: the user's 12-17 order 4d, 'remove the truck in the middle'
+// (the lorry parked in the bore was decor only; PW.SPAWN_RIG brings it back for a look).
 const through = (world.roadTunnels || []).filter((t) => t.done);
 const rigged = through.filter((t) => t.rig);
 info(`road tunnels through ${through.length}, rigged ${rigged.length}`);
-if (through.length) {
-  check(rigged.length >= 1, `a road tunnel through is dressed with the spawn core rig (${rigged.length} of ${through.length})`);
-  const t = rigged[0];
-  if (t) {
-    let n = 0;
-    for (let x = t.rig.x0; x <= t.rig.x1; x += 1) for (let y = t.floorAt(x) - sci(50); y < t.floorAt(x); y += 1) if (PW.getFlags(world, x, y) & PW.FLAG.FIXTURE) n += 1;
-    check(n > Math.round(1200 / (K * K)), `the rig is on the wall, kept by the lining crews (${n} fixture cells)`);
-    await view('n155-rig', (t.rig.x0 + t.rig.x1) / 2, t.floorAt(t.rig.x0) - sci(40), 6);
-  }
-}
+if (through.length) check(rigged.length === 0, `no road tunnel through carries the parked lorry (${rigged.length} of ${through.length})`);
 return { checks, shots };
