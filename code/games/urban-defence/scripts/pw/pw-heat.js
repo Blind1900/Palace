@@ -559,7 +559,11 @@
       // (a few metres from a room, and across to a neighbour's: measured on buildings, so over
       // PW.SCALE.build - item 10, a building drawn k * unit smaller, its lots as close)
       NEAR: PW.bc(12), GAP: PW.bci(6), LINK_DX: sci(8),
+      // (a hit's rows off a room's own that still light it - its floor and its ceiling, a cell or two)
+      STOREY_IN: sci(3),
     };
+    // (a patch of fire where a round struck: columns either side of the hit, PATCH)
+    const PATCH = Math.max(1, sci(3));
     const BB = (PW.SCALE && PW.SCALE.build) || K;
     const ROOM_MIN = Math.max(4, Math.round(24 / (BB * BB)));   // cells: a pocket smaller is no room
     const GLASS_ROLE = PW.buildingKit && PW.buildingKit.ROLE ? PW.buildingKit.ROLE.GLASS : 5;
@@ -680,8 +684,12 @@
       for (const d of ds.list) if (d.owner === b.id && d.strength > 0 && rx1 >= d.x0 - 2 && rx0 <= d.x1 + 2) return true;
       return false;
     }
+    // (cols: a lit room's fire as it stands across it - a flag a column of the room's box, lit where it
+    // was hit and growing out from there, the user's 12-17: a fire where the round struck, not a room
+    // ablaze at once; gl, gr: its growth owed to the left and right, in columns)
     const fresh = (g, b) => { const n = g.rooms.length; return { canvas: b.canvas, g, ox: b.ox, oy: b.oy, st: new Uint8Array(n), pts: new Float32Array(n), at: new Int32Array(n), t: new Int32Array(n),
-      fuel: new Float32Array(n), fx: new Int16Array(n), boost: new Int32Array(n), vented: new Uint8Array(n), across: new Array(n).fill(null) }; };
+      fuel: new Float32Array(n), fx: new Int16Array(n), boost: new Int32Array(n), vented: new Uint8Array(n), across: new Array(n).fill(null),
+      cols: new Array(n).fill(null), gl: new Float32Array(n), gr: new Float32Array(n) }; };
     function carry(f, b, g) {
       const n = fresh(g, b), og = f.g;
       for (let j = 0; j < g.rooms.length; j += 1) {
@@ -699,8 +707,19 @@
         if (best < 0) continue;
         n.st[j] = f.st[best]; n.pts[j] = f.pts[best]; n.at[j] = f.at[best]; n.t[j] = f.t[best]; n.fuel[j] = f.fuel[best]; n.boost[j] = f.boost[best]; n.vented[j] = f.vented[best];
         n.fx[j] = Math.max(r.bx0, Math.min(r.bx1, f.fx[best] + f.ox - b.ox));
+        // (lit, its fire carried as it stood across the old room, shifted to the new one's box)
+        if (n.st[j] === LIT) {
+          const or = og.rooms[best], oc = f.cols[best], c = n.cols[j] = new Uint8Array(r.bx1 - r.bx0 + 1);
+          if (oc) for (let x = 0; x < c.length; x += 1) { const ox = x + r.bx0 + b.ox - f.ox - or.bx0; if (ox >= 0 && ox < oc.length) c[x] = oc[ox]; }
+          if (!c.some((v) => v)) patch(c, n.fx[j] - r.bx0);
+        }
       }
       return n;
+    }
+    // (a patch of fire lit at column x of a room's box, PATCH either side)
+    function patch(c, x) {
+      const at = Math.max(0, Math.min(c.length - 1, Math.round(x)));
+      for (let k = Math.max(0, at - PATCH); k <= Math.min(c.length - 1, at + PATCH); k += 1) c[k] = 1;
     }
     function fireOf(b) {
       if (!burnable(b)) return null;
@@ -722,6 +741,8 @@
       f.st[i] = LIT; f.t[i] = tick; f.pts[i] = 0;
       f.fuel[i] = R.FUEL * loadOf(b);
       f.fx[i] = Number.isFinite(x) ? Math.max(r.bx0, Math.min(r.bx1, Math.round(x - b.ox))) : (r.bx0 + r.bx1) >> 1;
+      f.cols[i] = new Uint8Array(r.bx1 - r.bx0 + 1); f.gl[i] = 0; f.gr[i] = 0;
+      patch(f.cols[i], f.fx[i] - r.bx0);
       roomFire.add(b.id);
       stats.roomsLit = (stats.roomsLit || 0) + 1;
     }
@@ -729,9 +750,10 @@
     // A blast at (cx, cy), reach r, bearing `points` toward lighting the rooms by it (see PW.explode).
     function roomsHit(cx, cy, r, points) {
       if (!(points > 0) || !world.buildings) return;
-      // (within a few metres of the room - or half its reach, for a big blast - not through the slab
-      // to the rooms over and under it as well)
-      const reach = Math.max(R.NEAR, r * 0.5);
+      // (within a few metres of the room across - or half its reach, for a big blast - and on its own
+      // storey: a hit lights the room it struck, not the storeys over and under it as well - at the unit
+      // sizes, item 10, a few metres were the next storey and the one after, and a missile lit three)
+      const reach = Math.max(R.NEAR, r * 0.5), rise = Math.max(R.STOREY_IN, r * 0.25);
       for (const b of world.buildings) {
         if (!b || !b.body || cx < b.body.left - reach - r || cx > b.body.right + reach + r) continue;
         const f = fireOf(b);
@@ -739,9 +761,12 @@
         const alight = burningIn(f);
         for (let i = 0; i < f.g.rooms.length; i += 1) {
           const rm = f.g.rooms[i];
-          if (cx < b.ox + rm.bx0 - reach || cx > b.ox + rm.bx1 + reach || cy < b.oy + rm.by0 - reach || cy > b.oy + rm.by1 + reach) continue;
+          if (cx < b.ox + rm.bx0 - reach || cx > b.ox + rm.bx1 + reach || cy < b.oy + rm.by0 - rise || cy > b.oy + rm.by1 + rise) continue;
           const s = f.st[i];
-          if (s === LIT) { f.st[i] = ENGULFED; f.t[i] = tick; vent(b, f, i); continue; }   // (hit as it catches: it flashes over)
+          // (hit as it catches: its fire lit where this one struck too, and growing faster a while - the
+          // user's 12-17: a fire at the hit, not the whole room flashing over at the second round, a mech's
+          // burst a dozen in a second)
+          if (s === LIT) { patch(f.cols[i] || (f.cols[i] = new Uint8Array(rm.bx1 - rm.bx0 + 1)), cx - b.ox - rm.bx0); f.boost[i] = tick + ticksOf(R.BOOST); continue; }
           if (s === ENGULFED) { f.boost[i] = tick + ticksOf(R.BOOST); continue; }
           if (s !== NONE) continue;
           f.pts[i] = ptsNow(f, i) + points; f.at[i] = tick;
@@ -909,6 +934,27 @@
       }
       return out;
     }
+    // A lit room's fire growing across it: from each column alight to the next, at a pace that fills
+    // the room lit at its middle in its ENGULF time - twice as fast a while after another hit - and
+    // with the wind: downwind faster, into it slower (the user's 12-17: fires blown by the wind)
+    const WIND_FULL = sc(20), WIND_LEAN = 0.6;
+    const full = (c) => { if (!c) return false; for (let x = 0; x < c.length; x += 1) if (!c[x]) return false; return true; };
+    function grow(b, f, i) {
+      const c = f.cols[i];
+      if (!c) return;
+      const n = c.length, rate = n / (2 * R.ENGULF * spreadOf(b)) * (f.boost[i] > tick ? 2 : 1);
+      const w = Math.max(-1, Math.min(1, (world.wind || 0) / WIND_FULL));
+      f.gl[i] += rate * (1 - WIND_LEAN * w) * DT;
+      f.gr[i] += rate * (1 + WIND_LEAN * w) * DT;
+      for (; f.gl[i] >= 1; f.gl[i] -= 1) {
+        for (let x = 0; x < n - 1; x += 1) if (!c[x] && c[x + 1] === 1) c[x] = 2;
+        for (let x = 0; x < n; x += 1) if (c[x] === 2) c[x] = 1;
+      }
+      for (; f.gr[i] >= 1; f.gr[i] -= 1) {
+        for (let x = n - 1; x > 0; x -= 1) if (!c[x] && c[x - 1] === 1) c[x] = 2;
+        for (let x = 0; x < n; x += 1) if (c[x] === 2) c[x] = 1;
+      }
+    }
     function roomTick() {
       if (!roomFire.size) return;
       for (const id of [...roomFire]) {
@@ -941,7 +987,10 @@
             if (st.standing < 0.5) { f.st[i] = BURNT; f.t[i] = tick; continue; }
           }
           const age = tick - f.t[i];
-          if (s === LIT && age >= ticksOf(R.ENGULF * spreadOf(b))) { f.st[i] = ENGULFED; f.t[i] = tick; vent(b, f, i); }
+          // (lit: its fire growing out across the room from where it caught - engulfed once it has filled
+          // it, or at its time, as before)
+          if (s === LIT) grow(b, f, i);
+          if (s === LIT && (age >= ticksOf(R.ENGULF * spreadOf(b)) || full(f.cols[i]))) { f.st[i] = ENGULFED; f.t[i] = tick; vent(b, f, i); }
           else if (s === ENGULFED) {
             f.fuel[i] -= DT;
             const fast = f.boost[i] > tick ? 0.5 : 1;
@@ -1023,13 +1072,14 @@
           // (its flames: tongues up from its floor a few cells apart, each white-yellow at its root,
           // orange, red at its tip, flickering - FLOOR_FLAME of the room, engulfed; lit, only so far out
           // from where it caught, and lower)
-          const reach = p * (r.bx1 - r.bx0 + 1), fx = b.ox + f.fx[i], gap = Math.max(2, sci(6));
+          // (lit, only where its fire stands across the room - see grow)
+          const gap = Math.max(2, sci(6)), cols = s === LIT ? f.cols[i] : null, alightAt = (x) => !cols || !!cols[x - b.ox - r.bx0];
           const fl0 = b.oy + r.by1;
           for (let q = 0; q < r.runs.length; q += 3) {
             if (b.oy + r.runs[q] !== fl0) continue;   // (its floor row's runs)
-            let a = b.ox + r.runs[q + 1], e = b.ox + r.runs[q + 2];
-            if (s === LIT) { a = Math.max(a, Math.round(fx - reach)); e = Math.min(e, Math.round(fx + reach)); }
+            const a = b.ox + r.runs[q + 1], e = b.ox + r.runs[q + 2];
             for (let x = a; x <= e; x += gap) {
+              if (!alightAt(x)) continue;
               const h = PW.hash3(x, fl0, frame + ((x * 7) & 3));
               const ht = Math.max(1, Math.round(tall * FLOOR_FLAME * (s === LIT ? 0.35 + 0.65 * p : s === DYING ? p : 1) * (0.55 + (h & 255) / 255 * 0.6)));
               const sway = ((h >> 8) & 1 ? 1 : -1) * ((h >> 9) & 1), w = Math.max(1, gap - ((h >> 10) & 1));
@@ -1044,6 +1094,7 @@
           const tongue = tall * R.TONGUE * p;
           for (let q = 0; q < m.length; q += 2 * every) {
             const mx = b.ox + m[q], my = b.oy + m[q + 1], h = PW.hash3(mx, my, frame);
+            if (cols && !alightAt(Math.max(b.ox + r.bx0, Math.min(b.ox + r.bx1, mx)))) continue;
             const ht = Math.round(tongue * (0.55 + (h & 255) / 255 * 0.45));
             const sway = ((h >> 8) & 1 ? 1 : -1) * ((h >> 9) & 1);
             put(1, mx - 1, my - Math.round(ht * 0.3), 3, Math.round(ht * 0.3) + 1);
