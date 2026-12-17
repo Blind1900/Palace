@@ -647,6 +647,34 @@
         const tA = Math.min(t.nearX ?? t.x0, t.farX ?? t.x1) - 34, tB = Math.max(t.nearX ?? t.x0, t.farX ?? t.x1) + 34;
         if (centerX + w / 2 + extR > tA && centerX - w / 2 - extL < tB) return false;
       }
+      // THE USER'S 12-17 ORDER 3: MILITARY BEFORE POPULATION where their bodies would overlap. A base's
+      // tower (layMast) set past its main's works with a barrier look only, a compound squeezed into a
+      // capital: on s7 and s11 at minute 30, 5 and 2 masts stood 2-14 columns into a population tower of
+      // their own side, and a compound 40 into another (the user's 40:24 screenshot: the lattice mast and
+      // its boxes drawn inside a blue-glass tower). A military lot's same-side population lots under its
+      // body (and a margin for its attachments) yield - taken down, the town regrows them elsewhere; a
+      // population lot is refused where a military body stands. A capital's own main never yields.
+      if (!opts.onPlate) {
+        const MIL_MARGIN = Li(6);
+        const b0 = worldX + canvas.body.left - MIL_MARGIN, b1 = worldX + canvas.body.right + MIL_MARGIN;
+        const isMil = (l, c) => (l.type || (c && c.kind)) === 'military';
+        const bodyOf = (l) => { const r = l.owner ? world.buildings[l.owner - 1] : null; return r && r.body ? [r.body.left, r.body.right] : l.placed ? [l.placed.x0, l.placed.x1] : null; };
+        const meMil = isMil(lot, city);
+        for (const c of cities) {
+          for (const l of [c.main, ...c.rings.left, ...c.rings.right]) {
+            if (!l || l === lot || !l.placed) continue;
+            const s = bodyOf(l);
+            if (!s || s[1] < b0 || s[0] > b1) continue;
+            const lMil = isMil(l, c);
+            if (!meMil && lMil) return false;
+            if (meMil && !lMil && (l.type || 'population') === 'population' && c.faction === city.faction && l !== c.main) {
+              eraseLot(l);
+              for (const side of ['left', 'right']) { c.rings[side] = c.rings[side].filter((q) => q !== l); c.rings[side].forEach((q, i) => { q.ring = i; }); }
+              note(c, 'a population building gave way to the base');
+            }
+          }
+        }
+      }
       // N73: cores first - with a repair system standing, only the gift and the hearts are
       // stamped; the body above is blueprint, raised by the translators cell by cell.
       const grow = !!(world.repair && !PW.INSTANT_BUILDS);
