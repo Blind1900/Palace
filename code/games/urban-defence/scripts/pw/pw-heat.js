@@ -779,6 +779,37 @@
         }
       }
     }
+    // A blast by a burning building (the user's 12-17: fires blown away by explosions, vibrations): its wave
+    // knocks the flames over, away from it, a moment (f.blow - drawn, see drawRooms), and a fire only just
+    // caught in a room by it - not the room it struck - is blown out where the wave meets it: its columns
+    // within BLAST_SNUFF of its reach, a strong blast's; all of them gone, the room's fire is out.
+    const BLOW_T = 36, BLOW_REACH = 3, BLAST_SNUFF = 0.8, SNUFF_POWER = 0.8;
+    function roomsBlast(cx, cy, r, power) {
+      if (!roomFire.size || !(r > 0)) return;
+      const reach = r * BLOW_REACH;
+      for (const id of roomFire) {
+        const b = recordOf(id), f = b && fires.get(id);
+        if (!b || !f || !b.body || cx < b.body.left - reach || cx > b.body.right + reach || cy < b.body.top - reach || cy > b.ground + reach) continue;
+        let any = false;
+        for (let i = 0; i < f.st.length; i += 1) {
+          const s = f.st[i];
+          if (s !== LIT && s !== ENGULFED && s !== DYING) continue;
+          any = true;
+          const rm = f.g.rooms[i], x0 = b.ox + rm.bx0, x1 = b.ox + rm.bx1, y0 = b.oy + rm.by0, y1 = b.oy + rm.by1;
+          const inside = cx >= x0 && cx <= x1 && cy >= y0 - R.STOREY_IN && cy <= y1 + R.STOREY_IN;
+          if (s !== LIT || inside || power < SNUFF_POWER || !f.cols[i]) continue;
+          const c = f.cols[i], cut = r * BLAST_SNUFF;
+          let left = 0;
+          for (let x = 0; x < c.length; x += 1) {
+            const wx = x0 + x, d = Math.hypot(wx - cx, Math.max(0, Math.max(y0 - cy, cy - y1)));
+            if (c[x] && d <= cut) c[x] = 0;
+            if (c[x]) left += 1;
+          }
+          if (!left) { f.st[i] = NONE; f.pts[i] = 0; f.t[i] = tick; f.cols[i] = null; stats.blownOut = (stats.blownOut || 0) + 1; }
+        }
+        if (any) f.blow = { x: cx, at: tick, k: Math.min(1, power) };
+      }
+    }
     // (a room's heat as its fire stands: growing up to its full heat, full, dying down)
     function roomTemp(b, f, i) {
       const s = f.st[i], age = tick - f.t[i];
@@ -912,9 +943,9 @@
     }
     // A burning room weakening its building: its ceiling's frame burnt through cell by cell - the slab
     // over it, in the building's own cells - at WEAKEN_SHARE of its span over the fire's life after
-    // WEAKEN_AFTER s; the structure told (at most once a second a building), and it judges the storeys
+    // WEAKEN_AFTER s; the structure told (at most once in WEAK_TELL ticks a building), and it judges the storeys
     // over it. (f.wk: the cells owed; f.burnt: those gone, the room's)
-    const weakTold = new Map();
+    const weakTold = new Map(), WEAK_TELL = 180;   // (ticks between its tellings, a building: the structure's look is the cost)
     function weaken(b, f, i) {
       const r = f.g.rooms[i], c = f.canvas, runs = r.runs, n = runs.length / 3;
       if (!c || !c.mat || !n) return;
@@ -939,7 +970,7 @@
         gone += 1;
         stats.frameBurnt = (stats.frameBurnt || 0) + 1;
       }
-      if (gone && world.onDamage && tick - (weakTold.get(b.id) ?? -1e9) >= 60) { weakTold.set(b.id, tick); world.onDamage(b.id); }
+      if (gone && world.onDamage && tick - (weakTold.get(b.id) ?? -1e9) >= WEAK_TELL) { weakTold.set(b.id, tick); world.onDamage(b.id); }
     }
     // (burnt out: its walls and what was in it blackened - its back wall's paint)
     function charRoom(b, f, i) {
@@ -1087,16 +1118,63 @@
     // was too much. ROOM_GLOW 0.22 -> 0.14; its floor's flames a third of the room, not seven tenths;
     // no fire rolling under its ceiling; its openings' tongues the flames it shows)
     const ROOM_GLOW = 'rgba(255,120,40,0.14)', FLOOR_FLAME = 0.32;
+    // THE LOOK (the user's 12-17, from his three fire gifs): each tongue a flame drawn from a sheet of
+    // FLAME_FRAMES frames made once - a flame rising, splitting and flickering: a white-yellow core, orange,
+    // red at its ragged tips, its edges thin - the frame by its place and the time, so no two side by side
+    // move alike; leaning with the wind, knocked over away from a blast a moment (f.blow) and low with it;
+    // sparks and embers carried up off an engulfed room. Drawing only: the fire is its state.
+    const FLAME_W = 8, FLAME_H = 24, FLAME_FRAMES = 16, LEAN_WIND = 0.35, LEAN_BLOW = 0.9;
+    let flameSheet = null;
+    function makeFlames() {
+      if (typeof document === 'undefined') return null;
+      const cv = document.createElement('canvas');
+      cv.width = FLAME_W * FLAME_FRAMES; cv.height = FLAME_H;
+      const cx = cv.getContext('2d'), img = cx.createImageData(cv.width, cv.height), d = img.data;
+      const noise = (x, y, f) => (PW.hash3(x, y, f) & 1023) / 1023;
+      const smooth = (x, y, f) => {
+        const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
+        const a = noise(x0, y0, f), b2 = noise(x0 + 1, y0, f), c = noise(x0, y0 + 1, f), e = noise(x0 + 1, y0 + 1, f);
+        return (a * (1 - fx) + b2 * fx) * (1 - fy) + (c * (1 - fx) + e * fx) * fy;
+      };
+      for (let k = 0; k < FLAME_FRAMES; k += 1) {
+        const ph = (k / FLAME_FRAMES) * Math.PI * 2;
+        for (let y = 0; y < FLAME_H; y += 1) {
+          const v = y / (FLAME_H - 1);   // (1 at its root - the sheet's bottom row, drawn on the floor - 0 at its tip)
+          const shift = 0.32 * Math.sin(ph * 2 + y * 0.42) * (1 - v) + 0.12 * Math.sin(ph + y * 0.9) * (1 - v);
+          const half = 0.98 * Math.pow(v, 0.55);
+          for (let x = 0; x < FLAME_W; x += 1) {
+            const u = ((x + 0.5) / FLAME_W) * 2 - 1;
+            const n = smooth(x * 0.8, y * 0.45 + k * 1.7, 977);
+            let i = 1 - Math.abs(u - shift) / Math.max(0.05, half * (0.7 + 0.6 * n));
+            i = Math.max(0, Math.min(1, i)) * (0.3 + 0.7 * Math.pow(v, 0.4)) * (0.75 + 0.5 * n);
+            const o = 4 * (y * cv.width + k * FLAME_W + x);
+            if (i < 0.14) { d[o + 3] = 0; continue; }
+            const c = i > 0.82 ? [255, 248, 214, 245] : i > 0.62 ? [255, 214, 92, 238] : i > 0.42 ? [250, 148, 40, 228] : i > 0.26 ? [214, 78, 24, 205] : [150, 42, 18, 150];
+            d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = c[3];
+          }
+        }
+      }
+      cx.putImageData(img, 0, 0);
+      return cv;
+    }
     function drawRooms(renderer, time) {
       if (!roomFire.size) return;
       const { ctx, camera, view } = renderer;
       const z = camera.zoom, vx0 = camera.x - 4, vy0 = camera.y - 4, vx1 = camera.x + view.width / z + 4, vy1 = camera.y + view.height / z + 4;
+      // (the back grid's fire is drawn with no time - pw-layers: the clock's, then)
+      if (!Number.isFinite(time)) time = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
       const frame = Math.floor(time * 12);
-      const groups = [[], [], [], []], glows = [];
-      const put = (g, x, y, w, h) => { if (w > 0 && h > 0) groups[g].push(Math.round((x - camera.x) * z), Math.round((y - camera.y) * z), Math.max(1, Math.round(w * z)), Math.max(1, Math.round(h * z))); };
+      if (!flameSheet) flameSheet = makeFlames();
+      const tongues = [], embers = [], glows = [];
+      const wind = Math.max(-1, Math.min(1, (world.wind || 0) / WIND_FULL)) * LEAN_WIND;
+      // (a tongue: its root's middle at (x, base), w cells wide, h high, leaning)
+      const put = (x, base, w, h, lean, seed) => { if (w > 0 && h > 0) tongues.push(x, base, w, h, lean, seed); };
       for (const id of roomFire) {
         const b = recordOf(id), f = fires.get(id);
         if (!b || !f || b.fire !== f || !b.body || b.body.right < vx0 || b.body.left > vx1) continue;
+        // (a blast by it a moment ago: its flames knocked over away from it, and low)
+        const bl = f.blow && tick - f.blow.at < BLOW_T ? f.blow : null, bk = bl ? bl.k * (1 - (tick - bl.at) / BLOW_T) : 0;
+        const low = 1 - 0.55 * bk;
         for (let i = 0; i < f.st.length; i += 1) {
           const s = f.st[i];
           if (s !== LIT && s !== ENGULFED && s !== DYING) continue;
@@ -1105,10 +1183,9 @@
           const age = tick - f.t[i], tall = r.by1 - r.by0 + 1;
           const p = s === LIT ? Math.min(1, age / ticksOf(R.ENGULF * spreadOf(b))) : s === DYING ? Math.max(0, 1 - age / ticksOf(R.DYING)) : 1;
           glows.push(x0, y0, x1 - x0 + 1, tall, p);
-          // (its flames: tongues up from its floor a few cells apart, each white-yellow at its root,
-          // orange, red at its tip, flickering - FLOOR_FLAME of the room, engulfed; lit, only so far out
-          // from where it caught, and lower)
-          // (lit, only where its fire stands across the room - see grow)
+          const leanAt = (x) => wind + (bl ? Math.sign(x - bl.x || 1) * LEAN_BLOW * bk : 0);
+          // (its flames: tongues up from its floor a few cells apart - FLOOR_FLAME of the room, engulfed;
+          // lit, only where its fire stands across the room - see grow - and lower)
           const gap = Math.max(2, sci(6)), cols = s === LIT ? f.cols[i] : null, alightAt = (x) => !cols || !!cols[x - b.ox - r.bx0];
           const fl0 = b.oy + r.by1;
           for (let q = 0; q < r.runs.length; q += 3) {
@@ -1116,35 +1193,30 @@
             const a = b.ox + r.runs[q + 1], e = b.ox + r.runs[q + 2];
             for (let x = a; x <= e; x += gap) {
               if (!alightAt(x)) continue;
-              const h = PW.hash3(x, fl0, frame + ((x * 7) & 3));
-              const ht = Math.max(1, Math.round(tall * FLOOR_FLAME * (s === LIT ? 0.35 + 0.65 * p : s === DYING ? p : 1) * (0.55 + (h & 255) / 255 * 0.6)));
-              const sway = ((h >> 8) & 1 ? 1 : -1) * ((h >> 9) & 1), w = Math.max(1, gap - ((h >> 10) & 1));
-              put(0, x, fl0 - Math.round(ht * 0.35) + 1, w, Math.round(ht * 0.35));
-              put(1, x, fl0 - Math.round(ht * 0.7) + 1, w, Math.round(ht * 0.35));
-              put(2, x + sway, fl0 - ht + 1, Math.max(1, w - 1), Math.round(ht * 0.3));
+              const h = PW.hash3(x, fl0, (frame >> 2) + ((x * 7) & 3));
+              const ht = Math.max(2, tall * FLOOR_FLAME * 1.25 * (s === LIT ? 0.35 + 0.65 * p : s === DYING ? p : 1) * (0.55 + (h & 255) / 255 * 0.6) * low);
+              put(x + gap / 2, fl0 + 1, gap + 1, ht, leanAt(x), (x * 13 + fl0) & 1023);
             }
           }
           if (s === LIT && p < 0.6) continue;
           // (tongues out of its openings, up the facade)
           const m = r.mouths, every = Math.max(1, Math.ceil(m.length / 2 / 6));
-          const tongue = tall * R.TONGUE * p;
+          const tongue = tall * R.TONGUE * p * 1.15 * low;
           for (let q = 0; q < m.length; q += 2 * every) {
-            const mx = b.ox + m[q], my = b.oy + m[q + 1], h = PW.hash3(mx, my, frame);
+            const mx = b.ox + m[q], my = b.oy + m[q + 1], h = PW.hash3(mx, my, frame >> 2);
             if (cols && !alightAt(Math.max(b.ox + r.bx0, Math.min(b.ox + r.bx1, mx)))) continue;
-            const ht = Math.round(tongue * (0.55 + (h & 255) / 255 * 0.45));
-            const sway = ((h >> 8) & 1 ? 1 : -1) * ((h >> 9) & 1);
-            put(1, mx - 1, my - Math.round(ht * 0.3), 3, Math.round(ht * 0.3) + 1);
-            put(2, mx - 1 + sway, my - Math.round(ht * 0.65), 2, Math.round(ht * 0.35));
-            put(3, mx + sway, my - ht, 1, Math.round(ht * 0.35));
+            const ht = tongue * (0.55 + (h & 255) / 255 * 0.45);
+            put(mx + 0.5, my + 1, Math.max(3, sci(4)), ht, leanAt(mx), (mx * 7 + my * 3) & 1023);
+            // (sparks and embers off it, rising and carried with the wind - a few a room)
+            if (s === ENGULFED && (h & 7) === 0) embers.push(mx + (((h >> 4) & 7) - 3), my - ht * (0.6 + ((h >> 8) & 15) / 20), leanAt(mx));
           }
           // (and over the roof from the top storey)
           if (s === ENGULFED && r.top) {
-            const roofY = b.body.top - 1, over = tall * R.ROOF, gapX = Math.max(2, sci(5));
+            const roofY = b.body.top - 1, over = tall * R.ROOF * 1.2 * low, gapX = Math.max(2, sci(5));
             for (let x = x0; x <= x1; x += gapX) {
-              const h = PW.hash3(x, roofY, frame), ht = Math.round(over * (0.5 + (h & 255) / 255 * 0.5));
-              put(1, x, roofY - Math.round(ht * 0.4), 2, Math.round(ht * 0.4) + 1);
-              put(2, x + ((h >> 8) & 1), roofY - Math.round(ht * 0.75), 2, Math.round(ht * 0.35));
-              put(3, x + ((h >> 9) & 1), roofY - ht, 1, Math.round(ht * 0.25));
+              const h = PW.hash3(x, roofY, frame >> 2), ht = over * (0.5 + (h & 255) / 255 * 0.5);
+              put(x + gapX / 2, roofY + 1, gapX + 1, ht, leanAt(x), (x * 11 + roofY) & 1023);
+              if ((h & 15) === 0) embers.push(x, roofY - ht * (0.8 + ((h >> 8) & 15) / 12), leanAt(x));
             }
           }
         }
@@ -1154,13 +1226,24 @@
         for (let k = 0; k < glows.length; k += 5) { ctx.globalAlpha = Math.min(1, 0.4 + glows[k + 4]); ctx.fillRect(Math.round((glows[k] - camera.x) * z), Math.round((glows[k + 1] - camera.y) * z), Math.round(glows[k + 2] * z), Math.round(glows[k + 3] * z)); }
         ctx.globalAlpha = 1;
       }
-      for (let g = 0; g < 4; g += 1) {
-        const list = groups[g];
-        if (!list.length) continue;
-        ctx.fillStyle = FLAME_COLORS[g];
-        ctx.beginPath();
-        for (let k = 0; k < list.length; k += 4) ctx.rect(list[k], list[k + 1], list[k + 2], list[k + 3]);
-        ctx.fill();
+      if (flameSheet && tongues.length) {
+        const smoothWas = ctx.imageSmoothingEnabled;
+        ctx.imageSmoothingEnabled = false;
+        for (let k = 0; k < tongues.length; k += 6) {
+          const x = tongues[k], base = tongues[k + 1], w = tongues[k + 2], h = tongues[k + 3], lean = tongues[k + 4], seed = tongues[k + 5];
+          const fr = (frame + seed) % FLAME_FRAMES, sx = (x - camera.x) * z, sy = (base - camera.y) * z, dw = Math.max(1, w * z), dh = Math.max(1, h * z);
+          if (Math.abs(lean) < 0.05) ctx.drawImage(flameSheet, fr * FLAME_W, 0, FLAME_W, FLAME_H, Math.round(sx - dw / 2), Math.round(sy - dh), Math.round(dw), Math.round(dh));
+          else { ctx.save(); ctx.translate(sx, sy); ctx.transform(1, 0, -lean, 1, 0, 0); ctx.drawImage(flameSheet, fr * FLAME_W, 0, FLAME_W, FLAME_H, Math.round(-dw / 2), Math.round(-dh), Math.round(dw), Math.round(dh)); ctx.restore(); }
+        }
+        ctx.imageSmoothingEnabled = smoothWas;
+      }
+      if (embers.length) {
+        const t = time * 1.7;
+        for (let k = 0; k < embers.length; k += 3) {
+          const ex = embers[k] + embers[k + 2] * 6 + Math.sin(t + k) * 1.2, ey = embers[k + 1] - ((t * 9 + k * 5) % 14);
+          ctx.fillStyle = (k / 3) & 1 ? 'rgba(255,214,120,0.9)' : 'rgba(255,150,60,0.85)';
+          ctx.fillRect(Math.round((ex - camera.x) * z), Math.round((ey - camera.y) * z), Math.max(1, Math.round(z * 0.8)), Math.max(1, Math.round(z * 0.8)));
+        }
       }
     }
     function draw(renderer, time) {
@@ -1279,6 +1362,7 @@
     const now = (b) => (b && recordOf(b.id)) || b;
     const rooms = {
       hit: roomsHit,
+      blast: roomsBlast,
       light: (b, i, x) => { const c = now(b), f = fireOf(c); if (f && i >= 0 && i < f.st.length) lightRoom(c, f, i, x); return !!f; },
       of: (b) => fireOf(now(b)),
       active: roomFire, R,

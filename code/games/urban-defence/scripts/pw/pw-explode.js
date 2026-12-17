@@ -336,6 +336,10 @@
     // (a weapon's burst loads the rooms by it toward catching fire - spec.ignite, its share of what
     // lights a room: see pw-heat's room fires, the user's Q17. A blast with none - a lab's, a core's
     // death, a turret going up - lights no room of itself)
+    // (and any blast blows the room fires by it about - over, and a small one out: the user's 12-17, fires
+    // blown away by explosions - see pw-heat's blown; before it lights what it lights)
+    if (world.heatSystem && world.heatSystem.rooms && world.heatSystem.rooms.blast) world.heatSystem.rooms.blast(cx, cy, r, power);
+    if (backHeat && backHeat.rooms && backHeat.rooms.blast) backHeat.rooms.blast(cx, cy, r, power);
     if (spec.ignite > 0 && world.heatSystem && world.heatSystem.rooms) world.heatSystem.rooms.hit(cx, cy, r, spec.ignite);
     if (spec.ignite > 0 && backHeat && backHeat.rooms) backHeat.rooms.hit(cx, cy, r, spec.ignite);
     sparks(world, particles, cx, cy, r, power, random);
