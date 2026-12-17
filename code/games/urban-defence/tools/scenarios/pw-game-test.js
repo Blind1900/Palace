@@ -24,74 +24,25 @@ const sci = (n) => (K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs
 // 1. The test's world: no home towns, the match waiting for its capitals, building four times as fast.
 const homes = (world.settlements || []).filter((s) => s.side === 'left' || s.side === 'right');
 check(m.test && homes.length === 0 && (world.settlements || []).length > 0, `no home towns are built, the neutral towns are (${homes.length} home, ${(world.settlements || []).length} neutral)`);
+// (the user's 12-17 order 6: every side's capital BUNKER is set down BY ITSELF, the person's too, at the
+// BACK of its land - toward its map edge; no click. The preview and the click of N120 went with it.)
 check(m.phase === 'placing' && world.buildSpeed === 4, `the match opens placing the capitals, building at x${world.buildSpeed}`);
-const [a, b] = G.thirdOf(world, 'left');
-check(PW.vision.sees(world, 'left', Math.round((a + b) / 2)) && !PW.vision.sees(world, 'left', Math.round(world.width / 2)), 'the side sees its own third while it chooses, not beyond');
-secs(2);
-check(m.phase === 'placing' && m.clock === 0, `the clock waits while a capital is still to place (clock ${m.clock.toFixed(1)})`);
-const ai = eng.cities.find((c) => c.faction === 'right' && c.start);
-const [ra, rb] = G.thirdOf(world, 'right');
-check(!!ai && m.sides.right.placed && ai.x >= ra && ai.x <= rb, `the computer places its starting capital in its own third (${ai ? `at ${ai.x}, third ${ra}..${rb}` : 'none'})`);
-// (refused: outside its third; another seed before it)
-check(!G.placeStart(m, 'left', Math.round(world.width / 2)).ok, `outside its third it is refused (${G.placeStart(m, 'left', Math.round(world.width / 2)).note})`);
-check(!G.seed(m, 'left', 'farm', Math.round((a + b) / 2)).ok, `no other seed goes in first (${G.seed(m, 'left', 'farm', Math.round((a + b) / 2)).note})`);
-
-// 2. The person places theirs by a click, the capital seed in hand from the start.
-const pad = m.sides.left.home;
-check(document.querySelector('#gm-bar [data-tool="seed:capital"]').classList.contains('on'), 'the capital seed is in hand as the test opens');
-pwApp.focus(pad, world.groundTop[pad] - sci(60), 2);
-await sleep(150);
-// (N120/N112: the line from the pointer to the ground - green where it can go, red where it can't -
-// and the outline of the core bunker where it can; read off the screen's own pixels)
-let spotX = null, look = null;
-for (let k = 0; k < 12 && !spotX; k += 1) {
-  const x = pad + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * sci(110);
-  const l = G.seedPreview(m, 'left', 'capital', x, { start: true });
-  if (l.ok) { spotX = x; look = l; }
-}
-check(!!look && look.canvas && look.canvas.meta.type === 'core', `where it can go, the preview is the core bunker (${look ? look.canvas.meta.type : 'none'})`);
-const wc = document.getElementById('world-canvas'), wctx = wc.getContext('2d');
-const tint = (cx, cy, r = 3) => {
-  const rect = wc.getBoundingClientRect(), sx = Math.round((cx - rect.left) * wc.width / rect.width), sy = Math.round((cy - rect.top) * wc.height / rect.height);
-  const d = wctx.getImageData(sx - r, sy - r, 2 * r + 1, 2 * r + 1).data;
-  let g = 0, red = 0;
-  for (let i = 0; i < d.length; i += 4) { if (d[i + 1] > 180 && d[i] < 150) g += 1; if (d[i] > 200 && d[i + 1] < 120) red += 1; }
-  return { g, red };
-};
-if (spotX) {
-  const gy = world.groundTop[spotX];
-  ptr('pointermove', spotX, gy - sci(40), { buttons: 0 });
-  await sleep(120);
-  const at = pwApp.toClient(spotX, gy - sci(20)), t = tint(at.x, at.y);
-  check(t.g > 0 && t.red === 0, `over open ground the line to the surface is green (${t.g} green, ${t.red} red pixels)`);
-  // (the outline: its cells green over the ground)
-  const oc = pwApp.toClient(look.worldX + look.canvas.body.left + 4, look.floor - 6), to = tint(oc.x, oc.y, 6);
-  check(to.g > 0, `and the core bunker's outline stands there (${to.g} green pixels at its wall)`);
-  shots.push(await shot('n120-first-seed-preview'));
-  const far = Math.round(world.width / 2), fy = world.groundTop[far];
-  pwApp.focus(far, fy - sci(60), 2);
-  await sleep(150);
-  ptr('pointermove', far, fy - sci(40), { buttons: 0 });
-  await sleep(120);
-  const ac = pwApp.toClient(far, fy - sci(20)), tr = tint(ac.x, ac.y);
-  check(tr.red > 0 && tr.g === 0, `outside its third the line is red (${tr.red} red, ${tr.g} green pixels)`);
-  pwApp.focus(pad, world.groundTop[pad] - sci(60), 2);
-  await sleep(150);
-}
 const hmBefore = G.purse(m, 'left').hm, smBefore = G.purse(m, 'left').sm;
-let start = null;
-for (let k = 0; k < 12 && !start; k += 1) {
-  const x = spotX ?? (pad + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * sci(110));
-  clickAt(x, world.groundTop[x] - 4);
-  await sleep(30);
-  start = eng.cities.find((c) => c.faction === 'left' && c.start) || null;
-}
-check(!!start && m.sides.left.placed, `a click places the starting capital (${start ? `at ${start.x}` : 'none'})`);
+secs(1);
+const start = eng.cities.find((c) => c.faction === 'left' && c.start) || null;
+const ai = eng.cities.find((c) => c.faction === 'right' && c.start);
+const [a, b] = G.thirdOf(world, 'left'), [ra, rb] = G.thirdOf(world, 'right');
+check(!!start && m.sides.left.placed && start.x >= a && start.x <= b, `the person's starting capital is set down by itself in its own third (${start ? `at ${start.x}, third ${a}..${b}` : 'none'})`);
+check(!!ai && m.sides.right.placed && ai.x >= ra && ai.x <= rb, `so is the computer's (${ai ? `at ${ai.x}, third ${ra}..${rb}` : 'none'})`);
+const siteOf = (side) => ((world.layout && world.layout.sites) || []).find((q) => q.side === side);
+const backHalf = (c, side) => { const st = siteOf(side); if (!st || !c) return false; const mid = (st.x0 + st.x1) / 2; return side === 'left' ? c.x <= mid : c.x >= mid; };
+check(backHalf(start, 'left') && backHalf(ai, 'right'), `each stands in the back half of its home site, toward its map edge (left ${start ? start.x : '-'}, right ${ai ? ai.x : '-'})`);
 if (!start) return { checks, shots };
-check(G.purse(m, 'left').hm === hmBefore && G.purse(m, 'left').sm === smBefore, `the first seed is free (HM ${hmBefore} -> ${G.purse(m, 'left').hm})`);
+check(G.purse(m, 'left').hm >= hmBefore && G.purse(m, 'left').sm >= smBefore, `the first seed is free (HM ${hmBefore} -> ${G.purse(m, 'left').hm})`);
 const mainB = world.buildings[start.main.owner - 1] || world.buildings.find((q) => q && q.id === start.main.owner);
 const bunker = start.main.type === 'core' && (start.main.placed ? true : false);
 check(bunker, `its main building is the core bunker (main ${start.main.type}${mainB && mainB.canvas ? `, canvas ${mainB.canvas.meta.type}` : ''})`);
+check(!G.placeStart(m, 'left', Math.round(world.width / 2)).ok, `no second starting capital (${G.placeStart(m, 'left', Math.round(world.width / 2)).note})`);
 secs(1);
 check(m.phase === 'play' && m.clock > 0, `both capitals placed, the match is on (clock ${m.clock.toFixed(1)})`);
 

@@ -2984,7 +2984,11 @@
     // if a gap takes it, and otherwise merges into the nearest population tower - the tower
     // militarised: bulkier, harder walls and floors, an armour layer over its bones.
     function militariseDrop(city, x) {
+      // (the user's 12-17 order 6: a side's capital grows its military at its FRONT - the ring facing the
+      // middle - and only farms and homes at its back, the edge side)
+      const front = city.faction === 'left' ? 'right' : city.faction === 'right' ? 'left' : null;
       for (const side of ['left', 'right']) {
+        if (front && side !== front) continue;
         const dir = side === 'left' ? -1 : 1;
         const lots = city.rings[side];
         for (let i = 0; i < lots.length; i += 1) {

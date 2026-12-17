@@ -69,7 +69,7 @@
       PW.mounts.relay(world);   // (a plate the passes just dug through is laid again by it)
       PW.mounts.sweep(world, { armed: true });
     }
-    alert(match, null, placing ? (human ? `Place your first seed, your core: click flat ground in the ${human} third of the map. It's free.` : 'Each side places its first seed.')
+    alert(match, null, placing ? (human ? `Your capital bunker is set down at the back of the ${human} third; farms and homes grow behind it, your military in front.` : 'Each side\'s capital bunker is set down at the back of its land.')
       : mode === 'watch' ? 'The computer plays both sides. Take either chair from the top bar.'
       : `You hold the ${human} capital. Destroy the enemy, then raise your capital over their ruins.`, '');
     return match;
@@ -90,11 +90,23 @@
     alert(match, null, `${side.toUpperCase()} places its starting capital`, side === match.human ? 'good' : '', x);
     return r;
   }
-  // (the computer's: on its own home pad, the flattest ground of its third, or near it)
+  // (the user's 12-17 order 6: the capital BUNKER is set down by itself for every side, the player's too,
+  // FARTHER BACK - toward its map edge: from the outer quarter of its home site, stepping inward a lot at
+  // a time, then outward, till a spot takes it. Its back - the edge side - is the farms' and the people's,
+  // its front - the middle's side - the military's: see pw-capital-growth's militariseDrop and pw-ai's grow)
+  const BACK_SHARE = 0.25;
+  function backOf(match, side) {
+    const world = match.world, st = match.sides[side];
+    const site = ((world.layout && world.layout.sites) || []).find((s) => s.side === side);
+    if (!site) return st.home;
+    const w = site.x1 - site.x0;
+    return Math.round(st.dir > 0 ? site.x0 + w * BACK_SHARE : site.x1 - w * BACK_SHARE);
+  }
   function placeAi(match, side) {
-    const st = match.sides[side];
+    const st = match.sides[side], from = backOf(match, side);
     for (let k = 0; k < 24; k += 1) {
-      const x = st.home + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Li(110);
+      // (inward - toward the middle - first, then out toward the edge)
+      const x = from + (k % 2 ? st.dir : -st.dir) * Math.ceil(k / 2) * Li(110);
       if (placeStart(match, side, x).ok) return true;
     }
     return false;
@@ -102,7 +114,7 @@
   function placing(match) {
     const world = match.world;
     // (each side sees its own third while it chooses - given at create)
-    for (const side of SIDES) if (!match.sides[side].placed && match.sides[side].controller === 'ai') placeAi(match, side);
+    for (const side of SIDES) if (!match.sides[side].placed) placeAi(match, side);
     if (SIDES.every((side) => match.sides[side].placed)) {
       world.visionExtra = (world.visionExtra || []).filter((g) => !g.start);
       match.phase = 'play';
@@ -345,8 +357,9 @@
 
   // ---- Ruins and the win ----------------------------------------------------------------------------
   // A city falls when not one core of any of its buildings lives: it claims no ground and grows no
-  // more, and its ruins are open to anyone's seed. A side is destroyed when all its capitals have
-  // fallen; the side that destroyed it wins once a capital it planted over their ruins stands.
+  // more, and its ruins are open to anyone's seed. A side is beaten when its STARTING capital falls
+  // (the user's 12-17 rule); in a world made with home towns - no starting capital - when all its
+  // capitals have fallen and a capital the other planted over their ruins stands.
   function ruins(match, ids) {
     const world = match.world, eng = world.capitalGrowth;
     if (!eng) return;
@@ -361,6 +374,20 @@
     }
     for (const side of SIDES) {
       const foe = other(side);
+      // THE USER'S 12-17 WIN RULE: a side is beaten when its STARTING capital falls - at once, whatever
+      // other capitals it still holds (the winner may then raise its own over the ruins, N6/N8's half).
+      // Every forward capital it planted counted before, and a side planting one every third seed was
+      // never beaten in thirty minutes on any seed - the starting one is the farthest back of all.
+      // (A world made with its home towns has no starting capital: there all its capitals still count.)
+      const first = eng.cities.find((c) => c.kind === 'capital' && c.faction === foe && c.start);
+      if (first && first.fallen) {
+        match.over = true;
+        match.winner = side;
+        match.reason = `The ${foe} side's first capital has fallen: the ${side} side wins.`;
+        alert(match, null, match.reason, side === match.human ? 'good' : 'bad');
+        return;
+      }
+      if (first) continue;
       const theirs = eng.cities.filter((c) => c.kind === 'capital' && c.faction === foe);
       if (!theirs.length || theirs.some((c) => !c.fallen)) continue;
       // (a capital of ours over their ruins, its seat raised: pillars and floors up - a quarter of it)
