@@ -37,6 +37,10 @@
   const SIEGE_EVERY = [8, 14];  // s between looks at the enemy capitals' cores in its sight (N145)
   const SIEGE_NEAR = PW.sc(1200);     // cells a free unit is sent at a core from at most
   const SIEGE_MAX = 10;         // units sent at one core at a time
+  const SIEGE_STALL = 30;       // s a unit on a core may get no nearer it before it is let go (see siege)
+  const SIEGE_GAIN = PW.sc(16);        // cells nearer that count as getting nearer
+  const SIEGE_REACH = PW.sc(220);      // cells off its core within which a unit is at it, not on its way
+  const SIEGE_BAR = 90;         // s a unit let go is not sent at that building again
   const CROSS_EVERY = [6, 10];  // s between looks at its men's ways meeting deep water (the user's 12-13 lake ruling)
   const CROSS_LOOK = PW.sc(600);       // cells ahead of a man on his way it looks for water too deep to wade
   const CROSS_RETRY = 45;       // s before it asks again where a bridge was refused it (its war chest short)
@@ -426,32 +430,90 @@
       const army = G.unitsOf(match, side).filter((u) => !u.dead && u.game && u.kind !== 'jet' && u.kind !== 'defence' && !u.building && !u.mount);
       // (done with its core - PW.units has it on its own way again - it is the brain's to send on)
       for (const u of army) if (u.game.order.type === 'attack' && u.game.order.core && (!u.order || u.order.type !== 'attack' || u.orderDone)) { u.game.order = { type: 'auto' }; u.orderDone = null; }
+      // (and one on a core getting no nearer it - SIEGE_STALL s without closing SIEGE_GAIN on it, short of
+      // its reach still: a tank under a drop it cannot drive, a man with no way. Let go, and not sent at
+      // that building again SIEGE_BAR s, its place on the core free for another: s3 with the levy and the
+      // cap, the right's 18 tanks on the left capital's cores stood at 7313, 459 cells off, from minute 18
+      // to 30, and held every place - PS's siege trace, 12-17)
+      for (const u of army) {
+        const o = u.game.order, c = o.type === 'attack' ? o.core : null;
+        if (!c) { u.game.siegeLook = null; continue; }
+        const d = Math.hypot(c.x - u.x, c.y - u.y), L = u.game.siegeLook;
+        if (!L || L.building !== c.building || L.x !== c.x) { u.game.siegeLook = { building: c.building, x: c.x, d, at: match.clock }; continue; }
+        if (d < L.d - SIEGE_GAIN) { L.d = d; L.at = match.clock; continue; }
+        if (d > SIEGE_REACH && match.clock - L.at >= SIEGE_STALL) {
+          u.game.coreBar = { building: c.building, until: match.clock + SIEGE_BAR };
+          // (as PW.units lets one go whose core is gone - atCore)
+          u.game.order = { type: 'auto' }; u.game.siegeLook = null; u.game.heading = undefined;
+          u.order = { type: 'auto', at: world.tick || 0 };
+          if (u.kind === 'tank' && PW.tanks) PW.tanks.drive(u, 0);
+          if (u.kind === 'mech' && PW.mechs) PW.mechs.walk(u, 0);
+          brain.siegeStalls = (brain.siegeStalls || 0) + 1;
+        }
+      }
       const eng = world.capitalGrowth, foe = G.other(side);
       const ids = new Map((world.buildings || []).filter(Boolean).map((b) => [b.id, b]));
       const seen = (x) => !PW.vision || PW.vision.sees(world, side, x);
-      const cores = [];
+      // (and one it has seen ONCE - a capital's building in the grey of its fog: it knows where that
+      // stands, as a person does. On seen-now cores only, s3's left capital at 6837 lay with a core
+      // breached open from minute 22 to 30, 2-17 right men within SIEGE_NEAR of it, and none went: the
+      // town's own walls kept it out of their sight - PS's siege trace, 12-17)
+      const known = (b) => {
+        if (!PW.vision || !PW.vision.seenAt) return true;
+        const bx = (b.body.left + b.body.right) / 2;
+        return PW.vision.seenAt(world, side, bx, b.body.top) || PW.vision.seenAt(world, side, bx, b.ground - 2);
+      };
+      const cores = [], aims = [];
       for (const c of eng.cities) {
         if (c.kind !== 'capital' || c.faction !== foe || c.fallen) continue;
         for (const b of G.buildingsOf(c, ids)) {
-          if (!b || b.ruined || !G.livingCore(b, world)) continue;
-          for (const k of b.cores || []) if (!k.dead && !k.lost && seen(k.x)) cores.push({ b, k });
+          if (!b || !b.body || b.ruined || !G.livingCore(b, world)) continue;
+          const once = known(b);
+          for (const k of b.cores || []) if (!k.dead && !k.lost && (once || seen(k.x))) cores.push({ b, k });
+          if (once) aims.push(b);
         }
       }
+      // (its men on a STRIKE at a building no core of which lives now are on their own way again)
+      for (const u of army) {
+        const s = u.game.strike, sb = s && s.building ? ids.get(s.building) : null;
+        if (s && (!sb || sb.ruined || !G.livingCore(sb, world))) u.game.strike = null;
+      }
       if (!cores.length) return false;
-      const free = army.filter((u) => u.game.order.type === 'auto' && !u.inside && !u.riding && !u.liftPlan && !((u.game.handUntil || 0) > match.clock));
+      // (one in its hands for a fight is free for a core too - the siege outranks the focus: at an enemy
+      // capital there is always a fight, and the hand's 4 s, renewed each look, kept every man near the
+      // cores out of the siege - s3 with the levy and the cap, the right's 180-229 units by the left's
+      // capital at 6837 from minute 27 and 0-1 on its cores. pw-units' atCore still fights a foe close by
+      // first. PS's siege trace, 12-17)
+      const free = army.filter((u) => u.game.order.type === 'auto' && !u.inside && !u.riding && !u.liftPlan);
       let sent = 0;
       // (the cores nearest its free units first)
       const near = (k) => free.reduce((d, u) => Math.min(d, Math.abs(u.x - k.x)), Infinity);
       cores.sort((p, q) => near(p.k) - near(q.k));
       for (const { b, k } of cores) {
         const on = army.filter((u) => u.game.order.core && u.game.order.core.building === b.id && Math.abs(u.game.order.core.x - k.x) < 2).length;
-        const pick = free.filter((u) => !u.game.order.core && Math.abs(u.x - k.x) <= SIEGE_NEAR).sort((p, q) => Math.abs(p.x - k.x) - Math.abs(q.x - k.x)).slice(0, Math.max(0, SIEGE_MAX - on));
+        const pick = free.filter((u) => !u.game.order.core && Math.abs(u.x - k.x) <= SIEGE_NEAR && !(u.game.coreBar && u.game.coreBar.building === b.id && match.clock < u.game.coreBar.until)).sort((p, q) => Math.abs(p.x - k.x) - Math.abs(q.x - k.x)).slice(0, Math.max(0, SIEGE_MAX - on));
         if (!pick.length) continue;
         G.order(match, pick, { type: 'attack', core: { building: b.id, x: k.x, y: k.y } });
         sent += pick.length;
         for (const u of pick) free.splice(free.indexOf(u), 1);
         if (!free.length) break;
       }
+      // (the rest of its free men, beyond SIEGE_NEAR of every core it knows, go on a STRIKE at the nearest
+      // building of a capital it knows with a core alive - pw-game's advance makes for it by stage legs
+      // and the maze crossing, as for the front; within SIEGE_NEAR the siege above sends them at its cores.
+      // Advancing on what they saw, the armies stood for whole matches round towns they never got into:
+      // s7's left at 12000-14152 from minute 10 to 21 in the right's mountain road, 0 sieges - WGM's sight
+      // trace and PS's, 12-17)
+      let struck = 0;
+      if (aims.length) for (const u of free) {
+        if (cores.some(({ k }) => Math.abs(u.x - k.x) <= SIEGE_NEAR)) continue;
+        const b = aims.reduce((a, q) => (Math.abs((q.body.left + q.body.right) / 2 - u.x) < Math.abs((a.body.left + a.body.right) / 2 - u.x) ? q : a));
+        const bx = Math.round((b.body.left + b.body.right) / 2);
+        if (u.game.strike && u.game.strike.building === b.id) continue;
+        u.game.strike = { building: b.id, x: bx, y: b.ground };
+        struck += 1;
+      }
+      if (struck) brain.strikes = (brain.strikes || 0) + struck;
       if (sent) { brain.sieges = (brain.sieges || 0) + sent; brain.last = `siege: ${sent} sent at cores`; }
       return sent > 0;
     }

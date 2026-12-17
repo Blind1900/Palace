@@ -203,10 +203,11 @@
   const CORE_RANGE = { trooper: sc(300), mech: sc(350), tank: sc(700) }, CORE_RANGE_ELSE = sc(300);
   const CORE_CLOSE = sc(160);   // cells: an enemy this near in its sights is fought first
   // (a core's record is the one within CORE_AT_X, CORE_AT_Y of its place; a core cell looked for
-  // CORE_LOOK round it; a shut building fired at SHUT_LOW over its ground at most - lengths, over k.
-  // A gun laid within its error and LAID cells at the target - LAID_NEAR cells off at least - fires)
-  const CORE_AT_X = sc(8), CORE_AT_Y = sc(16), CORE_LOOK = sci(4), SHUT_LOW = sc(60), LAID = sc(6), LAID_NEAR = sc(60);
+  // CORE_LOOK round it - lengths, over k. A gun laid within its error and LAID cells at the target -
+  // LAID_NEAR cells off at least - fires)
+  const CORE_AT_X = sc(8), CORE_AT_Y = sc(16), CORE_LOOK = sci(4), LAID = sc(6), LAID_NEAR = sc(60);
   const UNLAID = 120;           // ticks in range, loaded, its gun not laid on it, before a tank closes in (its turret's turn and more)
+  const SHUT_R = sc(200);       // cells: the range a sealed core's deck is fired on from at most (see atCore)
   // A trooper's way to a place a long way off - a core, a foe across the world - is looked for a stage
   // at a time: the way to a place STAGE cells on towards it, on the ground's top there, looked for as
   // the last is walked (the search's box spans the whole way: across the world, it was millions of
@@ -248,12 +249,20 @@
     }
     const f = u.foe;
     if (u.foeInSight && f && !f.dead && Math.hypot(f.x - u.x, f.y - u.y) < CORE_CLOSE) return false;
-    // (what it fires at: the core - or, while the building over it stands and it is not yet laid
-    // open, the building over it, low on it)
+    // (what it fires at: the core once it lies open - its building ruined or laid open, or its own vault
+    // breached - and while it is sealed, the street's deck right over its vault: a round there chips
+    // the vault as one into it does, 3-4 through its foundation open it (the user's 12-14 ruling B,
+    // pw-shots). Fired at the building over it, low on it, the rounds took its wall and never the vault:
+    // s3 to minute 31 with the levy and the cap, the right's men on the left's capital at 6837 - 0
+    // chips, no core down - PS's siege trace, 12-17. Closer for it, SHUT_R: the round comes down
+    // steeper on to the deck, on the vault's few columns)
     const b = o.core.building && typeof o.core.building === 'object' ? o.core.building : (world.buildings || [])[(o.core.building | 0) - 1];
-    const shut = b && b.body && !b.coresOpen && !b.ruined;
-    const p = shut ? { x: o.core.x, y: b.ground - Math.min(SHUT_LOW, (b.ground - b.body.top) / 3) } : { x: o.core.x, y: o.core.y };
-    const e = eyes(u), dx = p.x - e.x, R = CORE_RANGE[u.kind] || CORE_RANGE_ELSE;
+    const cx = Math.round(o.core.x);
+    const rec = b && (b.cores || []).find((c) => Math.abs(c.x - cx) <= CORE_AT_X && Math.abs(Math.round(c.y) - Math.round(o.core.y)) <= CORE_AT_Y);
+    const shut = b && b.body && !b.coresOpen && !b.ruined && !(rec && rec.breach);
+    const deck = cx > 0 && cx < world.width ? world.groundTop[cx] + 1 : b ? b.ground : o.core.y;
+    const p = shut ? { x: o.core.x, y: Math.min(deck, o.core.y) } : { x: o.core.x, y: o.core.y };
+    const e = eyes(u), dx = p.x - e.x, R = shut ? Math.min(SHUT_R, CORE_RANGE[u.kind] || CORE_RANGE_ELSE) : CORE_RANGE[u.kind] || CORE_RANGE_ELSE;
     const far = Math.abs(dx) > R || Math.hypot(dx, p.y - e.y) > R * 1.4;
     if (u.kind === 'trooper') {
       const U = PW.troops;
