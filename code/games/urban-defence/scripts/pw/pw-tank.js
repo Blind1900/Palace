@@ -11,8 +11,8 @@
 // - the hull and its running gear: each road wheel finds the ground under it on its own spring
 //   (SPRING_UP / SPRING_DOWN cells of travel), the hull lies along the line through them, and the
 //   track belt wraps the wheels as they lie - so the tracks always follow the ground under them.
-//   The track's links and the wheels' spokes run round in the GIF's three-frame cycle, step for
-//   step with the ground covered (they never slide on it). The hull is the same both ways round
+//   The track's links and the wheels' spokes run round with the ground covered, a cell at a time
+//   and as they roll (they never slide on it) - the user's 12-17, not the GIF's three-frame step. The hull is the same both ways round
 //   (N72): it never turns round - to go the other way it just drives the other way.
 // - the turret and its long gun: the turret sits on the hull and tilts with it (N71); it turns to
 //   face the way the tank goes, or its target - only the turret turns. The gun is laid on its
@@ -1465,9 +1465,9 @@
   // ---- Drawing -------------------------------------------------------------------------------------------
   // The running gear in hull-local cells, made each frame: the road wheels where their springs hold
   // them, the sprocket and the idler, the return rollers, and the belt round them all - its links
-  // and the wheels' spokes in the GIF's three-frame cycle by the ground covered.
-  // (in the world's cells. Its links - 3 of each 9 cells - and its three-frame cycle, a frame each 3
-  // cells covered, stay whole cells at any scale: they move with the ground, never sliding on it)
+  // and the wheels' spokes turned by the ground covered.
+  // (in the world's cells. Its links - 3 of each 9 cells - stay whole cells at any scale: they move
+  // with the ground, never sliding on it)
   const GEAR = { u0: -bxi(60), v0: -bci(20), w: 2 * bxi(60) + 1, h: bci(29) };
   function gearOf(t) {
     const { art } = t, { u0, v0, w, h } = GEAR;
@@ -1475,7 +1475,9 @@
     px.fill(0);
     // (u to its cell by floor, so the two ends come out each other's mirror)
     const put = (u, v, c) => { const x = Math.floor(u) - u0, y = Math.round(v) - v0; if (x >= 0 && y >= 0 && x < w && y < h) px[y * w + x] = c; };
-    const frame = ((Math.floor(t.travel / 3) % 3) + 3) % 3;
+    // (the user's 12-17: the wheels turn with the ground covered and the links run round with it -
+    // a cell at a time and the spokes' angle as they roll, not the GIF's three-frame step every 3 cells)
+    const run = Math.floor(t.travel);
     const R = art.R, [su, sv, sr] = art.sprocket, [iu, iv, ir] = art.idler, { st } = art;
     // (the belt's bottom run: under each road wheel, straight between them, rising to the sprocket
     // and the idler at the ends)
@@ -1489,7 +1491,7 @@
       }
       return b;
     };
-    const topV = -bci(15), link = (s) => (((Math.floor(s) + frame * 3) % 9) + 9) % 9 < 3;
+    const topV = -bci(15), link = (s) => (((Math.floor(s) + run) % 9) + 9) % 9 < 3;
     const shadow = rgb(TRACK, 0.55), trackC = rgb(TRACK), trackD = rgb(TRACK, 0.8), linkC = rgb(LINK), linkD = rgb(LINK, 0.8), linkL = rgb(LINK, 1.1);
     for (let u = su; u < iu; u += 1) {
       const b = Math.round(bottomAt(u + 0.5));
@@ -1503,7 +1505,7 @@
       for (let a = 0; a < 48; a += 1) {
         const ang = a / 48 * Math.PI * 2, ca = Math.cos(ang), sa = Math.sin(ang);
         if (back ? ca > 0.05 : ca < -0.05) continue;
-        const c = link(a + frame * 2) ? linkD : trackD;
+        const c = link(a + Math.floor(t.travel * 48 / (2 * Math.PI * (r + bc(1))))) ? linkD : trackD;
         for (let rr = r + bc(0.5); rr <= r + bc(2); rr += bc(0.75)) put(cu + ca * rr, cv + sa * rr, c);
       }
     }
@@ -1513,8 +1515,8 @@
         const du = u + 0.5 - cu, dv = v + 0.5 - cv, d = Math.sqrt(du * du + dv * dv);
         if (d > r) continue;
         let c = d > r - bc(1.2) ? rim : d < bc(1.6) ? (dv < 0 ? hubL : hubD) : dv < 0 ? lit : dim;
-        // (three spokes, turned a third of their spacing each frame, rolling with it: the GIF's cycle)
-        if (spokes && d >= bc(1.6) && d <= r - bc(1.2) && Math.abs(Math.sin((Math.atan2(dv, du) - frame * (Math.PI * 2 / 9)) * 1.5)) < 0.22) c = spoke;
+        // (three spokes, turned as it rolls: the ground covered over its radius)
+        if (spokes && d >= bc(1.6) && d <= r - bc(1.2) && Math.abs(Math.sin((Math.atan2(dv, du) - t.travel / r) * 1.5)) < 0.22) c = spoke;
         put(u, v, c);
       }
     };
@@ -1780,8 +1782,13 @@
     const { ctx, camera, view } = renderer;
     const z = camera.zoom, skip = Math.max(1, Math.floor(1 / z));
     const vx0 = camera.x, vy0 = camera.y, vx1 = vx0 + view.width / z, vy1 = vy0 + view.height / z;
+    const now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
     for (const t of list) {
       if (t.dead) continue;
+      // (drawn as it rides, not as each tick lays it: its hull's pitch and height and its wheels' springs
+      // eased toward the ground's lay - see eased; the tank's own pose, its rounds' hits, untouched)
+      const was = eased(t, now);
+      try {
       const P = poseOf(t);
       let [x0, y0, x1, y1] = boxOf(t, P);
       x0 = Math.max(Math.floor(x0 - bci(4)), Math.floor(vx0)); x1 = Math.min(Math.ceil(x1 + bci(4)), Math.ceil(vx1));
@@ -1816,8 +1823,32 @@
           if (clip === 'crouchFire' && frame % 2 === 1 && A.flash) A.flash(renderer, s, gx, gy, dir);
         }
       }
+      } finally { unease(t, was); }
     }
   }
+  // The user's 12-17, the janky motion: on ground of whole cells each tick lays the hull along its wheels
+  // anew, and a cell's step under one wheel pitched it a degree or two at once and back - it shook as it
+  // drove. Drawn, its pitch, its height and its springs follow the ground's lay eased - a time constant of
+  // EASE_PITCH, EASE_Y, EASE_SPRING s, as a hull's mass and its dampers ride it - and snap to it when it
+  // is far off (put down, fallen, a new tank). Drawing only: put back after it is drawn (unease).
+  const EASE_PITCH = 0.12, EASE_Y = 0.07, EASE_SPRING = 0.05, EASE_SNAP = bc(12);
+  function eased(t, now) {
+    const was = { angle: t.angle, y: t.y, springs: t.springs };
+    let v = t.vis;
+    const dt = v ? now - v.at : 0;
+    if (!v || !(dt >= 0) || dt > 0.5 || Math.abs(v.y - t.y) > EASE_SNAP || Math.abs(v.angle - t.angle) > 0.6 || t.falling || t.tipping) {
+      v = t.vis = { angle: t.angle, y: t.y, springs: Float64Array.from(t.springs), at: now };
+      return was;
+    }
+    const k = (tau) => 1 - Math.exp(-dt / tau);
+    v.angle += (t.angle - v.angle) * k(EASE_PITCH);
+    v.y += (t.y - v.y) * k(EASE_Y);
+    for (let i = 0; i < t.springs.length; i += 1) v.springs[i] += (t.springs[i] - v.springs[i]) * k(EASE_SPRING);
+    v.at = now;
+    t.angle = v.angle; t.y = v.y; t.springs = v.springs;
+    return was;
+  }
+  function unease(t, was) { t.angle = was.angle; t.y = was.y; t.springs = was.springs; }
   // (drawn with the units, after whatever else draws there)
   const before = PW.drawUnitsHook;
   PW.drawUnitsHook = (renderer) => { if (before) before(renderer); draw(renderer); };
