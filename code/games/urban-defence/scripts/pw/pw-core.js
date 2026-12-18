@@ -1205,10 +1205,13 @@
   const RUBBLE_OF = new Uint8Array(64);
   for (const id of [M.RUBBLE, M.DEBRIS, M.RUIN, M.ASH]) if (id !== undefined) RUBBLE_OF[id] = 1;
   PW.RUBBLE_OF = RUBBLE_OF;
+  // (the zones kept off the world - by world, as the plates' bands are: a key added to it mid-game breaks
+  // the collapse suite's world-shape check, and WGM's palette asks here for every rubble cell it draws)
+  const RUIN_ZONES = new WeakMap();
   PW.rubbleSide = (world, x, y) => {
     if (PW.RUBBLE_SIDES === false || !world.buildings) return null;
     const tick = world.tick || 0;
-    let z = world.ruinZones;
+    let z = RUIN_ZONES.get(world);
     if (!z || tick - z.at >= 60 || tick < z.at) {
       const W = world.width, col = z && z.col && z.col.length === W ? z.col.fill(0) : new Int16Array(W), list = [null];
       for (const b of world.buildings) {
@@ -1218,7 +1221,8 @@
         list.push(zone);
         for (let cx = Math.max(0, b.body.left - reach); cx <= Math.min(W - 1, b.body.right + reach); cx += 1) col[cx] = list.length - 1;
       }
-      z = world.ruinZones = { at: tick, col, list };
+      z = { at: tick, col, list };
+      RUIN_ZONES.set(world, z);
     }
     if (x < 0 || x >= z.col.length) return null;
     const zone = z.list[z.col[x]];
