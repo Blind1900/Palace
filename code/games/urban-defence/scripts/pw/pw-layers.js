@@ -18,6 +18,11 @@
 (() => {
   const PW = window.PW;
   if (PW.BACK_GRID === undefined) PW.BACK_GRID = true;
+  // THE COLOUR LANGUAGE (the user's 12-14 order, queued for the flip 12-17): ON by default - buildings
+  // in their category's hue as seen by the side playing (own blue, enemy red with a bright top edge,
+  // neutral amber), rubble by its side, a warm rim on every top a man stands on. flags=PALETTE:0 for
+  // the old look. Drawing only: no cell, no mark moves.
+  if (PW.PALETTE === undefined) PW.PALETTE = true;
   // THE GROWTH ENGINE (item 13, the user's 12-13 priority): towns grow without churning their
   // ground - a placed lot never moves, level-ups regrow the building in place on its plate. ON
   // with the layers (the user's ruling: build and test with the layers on); flags=GROWTH:0 is

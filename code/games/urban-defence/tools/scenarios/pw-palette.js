@@ -4,7 +4,7 @@
 //  2. the tint keeps the art's lightness and takes the category's hue (a dark cell stays dark, a light
 //     one light; the hue moves to the category's);
 // (the pictures - the board's News - show it drawn)
-// --page=pixel-world.html --params=det=1&flags=PALETTE:1&seed=N
+// --page=pixel-world.html --params=det=1&seed=N (on by default since the flip; flags=PALETTE:0 for the old look)
 const { world } = pwApp;
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
