@@ -53,6 +53,7 @@ const SUITES = [
   { name: 'pw-conduit-ends', params: 'det=1' },   // the user's 12-12 item 1: no conduit end dangles in open air - every end meets a node, a bed, its ground or another conduit
   { name: 'pw-layer-rules', params: 'det=1&flags=BACK_GRID:1' },   // the user's 12-12 layer rules per type: defences front, military/pop/farmhouse back, crops middle
   { name: 'pw-debris-water', params: 'det=1' },   // the user's 12-18 turn 273: debris falling into a lake pushes its water aside and up, none lost, the level rising (PS)
+  { name: 'pw-mech-cross', params: 'det=1', limit: 600 },   // the user's 12-18 turn 277: a mech of each side crosses the map end to end (PS)
   { name: 'pw-tree-fell', params: 'det=1' },   // the user's 12-18 turn 273: a felled tree lies as a litter a man steps over; a tank drives past a tree (PS)   // the user's 12-18 turn 273: debris falling into a lake pushes its water aside and up, none lost, the level rising (PS)
   { name: 'pw-cores-group', params: 'det=1' },   // one core per building (PS): a core as tough as its old group - scaled rounds/grenades, noBreach death blasts
   { name: 'pw-roots-tap', params: 'det=1' },   // the user's 12-12 item 1 (PS half): with b.rootPort the root's origin meets the tap's foot and the junction hop is dropped

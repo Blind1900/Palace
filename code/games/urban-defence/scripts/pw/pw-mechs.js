@@ -928,6 +928,7 @@
   const PLAN_MARGIN = sci(160); // columns past it and past the goal it looks over
   const PLAN_REACH = sci(900);  // columns towards a goal further off it looks for its way over at a time
   const PLAN_DEEP = sci(80);    // rows under the lowest ground in its way it looks at (caves, tunnels)
+  const TUNNEL_DROP = 0.45;     // rows a column a road's bore may go down at most (pw-road-tunnels' GRADE): see plan
   const REPLAN = 120;           // ticks between its looks for a way, at most
   const FAILED_FOR = 30 * 60;   // ticks a failed move is not tried there again
   const STUCK_TICKS = 40;       // ticks without headway, on its feet, before it counts a move failed
@@ -1027,7 +1028,14 @@
     // cave's floor in that)
     let top = Math.min(m.y, gy ?? m.y), bot = Math.max(m.y, gy ?? m.y);
     for (let x = cols[0] - HALF; x < cols[cols.length - 1] + HALF; x += 1) { const t = world.groundTop[x]; if (t < top) top = t; if (t > bot) bot = t; }
-    const ya = Math.max(0, Math.floor(top - boostH) - HEIGHT - 1), yb = Math.min(world.height - 1, Math.ceil(bot) + PLAN_DEEP);
+    // (under the ground - in a road's bore under a mountain - its way may go on down at a road's grade under
+    // the ground it looks over: the rows looked at reach that far down too. Looked for by the ground's top, a
+    // descending bore left the box and every place past it was no place: a mech of s11's left stood in the
+    // centre massif's road at 8909 for good, its way 420 columns on and none at 440 - the user's 12-18,
+    // turn 277: mechs jammed)
+    const under = m.y > world.groundTop[Math.max(0, Math.min(world.width - 1, Math.round(m.x)))] + HEIGHT;
+    const down = under ? Math.ceil(Math.abs(gx - m.x) * TUNNEL_DROP) : 0;
+    const ya = Math.max(0, Math.floor(top - boostH) - HEIGHT - 1), yb = Math.min(world.height - 1, Math.max(Math.ceil(bot), Math.round(m.y) + down) + PLAN_DEEP);
     const { fit, H, r0 } = sight(world, cols, ya, yb);
     const fits = (c, y) => (fit[c * H + y - ya] & FITS) !== 0;
     // (each column's places to stand, top down: its body clear on the row, and on the row under it
