@@ -223,6 +223,13 @@
     // Gas opacity by density (variant 0-3).
     const gasAlpha = new Array(64).fill(null);
     const RIM = [255, 232, 140];   // (COLOUR LANGUAGE: the walkable tops' warm rim)
+    // (and rubble's hue by where it came from, as seen by the side playing - world.fogSide)
+    const RUBBLE = { enemy: [168, 78, 38], own: [104, 122, 146], neutral: [156, 144, 98], left: [176, 112, 72], right: [98, 126, 162] };
+    const rubbleHue = (s) => {
+      const v = world.fogSide || null;
+      if (!v) return s === 'left' ? RUBBLE.left : s === 'right' ? RUBBLE.right : RUBBLE.neutral;
+      return s === v ? RUBBLE.own : s === 'neutral' ? RUBBLE.neutral : RUBBLE.enemy;
+    };
     // (thick smoke darker - it blocks the light: the user's, Q17; was 0.4 and 0.49 at its two thickest)
     gasAlpha[M.SMOKE] = [0.18, 0.3, 0.5, 0.66];
     gasAlpha[M.STEAM] = [0.18, 0.3, 0.42, 0.55];
@@ -547,6 +554,13 @@
           // air over it - wears a thin warm rim; board/COLOUR-LANGUAGE-PLAN-wgm.md)
           if (PW.PALETTE && color && y > 0 && !isWater) {
             const id = mat[y * W + x] & ID_MASK, up = mat[(y - 1) * W + x];
+            // (RUBBLE by its side - PS's PW.rubbleSide, the ruin's ground round a ruined building: the enemy's
+            // rust - you walk and shoot through it - your own grey-blue - you walk over it, it stops your
+            // rounds - neutral khaki; watching both sides, each faction's own)
+            if (PW.paletteTint && PW.RUBBLE_OF && PW.RUBBLE_OF[id] && PW.rubbleSide) {
+              const side = PW.rubbleSide(world, x, y);
+              if (side) color = PW.paletteTint(color, rubbleHue(side), 0.62);
+            }
             if (!OPEN[id] && !gasAlpha[id] && OPEN[up & ID_MASK] && (up & ID_MASK) !== M.WATER) color = mixPacked(color, RIM, 0.6);
           }
           pixels[i++] = outline && color ? outlineShade(color, x, y) : color;
