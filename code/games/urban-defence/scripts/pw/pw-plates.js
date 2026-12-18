@@ -348,6 +348,9 @@
         if (o && o !== ownerId) break;                     // (a seated building's wall: stop)
         if (!o && (PW.get(world, x, y) & 63) !== M.AIR) break;   // (never cut standing ground)
         if (PW.getFlags(world, x, y) & PW.FLAG.HOLLOW) break;    // (never into a gallery)
+        // (its own wedge already there is no new work: re-laid and counted every sweep, s11's #124 told its
+        // ledger 'uphill 43 wedge' each minute and lifted its men each time, the step outside unchanged)
+        if (o === ownerId && (PW.get(world, x, y) & 63) === M.FOUNDATION) continue;
         PW.set(world, x, y, M.FOUNDATION, Q);
         PW.setLayer(world, 'paint', x, y, PW.abgr(118, 116, 110));
         PW.setOwner(world, x, y, ownerId);
@@ -809,7 +812,8 @@
         const wedge = (level - upTop) / 2 <= (deck.x1 - deck.x0) * BANK_SHARE && wedgeFits(world, record.id, edge, -dir, upTop, level);
         if (wedge) done = wedgeUp(world, record.id, edge, -dir, upTop, level);
         else done = faceLadder(world, edge, -dir, upTop, level);
-        if (done) { banked += 1; (record.rampWhy = record.rampWhy || []).push(`${dir < 0 ? 'L' : 'R'}@${edge}:uphill ${level - upTop} ${wedge ? 'wedge' : 'ladder'}`); liftMen(world, Math.min(edge, edge - dir * Li(30)), Math.max(edge, edge - dir * Li(30)) + Li(8)); }
+        const upNote = `${dir < 0 ? 'L' : 'R'}@${edge}:uphill ${level - upTop} ${wedge ? 'wedge' : 'ladder'}`;
+        if (done) { banked += 1; const why = (record.rampWhy = record.rampWhy || []); if (!why.includes(upNote)) why.push(upNote); liftMen(world, Math.min(edge, edge - dir * Li(30)), Math.max(edge, edge - dir * Li(30)) + Li(8)); }
         continue;
       }
       // (12-13, plate 87's lesson: the banks laid and a 24-proud step REMAINED - at the head-wall
