@@ -208,6 +208,7 @@
   const CORE_AT_X = sc(8), CORE_AT_Y = sc(16), CORE_LOOK = sci(4), LAID = sc(6), LAID_NEAR = sc(60);
   const UNLAID = 120;           // ticks in range, loaded, its gun not laid on it, before a tank closes in (its turret's turn and more)
   const SHUT_R = sc(200);       // cells: the range a sealed core's deck is fired on from at most (see atCore)
+  const SHUT_LOW = sc(60);      // cells: a tank's mark on the building over a sealed core, over its ground at most
   // A trooper's way to a place a long way off - a core, a foe across the world - is looked for a stage
   // at a time: the way to a place STAGE cells on towards it, on the ground's top there, looked for as
   // the last is walked (the search's box spans the whole way: across the world, it was millions of
@@ -261,8 +262,12 @@
     const rec = b && (b.cores || []).find((c) => Math.abs(c.x - cx) <= CORE_AT_X && Math.abs(Math.round(c.y) - Math.round(o.core.y)) <= CORE_AT_Y);
     const shut = b && b.body && !b.coresOpen && !b.ruined && !(rec && rec.breach);
     const deck = cx > 0 && cx < world.width ? world.groundTop[cx] + 1 : b ? b.ground : o.core.y;
-    const p = shut ? { x: o.core.x, y: Math.min(deck, o.core.y) } : { x: o.core.x, y: o.core.y };
-    const e = eyes(u), dx = p.x - e.x, R = shut ? Math.min(SHUT_R, CORE_RANGE[u.kind] || CORE_RANGE_ELSE) : CORE_RANGE[u.kind] || CORE_RANGE_ELSE;
+    // (a TANK's gun lays no lower than GUN_DOWN under its hull's line - the deck by the vault it could not
+    // take from close by, and fired none: WGM's s11 pw-tank, batch9's gate - so a tank shells the building
+    // over a sealed core low on it, as before, from its own range: its shell's burst breaks the vault open)
+    const deckAim = shut && u.kind !== 'tank';
+    const p = deckAim ? { x: o.core.x, y: Math.min(deck, o.core.y) } : shut ? { x: o.core.x, y: b.ground - Math.min(SHUT_LOW, (b.ground - b.body.top) / 3) } : { x: o.core.x, y: o.core.y };
+    const e = eyes(u), dx = p.x - e.x, R = deckAim ? Math.min(SHUT_R, CORE_RANGE[u.kind] || CORE_RANGE_ELSE) : CORE_RANGE[u.kind] || CORE_RANGE_ELSE;
     const far = Math.abs(dx) > R || Math.hypot(dx, p.y - e.y) > R * 1.4;
     if (u.kind === 'trooper') {
       const U = PW.troops;
