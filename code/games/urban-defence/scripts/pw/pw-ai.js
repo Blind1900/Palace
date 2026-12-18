@@ -21,6 +21,7 @@
   const CLAIM_PAD = PW.sc(120);       // cells past a town's built edge its claim refuses a seed (the engine's CLAIM and a seed's half-width, and some)
   const TOWN_PAD = PW.sc(240);        // the same for a standing town not yet in the engine (PW.game's seed rules: 220)
   const SEED_ORDER = ['farm', 'capital', 'military'];
+  const BACK_TRIES = 4;         // spots behind its starting capital a farm seed is tried at first (see grow)
   const DEPLOY_EVERY = [3, 6];  // s between deployments
   const ARM_KEEP = 120;         // HM it keeps back from the army once it has a few units
   const DEAR = 100;             // HM a unit or a piece of artillery costs that is kept to KEEP_HM back (see arm)
@@ -80,6 +81,29 @@
       // (and from a lake's far shore, if a lake lies before its front: every spot on its water, the left
       // of s7 planted 3 seeds in a match - 981 tried, each 'open water' - and its army stood at the
       // population its three towns gave it, while the right planted 13, 851a276 and d3d78c9)
+      const took = (x) => {
+        brain.seeds += 1;
+        brain.last = `${kind} at ${Math.round(x)}`;
+        brain.seedN += 1;
+        // (rushing, it seeds at half the pace)
+        brain.seedAt = match.clock + between(SEED_EVERY) * (brain.posture === 'rush' ? 2 : 1);
+        return true;
+      };
+      // (a FARM behind its starting capital - between it and its own end of the map - and the military
+      // out in front: the user's 12-17 order 6, the bunker set back with farms and homes behind it, WGM's
+      // capital growth. Tried there first, out from its back edge towards the map's end; then the front)
+      const home = kind === 'farm' ? world.capitalGrowth.cities.find((c) => c.kind === 'capital' && c.faction === side && c.start && !c.fallen) : null;
+      if (home) {
+        const back = dir() > 0 ? home.edge.left : home.edge.right;
+        for (let k = 0; k < BACK_TRIES; k += 1) {
+          const x = back - dir() * PW.sc(160 + k * 110 + random() * 80);
+          if (x < PW.sc(120) || x > world.width - PW.sc(120)) break;
+          brain.tried += 1;
+          const r = G.seed(match, side, kind, x);
+          if (r.ok) return took(x);
+          brain.last = `${kind}: ${r.note}`;
+        }
+      }
       let from = front;
       const near = front + dir() * PW.sc(160);
       if (wetNear(near)) {
@@ -107,14 +131,7 @@
         if (edge !== null) { from = edge + dir() * (CLAIM_PAD - PW.sc(160)); jumps += 1; k = -1; continue; }
         brain.tried += 1;
         const r = G.seed(match, side, kind, x);
-        if (r.ok) {
-          brain.seeds += 1;
-          brain.last = `${kind} at ${Math.round(x)}`;
-          brain.seedN += 1;
-          // (rushing, it seeds at half the pace)
-          brain.seedAt = match.clock + between(SEED_EVERY) * (brain.posture === 'rush' ? 2 : 1);
-          return true;
-        }
+        if (r.ok) return took(x);
         brain.last = `${kind}: ${r.note}`;
       }
       // (nowhere would take it: another kind next time, a little later)
@@ -463,16 +480,20 @@
         const bx = (b.body.left + b.body.right) / 2;
         return PW.vision.seenAt(world, side, bx, b.body.top) || PW.vision.seenAt(world, side, bx, b.ground - 2);
       };
-      const cores = [], aims = [];
+      // (the foe's STARTING capital decides the match - the user's 12-17 ruling (b): beaten when it falls -
+      // and it is known from the first: its home, where it began. Its buildings are the strike's mark;
+      // another capital's only while it has none standing)
+      const cores = [], aims = [], firsts = [];
       for (const c of eng.cities) {
         if (c.kind !== 'capital' || c.faction !== foe || c.fallen) continue;
         for (const b of G.buildingsOf(c, ids)) {
           if (!b || !b.body || b.ruined || !G.livingCore(b, world)) continue;
-          const once = known(b);
+          const once = c.start || known(b);
           for (const k of b.cores || []) if (!k.dead && !k.lost && (once || seen(k.x))) cores.push({ b, k });
-          if (once) aims.push(b);
+          if (once) (c.start ? firsts : aims).push(b);
         }
       }
+      if (firsts.length) aims.splice(0, aims.length, ...firsts);
       // (its men on a STRIKE at a building no core of which lives now are on their own way again)
       for (const u of army) {
         const s = u.game.strike, sb = s && s.building ? ids.get(s.building) : null;
