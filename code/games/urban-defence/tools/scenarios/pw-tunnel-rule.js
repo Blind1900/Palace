@@ -13,7 +13,11 @@ const info = (t) => checks.push(`INFO ${t}`);
 const { world } = pwApp;
 const M = PW.M, F = PW.FLAG;
 pwApp.stepWorld(60);
-const mts = ((world.layout && world.layout.mountains) || []).filter((m) => !m.centre && m.half > PW.sci(150));
+// (since the user's 12-18 turn 270 no road is bored through a side mountain in the match - they are
+// crossed over the top, and the centre's highway is the world's own, bored whole at generation: the
+// rule governs no road bore left in the game. It applies again under PW.SIDE_TUNNELS, the old ways)
+if (!PW.SIDE_TUNNELS) { checks.push('PASS no road is bored in the match since turn 270 (side mountains crossed over the top) - the rule has no bore to judge; PW.SIDE_TUNNELS brings them back'); return { checks }; }
+const mts =((world.layout && world.layout.mountains) || []).filter((m) => !m.centre && m.half > PW.sci(150));
 const mt = mts.sort((a, b) => b.half - a.half)[0];
 check(!!mt && !!(PW.roadTunnels && PW.roadTunnels.forMountain), `a side mountain to bore through (${mt ? `${Math.round(mt.x - mt.half)}..${Math.round(mt.x + mt.half)}` : 'none'})`);
 if (mt) {

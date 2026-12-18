@@ -222,6 +222,31 @@
     // (the user's 12-17 order 4i: only the CENTRE massif carries highway tunnels - a city's road through any
     // other range is a plain land-level cut)
     const centreRange = (m0, m1) => ((world.layout && world.layout.mountains) || []).some((mm) => mm.centre && m0 <= mm.x + (mm.half || 0) && m1 >= mm.x - (mm.half || 0));
+    // OVER THE TOP, kept as the land lies (the user's 12-18, Checklist turn 275: 'buildings on top of
+    // mountains create inaccessible terrain for units to pass by - make sure when buildings generate over
+    // sloped terrain it keeps the original land shape'). A side range (m.over, turn 270) is the armies'
+    // only way over it, and every building there - a summit capital's plate, a base's benches, a town's
+    // edge up its flank - stood across that way: s7/s3 at minute 20, five of six ranges stopped a man and
+    // a tank at a plate's end or a base's yard. So no lot seats on a side range's SLOPE - its land more
+    // than SLOPE_RISE over the foot on that side (as generated: surface0) - and the range keeps its shape.
+    // The feet and the flats round them build as ever. PW.SIDE_TUNNELS: the old ways.
+    const SLOPE_RISE = Li(16);
+    const sideTop = new WeakMap();
+    function onSideSlope(xa, xb) {
+      if (PW.SIDE_TUNNELS) return null;
+      const L = world.layout;
+      if (!L || !L.mountains) return null;
+      const s0 = world.surface0 || world.groundTop, W = world.width;
+      for (const m of L.mountains) {
+        if (!m.over) continue;
+        const m0 = Math.max(0, Math.round(m.x - m.half)), m1 = Math.min(W - 1, Math.round(m.x + m.half));
+        if (xb < m0 || xa > m1) continue;
+        let top = sideTop.get(m);
+        if (top === undefined) { top = m0; for (let x = m0; x <= m1; x += 1) if (s0[x] < s0[top]) top = x; sideTop.set(m, top); }
+        for (let x = Math.max(xa, m0); x <= Math.min(xb, m1); x += 2) if (s0[x] < (x <= top ? s0[m0] : s0[m1]) - SLOPE_RISE) return m;
+      }
+      return null;
+    }
     function barrierIn(xa, xb) {
       const x0 = Math.min(xa, xb), x1 = Math.max(xa, xb);
       let hit = null;
@@ -623,6 +648,8 @@
       const canvas = lot.canvas || (lot.canvas = canvasFor(city, lot));
       const w = bodyWidth(canvas);
       const worldX = Math.round(centerX - canvas.body.left - w / 2);
+      // (turn 275: never on a side range's slope - its plate's margin too)
+      if (onSideSlope(worldX + canvas.body.left - Li(30), worldX + canvas.body.right + Li(30))) return false;
       // N3: no lot seats over a mountain drive - its terracing and aprons reach ~30 cells
       // past the body and would chew the road's earthworks (the seatChain's transient
       // re-seats did exactly that). The drive is the road's ground, kept clear like a
@@ -1884,6 +1911,7 @@
       if (x < Li(120) || x > world.width - Li(120)) return { ok: false, note: 'off the map' };
       const b = barrierIn(x - Li(40), x + Li(40));
       if (b && (b.kind === 'water' || kind !== 'military')) return { ok: false, note: b.kind === 'water' ? 'open water' : 'mountain: only military digs in here' };
+      if (onSideSlope(x - Li(60), x + Li(60))) return { ok: false, note: 'a side mountain: its slopes are the way over the top, kept as the land lies' };
       // The CENTRE mountains are the neutral middle faction's alone (the user, 2026-12-07):
       // no side's seed takes root on the middle massif - not even a military one. (A summit is
       // LAND between its flank barriers, so this is the massif's own footprint by the layout's
@@ -1937,6 +1965,7 @@
       if (x < Li(120) || x > world.width - Li(120)) return { ok: false, note: 'off the map' };
       const b = barrierIn(x - Li(40), x + Li(40));
       if (b && (b.kind === 'water' || kind !== 'military')) return { ok: false, note: b.kind === 'water' ? 'open water' : 'mountain: only military digs in here' };
+      if (onSideSlope(x - Li(60), x + Li(60))) return { ok: false, note: 'a side mountain: its slopes are the way over the top, kept as the land lies' };
       // The CENTRE mountains are the neutral middle faction's alone (the user, 2026-12-07):
       // no side's seed takes root on the middle massif - not even a military one. (A summit is
       // LAND between its flank barriers, so this is the massif's own footprint by the layout's

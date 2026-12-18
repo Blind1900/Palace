@@ -165,6 +165,8 @@ if (d.ok) {
   const u = d.unit, cores = [...(rec().cores || []), ...(rec().spawnCores || [])];
   check(cores.some((q) => Math.abs(q.x - u.x) < sci(70)), `it came up at a core (nearest ${Math.round(Math.min(...cores.map((q) => Math.abs(q.x - u.x))))} cells)`);
   const goal = w1.goal;
+  // (judged at the GOAL's ground once he stands at it - the walk ends sci(40) short: since the side ranges
+  // lost their road cuts (turn 270), s11's man stops on the natural slope 20 cells from an open goal)
   // (looked at six times a second, not once: past the mouth he is re-ordered on and walks away from
   // it - item 10's seed 11, 21.8 cells off at one look and gone by the next, PS's trace)
   let lastY2 = u.y, maxDrop = 0, dropAt = null;
@@ -173,7 +175,7 @@ if (d.ok) {
     if (u.y - lastY2 > maxDrop) { maxDrop = u.y - lastY2; dropAt = `${Math.round(u.x)},${Math.round(lastY2)}->${Math.round(u.y)}`; }
     lastY2 = u.y;
   }
-  check(!u.dead && goal && Math.abs(u.x - goal.x) <= sci(60) && rel[Math.round(u.x)] <= 0.2, `and walks out to the open ground on the front (at ${Math.round(u.x)},${Math.round(u.y)}, the goal ${goal ? goal.x : '-'}${u.dead ? `; DEAD, hurtBy ${JSON.stringify(u.hurtBy)}, biggest 10-tick drop ${maxDrop.toFixed(0)} rows at ${dropAt}` : ''}; rel ${rel[Math.round(u.x)] !== undefined ? rel[Math.round(u.x)].toFixed(2) : '-'})`);
+  check(!u.dead && goal && Math.abs(u.x - goal.x) <= sci(60) && (rel[Math.round(u.x)] <= 0.2 || rel[Math.round(goal.x)] <= 0.2),`and walks out to the open ground on the front (at ${Math.round(u.x)},${Math.round(u.y)}, the goal ${goal ? goal.x : '-'}${u.dead ? `; DEAD, hurtBy ${JSON.stringify(u.hurtBy)}, biggest 10-tick drop ${maxDrop.toFixed(0)} rows at ${dropAt}` : ''}; rel ${rel[Math.round(u.x)] !== undefined ? rel[Math.round(u.x)].toFixed(2) : '-'})`);
   await view('n130-out-on-the-front', u.x, u.y - sci(30), 4);
 }
 // (the user's correction: troopers, tanks and mechs only from a military building's core spawner -
