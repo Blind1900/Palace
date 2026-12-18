@@ -1,43 +1,68 @@
-// The passes (PS's ask, 12-15): every high mountain off the centre - open ground over its crest line,
-// no man's way (N124) - has a troops-only drift through it under that line, a daylight mouth on each
-// flank; a man's plan from outside one mouth to outside the other reaches, both ways.
+// OVER THE TOP (the user's 12-18, Checklist turn 270: 'remove highway tunnels from non-center mountains -
+// units will have to travel over them instead'). Every mountain off the centre:
+//  1. is marked crossed over the top (m.over: pw-troops' crest bar spares it - N124 is the centre's alone);
+//  2. has no road through it - no bore, no cut, no portal - and no troops' drift pass;
+//  3. a man's plan crosses it over the top, from out past one foot to out past the other, both ways;
+//  4. a tank drives over it, both ways (PS's drivable: the hull's own climb, descent and step).
+// (before 12-18 this suite asked the opposite - a troops' pass under every crest line, PS's ask of 12-15)
 // --page=pixel-world.html --params=mode=game&start=versus&side=left&det=1&towns=1&seed=N
 const { world } = pwApp;
 const out = [];
 pwApp.stepWorld(120);
 const L = world.layout;
 if (!L || !L.mountains || !Number.isFinite(L.baseY)) return { checks: ['FAIL no layout mountains'] };
+if (PW.SIDE_TUNNELS) return { checks: ['INFO PW.SIDE_TUNNELS: the old passes - does not apply'] };
 const k = (PW.SCALE && PW.SCALE.k) || 1;
-const passes = L.passes || [];
+const sides = L.mountains.filter((m) => !m.centre);
+const span = (m) => [Math.max(8, Math.round(m.x - m.half)), Math.min(world.width - 9, Math.round(m.x + m.half))];
+const centre = L.mountains.find((m) => m.centre);
+const inCentre = (t) => centre && t.a <= centre.x + centre.half && t.b >= centre.x - centre.half;
+// (a range is longer than one plan's search reaches - a thousand columns and 300 rows of climb: the plan
+// then ends at its nearest place to the goal, and the man plans again from there, as he does walking it.
+// So: up to HOPS plans, each from where the last one's way ends, each to get on)
+const HOPS = 6;
 const reach = (fx, tx) => {
   let top = world.groundTop[fx];
   for (let x = fx - 3; x <= fx + 3; x += 1) top = Math.min(top, world.groundTop[x]);
-  const t = PW.troops.create(world, { x: fx + 0.5, y: top - 1, side: 'left', style: 'modern', facing: Math.sign(tx - fx) });
-  const plan = PW.troops.goTo(world, t, tx, world.groundTop[tx] - 1);
-  t.dead = true; const i = world.troops.indexOf(t); if (i >= 0) world.troops.splice(i, 1);
-  return !!(plan && plan.reached);
+  let x = fx + 0.5, y = top - 1;
+  for (let h = 0; h < HOPS; h += 1) {
+    const t = PW.troops.create(world, { x, y, side: 'left', style: 'modern', facing: Math.sign(tx - x) });
+    const plan = PW.troops.goTo(world, t, tx, world.groundTop[tx] - 1);
+    t.dead = true; const i = world.troops.indexOf(t); if (i >= 0) world.troops.splice(i, 1);
+    if (plan && plan.reached) return true;
+    const end = plan && plan.legs && plan.legs.length ? plan.legs[plan.legs.length - 1] : null;
+    if (!end || Math.abs(tx - end.x) >= Math.abs(tx - x) - 4) return false;   // (no way on)
+    x = end.x + 0.5; y = end.y;
+  }
+  return false;
 };
-let high = 0, missing = 0, under = 0, through = 0;
-for (const m of L.mountains) {
-  if (m.centre) continue;
-  const crest = L.baseY - 0.55 * m.height;
-  const p = passes.find((q) => Number.isFinite(q.a) && q.a < m.x + m.half && q.b > m.x - m.half && q.floor >= crest);
-  const rec = passes.find((q) => q.x === Math.round(m.x));
-  if (!p && !(rec && rec.tried && rec.tried.length)) continue;   // (no crest over the line at gen: walked over)
-  high += 1;
-  if (!p) { missing += 1; out.push(`m ${Math.round(m.x)} crest ${Math.round(crest)}: NO PASS (${rec.tried.join('; ')})`); continue; }
-  if (p.floor > crest) under += 1;
-  const fa = Math.round(p.a - 120 / k), fb = Math.round(p.b + 120 / k);
+let marked = 0, clean = 0, men = 0, tanks = 0;
+for (const m of sides) {
+  const [m0, m1] = span(m);
+  if (m.over) marked += 1;
+  const roads = (world.roadTunnels || []).filter((t) => t.b >= m0 && t.a <= m1 && !inCentre(t));
+  const drifts = (L.passes || []).filter((p) => Number.isFinite(p.a) && p.b >= m0 && p.a <= m1);
+  if (!roads.length && !drifts.length) clean += 1;
+  const fa = Math.max(8, Math.round(m0 - 120 / k)), fb = Math.min(world.width - 9, Math.round(m1 + 120 / k));
   const we = reach(fa, fb), ew = reach(fb, fa);
-  if (we && ew) through += 1;
-  out.push(`m ${Math.round(m.x)} crest ${Math.round(crest)}: pass ${p.a}..${p.b} floor ${p.floor}; W->E ${we ? 'reached' : 'NOT'}, E->W ${ew ? 'reached' : 'NOT'}`);
+  if (we && ew) men += 1;
+  let tw = null, te = null;
+  if (PW.tanks && PW.tanks.drivable) {
+    tw = PW.tanks.drivable(world, fa, world.groundTop[fa], 1, fb - fa);
+    te = PW.tanks.drivable(world, fb, world.groundTop[fb], -1, fb - fa);
+    if (tw.ok && te.ok) tanks += 1;
+  }
+  const why = (r) => (!r ? 'n/a' : r.ok ? 'over' : `stopped ${r.stop.why} at ${r.stop.x},${r.stop.y}`);
+  out.push(`m ${Math.round(m.x)} [${m0},${m1}] h ${Math.round(m.height)}: ${roads.length} road(s)${roads.map((t) => ` #${t.id} ${t.a}..${t.b}`).join('')}, ${drifts.length} drift(s); man W->E ${we ? 'reached' : 'NOT'}, E->W ${ew ? 'reached' : 'NOT'}; tank W->E ${why(tw)}, E->W ${why(te)}`);
 }
+const n = sides.length;
 return {
   checks: [
-    `${high > 0 ? 'PASS' : 'FAIL'} the world has high mountains off the centre to pass (${high})`,
-    `${missing === 0 ? 'PASS' : 'FAIL'} every one has a pass (${high - missing}/${high})`,
-    `${under === high - missing ? 'PASS' : 'FAIL'} every pass's floor lies under its crest line (${under}/${high - missing})`,
-    `${through === high - missing ? 'PASS' : 'FAIL'} a man's plan crosses every pass both ways (${through}/${high - missing})`,
+    `${n > 0 ? 'PASS' : 'FAIL'} the world has mountains off the centre (${n})`,
+    `${marked === n ? 'PASS' : 'FAIL'} every one is crossed over the top - m.over, no crest bar (${marked}/${n})`,
+    `${clean === n ? 'PASS' : 'FAIL'} no road, cut, portal or drift through any of them (${clean}/${n})`,
+    `${men === n ? 'PASS' : 'FAIL'} a man's plan crosses every one over the top both ways (${men}/${n})`,
+    `${tanks === n ? 'PASS' : 'FAIL'} a tank drives over every one both ways (${tanks}/${n})`,
     ...out.map((t) => `INFO ${t}`),
   ],
 };

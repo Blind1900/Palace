@@ -2359,6 +2359,9 @@
         // till then its spread waits at the mountain's foot)
         if (city.level < TUNNEL_LEVEL) { city.blocked[side] = 'mountain'; return false; }
         const [m0, m1] = mountainRange(b);
+        // (OVER THE TOP, the user's 12-18 turn 270: no road is bored through a SIDE range - the armies go
+        // over it; a city's spread stops at its foot as at any wall. PW.SIDE_TUNNELS: the old bores)
+        if (!centreRange(m0, m1) && !PW.SIDE_TUNNELS) { city.blocked[side] = 'mountain'; return false; }
         const r = PW.roadTunnels.forMountain(world, m0, m1, { side: city.faction || 'neutral', style: city.style, by: city.id, plain: !centreRange(m0, m1), from: dir > 0 ? 'a' : 'b' });
         if (!r.ok) { city.blocked[side] = 'mountain'; if (city.roadWhy !== r.note) { city.roadWhy = r.note; note(city, `the mountain: ${r.note}`); } return false; }
         const t = r.tunnel;
@@ -2948,6 +2951,7 @@
       const b = barrierIn(city.x - 400, city.x + 400);
       if (!b || b.kind !== 'mountain') return;
       const [m0, m1] = mountainRange(b);
+      if (!centreRange(m0, m1) && !PW.SIDE_TUNNELS) return;   // (a side range: no bore - over the top, turn 270)
       const r = PW.roadTunnels.forMountain(world, m0, m1, { side: city.faction || 'neutral', style: city.style, by: city.id, plain: !centreRange(m0, m1), from: city.x < (m0 + m1) / 2 ? 'a' : 'b' });
       if (r.ok) {
         (city.tunnels = city.tunnels || []).push({ road: r.tunnel.id, x0: m0, x1: m1 });

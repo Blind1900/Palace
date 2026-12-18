@@ -2330,6 +2330,13 @@
       if (m.centre) continue;   // (the labyrinth's)
       const m0 = Math.max(8, Math.round(m.x - m.half)), m1 = Math.min(W - 9, Math.round(m.x + m.half));
       const crest = layout.baseY - PASS_CREST * m.height;
+      // OVER THE TOP (the user's 12-18, Checklist turn 270: 'remove highway tunnels from non-center
+      // mountains - units will have to travel over them instead'): a side range gets no road, no cut, no
+      // drift, no portal. Its own surface is the way - the land's flanks climb no more than a row a
+      // column (all nine side ranges of s7/s3/s11 measured: a 16-column grade of 0.81 at the steepest,
+      // inside the hulls' climb), and m.over spares it pw-troops' crest bar (N124 - PS's). The old
+      // passes come back with PW.SIDE_TUNNELS.
+      if (!PW.SIDE_TUNNELS) { m.over = true; passes.push({ x: Math.round(m.x), crest: Math.round(crest), over: true }); continue; }
       let top = -1, cx0 = -1, cx1 = -1;
       for (let x = m0; x <= m1; x += 1) {
         if (gT[x] >= crest) continue;
