@@ -210,7 +210,7 @@
     for (const list of ['troops', 'tanks', 'mechs']) {
       const man = list === 'troops';
       for (const u of world[list] || []) {
-        // (a unit's own full - a mech's 1500 since the user's x15, 12-13: u.hpMax - healed back to it in
+        // (a unit's own full - a mech's 300 since the user's x3, 12-18: u.hpMax - healed back to it in
         // the time a 100 takes, the fitters' rate scaled by it; PS's ask)
         const full = u.hpMax || HP_FULL;
         if (u.dead || !at[u.side] || !(u.hp < full)) continue;
