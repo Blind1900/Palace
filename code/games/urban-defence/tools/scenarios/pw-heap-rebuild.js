@@ -93,8 +93,12 @@ for (let t = 0; t < LIMIT; t += 1) {
   if (j !== job) { job = j; built = j ? j.built || 0 : 0; }
   const now = j ? j.built || 0 : 0;
   if (now > built && firstBuild < 0) firstBuild = t;
-  // (cells built for it while the tower is still coming down, before its balls even came home)
-  if (now > built && refoundT < 0) builtFalling += now - built;
+  // (cells built for it while the tower is still coming down - before its wreck has come to rest. Not
+  // 'before its balls came home': since the user's 12-18 a fallen building's cores stand exposed over
+  // the ruin 30 s (pw-cores' EXPOSE_HOLD), and the crews make their vaults good for them first, as
+  // pw-repair has it, while they are out - the wreck at rest long since: s7, at rest at 2 s, the
+  // vault's 80 cells laid from 30 s as the balls came down)
+  if (now > built && restAt < 0) builtFalling += now - built;
   // (the SUM OF INCREMENTS, immune to the counter vanishing with its job - the old read lost
   // the whole tally the tick the work finished, '0 cells laid' on a FINISHED resurrection)
   if (now > built) builtAccum += now - built;
