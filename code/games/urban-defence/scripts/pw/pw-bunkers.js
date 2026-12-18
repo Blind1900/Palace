@@ -239,9 +239,11 @@
       const style = world.styles[side];
       // The forward massif: the mountain of this half nearest the centre, big enough to hold a
       // gallery in its flank.
-      // (the middle of the map belongs to no one: a bunker keeps the same distance the outposts do)
+      // (the middle of the map belongs to no one: a bunker keeps the same distance the outposts do -
+      // and, the user's 12-18 ruling, stands only in its side's END ZONE: a side starts at its own end)
+      const zone = PW.endZone ? PW.endZone(layout, side, W) : [0, W];
       const mine = layout.mountains.filter((m) => (side === 'left' ? m.x < centre : m.x > centre)
-        && m.height >= Li(500) && Math.abs(m.x - centre) > W * 0.06)
+        && m.height >= Li(500) && Math.abs(m.x - centre) > W * 0.06 && m.x >= zone[0] && m.x <= zone[1])
         .sort((a, b) => facing > 0 ? b.x - a.x : a.x - b.x);
       let placed = false;
       for (const m of mine) {

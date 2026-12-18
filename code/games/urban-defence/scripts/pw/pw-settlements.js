@@ -1677,14 +1677,27 @@
   // HESCO gabion walls on the terraces (the mountain-fortress and HESCO refs). The middle of the
   // map belongs to no one, and its summits stay bare. Outposts are not settlements: no street, no
   // pipes, no made ground - a garrison holds a rock.
+  // (the user's 12-18 ruling: neutral ground only in the CENTRE, and a side starts only at its own END
+  // of the map - no side's building stands at generation between its end and the other's. A side's
+  // END ZONE runs from the map's edge to a margin short of the first neutral town on its way in; where
+  // a world has no neutral town, its own outer third.)
+  function endZone(layout, side, W) {
+    const ns = ((layout && layout.sites) || []).filter((s) => s.side === 'neutral');
+    if (!ns.length) return side === 'left' ? [0, Math.round(W / 3)] : [Math.round(W * 2 / 3), W];
+    return side === 'left' ? [0, Math.min(...ns.map((s) => s.x0)) - Li(200)] : [Math.max(...ns.map((s) => s.x1)) + Li(200), W];
+  }
+  PW.endZone = endZone;
   function mountainOutposts(world, layout, seed, styles) {
     const random = PW.createRandom(seed + 7171);
     const W = world.width, centre = W / 2;
     world.outposts = [];
-    const T = PW.buildingTypes;
     const nearSite = (x) => layout.sites.some((s) => x > s.x0 - Li(500) && x < s.x1 + Li(500));
+    const inZone = (m) => {
+      const z = endZone(layout, m.x < centre ? 'left' : 'right', W);
+      return m.x - m.half * 0.3 >= z[0] && m.x + m.half * 0.3 <= z[1];
+    };
     const candidates = layout.mountains
-      .filter((m) => m.height >= Li(430) && !nearSite(m.x) && Math.abs(m.x - centre) > W * 0.06)
+      .filter((m) => m.height >= Li(430) && !nearSite(m.x) && Math.abs(m.x - centre) > W * 0.06 && inZone(m))
       .sort((a, b) => b.height - a.height);
     for (const m of candidates) {
       const side = m.x < centre ? 'left' : 'right';
@@ -1696,11 +1709,13 @@
     }
     centreBases(world, layout, seed, styles, random);
   }
-  // One outpost: on mountain `at.m`'s summit, or (at.x) at that very column. Its works run their lift
-  // on down into the labyrinth where `at.maze` finds it under the shaft. Null where the site won't take one.
+  // One outpost: on mountain `at.m`'s summit, or (at.xOf) at the column it gives for the blockhouse's
+  // half-width. Its works run their lift on down into the labyrinth where `at.maze` finds it under the
+  // shaft. A NEUTRAL one (side 'neutral') faces `at.facing`. Null where the site won't take one.
   function placeOutpost(world, seed, random, side, style, at) {
     const T = PW.buildingTypes, W = world.width;
-    const facing = side === 'left' ? 1 : -1;
+    const neutral = side === 'neutral';
+    const facing = at.facing || (side === 'left' ? 1 : -1);
     const id = world.buildings.length + 1;
     const canvas = T.military({ style, level: 3, variant: 'outpost', seed: seed + id * 613, facing, deviceFacing: facing });
     // The summit itself (the massif's highest column near the main peak), cut down to a bench
@@ -1731,7 +1746,7 @@
     const result = PW.foundations.place(world, canvas, canvasX, { style, owner: id });
     if (!result) return null;
     const record = PW.buildingRecord(world, result.stamp, { id, side, style, type: 'military', variant: 'outpost',
-      level: 3, facing, neutral: false, underConstruction: false, works: [terrace.x0, terrace.x1], plant: null,
+      level: 3, facing, neutral, underConstruction: false, works: [terrace.x0, terrace.x1], plant: null,
       base: { G: result.plan.G, walls: result.walls, under: result.under, cores: result.cores } });
     world.buildings.push(record);
     // HESCO gabions on the terraces: a basket on each tread past the first (clear of the walls
@@ -1746,10 +1761,11 @@
   }
   // THE MIDDLE MASSIF'S FOUR BASES (the user's 12-17 order 4f and drawing: 'four military bases on
   // top, with entrances into the labyrinth'). The old rule kept the middle's summits bare; now its
-  // crest carries four outposts, two a side - the west pair the left's, the east pair the right's,
-  // as every outpost garrisons its own half - each the blockhouse on its bench with its works under
-  // it, and each one's lift running on down into the labyrinth's top level: the base's way into the
-  // maze. They are no town's: no supply line reaches out to them (pw-pipes passes `centre` posts).
+  // crest carries four outposts, all NEUTRAL (the user's 12-18 ruling: neutral ground only in the
+  // centre, no side's base there at generation - their guns fire on everyone, in the neutral colour),
+  // the west pair facing west, the east pair east - each the blockhouse on its bench with its works
+  // under it, and each one's lift running on down into the labyrinth's top level: the base's way into
+  // the maze. They are no town's: no supply line reaches out to them (pw-pipes passes `centre` posts).
   // The road's lifts (order 4g) are given their columns here, each owned by the nearest base.
   function centreBases(world, layout, seed, styles, random) {
     const lab = layout.labyrinth, MM = layout.mountains && layout.mountains.find((m) => m.centre);
@@ -1775,13 +1791,13 @@
     // site won't take one (too sheer for the bench) - while it still stands over the maze's top level.
     const GAP = Li(30), STEP = Li(24);
     const sited = [];
+    const style = styles.neutral || styles.left;
     for (const dir of [-1, 1]) {
-      const side = dir < 0 ? 'left' : 'right';
       let edge = summit + dir * GAP;   // (the inner edge the next site must stand clear of)
       for (let k = 0; k < 2; k += 1) {
         let post = null;
         for (let tries = 0; tries < 8 && !post; tries += 1) {
-          post = placeOutpost(world, seed, random, side, styles[side], { maze, xOf: (half) => {
+          post = placeOutpost(world, seed, random, 'neutral', style, { maze, facing: dir, xOf: (half) => {
             const x = edge + dir * (half + tries * STEP);
             return x - half < 8 || x + half > W - 9 || (top && (x < top.x0 || x > top.x1)) ? null : x;
           } });

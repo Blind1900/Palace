@@ -92,6 +92,7 @@ const SUITES = [
   // The labyrinth (12-02, carved 12-13): the miners' maze through the middle mountain at game
   // start - its road through, adits out of both flanks, a route across on the AI's own graph
   { name: 'pw-labyrinth', params: 'mode=game&start=versus&side=left&det=1&towns=1' },
+  { name: 'pw-gen-zones', params: 'mode=game&start=watch&det=1&towns=1' },   // the user's 12-18 ruling: neutral only in the centre, each side at its own end
   { name: 'pw-passes', params: 'mode=game&start=versus&side=left&det=1&towns=1' },   // PS's ask 12-15: every high mountain off the centre has a troops' pass under its crest line, crossed both ways
   { name: 'pw-would-hold', params: 'det=1' },     // item 13 (PS): the growth steering's support test - a tower grown back cell by cell stands at every stage
   { name: 'pw-traverse', params: 'det=1' },        // N133: a tank's and a man's walk along the whole land
