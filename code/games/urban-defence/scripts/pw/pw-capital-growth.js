@@ -4886,7 +4886,7 @@
         if (!open) continue;
         // (the pioneers' sizes, as the wild's first growth on bare ground: a bush 12-22, a birch 90-140)
         const h = PW.hash2(x, city.id), birch = (PW.hash2(x, n) & 7) === 0;
-        PW.flora.plant(world, birch ? 'birch' : 'bush', x, { row: y, unveil: true, seed: h || 1, size: birch ? 90 + (h % 51) : 12 + (h % 11) });
+        PW.flora.plant(world, birch ? 'birch' : 'bush', x, { row: y, unveil: true, grow: birch ? 60 : 20, seed: h || 1, size: birch ? 90 + (h % 51) : 12 + (h % 11) });
         city.overgrown = n + 1;
         return;
       }

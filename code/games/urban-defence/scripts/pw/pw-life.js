@@ -72,6 +72,13 @@
   const SIGHT_SIDE = sci(40), SIGHT_UP = sci(80);   // (a place in sight: this far round it)
   const GROW_EVERY = 60 * 30;     // ticks between a young plant's growth steps
   const GROW_STEP = 0.13;         // ...each this share of its full size
+  // TREES GROW AS BUILDINGS DO (the user's 12-18, Checklist turn 273: 'tree generation should grow like
+  // buildings instead of suddenly appearing'): a plant taking a lost one's place comes up at its full size
+  // cell by cell where anyone may watch - its trunk from the foot, its boughs and branches, then the
+  // leaves (PW.flora's unveil, paced: GROW_S seconds to stand whole) - not drawn again bigger in steps out
+  // of the player's sight. PW.TREE_GROW = false: the seedlings and steps as before.
+  const GROW_S = { tree: 60, bush: 20 };
+  const seenGrow = () => PW.TREE_GROW !== false;
   const LOST_EXPIRE = 60 * 600;   // ticks a place waits for grass and a plant near enough to seed it
   const YOUNG_MAX = 240 * K;      // young plants growing at once, at most (on a map 16384 wide: so many to the width - its metres)
   // (N82: regrowth goes at the same pace on any map - each place a plant was lost, and each young
@@ -566,7 +573,7 @@
       for (let k = 0, n = looksFor(lost.length, REGROW_EVERY); k < n && lost.length; k += 1) regrowOne(lost);
     }
     function regrowOne(lost) {
-      if ((world.floraYoung || []).length >= youngMax()) return;
+      if ((world.floraYoung || []).length + (seenGrow() ? (world.floraUnveiling || []).length : 0) >= youngMax()) return;
       if (lostAt >= lost.length) lostAt = 0;
       const spot = lost[lostAt];
       if ((world.tick || 0) - spot.at < REGROW_DELAY) { lostAt += 1; return; }
@@ -575,7 +582,7 @@
       if ((world.tick || 0) - spot.at > LOST_EXPIRE) { lost.splice(lostAt, 1); return; }
       // (and for the player to look away: a seedling does not come up before his eyes)
       const gy = world.groundTop[Math.max(0, Math.min(W - 1, spot.x))];
-      if (inSight(spot.x - SIGHT_SIDE, gy - SIGHT_UP, spot.x + SIGHT_SIDE, gy)) { lostAt += 1; return; }
+      if (!seenGrow() && inSight(spot.x - SIGHT_SIDE, gy - SIGHT_UP, spot.x + SIGHT_SIDE, gy)) { lostAt += 1; return; }
       const parent = parentNear(spot.x, spot.type);
       if (parent) {
         const type = parent.type, kind = kindOf(type);
@@ -583,6 +590,12 @@
           const x = spot.x + ((PW.hash3(spot.x, t, tick) % (2 * SCATTER + 1)) - SCATTER);
           if (!takes(x, kind)) continue;
           const full = type === spot.type ? spot.size : parent.size * (0.8 + (PW.hash2(x, 7) & 15) / 75);
+          if (seenGrow()) {
+            PW.flora.plant(world, type, x, { size: full, seed: PW.hash3(x, tick, 31) || 1, look: type === spot.type ? spot.look || undefined : parent.look || undefined, unveil: true, grow: GROW_S[kind] || GROW_S.bush });
+            lost.splice(lostAt, 1);
+            stats.seeded = (stats.seeded || 0) + 1;
+            return;
+          }
           const size = Math.max(SEEDLING_MIN[kind], full * SEEDLING[kind]);
           const record = PW.flora.plant(world, type, x, { size, seed: PW.hash3(x, tick, 31) || 1, look: type === spot.type ? spot.look || undefined : parent.look || undefined, unveil: true });
           record.grow = { full: Math.max(size, full), at: world.tick || 0 };

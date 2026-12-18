@@ -569,6 +569,9 @@
     const ground = makeGround(world, x, row, wet);
     const sprite = drawAt(type, PW.createRandom(seed), size, ground, options.look);
     const placed = stamp(world, sprite, x, row, { water: wet, unveil: options.unveil });
+    // (options.grow: the seconds it takes to come up whole - a tree grows in as a building does, the
+    // user's 12-18 turn 273: trunk from its foot, then its boughs and branches, then the leaves)
+    if (placed.unveil && options.grow > 0) placed.unveil.pace = placed.unveil.n / (options.grow * 60);
     const record = { kind: CATEGORY[type], type, anchorX: x, row, seed, size, look: options.look || null,
       profile: ground.freeze(), x: placed.x, y: placed.y, width: placed.width, height: placed.height,
       foot: placed.foot, footX0: placed.footX0, mask: placed.mask,
@@ -1474,7 +1477,11 @@
     for (let i = 0; i < list.length && budget > 0;) {
       const r = list[i], u = r.unveil;
       if (!u || r.felled || r.fallen || !(world.flora || []).includes(r)) { r.unveil = null; list.splice(i, 1); continue; }
-      while (u.i < u.n && budget > 0) {
+      // (a paced plant lays only what its time has earned - see plant's grow)
+      let allow = budget;
+      if (u.pace) { u.acc = (u.acc || 0) + u.pace; allow = Math.min(budget, Math.floor(u.acc)); }
+      let laid = 0;
+      while (u.i < u.n && laid < allow) {
         const k = u.idx[u.i], color = u.color[u.i], wood = u.wood[u.i];
         u.i += 1;
         const wx = r.x + (k % r.width), wy = r.y + ((k / r.width) | 0);
@@ -1488,8 +1495,10 @@
         PW.setLayer(world, 'deco', wx, wy, color);
         PW.setFlag(world, wx, wy, PW.FLAG.FLORA);
         if (wood) PW.setFlag(world, wx, wy, PW.FLAG.WOOD);
-        budget -= 1;
+        laid += 1;
       }
+      budget -= laid;
+      if (u.pace) u.acc -= laid;
       if (u.i >= u.n) { r.unveil = null; list.splice(i, 1); } else i += 1;
     }
   }

@@ -80,6 +80,7 @@ const SUITES = [
   { name: 'pw-game-rules', alone: true, limit: 420, params: 'mode=game&start=versus&side=left&det=1&towns=1' },
   { name: 'pw-game-win', params: 'mode=game&start=versus&side=left&det=1&towns=1' },
   { name: 'pw-plate-grow', params: 'mode=game&start=watch&det=1&flags=PLATE_GROW:1' },   // the user's 12-18: a plate grows out of its building's core, then the building rises (behind PW.PLATE_GROW)
+  { name: 'pw-tree-grow', params: 'det=1' },   // the user's 12-18 turn 273: trees grow in as buildings do - trunk, boughs, leaves - in sight, at full size
   { name: 'pw-territory-fall', params: 'mode=game&start=test&side=left&det=1' },   // the user's 12-18: a territory with every core gone falls, grows nothing, and nature takes its ruins back
   { name: 'pw-game-win-start', params: 'mode=game&start=test&side=left&det=1' },   // the user's 12-17 win rule: the starting capital decides
   // N102: the unit in hand - stands unless its keys are held, jumps, fires where the mouse is
