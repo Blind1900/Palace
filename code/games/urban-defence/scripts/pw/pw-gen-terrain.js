@@ -1978,6 +1978,29 @@
     // the roof steps down to its walls; typed for the room art. Only under real cover - the hall's
     // roof is lowered to keep Li(14) of rock under the flank, and dropped below a trooper's room.
     // No guns: the maze is no one's, and a turret in it would hold the raiders' way it exists for.)
+    // A miners' LADDERWAY from an upper floor down to a lower: a shaft, every open cell of it a
+    // ladder, its top rung in the upper floor's own row - a man walking that floor stands across the
+    // mouth on it (pw-troops' top-rung footing), and climbs it down to the lower floor.
+    const ladderways = [], lifts = [];
+    const ladderway = (x, upper, lower) => {
+      const hw = Li(4);
+      if (x - hw < 8 || x + hw > world.width - 9 || lower - upper < Li(10)) return false;
+      if (wet(x - hw, upper + 1, x + hw, lower)) return false;
+      const r = PW.tunnels.digBox(world, net, x - hw, upper + 1, x + hw, lower, { kind: 'shaft' });
+      if (!r || !r.ok) return false;
+      // (drawn as the settlements' tunnel ladders are: two rails and a rung every Li(6), fixtures the
+      // development paints around)
+      const RAIL = PW.abgr(150, 112, 62), RUNG = PW.abgr(214, 178, 112), rl = x - Li(3), rr = x + Li(3);
+      for (let xx = x - hw; xx <= x + hw; xx += 1) {
+        for (let y = upper + 1; y <= lower; y += 1) {
+          if ((PW.get(world, xx, y) & PW.ID_MASK) !== M.AIR) continue;
+          PW.setFlag(world, xx, y, PW.FLAG.LADDER, true);
+          const rail = xx === rl || xx === rr, rung = xx > rl && xx < rr && y % Li(6) === 0;
+          if (rail || rung) { PW.setLayer(world, 'back', xx, y, rail ? RAIL : RUNG); PW.setFlag(world, xx, y, PW.FLAG.FIXTURE); }
+        }
+      }
+      return true;
+    };
     const halls = [];
     const HALL_TYPES = ['vault', 'hangar'];
     const hall = (g, cx, w, h, type) => {
@@ -2094,6 +2117,61 @@
           const eE = climb(lastLow.x1 - Li(10), lastLow.floor, null, 1);
           if (eE && eE.out) adits.push({ mouth: eE.x, dir: 1, level: 0 });
         }
+        // THE TOP LEVEL (the user's 12-17 drawing, orders 4e/4f): a gallery under the summit over
+        // the high legs - where the four summit bases' lifts come down into the maze - with its own
+        // hall, joined to each high leg's hall under it by a miners' LADDERWAY (the 12-02 plan's
+        // 'trooper-sized, ladders'). Li(220) over the high legs: the tallest hall leaves rock under it.
+        const fTop = fHigh - Li(220);
+        let tx0 = -1, tx1 = -1;
+        for (let x = ax; x <= bx; x += 4) if (surf[x] <= fTop - Li(100)) { if (tx0 < 0) tx0 = x; tx1 = x; }
+        const top = tx0 >= 0 && tx1 - tx0 >= Li(200) ? gallery(tx0 + Li(10), tx1 - Li(10), fTop, H + rng.int(0, Li(16))) : null;
+        if (top) {
+          top.top = true;
+          const w = Math.max(Li(100), Math.min(Li(260), Math.round((top.x1 - top.x0) * rng.range(0.25, 0.4))));
+          hall(top, Math.round((top.x0 + top.x1) / 2 + (top.x1 - top.x0) * rng.range(-0.12, 0.12)), w, rng.int(Li(110), Li(170)), 'vault');
+          for (const g of levels) {
+            if (g.floor !== fHigh) continue;
+            const h = halls.find((q) => q.floor === g.floor && q.x0 >= g.x0 && q.x1 <= g.x1);
+            const x = h ? Math.round((h.x0 + h.x1) / 2) : Math.round((g.x0 + g.x1) / 2);
+            if (x < top.x0 + Li(12) || x > top.x1 - Li(12)) continue;
+            if (ladderway(x, top.floor, g.floor)) ladderways.push({ x, top: top.floor, foot: g.floor });
+          }
+        }
+        // THE ROAD'S LIFTS (order 4g, the drawing's two flank shafts and the short one in the middle):
+        // a shaft from each outer low leg and the middle one down through the road bore's crown to its
+        // floor, clear of the halls. Each carries a lift column, owned by a summit base (pw-settlements
+        // centreBases sets it when the bases stand), and a miners' ladder: a man walking the leg crosses
+        // its mouth on the top rung, never into a sixty-row drop, and an army climbs it.
+        // (the drawing: the two at the FLANKS tall, from the road up to the outer HIGH legs' rooms - the
+        // top level a ladderway on from their halls - and the one under the maze's middle SHORT, from the
+        // road to the middle low leg. None runs on through a floor that is walked: a man stands across a
+        // ladderway's mouth on its top rung only, and a shaft through a leg's floor has ladder over it.)
+        const clearOf = (c, floors) => halls.every((q) => !floors.includes(q.floor) || c < q.x0 - Li(16) || c > q.x1 + Li(16))
+          && ladderways.every((q) => Math.abs(q.x - c) >= Li(26)) && lifts.every((q) => q.why || Math.abs(q.x - c) >= Li(26));
+        const sink = (g, fracs, up) => {
+          let x = null;
+          // (clear of the leg's hall first; else up into the hall itself - its floor takes the top rung)
+          for (const floors of [up ? [g.floor, up.floor] : [g.floor], []]) {
+            for (const f of fracs) {
+              const c = Math.round(g.x0 + (g.x1 - g.x0) * f);
+              if (up && (c < up.x0 + Li(16) || c > up.x1 - Li(16))) continue;
+              if (clearOf(c, floors)) { x = c; break; }
+            }
+            if (x !== null) break;
+          }
+          if (x === null) { lifts.push({ why: 'no room clear of the halls', leg: g.x0 }); return; }
+          const roadFloor = t2.floorAt(x);
+          if (!(roadFloor - ROAD_CLEAR > g.floor + Li(4))) { lifts.push({ why: 'no rock over the road', x }); return; }
+          const head = up ? up.floor : g.floor;
+          if (ladderway(x, head, roadFloor - 1)) lifts.push({ x, top: head, foot: roadFloor - 1, stops: up ? [roadFloor - 1, g.floor, head] : [roadFloor - 1, head] });
+          else lifts.push({ why: 'shaft refused', x, roadFloor });
+        };
+        const highs = levels.filter((g) => g.floor === fHigh), lows = levels.filter((g) => g.floor === fLow);
+        if (highs.length) {
+          sink(highs[0], [0.15, 0.3, 0.08, 0.5, 0.7, 0.85], null);
+          if (highs.length > 1) sink(highs[highs.length - 1], [0.85, 0.7, 0.92, 0.5, 0.3, 0.15], null);
+        }
+        if (lows.length >= 3) sink(lows[lows.length >> 1], [0.12, 0.88, 0.2, 0.8, 0.07, 0.93, 0.5], null);
       }
     } else {
       // The deep fallback: a half under each foot, joined mid-mountain, adits out the feet.
@@ -2173,7 +2251,7 @@
     // a 113-row overlook of the trench. At each cut-to-bore transition a ladder joins the rim
     // to the trench floor: troops climb it, hulls cannot (N104 by nature).
     const ladders = t2 ? roadLadders(world, t2, Li) : [];
-    return (layout.labyrinth = { net: net.id, road, galleries, halls, ramps, adits, stubs, ladders });
+    return (layout.labyrinth = { net: net.id, road, galleries, halls, ladderways, lifts, ramps, adits, stubs, ladders });
   }
 
   // ---- The passes (PS's ask, 12-15): a high mountain OFF the centre has open ground over its

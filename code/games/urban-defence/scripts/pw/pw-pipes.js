@@ -1522,7 +1522,8 @@
       for (const side of ['left', 'right']) {
         const line = lines.find((l) => l.side === side);
         if (!line) continue;
-        const posts = [...(world.outposts || []), ...(world.bunkers || [])].filter((p) => p.side === side).map((p) => p.building);
+        // (the middle massif's bases - 4f - are no town's: no line runs out under the labyrinth to them)
+        const posts = [...(world.outposts || []), ...(world.bunkers || [])].filter((p) => p.side === side && !p.centre).map((p) => p.building);
         const feeds = [];
         for (const b of posts) for (const core of coresOf(b)) { registerSpan(core, b.id); feeds.push({ core, b }); }
         if (!feeds.length) continue;

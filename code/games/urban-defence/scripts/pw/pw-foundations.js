@@ -322,6 +322,7 @@
       PW.setLayer(world, 'back', x, lowRow - 2, rgb(CYAN));
       PW.setLayer(world, 'back', x, lowRow - 1, rgb(CYAN_DK));
     }
+    return d;
   }
   function wallCell(style, x, y, t, h, H, P) {
     // (the rescale: the stones, courses and lifts read at today's grain)

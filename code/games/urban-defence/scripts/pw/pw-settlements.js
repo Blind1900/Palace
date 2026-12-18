@@ -1692,41 +1692,113 @@
       // passed over for the next, and only built outposts keep others at a distance.
       if (world.outposts.filter((p) => p.side === side).length >= 2) continue;
       if (world.outposts.some((p) => Math.abs(p.summit - m.x) < Li(1600))) continue;
-      const style = styles[side];
-      const facing = side === 'left' ? 1 : -1;
-      const id = world.buildings.length + 1;
-      const canvas = T.military({ style, level: 3, variant: 'outpost', seed: seed + id * 613, facing, deviceFacing: facing });
-      // The summit itself (the massif's highest column near the main peak), cut down to a bench
-      // wide enough for the blockhouse and a walk around it.
-      let summit = Math.round(m.x);
-      const span = Math.max(Li(60), Math.round(m.half * 0.3));
+      placeOutpost(world, seed, random, side, styles[side], { m });
+    }
+    centreBases(world, layout, seed, styles, random);
+  }
+  // One outpost: on mountain `at.m`'s summit, or (at.x) at that very column. Its works run their lift
+  // on down into the labyrinth where `at.maze` finds it under the shaft. Null where the site won't take one.
+  function placeOutpost(world, seed, random, side, style, at) {
+    const T = PW.buildingTypes, W = world.width;
+    const facing = side === 'left' ? 1 : -1;
+    const id = world.buildings.length + 1;
+    const canvas = T.military({ style, level: 3, variant: 'outpost', seed: seed + id * 613, facing, deviceFacing: facing });
+    // The summit itself (the massif's highest column near the main peak), cut down to a bench
+    // wide enough for the blockhouse and a walk around it.
+    const half = Math.ceil((canvas.body.right - canvas.body.left) / 2) + Li(16);
+    let summit;
+    if (at.xOf) {
+      summit = at.xOf(half);
+      if (summit === null) return null;
+    } else {
+      const m = at.m, span = Math.max(Li(60), Math.round(m.half * 0.3));
+      summit = Math.round(m.x);
       for (let x = Math.round(m.x) - span; x <= Math.round(m.x) + span; x += 1) {
         if (x > 2 && x < W - 3 && world.groundTop[x] < world.groundTop[summit]) summit = x;
       }
-      const half = Math.ceil((canvas.body.right - canvas.body.left) / 2) + Li(16);
-      // The bench is cut at least 56 into the summit (C2: the base sits IN the mountain, rock
-      // shoulders rising either side of it) - deeper on a sheer crag, so its edges need no more
-      // build-up than solid terraces can give; a peak that would need more than a 104-cell cut
-      // is left to the next candidate.
-      let benchMax = 0;
-      for (let x = summit - half; x <= summit + half; x += 1) benchMax = Math.max(benchMax, world.groundTop[x]);
-      const Y = Math.max(world.groundTop[summit] + Li(56), benchMax - Li(100));
-      if (Y - world.groundTop[summit] > Li(104)) continue;
-      const terrace = PW.foundations.rockTerrace(world, summit - half, summit + half, Y, style, id);
-      if (!terrace) continue;
-      const canvasX = summit - Math.round((canvas.body.left + canvas.body.right) / 2);
-      const result = PW.foundations.place(world, canvas, canvasX, { style, owner: id });
-      if (!result) continue;
-      const record = PW.buildingRecord(world, result.stamp, { id, side, style, type: 'military', variant: 'outpost',
-        level: 3, facing, neutral: false, underConstruction: false, works: [terrace.x0, terrace.x1], plant: null,
-        base: { G: result.plan.G, walls: result.walls, under: result.under, cores: result.cores } });
-      world.buildings.push(record);
-      // HESCO gabions on the terraces: a basket on each tread past the first (clear of the walls
-      // and doors), so the steps carry a broken defensive wall down both flanks.
-      for (const tread of terrace.treads) if (Math.abs(tread.x - summit) > half + Li(20)) hesco(world, tread, style, random);
-      const works = mountainWorks(world, summit, half, Y, id, facing, record.cores.map((q) => q.x));
-      world.outposts.push({ side, style, building: record, terrace, summit,
-        footprints: [[terrace.x0 - Li(10), terrace.x1 + Li(10)], ...works.footprints] });
+    }
+    // The bench is cut at least 56 into the summit (C2: the base sits IN the mountain, rock
+    // shoulders rising either side of it) - deeper on a sheer crag, so its edges need no more
+    // build-up than solid terraces can give; a peak that would need more than a 104-cell cut
+    // is left to the next candidate.
+    let benchMax = 0;
+    for (let x = summit - half; x <= summit + half; x += 1) benchMax = Math.max(benchMax, world.groundTop[x]);
+    const Y = Math.max(world.groundTop[summit] + Li(56), benchMax - Li(100));
+    if (Y - world.groundTop[summit] > Li(104)) return null;
+    const terrace = PW.foundations.rockTerrace(world, summit - half, summit + half, Y, style, id);
+    if (!terrace) return null;
+    const canvasX = summit - Math.round((canvas.body.left + canvas.body.right) / 2);
+    const result = PW.foundations.place(world, canvas, canvasX, { style, owner: id });
+    if (!result) return null;
+    const record = PW.buildingRecord(world, result.stamp, { id, side, style, type: 'military', variant: 'outpost',
+      level: 3, facing, neutral: false, underConstruction: false, works: [terrace.x0, terrace.x1], plant: null,
+      base: { G: result.plan.G, walls: result.walls, under: result.under, cores: result.cores } });
+    world.buildings.push(record);
+    // HESCO gabions on the terraces: a basket on each tread past the first (clear of the walls
+    // and doors), so the steps carry a broken defensive wall down both flanks.
+    for (const tread of terrace.treads) if (Math.abs(tread.x - summit) > half + Li(20)) hesco(world, tread, style, random);
+    const works = mountainWorks(world, summit, half, Y, id, facing, record.cores.map((q) => q.x), at.maze || null);
+    const post = { side, style, building: record, terrace, summit, half,
+      footprints: [[terrace.x0 - Li(10), terrace.x1 + Li(10)], ...works.footprints] };
+    if (at.xOf) { post.centre = true; post.maze = works.maze; }
+    world.outposts.push(post);
+    return post;
+  }
+  // THE MIDDLE MASSIF'S FOUR BASES (the user's 12-17 order 4f and drawing: 'four military bases on
+  // top, with entrances into the labyrinth'). The old rule kept the middle's summits bare; now its
+  // crest carries four outposts, two a side - the west pair the left's, the east pair the right's,
+  // as every outpost garrisons its own half - each the blockhouse on its bench with its works under
+  // it, and each one's lift running on down into the labyrinth's top level: the base's way into the
+  // maze. They are no town's: no supply line reaches out to them (pw-pipes passes `centre` posts).
+  // The road's lifts (order 4g) are given their columns here, each owned by the nearest base.
+  function centreBases(world, layout, seed, styles, random) {
+    const lab = layout.labyrinth, MM = layout.mountains && layout.mountains.find((m) => m.centre);
+    if (!lab || !MM || !PW.foundations || !PW.foundations.rockTerrace) return;
+    const W = world.width, gT = world.groundTop;
+    const top = (lab.galleries || []).find((g) => g.top);
+    let summit = Math.round(MM.x);
+    for (let x = Math.round(MM.x - MM.half * 0.3); x <= MM.x + MM.half * 0.3; x += 1) if (x > 8 && x < W - 9 && gT[x] < gT[summit]) summit = x;
+    // (the maze under a column: the labyrinth's top level, its first open row and its floor)
+    const maze = top ? (x, below) => {
+      const SW = Li(7) + Li(4);
+      if (x - SW < top.x0 || x + SW > top.x1) return null;
+      // (a lift is found by its COLUMN - pw-troops ductAt: one column, one lift - so no base's shaft
+      // shares columns with a road lift's under it)
+      if ((lab.lifts || []).some((L) => !L.why && Math.abs(L.x - x) < Li(26))) return null;
+      for (let y = Math.max(8, below); y <= top.floor; y += 1) {
+        if (PW.tunnels.netAt(world, x, y) === lab.net) return { top: y, floor: top.floor };
+      }
+      return null;
+    } : null;
+    // Outward from the summit, a pair a side: each site its blockhouse's half-width past the last one's
+    // works (the crest a ridge GAP wide between the inner pair), stepped on down the flank where a
+    // site won't take one (too sheer for the bench) - while it still stands over the maze's top level.
+    const GAP = Li(30), STEP = Li(24);
+    const sited = [];
+    for (const dir of [-1, 1]) {
+      const side = dir < 0 ? 'left' : 'right';
+      let edge = summit + dir * GAP;   // (the inner edge the next site must stand clear of)
+      for (let k = 0; k < 2; k += 1) {
+        let post = null;
+        for (let tries = 0; tries < 8 && !post; tries += 1) {
+          post = placeOutpost(world, seed, random, side, styles[side], { maze, xOf: (half) => {
+            const x = edge + dir * (half + tries * STEP);
+            return x - half < 8 || x + half > W - 9 || (top && (x < top.x0 || x > top.x1)) ? null : x;
+          } });
+        }
+        if (!post) break;
+        sited.push(post);
+        edge = post.summit + dir * (post.half + GAP);
+      }
+    }
+    // (the road's lifts: a column each, owned by the nearest base - it rides while that base's core lives -
+    // its stops the road's floor and the leg's: d.stops, for pw-troops' ride)
+    for (const L of lab.lifts || []) {
+      if (!sited.length || !PW.foundations.siteColumn) break;
+      if (L.why) continue;   // (a shaft the maze could not sink: its reason kept on the record)
+      const owner = sited.reduce((b, p) => (Math.abs(p.summit - L.x) < Math.abs(b.summit - L.x) ? p : b), sited[0]).building.id;
+      const d = PW.foundations.siteColumn(world, L.x, L.top - Li(4), L.foot + 1, owner);
+      if (d) { d.stops = L.stops || [L.foot, L.top]; d.tunnel = true; L.owner = owner; }
     }
   }
   // C2 (your update): the base is IN the mountain, not perched on it. Under the bench two
@@ -1736,7 +1808,7 @@
   // enemy side, and the crown of the summit round the works is lined with reinforcement that
   // follows the mountain's own shape.
   const REINF = [96, 104, 100], REINF_DARK = [74, 80, 78], REINF_LIT = [122, 130, 124];
-  function mountainWorks(world, summit, half, Y, id, facing, coreXs = []) {
+  function mountainWorks(world, summit, half, Y, id, facing, coreXs = [], maze = null) {
     const footprints = [];
     const armour = (x, y, edge, stud) => {
       PW.set(world, x, y, M.REINFORCED, { quiet: true });
@@ -1786,12 +1858,23 @@
         if (d > best) { best = d; shaftX = x; }
       }
     }
-    const shaftBottom = g2.y1 + Li(50);
+    // (a middle-massif base - 4f: where the labyrinth's top level lies under the shaft, the shaft and its
+    // lift run on down into it, the maze the base's junction - no stub chamber cut over a sixty-row drop)
+    let link = maze ? maze(shaftX, (g2 || g1).y1 + Li(26)) : null;
+    if (maze && !link) {
+      for (const f of [0.45, 0.25, 0.62, 0.08, -0.18, -0.4, 0.75, -0.6]) {
+        const cand = Math.max(g1.x0 + Li(10), Math.min(g1.x1 - Li(10), summit - facing * Math.round(half * f)));
+        if (!coreXs.every((cx) => Math.abs(cand - cx) >= Li(20))) continue;
+        const l2 = maze(cand, (g2 || g1).y1 + Li(26));
+        if (l2) { shaftX = cand; link = l2; break; }
+      }
+    }
+    const shaftBottom = link ? link.top - 1 : g2.y1 + Li(50);
     // (item 10: a man's door at the drawings' own reduction)
     const DH = Math.max(1, Math.round(S.DOOR_H / ((PW.SCALE && PW.SCALE.build) || SCALE_K))), SW = Li(7);
     // N35: the shaft is lined and its junction stub is a carved, lit chamber - built works in
     // the tunnel-lab language, never a black cut the eye reads as severed core matter.
-    PW.bunkers.reinforce(world, shaftX - SW, Y - DH, shaftX + SW, shaftBottom + Li(26), id);
+    PW.bunkers.reinforce(world, shaftX - SW, Y - DH, shaftX + SW, link ? shaftBottom : shaftBottom + Li(26), id);
     for (let y = Y - DH; y <= shaftBottom; y += 1) {
       for (let dx = -SW; dx <= SW; dx += 1) {
         if (PW.get(world, shaftX + dx, y) & 63) PW.set(world, shaftX + dx, y, M.AIR, { quiet: true });
@@ -1800,13 +1883,15 @@
         PW.setLayer(world, 'deco', shaftX + dx, y, 0);
       }
     }
-    if (!PW.BACK_GRID) ladder(world, shaftX - Li(6), Y - DH + Li(4), shaftBottom - Li(2));
+    if (!PW.BACK_GRID) ladder(world, shaftX - Li(6), Y - DH + Li(4), link ? link.floor : shaftBottom - Li(2));
     // (the user's 12-12 rule: the drawn shaft ladder goes - the lifts' same anti-grav column
     // rides the shaft between the gallery and the tunnel junction instead)
-    else if (PW.foundations && PW.foundations.siteColumn) PW.foundations.siteColumn(world, shaftX, Y - DH + Li(4), shaftBottom + Li(2), id);
-    carveBox(world, shaftX - Li(16), shaftBottom + Li(2), shaftX + Li(16), shaftBottom + Li(24), id, Li(4));
-    tunnelLamps(world, shaftX - Li(16), shaftX + Li(16), shaftBottom + Li(4), Li(64));
-    PW.setFlag(world, shaftX, shaftBottom + Li(12), FLAG.TUNNEL);
+    else if (PW.foundations && PW.foundations.siteColumn) PW.foundations.siteColumn(world, shaftX, Y - DH + Li(4), link ? link.floor + 1 : shaftBottom + Li(2), id);
+    if (!link) {
+      carveBox(world, shaftX - Li(16), shaftBottom + Li(2), shaftX + Li(16), shaftBottom + Li(24), id, Li(4));
+      tunnelLamps(world, shaftX - Li(16), shaftX + Li(16), shaftBottom + Li(4), Li(64));
+      PW.setFlag(world, shaftX, shaftBottom + Li(12), FLAG.TUNNEL);
+    }
     // The portal on the home flank: cut from the command gallery out to daylight, then the cast
     // concrete frame round the mouth (the Cheyenne portal of your refs).
     const px = facing > 0 ? g1.x0 : g1.x1;
@@ -1872,7 +1957,7 @@
         }
       }
     }
-    return { footprints, galleries: [g1, g2], shaft: { x: shaftX, top: Y, bottom: shaftBottom } };
+    return { footprints, galleries: [g1, g2], shaft: { x: shaftX, top: Y, bottom: shaftBottom }, maze: link ? { x: shaftX, top: link.top, floor: link.floor } : null };
   }
   // A HESCO gabion on a terrace tread: a wire basket of ballast, drawn as a sand-coloured block
   // with the mesh as a dark grid over its face and a folded steel lip along the top. (Solid as a
