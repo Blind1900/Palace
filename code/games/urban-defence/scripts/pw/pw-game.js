@@ -1231,13 +1231,23 @@
       }
       return gt;
     };
+    // (a ladder's TOP RUNG is floor to a man - pw-troops' footing: ladder under his feet, none where
+    // he stands - so a gallery's floor runs on over a ladderway's mouth, as he walks it; order 4f/4g)
+    const LADDER = PW.FLAG.LADDER;
+    const topRung = (x, y) => (PW.getFlags(world, x, y) & LADDER) !== 0 && !(PW.getFlags(world, x, y - 1) & LADDER);
     for (let c = 0; c < nCols; c += 1) {
       const x = bx0 + c * G2, gt = floorTop(bx0 + c * G2, world.groundTop[bx0 + c * G2]);
       const list = [], kind = [];
       if (gt >= crestTop) { list.push(gt - 1); kind.push(2); }   // standing on the open ground
+      // (a shaft open from above down onto a tunnel's floor - a summit base's lift into the maze's top
+      // level, 4f: the first floor down IS the tunnel's, and the gallery runs on under the shaft)
+      else if (tunnelNear(x, gt - 1)) { list.push(gt - 1); kind.push(1); }
       let run = 0;
       for (let y = gt + 1; y <= yDeep; y += 1) {
-        if (passableAt(x, y)) { run += 1; continue; }
+        if (passableAt(x, y)) {
+          if (run >= HEAD && topRung(x, y) && tunnelNear(x, y - 1)) { list.push(y - 1); kind.push(1); run = 0; continue; }
+          run += 1; continue;
+        }
         if (run >= HEAD && tunnelNear(x, y - 1)) { list.push(y - 1); kind.push(1); }   // a tunnel floor (the lowest open row)
         run = 0;
       }
@@ -1255,7 +1265,7 @@
       for (let d = 0; d <= STEP1; d += 1) {
         for (const y of d ? [yPrev - d, yPrev + d] : [yPrev]) {
           if (y < 4 || y > world.height - 5) continue;
-          if (passableAt(x, y) && !passableAt(x, y + 1)) return y;
+          if (passableAt(x, y) && (!passableAt(x, y + 1) || topRung(x, y + 1))) return y;
         }
       }
       return -1;
@@ -1283,8 +1293,12 @@
     for (let i = 0; i < adj.length; i += 1) for (const j of adj[i]) adj[j].push(i);   // both ways
     // The labyrinth's ladderways join their rim and foot spots (a climb, not a walk - the
     // cell-walk validation rightly refuses the wall, the ladder is the way up it).
-    if (lab && lab.ladders) {
-      for (const ld of lab.ladders) {
+    // (the road's ladders give their rim and foot as SOLID rows - a man stands a row over each; the
+    // maze's ladderways and its road lifts' ladders, 4e-4g, give the rows men stand on)
+    if (lab) {
+      const climbs = [...(lab.ladders || []).map((ld) => ({ x: ld.x, top: ld.top - 1, foot: ld.foot - 1 })),
+        ...(lab.ladderways || []), ...(lab.lifts || []).filter((q) => !q.why)];
+      for (const ld of climbs) {
         const c0 = Math.round((ld.x - bx0) / G2);
         let footSpot = -1, topSpot = -1;
         for (let dc = -2; dc <= 2; dc += 1) {
@@ -1292,8 +1306,8 @@
           if (cc < 0 || cc >= nCols) continue;
           for (let k = 0; k < cols[cc].length; k += 1) {
             const y = cols[cc][k], i = off[cc] + k;
-            if (footSpot < 0 && Math.abs(y - (ld.foot - 1)) <= Li(10)) footSpot = i;
-            if (topSpot < 0 && Math.abs(y - (ld.top - 1)) <= Li(10)) topSpot = i;
+            if (footSpot < 0 && Math.abs(y - ld.foot) <= Li(10)) footSpot = i;
+            if (topSpot < 0 && Math.abs(y - ld.top) <= Li(10)) topSpot = i;
           }
         }
         if (footSpot >= 0 && topSpot >= 0 && footSpot !== topSpot) { adj[footSpot].push(topSpot); adj[topSpot].push(footSpot); }

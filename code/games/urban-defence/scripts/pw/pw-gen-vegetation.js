@@ -1827,6 +1827,30 @@
         for (let x = Math.max(0, Math.round(a.mouth) - Lvi(40)); x <= Math.min(W - 1, Math.round(a.mouth) + Lvi(40)); x += 1) blocked[x] = 1;
       }
     }
+    // (and MADE GROUND: nothing grows on a road's bed, its aprons and banks - foundation laid over the
+    // land, which groundTop does not read (it holds the natural surface). A plant set by groundTop under
+    // a road's apron fill stood its rows lower than the fill it was drawn around, its flare hanging -
+    // s3's birch at 10619 by the labyrinth road's east apron, once the side road's mouth there went
+    // plain, 12-17 4i)
+    for (let x = 0; x < W; x += 1) {
+      const g = world.groundTop[x];
+      for (let y = Math.max(2, g - Lvi(120)); y <= g; y += 1) {
+        const id = PW.get(world, x, y) & PW.ID_MASK;
+        if (id === M.AIR || PW.mat.phase[id] <= PW.PHASE.GAS) continue;
+        if (id === M.FOUNDATION) blocked[x] = 1;
+        break;
+      }
+    }
+    // (and a road's OPEN WAY - where the land stands within its clearance of its floor, the cut and its
+    // banks - with a margin: a tree on a cut's lip hung a root column over the cut, s7 7911 and 8699)
+    const CLR = (PW.roadTunnels && PW.roadTunnels.CLEAR) || 96;
+    for (const t of world.roadTunnels || []) {
+      if (!t.floorAt) continue;
+      for (let x = Math.max(0, t.a); x <= Math.min(W - 1, t.b); x += 1) {
+        if (world.groundTop[x] < t.floorAt(x) - CLR) continue;
+        for (let k = Math.max(0, x - Lvi(24)); k <= Math.min(W - 1, x + Lvi(24)); k += 1) blocked[k] = 1;
+      }
+    }
     const clearOf = (x, half) => {
       for (let k = Math.round(x - half); k <= x + half; k += Lvi(3)) if (k < 0 || k >= W || blocked[k]) return false;
       return true;
