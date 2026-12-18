@@ -1144,6 +1144,14 @@
         if ((PW.get(world, cx, q.y) & 63) === PW.M.WATER && PW.FLAG.BRIDGE) {
           for (let y = Math.max(4, q.y - Li(240)); y < q.y; y += 1) if (PW.getFlags(world, cx, y) & PW.FLAG.BRIDGE && (PW.get(world, cx, y) & 63) !== PW.M.AIR) { q.y = y; break; }
         }
+        // (over a finished ROAD TUNNEL's bore - real rock over its crown - the mark is the road's floor: the
+        // mountain's top over it is no place to send an army. s7/s3's left armies at minute 22 were sent to
+        // 12030,661 - the east side range's summit over road 3's bore - climbed it, and stood on a shelled face
+        // at 11975 for the rest of the match, the bore under them clear; PS's army trace 12-18)
+        else if (PW.roadTunnels && PW.roadTunnels.CLEAR) {
+          const rt = (world.roadTunnels || []).find((t) => t.done && cx >= t.a && cx <= t.b);
+          if (rt) { const f = rt.floorAt(cx); if (f - PW.roadTunnels.CLEAR - q.y > Li(40)) q.y = f - 1; }
+        }
       }
       PW.units.order(world, u, q);
       return;
@@ -1515,6 +1523,20 @@
         if (stalled && best) x = u.x + dir * leg;   // (no way to the target from here: closer first)
         // (a leg ending in a lake goes on to its far shore: men swim across, nobody stands on water)
         x = dryAhead(world, Math.round(x), sdir);
+        // (THE ROAD CROSSING, as the maze's: a trooper's leg marked over a ROAD TUNNEL's covered bore -
+        // a side range the crest rule (N124) shuts over the top - takes him to the bore's ENTRY portal on
+        // his side first, even back down from a flank he climbed; once on the road's way, the legs go on
+        // through it, carry() marking them on its floor. s7/s3's left armies stood at the east range's
+        // crest from minute 20, the bore under them clear; PS's army trace 12-18)
+        if (u.kind === 'trooper' && !best && PW.roadTunnels && PW.roadWay && !PW.roadWay(world, Math.round(u.x), Math.round(u.y))) {
+          const rt = (world.roadTunnels || []).find((t) => t.done && x >= t.a && x <= t.b && t.floorAt(x) - PW.roadTunnels.CLEAR - world.groundTop[x] > Li(40));
+          if (rt) {
+            const px = sdir > 0 ? rt.a + Li(4) : rt.b - Li(4);
+            carry(world, u, { type: 'move', x: px, y: rt.floorAt(px) - 1 });
+            g.heading = px; g.order = { type: 'auto' };
+            continue;
+          }
+        }
         if (!stalled && g.heading !== undefined && Math.abs(g.heading - x) < Li(60) && Math.abs(u.x - g.heading) > Li(80)) continue;   // (on its way)
         g.heading = x;
         // (a unit it goes for as its target; a building as a place to take under fire)
