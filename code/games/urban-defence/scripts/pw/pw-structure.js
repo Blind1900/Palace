@@ -1423,5 +1423,33 @@
     const s = g && Object.prototype.hasOwnProperty.call(g, 'structure') ? g.structure : (g === world ? world.structure : null);
     return s && s.wouldHold ? s.wouldHold(b, x, y) : true;
   }
-  PW.stability = Object.assign(PW.stability || {}, { wouldHold });
+  // PW.stability.plateHolds(world, x, y, plateId): would a cell of a GROWING plate laid at (x, y) stand - the
+  // plate's own question, not a building's (WGM's PLATE_GROW, the user's 12-18: a plate grows out from its core
+  // cell by cell; PS's review). A plate replaces the ground in place: where the cell is solid now - ground,
+  // made ground, a heap - it bore itself, and the plate's cell bears as it did. Into the open (a bank over a
+  // dip, the deck over a hollow already open) it holds when it is JOINED - beside the ground or a cell of the
+  // plate already laid, or corner to corner with one - and SPANNED - something solid under it, or along its
+  // row, within PLATE_SPAN, a cell of the plate (or the ground) with something solid under it. The plate's
+  // grid: the street's (its records stand in the middle).
+  const PLATE_SPAN = sc(60);      // cells (about 4 m) a plate's deck spans unsupported - the raised base's SPAN
+  function plateHolds(world, x, y, plateId) {
+    if (!world || !world.mat || x < 1 || y < 1 || x >= world.width - 1 || y >= world.height - 2) return false;
+    const W = world.width, mat = world.mat;
+    const solidAt = (cx, cy) => phase[mat[cy * W + cx] & ID_MASK] >= PW.PHASE.POWDER;
+    if (solidAt(x, y)) return true;
+    // (the plate's own laid cells are solid, as the ground is: either joins it - plateId kept for the record)
+    let joined = false;
+    for (let dy = -1; dy <= 1 && !joined; dy += 1) for (let dx = -1; dx <= 1; dx += 1) if ((dx || dy) && solidAt(x + dx, y + dy)) { joined = true; break; }
+    if (!joined) return false;
+    if (solidAt(x, y + 1)) return true;
+    for (const s of [-1, 1]) {
+      for (let d = 1; d <= PLATE_SPAN; d += 1) {
+        const cx = x + s * d;
+        if (cx < 1 || cx >= W - 1 || !solidAt(cx, y)) break;
+        if (solidAt(cx, y + 1)) return true;
+      }
+    }
+    return false;
+  }
+  PW.stability = Object.assign(PW.stability || {}, { wouldHold, plateHolds });
 })();
