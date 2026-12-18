@@ -16,7 +16,7 @@ const jobs = Number(args.jobs || 2), seed = String(args.seed || 7), limit = Numb
 // the test - so they come out the same on a loaded machine; see PW.DETERMINISTIC)
 const SUITES = [
   { name: 'pw-grounding', params: 'det=1' }, { name: 'pw-settlements' }, { name: 'pw-tunnels' }, { name: 'pw-mining', params: 'det=1' },
-  { name: 'pw-pipes' }, { name: 'pw-made-ground' }, { name: 'pw-physics', params: 'det=1', limit: 420 }, { name: 'pw-limbs', params: 'det=1' }, { name: 'pw-piers', params: 'det=1' }, { name: 'pw-fences', params: 'det=1' }, { name: 'pw-ore' }, { name: 'pw-fields' }, { name: 'pw-styles' }, { name: 'pw-palette', params: 'det=1&flags=PALETTE:1' }, { name: 'pw-sandbox' }, { name: 'pw-views' }, { name: 'pw-repair', params: 'det=1' },
+  { name: 'pw-pipes' }, { name: 'pw-made-ground' }, { name: 'pw-physics', params: 'det=1', limit: 420 }, { name: 'pw-limbs', params: 'det=1' }, { name: 'pw-piers', params: 'det=1' }, { name: 'pw-fences', params: 'det=1' }, { name: 'pw-ore' }, { name: 'pw-fields' }, { name: 'pw-styles' }, { name: 'pw-palette', params: 'det=1' }, { name: 'pw-sandbox' }, { name: 'pw-views' }, { name: 'pw-repair', params: 'det=1' },
   { name: 'pw-slopes', params: 'gallery=slopes' }, { name: 'pw-mirror', params: 'gallery=mirror' }, { name: 'pw-pipe-cavity', params: 'det=1' }, { name: 'pw-tank', params: 'det=1' }, { name: 'pw-bore', params: 'det=1' }, { name: 'pw-core-life', params: 'det=1' }, { name: 'pw-shots', params: 'det=1' }, { name: 'pw-troops', params: 'det=1' }, { name: 'pw-jets', params: 'det=1' }, { name: 'pw-defence', params: 'det=1' }, { name: 'pw-mechs', params: 'det=1' },
   // pw-core-attached (N80) joins once the underbody-ownership slice closes its six catalogued cuts
   { name: 'pw-pipe-flow', params: 'det=1' },       // N81: bends swept, no level change blocks the flow
@@ -92,6 +92,7 @@ const SUITES = [
   // The labyrinth (12-02, carved 12-13): the miners' maze through the middle mountain at game
   // start - its road through, adits out of both flanks, a route across on the AI's own graph
   { name: 'pw-labyrinth', params: 'mode=game&start=versus&side=left&det=1&towns=1' },
+  { name: 'pw-road-bed-repair', params: 'mode=game&start=watch&det=1' },   // a blast's crater in a road tunnel's bed is laid back by the crews (WGM's reach trace 12-18)
   { name: 'pw-gen-zones', params: 'mode=game&start=watch&det=1&towns=1' },   // the user's 12-18 ruling: neutral only in the centre, each side at its own end
   { name: 'pw-passes', params: 'mode=game&start=versus&side=left&det=1&towns=1' },   // PS's ask 12-15: every high mountain off the centre has a troops' pass under its crest line, crossed both ways
   { name: 'pw-would-hold', params: 'det=1' },     // item 13 (PS): the growth steering's support test - a tower grown back cell by cell stands at every stage

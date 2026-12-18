@@ -844,6 +844,15 @@
     const { seg } = box, net = state(world).networks[seg.net - 1], W = world.width, out = [];
     for (let y = box.y0; y <= box.y1; y += 1) for (let x = box.x0; x <= box.x1; x += 1) {
       const id = PW.get(world, x, y) & ID_MASK, inside = inBox(seg, x, y);
+      // (a ROAD's bore is dug to its lowest floor and its bed laid back under the road's line where the
+      // road runs higher - that bed is no rubble: dug out after a blast, it left the road a cell-deep hole
+      // cast round in lining, and every hull stopped at it, 'tunnel' - s7's left army, 21 tanks in the side
+      // road at 7351 from minute 20, WGM's reach trace 12-18)
+      // A blast's crater there is the bed's to fill again (kind 3), not a profile to open: the crews put the
+      // road back under the hulls, as they cast the lining back round the bore.
+      // (by the segment's COLUMNS, not its box's rows: a paved highway's floor line is its asphalt, the row
+      // under the box - a crater there read as the ring round the profile and was cast in lining)
+      if (seg.span && seg.span.floorAt && x >= seg.x0 && x <= seg.x1 && y >= seg.span.floorAt(x)) { if (PW.mat.open[id]) out.push(y * W + x, 3); continue; }
       if (inside) {
         // (the profile itself: anything that is not open space, and not ore left as the face)
         if (netAt(world, x, y) === net.id && !PW.mat.open[id] && id !== M.ORE && id !== M.BEDROCK && (PW.mat.phase[id] === PW.PHASE.POWDER || PW.mat.terrain[id])) out.push(y * W + x, 1);
@@ -866,6 +875,17 @@
     for (let n = 0; n < REPAIR_PER_STEP && box.k < box.work.length; n += 1, box.k += 2) {
       const i = box.work[box.k], kind = box.work[box.k + 1], x = i % W, y = (i / W) | 0;
       const id = PW.get(world, x, y) & ID_MASK;
+      if (kind === 3) {
+        // (a road's bed, cratered: laid back - foundation, no longer the bore's air)
+        if (!PW.mat.open[id]) continue;
+        PW.set(world, x, y, M.FOUNDATION);
+        setL(world, 'tunnelNet', Uint16Array, x, y, 0);
+        setL(world, 'tunnelSeg', Uint16Array, x, y, 0);
+        PW.setFlag(world, x, y, FLAG.TUNNEL | FLAG.CARVED | FLAG.RAW | FLAG.OVERBREAK | FLAG.DEVELOPED, false);
+        PW.setLayer(world, 'back', x, y, 0);
+        T.repaired = (T.repaired || 0) + 1;
+        continue;
+      }
       if (kind === 1) {
         if (!PW.mat.open[id]) PW.set(world, x, y, M.AIR);
         setL(world, 'tunnelNet', Uint16Array, x, y, net.id);
