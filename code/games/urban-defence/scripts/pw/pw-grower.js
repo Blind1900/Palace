@@ -130,7 +130,16 @@
         const i = order[q], d = dist.get(i) + 1;
         for (const [dx, dy] of DIRS) { const j = i + dy * W + dx; if (g.steps.has(j) && !dist.has(j)) { dist.set(j, d); up.set(j, i); order.push(j); } }
       }
-      const hold = (i) => { while (i !== undefined && !keep.has(i)) { keep.add(i); i = up.get(i); } };
+      // (the way from a kept step home: of the steps a step nearer, one cargo is passing through first - a
+      // loop has two ways of the same length, and the tree's pick held the arm nothing used while the arm
+      // carrying the ore faded or stood beside it: s3's 24 cells at 12827-12850, idle 8 minutes, pw-roots-fade)
+      const occ = world.conduct && world.conduct.occ;
+      const nearer = (i) => {
+        const d = dist.get(i) - 1;
+        if (occ && occ.size) for (const [dx, dy] of DIRS) { const j = i + dy * W + dx; if (dist.get(j) === d && occ.has(j)) return j; }
+        return up.get(i);
+      };
+      const hold = (i) => { while (i !== undefined && !keep.has(i)) { keep.add(i); i = nearer(i); } };
       for (const i of g.kept()) if (dist.has(i)) hold(i);
       const since = g.idleSince || (g.idleSince = new Map());
       for (const i of since.keys()) if (!dist.has(i) || keep.has(i)) since.delete(i);
@@ -143,8 +152,11 @@
       }
       g.fading = [];
       if (!due.length) return;
-      // (furthest first; a step fades only once nothing further out hangs on it - each neighbour of it
-      // further from the node fading with it, or gone)
+      // (furthest first; a step fades only once nothing further out hangs on it - each step whose way to
+      // the node goes through it fading with it, or gone. Not merely any neighbour further out: a loop's
+      // other arm, in use, lies further out by the tree's count beside an unused arm, and that arm stood
+      // for good - s3's 24 cells at 12827-12850, idle 8 minutes, by the conductor's way home, pw-roots-fade;
+      // and a kept step holds its own way home, so it never holds this one)
       due.sort((a, b) => dist.get(b) - dist.get(a) || a - b);
       const want = Math.max(1, Math.ceil(FADE_RATE * CHECK / 60)), out = new Set();
       for (const i of due) {
@@ -153,7 +165,7 @@
         if (g.near && g.near(i)) { hold(i); continue; }
         const d = dist.get(i);
         let leaf = true;
-        for (const [dx, dy] of DIRS) { const j = i + dy * W + dx; if (dist.get(j) > d && !out.has(j)) { leaf = false; break; } }
+        for (const [dx, dy] of DIRS) { const j = i + dy * W + dx; if (up.get(j) === i && !keep.has(j) && dist.get(j) > d && !out.has(j)) { leaf = false; break; } }
         if (leaf) out.add(i);
       }
       g.fading = [...out];
