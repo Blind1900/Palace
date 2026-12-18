@@ -9,7 +9,9 @@ const L = PW.FLAG.LADDER;
 // so only cells ABOVE the natural surface count against the buildings' no-ladder rule)
 const S0 = world.surface0 || world.groundTop;
 for (const b of world.buildings || []) {
-  if (!b || b.ruined || !b.body) continue;
+  // (a foundation PLATE is ground, not a building: its own ladderways down a deck's edge into a pit are
+  // the plates' way - the rule is the buildings', whose only way between floors is the lift)
+  if (!b || b.ruined || !b.body || b.plate) continue;
   total += 1;
   stairRecs += (b.stairs || []).length;
   ladderRecs += (b.ladders || []).length;

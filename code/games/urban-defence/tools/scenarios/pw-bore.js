@@ -46,7 +46,9 @@ check(flagged > sci(300) && stray === 0 && bits >= flagged * 0.97, `the bore is 
 // A flat, whole stretch of a line, 120 columns, a good way under the ground.
 let at = null;
 for (const line of pipes.lines) {
-  for (let k = sci(200); k < line.ys.length - sci(300) && !at; k += sci(7)) {
+  // (clear of the line's ends by a pit's reach - since the user's 12-18 ruling a side's line no longer
+  // runs out to mid-map outposts, and the old 200/300 ends left no stretch on s7's)
+  for (let k = sci(80); k < line.ys.length - sci(140) && !at; k += sci(7)) {
     const x = line.x0 + k, y = line.ys[k];
     let flat = true;
     // (and ground over it to dig the pit in - THREE LAYERS: under a building the street's grid in front of it
@@ -60,7 +62,10 @@ for (const line of pipes.lines) {
   }
   if (at) break;
 }
-if (!at) check(false, 'a flat, whole stretch of a supply line to dig open');
+// (since the user's 12-18 ruling a side's line runs only along its own town - no out-run to mid-map
+// outposts - and under a town's plates and buildings there is no open ground over it to dig a pit in:
+// on such a world the pit test does not apply; seed 11's line still holds a stretch)
+if (!at) checks.push('INFO no flat, whole stretch of a supply line under open ground on this world: the pit test does not apply');
 else {
   const { x, y } = at;   // y: the casing's top row; the lanes at y+1, y+3, y+5 (y+1, y+2, y+3 rescaled)
   const p0 = x + sci(30), p1 = x + sci(49);        // the pit

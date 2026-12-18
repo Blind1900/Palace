@@ -17,10 +17,14 @@ check(!!(P && P.teeNode), `pipes.teeNode is there (${!!(P && P.teeNode)})`);
 if (!P || !P.teeNode) return { checks };
 pwApp.stepWorld(600);
 // (a spot on the left trunk well away from its cores and risers: tried along it till a tee fits)
+// (the rescale, PW.SCALE: lengths over k - the trunk no longer runs out to mid-map outposts since the
+// user's 12-18 ruling, only along its home town, and k1 margins left no spot on it)
+const K = (PW.SCALE && PW.SCALE.k) || 1;
+const sci = (n) => (K === 1 ? n : Math.max(1, Math.round(n / K)));
 const line = P.lines.find((l) => l.side === 'left');
 let node = null, tried = 0;
-for (let x = line.x0 + 300; x < line.x1 - 300 && !node; x += 97) {
-  if (line.cores.some((c) => Math.abs(c.x - x) < 120) || line.risers.some((r) => Math.abs(r.x - x) < 80)) continue;
+for (let x = line.x0 + sci(300); x < line.x1 - sci(300) && !node; x += sci(97)) {
+  if (line.cores.some((c) => Math.abs(c.x - x) < sci(120)) || line.risers.some((r) => Math.abs(r.x - x) < sci(80))) continue;
   tried += 1;
   node = P.teeNode('left', x);
 }
@@ -40,13 +44,13 @@ const run = PW.conduit.run({ kind: 'hm', side: 'left' }), st = PW.conduit.stampS
 const joined = st.cost > 0 && PW.conduct.conducts(world, mouth, 'hm') && PW.conduct.conducts(world, (p.y + 1) * W + p.x, 'hm');
 if (st.cost > 0) PW.conduit.removeStep(world, run, 0);
 check(!!p && joined, `2. its root port ${p ? `${p.x},${p.y}` : '-'}: the tee's mouth conducts hm, and a tendril's first step laid under it joins it bore to bore (${joined})`);
-const again = P.teeNode('left', node.nodeX + 20);
+const again = P.teeNode('left', node.nodeX + sci(20));
 let other = null;
-for (let x = node.nodeX + 900; x < line.x1 - 300 && !other; x += 97) {
-  if (line.cores.some((c) => Math.abs(c.x - x) < 120) || line.risers.some((r) => Math.abs(r.x - x) < 80)) continue;
+for (let x = node.nodeX + sci(900); x < line.x1 - sci(300) && !other; x += sci(97)) {
+  if (line.cores.some((c) => Math.abs(c.x - x) < sci(120)) || line.risers.some((r) => Math.abs(r.x - x) < sci(80))) continue;
   other = P.teeNode('left', x);
 }
-check(again === node && (!other || other !== node), `3. asked again 20 cells off: the same node (${again === node}); far off: another (${other ? '#' + other.id : 'no room there - skipped'})`);
+check(again === node && (!other || other !== node), `3. asked again ${sci(20)} cells off: the same node (${again === node}); far off: another (${other ? '#' + other.id : 'no room there - skipped'})`);
 const cities = (world.capitalGrowth && world.capitalGrowth.cities) || [];
 const inCity = cities.some((c) => [c.main, ...(c.rings ? [...c.rings.left, ...c.rings.right] : [])].some((l) => l && l.owner === node.id));
 check(PW.conduit.nodeLive(world, node.id) && !inCity, `4. a live node by the core rule (${PW.conduit.nodeLive(world, node.id)}), no city's (${!inCity})`);

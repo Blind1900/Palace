@@ -52,9 +52,12 @@ for (const t of tunnels) {
   for (let x = t.a; x <= t.b; x += 4) deepest = Math.max(deepest, t.floorAt(x) - RT.CLEAR - world.groundTop[x]);
   if (deepest < 60) bad.push({ t, x: (t.a + t.b) / 2, y: t.floorAt((t.a + t.b) >> 1), why: `bored through a hill (at most ${deepest} rows of rock over its crown)` });
   let worstStep = 0, voidAt = null;
+  // (the labyrinth's road LIFTS - order 4g - are shafts up out of the bore's crown by design, not a void)
+  const liftCols = ((world.layout && world.layout.labyrinth && world.layout.labyrinth.lifts) || []).filter((q) => !q.why);
   for (let x = t.a + 4; x <= t.b - 4; x += 4) {
     const f = t.floorAt(x);
     worstStep = Math.max(worstStep, Math.abs(f - t.floorAt(x - 4)));
+    if (liftCols.some((q) => Math.abs(q.x - x) <= 8)) continue;
     let clear = 0; for (let y = f - 1; y > f - RT.CLEAR - 40 && open(x, y); y -= 1) clear += 1;
     if (clear >= RT.CLEAR + 25 && world.groundTop[x] < f - RT.CLEAR - 40 && !voidAt) voidAt = { x, y: f - RT.CLEAR };
   }
