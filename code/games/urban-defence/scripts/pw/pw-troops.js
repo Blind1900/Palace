@@ -772,9 +772,10 @@
     const s = t.scramble, w = s.leg, h = heightOf(t), half = halfOf(t);
     t.vx = 0; t.vy = 0; t.accY = 0; s.t += dt;
     const done = (made) => { t.scramble = null; if (made) w.done = true; t.onGround = bears(world, t, t.x, t.y); t.fallFrom = t.y; };
-    if (t.dead || s.t > 3 * SCRAMBLE_TIME) { done(false); return; }
+    const helped = (w.k || 0) > SCRAMBLE_UP;
+    if (t.dead || s.t > 3 * SCRAMBLE_TIME * (helped ? 3 : 1)) { done(false); return; }
     if (t.y > w.y) {
-      s.lift += SCRAMBLE_RATE * dt;
+      s.lift += SCRAMBLE_RATE * (helped ? 0.5 : 1) * dt;
       while (s.lift >= 1 && t.y > w.y) {
         if (!clear(world, t.x, t.y - 1, h, half)) { done(false); return; }
         t.y -= 1; s.lift -= 1;
@@ -905,8 +906,8 @@
       if (!blocks(world, x, t.y) && !blocks(world, x, t.y - 1)) continue;
       // (its top, and the row he would stand in on it - one over: his rise, as the scramble reckons it)
       let top = t.y;
-      while (top > t.y - SCRAMBLE_UP - 2 && blocks(world, x, top - 1)) top -= 1;
-      return t.y - (top - 1) > SCRAMBLE_UP ? d : 0;
+      while (top > t.y - SCRAMBLE_HELP - 2 && blocks(world, x, top - 1)) top -= 1;
+      return t.y - (top - 1) > SCRAMBLE_HELP ? d : 0;
     }
     return 0;
   }
@@ -1017,6 +1018,11 @@
   const SCRAMBLE_UP = HEIGHT;   // rows of face it pulls itself up, at most: its own height (8 at k = 2, about 1.8 m)
   const SCRAMBLE_TIME = 1;      // s up its own height and over
   const SCRAMBLE_RATE = SCRAMBLE_UP / (0.75 * SCRAMBLE_TIME);   // rows/s it pulls itself up (the rest of the second over the top)
+  // (and HELPED up - the user's 12-18 answer A, the Checklist: a battle's crater faces in stone, steep by design,
+  // stood men for good a row over their scramble - a face up to SCRAMBLE_HELP, half as high again as itself,
+  // with no other way, its mates giving it a leg up: at half the pace, the planner reckoning it three times
+  // the going - a way round no longer taken it)
+  const SCRAMBLE_HELP = Math.round(1.5 * SCRAMBLE_UP);
   // (crawling: a cell's going as the time it takes against walking's; and getting down to crawl and up
   // again, in walked cells, once, where it gets down)
   const CRAWL_COST = WALK / CRAWL, PRONE_COST = (PRONE_DOWN + PRONE_UP) * WALK;
@@ -1208,7 +1214,7 @@
     };
     const scrambleFrom = (x, y, dir) => {
       if (!inBox(x + dir, y) || room(x + dir, y) >= HEIGHT) return null;
-      for (let k = STEP_UP + 1; k <= SCRAMBLE_UP; k += 1) {
+      for (let k = STEP_UP + 1; k <= SCRAMBLE_HELP; k += 1) {
         const ty = y - k, tx = x + dir * 2 * HALF;
         if (!inBox(tx, ty) || room(x, y) < HEIGHT + k) return null;
         let fits = bearsAt(tx, ty);
@@ -1289,7 +1295,7 @@
       // Up a face no higher than itself, standing: its going the cells it could walk in the time it takes.
       if (hNow === HEIGHT && !wet(x, y)) for (const dir of [-1, 1]) {
         const s = scrambleFrom(x, y, dir);
-        if (s && relax(i, at(s.x, s.y), c0 + 2 * HALF + WALK * SCRAMBLE_TIME, HOW.SCRAMBLE)) scrambles.set(at(s.x, s.y), s);
+        if (s && relax(i, at(s.x, s.y), c0 + 2 * HALF + WALK * SCRAMBLE_TIME * (s.k > SCRAMBLE_UP ? 3 : 1), HOW.SCRAMBLE)) scrambles.set(at(s.x, s.y), s);
       }
       // Up a ladder from its foot, to where it stands at its top; down one, to what bears it at its
       // foot (not lying: there is room on a ladder to crouch at least).
@@ -1318,7 +1324,7 @@
       const x = x0 + i % bw, y = y0 + ((i / bw) | 0), k = how[i];
       if (k === HOW.UP || k === HOW.DOWN) legs.push({ mode: k === HOW.UP ? 'up' : 'down', x, y });
       else if (k === HOW.JUMP) { const j = jumps.get(i); legs.push({ mode: 'jump', x, y, dir: j.dir, lip: j.lip, w: j.w, reach: j.reach }); }
-      else if (k === HOW.SCRAMBLE) { const s = scrambles.get(i); legs.push({ mode: 'scramble', x, y, dir: s.dir, fx: s.fx }); }
+      else if (k === HOW.SCRAMBLE) { const s = scrambles.get(i); legs.push({ mode: 'scramble', x, y, dir: s.dir, fx: s.fx, k: s.k }); }
       else {
         const dir = Math.sign(x - px), prone = k === HOW.PRONE, crouch = prone || k === HOW.CROUCH, last = legs[legs.length - 1];
         if (last && last.mode === 'walk' && last.dir === dir && last.crouch === crouch && !!last.prone === prone) { last.x = x; last.y = y; } else legs.push({ mode: 'walk', x, y, dir, crouch, ...(prone ? { prone } : {}) });
@@ -2121,5 +2127,5 @@
   PW.troops = { create, step, draw, frameOf, walk, goTo, plan, underground, inBore, fire, throwGrenade, reload, drill, stopDrill, items, select, use, work, hurt, blast, touches, struck, target, tool, key, click, release, hold, held: () => held, stats, warn, warnZone, fallZone,
     clear, blocks, rideTo, HEIGHT, CROUCH, HALF, WALK, JUMP, STEP_UP, STEP_DOWN, FALL_SAFE, SAFE_DROP, HP, MAG, GRENADES, DIG_HARD, DRILL_H, SHAFT_W, UNITS,
     lieDown, getUp, canLie, inArc, muzzle, heightOf, halfOf, PRONE, PRONE_HALF, CRAWL, PRONE_DOWN, PRONE_UP, PRONE_TURN, PRONE_SPREAD, PRONE_AIM_UP, PRONE_AIM_DOWN,
-    SWIM, WADE_SLOW, WADE_TO, KNEE_DEEP, board, dismount, SCRAMBLE_UP };
+    SWIM, WADE_SLOW, WADE_TO, KNEE_DEEP, board, dismount, SCRAMBLE_UP, SCRAMBLE_HELP };
 })();

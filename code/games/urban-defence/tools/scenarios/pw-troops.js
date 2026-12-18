@@ -328,10 +328,11 @@ const fresh = () => { world.troops = []; world.grenades = []; };
       for (; k < 60 * 20 && t.route; k += 1) { U.step(world, DT); world.tick = (world.tick || 0) + 1; }
       return { planned: !!(r && r.reached), scramble: !!(r && r.legs.some((l) => l.mode === 'scramble')), there: Math.abs(t.x - tx - 0.5) < 2 && t.y === ty, scrambled: (U.stats.scrambles || 0) - n0, hp: t.hp, secs: k / 60, x: t.x, y: t.y };
     };
-    const up = go(H - 1), tall = go(H + 2), pit = go(H - 1, true), wall = go(H - 1, false, true);
+    const HELP = U.SCRAMBLE_HELP || H;
+    const up = go(H - 1), helped = go(Math.min(HELP, H + 2)), tall = go(HELP + 2), pit = go(H - 1, true), wall = go(H - 1, false, true);
     const say = (c) => `${c.scramble ? 'a scramble planned' : c.planned ? 'a way without one' : 'no way'}, ${c.there ? `there in ${c.secs.toFixed(1)} s` : `stopped at ${(c.x - E).toFixed(0)},${c.y - g}`}, ${c.scrambled} scrambled, ${c.hp} hp`;
-    check(up.scramble && up.there && up.hp === 100 && up.scrambled === 1 && !tall.planned && tall.scrambled === 0 && Math.abs(tall.x - (E - U.HALF)) < 2 && pit.scramble && pit.there && pit.hp === 100 && !wall.scramble && wall.scrambled === 0 && Math.abs(wall.x - (E - U.HALF)) < 2,
-      `a scramble: up a block's face ${H - 1} rows high (its step ${U.STEP_UP}, itself ${H}): ${say(up)}; up one ${H + 2} high: ${say(tall)}; out of a pit ${H - 1} deep: ${say(pit)}; at another side's T-wall ${H - 1} high, told past it: ${say(wall)}`);
+    check(up.scramble && up.there && up.hp === 100 && up.scrambled === 1 && helped.scramble && helped.there && helped.hp === 100 && helped.secs > up.secs && !tall.planned && tall.scrambled === 0 && Math.abs(tall.x - (E - U.HALF)) < 2 && pit.scramble && pit.there && pit.hp === 100 && !wall.scramble && wall.scrambled === 0 && Math.abs(wall.x - (E - U.HALF)) < 2,
+      `a scramble: up a block's face ${H - 1} rows high (its step ${U.STEP_UP}, itself ${H}): ${say(up)}; helped up one ${Math.min(HELP, H + 2)} high (the user's 12-18 A, up to ${HELP}): ${say(helped)}; up one ${HELP + 2} high: ${say(tall)}; out of a pit ${H - 1} deep: ${say(pit)}; at another side's T-wall ${H - 1} high, told past it: ${say(wall)}`);
   }
 }
 
@@ -389,20 +390,22 @@ const fresh = () => { world.troops = []; world.grenades = []; };
       `pinned under a wreck: ${free ? `out from under it in ${(k / 60).toFixed(1)} s, ${(t.x - X).toFixed(0)} cells off, hurt to ${t.hp.toFixed(0)}` : `still ${t.dead ? 'dead' : t.buried ? 'buried' : 'shut in'} after ${(k / 60).toFixed(1)} s`}`);
     fill(X - sci(16), g - sci(14), X + sci(16), g - 1, M.AIR);
     // 5d.
+    // (a wreck over his scramble - over his helped one too, the user's 12-18 A: else, the rule off, he climbs it)
+    const WH = Math.max(U.HEIGHT + 3, (U.SCRAMBLE_HELP || 0) + 2);
     const past = (pass) => {
       PW.WRECK_PASS = pass;
       fresh();
-      fill(X - sci(16), g - U.HEIGHT - 3, X + sci(16), g - 1, M.WRECK);
+      fill(X - sci(16), g - WH, X + sci(16), g - 1, M.WRECK);
       const t = U.create(world, { x: X - sci(60) + 0.5, y: g - 1, side: 'left', facing: 1 });
       const r = U.goTo(world, t, X + sci(60), g - 1);
       for (let k = 0; k < 60 * 12 && t.route; k += 1) { U.step(world, DT); world.tick = (world.tick || 0) + 1; }
-      fill(X - sci(16), g - U.HEIGHT - 3, X + sci(16), g - 1, M.AIR);
+      fill(X - sci(16), g - WH, X + sci(16), g - 1, M.AIR);
       return { planned: !!(r && r.reached), there: Math.abs(t.x - X - sci(60) - 0.5) < 2, hp: t.hp, x: t.x - X };
     };
     const on = past(true), off = past(false);
     PW.WRECK_PASS = was;
     check(on.planned && on.there && on.hp === 100 && !off.planned && off.x < -sci(14),
-      `men pass wrecks: past a wreck ${U.HEIGHT + 3} rows high, ${on.there ? 'there unhurt' : `stopped at ${on.x.toFixed(0)}`} (way ${on.planned}); with the rule off ${off.planned ? 'a way found' : `no way, stopped at ${off.x.toFixed(0)} from its middle`}`);
+      `men pass wrecks: past a wreck ${WH} rows high, ${on.there ? 'there unhurt' : `stopped at ${on.x.toFixed(0)}`} (way ${on.planned}); with the rule off ${off.planned ? 'a way found' : `no way, stopped at ${off.x.toFixed(0)} from its middle`}`);
   }
 }
 
