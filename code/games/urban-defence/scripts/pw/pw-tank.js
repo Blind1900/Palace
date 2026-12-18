@@ -1138,6 +1138,65 @@
     if (moved) { t.slumped = (t.slumped || 0) + moved; stats.slumped = (stats.slumped || 0) + moved; }
     return moved;
   }
+  // A heap stood up to its hull - a fallen building's debris round it, a face of loose stuff higher than it
+  // climbs right at its nose - it DOZES: the loose stuff in the columns just ahead of its blade, from its
+  // tracks' line up to the column's top, shoved on ahead and spread over the lowest ground there, as plow
+  // spreads what it pushes; it then drives into the gap. slumpAt only lays a heap's slope back: a tank
+  // sunk in a town's collapse heaps had every slope at rest round it and a face of 14-22 rows of debris at
+  // its nose - s7's east neutral town, 14 tanks of both sides held there from minute 20 (WGM's audit and
+  // PS's trace, 12-18: 'too steep' on debris and rubble, nothing slumped in 10 s). Only loose stuff no one
+  // owns moves - never the ground, a plate, a building, a line, a tunnel's cell; cells moved, never lost.
+  const DOZE_W = sci(4);          // columns ahead of its nose it clears a push
+  const DOZE_CELLS = Math.max(8, Math.round(60 / (K * K)));   // cells it shoves a push, at most
+  const DOZE_TOPS = new Int32Array(PLOW_SPREAD + 1);
+  function doze(world, t) {
+    const { mat, width: W, height: H } = world;
+    const dir = t.drive;
+    const c = Math.cos(t.angle), s = Math.sin(t.angle), nu = dir * bxi(56);
+    const nx = Math.round(t.x + nu * c), ny = Math.round(t.y + nu * s);
+    const loose = (x, y) => {
+      const i = y * W + x;
+      return SLUMPS[mat[i] & ID_MASK] === 1 && !PW.getOwner(world, x, y) && !(PW.getFlags(world, x, y) & PW.FLAG.TUNNEL) && !(PW.boreAt && PW.boreAt(world, i));
+    };
+    // (where it goes: the lowest top over the columns on past what it clears, each top found from far up)
+    let n = 0;
+    for (let d = 1; d <= PLOW_SPREAD; d += 1) {
+      const x = nx + dir * (DOZE_W + d);
+      if (x < 1 || x >= W - 1) break;
+      let y = Math.max(1, ny - sci(80));
+      while (y < H - 1 && !isSupport(mat[y * W + x])) y += 1;
+      DOZE_TOPS[n++] = y;
+    }
+    if (!n) return 0;
+    let moved = 0;
+    for (let d = 1; d <= DOZE_W && moved < DOZE_CELLS; d += 1) {
+      const x = nx + dir * d;
+      if (x < 1 || x >= W - 1) break;
+      // (the column's stack over its tracks' line, the top first; a cell of anything else in it - the
+      // ground, a building - and the column stands as it is)
+      let top = ny - 1;
+      while (top > 1 && isSupport(mat[(top - 1) * W + x])) top -= 1;
+      let fixed = false;
+      for (let y = top; y < ny; y += 1) if (isSupport(mat[y * W + x]) && !loose(x, y)) { fixed = true; break; }
+      if (fixed) continue;
+      for (let y = top; y < ny && moved < DOZE_CELLS; y += 1) {
+        if (!isSupport(mat[y * W + x])) continue;
+        let best = -1;
+        for (let q = 0; q < n; q += 1) if (DOZE_TOPS[q] > 2 && (best < 0 || DOZE_TOPS[q] > DOZE_TOPS[best])) best = q;
+        if (best < 0) break;
+        const tx = nx + dir * (DOZE_W + 1 + best), ty = DOZE_TOPS[best] - 1;
+        if ((mat[ty * W + tx] & ID_MASK) !== M.AIR) { DOZE_TOPS[best] = 0; continue; }
+        const m = mat[y * W + x], paint = PW.getLayer(world, 'paint', x, y);
+        PW.set(world, x, y, M.AIR);
+        PW.set(world, tx, ty, m);
+        if (paint) { PW.setLayer(world, 'paint', tx, ty, paint); PW.setLayer(world, 'paint', x, y, 0); }
+        DOZE_TOPS[best] = ty;
+        moved += 1;
+      }
+    }
+    if (moved) { t.dozed = (t.dozed || 0) + moved; stats.dozed = (stats.dozed || 0) + moved; }
+    return moved;
+  }
   // Troopers in its way as it drives (see pw-troops): its own side's step aside as it passes - out of
   // the picture's plane, as on a road, untouched; the other side's it runs down, by its speed (a tank
   // at a walk hurts a man, one at speed kills him).
@@ -1290,7 +1349,12 @@
     if ((t.drive && t.blocked && Math.abs(t.v) < sc(1)) || (t.game && t.game.stuck)) t.stuckFor = (t.stuckFor || 0) + dt;
     else if (Math.abs(t.v) > sc(4)) t.stuckFor = 0;
     // (stopped at a face or a drop of loose stuff, its blade at it brings it down - see slumpAt)
-    if (t.stopAt && (t.stopAt[2] === 'too steep' || t.stopAt[2] === 'drop') && Math.abs(t.v) < sc(1) && PW.TANK_PLOW !== false && ((world.tick || 0) + t.seed) % SLUMP_EVERY === 0) slumpAt(world, t);
+    if (t.stopAt && (t.stopAt[2] === 'too steep' || t.stopAt[2] === 'drop') && Math.abs(t.v) < sc(1) && PW.TANK_PLOW !== false && ((world.tick || 0) + t.seed) % SLUMP_EVERY === 0) {
+      // (a face too steep: what slumps first; nothing to lay back - a heap at rest standing up to its hull -
+      // it dozes through it, see doze)
+      // (only driving at it: held - its side's computer given up on it, a player's hold - it moves nothing)
+      if (!slumpAt(world, t) && t.stopAt[2] === 'too steep' && t.drive) doze(world, t);
+    }
     if (t.drive) t.rear = -t.drive;
     wade(world, t);
     const grip = 1 - BUOY * t.wet;
