@@ -364,6 +364,24 @@
   }
 
   // ---- Moving --------------------------------------------------------------------------------------
+  // Buried - a building's ruin come down round it, its body in the heap (on its feet, its body not clear):
+  // it climbs out, up through the heap to the first place its body clears within UNBURY rows over it, looked
+  // for every UNBURY_EVERY ticks. A mech of the right walking into a farm's collapse heap - the farm brought
+  // down by a mech of the left an instant before - stood in it for good, every plan of its null (the user's
+  // 12-18, turn 277: mechs jammed; pw-mech-cross s7 on WGM's batch 14)
+  const UNBURY = sci(80), UNBURY_EVERY = 30;
+  function unbury(world, m) {
+    for (let k = 1; k <= UNBURY; k += 1) {
+      if (m.y - k < HEIGHT + 1) return false;
+      if (!clear(world, m.x, m.y - k)) continue;
+      m.y -= k; m.vy = 0; m.fallFrom = m.y;
+      m.onGround = bears(world, m.x, m.y);
+      m.wayPlan = null; m.replan = true;
+      stats.unburied = (stats.unburied || 0) + 1;
+      return true;
+    }
+    return false;
+  }
   function stepOne(world, m, dt) {
     const g = G();
     m.ticks = (m.ticks || 0) + 1;
@@ -377,6 +395,8 @@
     fireStep(world, m, dt);
     counter(world, m);
     watchRounds(world, m);
+    // (BURIED - a building's ruin come down on it, its body in the heap: it climbs out, see unbury)
+    if (m.onGround && !m.liftJob && !m.carrying && (m.ticks % UNBURY_EVERY) === 0 && !clear(world, m.x, m.y)) unbury(world, m);
     // (lifting a tank - see liftStep: carrying it, the two are flown as one)
     if (m.liftJob && liftStep(world, m, dt)) { m.P = poseOf(world, m); return; }
     // (its leap: the crouch, then off its legs, on along the way it was going)
