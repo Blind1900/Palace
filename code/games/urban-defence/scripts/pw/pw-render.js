@@ -561,7 +561,11 @@
               const side = PW.rubbleSide(world, x, y);
               if (side) color = PW.paletteTint(color, rubbleHue(side), 0.62);
             }
-            if (!OPEN[id] && !gasAlpha[id] && OPEN[up & ID_MASK] && (up & ID_MASK) !== M.WATER) color = mixPacked(color, RIM, 0.6);
+            // (scorched land reads BLACK - the user's 12-18 turn 274: a burnt top keeps no bright rim, only a
+            // faint one, so the ground under a burnt tree is charred, not lined in yellow. PS's ask)
+            if (!OPEN[id] && !gasAlpha[id] && OPEN[up & ID_MASK] && (up & ID_MASK) !== M.WATER) {
+              color = mixPacked(color, RIM, (PW.getFlags(world, x, y) & PW.FLAG.SCORCH) ? 0.12 : 0.6);
+            }
           }
           pixels[i++] = outline && color ? outlineShade(color, x, y) : color;
         }
