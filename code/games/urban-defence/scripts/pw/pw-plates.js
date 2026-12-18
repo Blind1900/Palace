@@ -310,6 +310,20 @@
     for (let y = Math.max(3, yTop); y <= Math.min(world.height - 4, yBot); y += 1) {
       if ((PW.get(world, x, y) & 63) === M.AIR && !inBody(y)) { PW.setFlag(world, x, y, PW.FLAG.LADDER); n += 1; }
     }
+    // (and WIDE where there is air beside it, as the side roads' ladders are: a man on a ladder spans his
+    // column and the one beside it, and a one-column ladder down a rock face held no one - s3's left army,
+    // 114 men at the top of plate #76's east ladder at 3178 from minute 20, 'no way' to the slope below;
+    // WGM's reach trace 12-18. Air only, never in a building's body: the no-ladders belt holds.)
+    if (n) {
+      for (const nx of [x - 1, x + 1]) {
+        if (nx < 3 || nx > world.width - 4) continue;
+        for (let y = Math.max(3, yTop); y <= Math.min(world.height - 4, yBot); y += 1) {
+          if ((PW.get(world, nx, y) & 63) !== M.AIR) continue;
+          if ((world.buildings || []).some((b2) => b2 && b2.body && !b2.dismantled && !b2.takenUp && !b2.plate && nx >= b2.body.left && nx <= b2.body.right && y >= b2.body.top && y <= (b2.ground ?? b2.body.bottom))) continue;
+          PW.setFlag(world, nx, y, PW.FLAG.LADDER);
+        }
+      }
+    }
     return n;
   }
   // The soil a plate's own banks lay (edge ramps, saddles, regrades), kept on its record so its
@@ -814,6 +828,11 @@
         for (let y = want; y < g; y += 1) {
           if ((PW.get(world, x, y) & 63) === M.WATER) { stop = true; break; }
           if ((PW.getFlags(world, x, y) & PW.FLAG.TUNNEL)) { stop = true; break; }
+          // (a base's PERIMETER - its T-wall or fence, N89, sited at the first open stretch past its edge - is
+          // passed as a line's column is, the bank filled round it: its own side's men pass it by its gate
+          // spans, and a bank that stopped there left s3's plate #76 a 50-row east face over the slope - the
+          // left base's T-wall at 3181 - and 114 men at the top of a ladder down it, WGM's reach trace 12-18)
+          if (PW.FLAG.FENCE && (PW.getFlags(world, x, y) & PW.FLAG.FENCE)) { filled = true; continue; }
           if (works(x, y)) { stop = true; break; }
           if (PW.getOwner(world, x, y)) { filled = true; continue; }   // (a line's column is passed, not a stop)
           PW.set(world, x, y, (y - want < Li(2) ? M.GRASS : M.SOIL) | ((PW.hash2(x, y) & 3) << 6), Q);
