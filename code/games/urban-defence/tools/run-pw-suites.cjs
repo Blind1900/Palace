@@ -52,7 +52,8 @@ const SUITES = [
   { name: 'pw-warzones', params: 'det=1&flags=BACK_GRID:1', limit: 600 },   // the user's 12-13 warzones: no pop/farm seed on scarred land till nature grows back; military and the winner's capital exempt   // the growth engine (12-13, item 13): a placed lot never moves, no re-seat take-ups, towns still grow   // the user's 12-12: a town's plates connect - every plate edge walkable from the streets
   { name: 'pw-conduit-ends', params: 'det=1' },   // the user's 12-12 item 1: no conduit end dangles in open air - every end meets a node, a bed, its ground or another conduit
   { name: 'pw-layer-rules', params: 'det=1&flags=BACK_GRID:1' },   // the user's 12-12 layer rules per type: defences front, military/pop/farmhouse back, crops middle
-  { name: 'pw-debris-water', params: 'det=1' },   // the user's 12-18 turn 273: debris falling into a lake pushes its water aside and up, none lost, the level rising (PS)
+  { name: 'pw-debris-water', params: 'det=1' },
+  { name: 'pw-tree-fell', params: 'det=1' },   // the user's 12-18 turn 273: a felled tree lies as a litter a man steps over; a tank drives past a tree (PS)   // the user's 12-18 turn 273: debris falling into a lake pushes its water aside and up, none lost, the level rising (PS)
   { name: 'pw-cores-group', params: 'det=1' },   // one core per building (PS): a core as tough as its old group - scaled rounds/grenades, noBreach death blasts
   { name: 'pw-roots-tap', params: 'det=1' },   // the user's 12-12 item 1 (PS half): with b.rootPort the root's origin meets the tap's foot and the junction hop is dropped
   { name: 'pw-tap', params: 'det=1' },   // the user's 12-12 item 1 (WGM half): the TAP laid through the bed's sockets - P a live lane cell, 4-connected to the line, the root's casing meeting it

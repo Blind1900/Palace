@@ -675,16 +675,18 @@
   // (a twig TWIG_ACROSS cells across at most, a bough under BOUGH_ACROSS: girths, over k)
   const TWIG_CHIPS = 1 / 30, BOUGH_CHIPS = 1 / 6, TRUNK_CHIPS = 0.35, TWIG_ACROSS = sc(2), BOUGH_ACROSS = sc(6);
   const chips = (across) => (across <= TWIG_ACROSS ? TWIG_CHIPS : across < BOUGH_ACROSS ? BOUGH_CHIPS : TRUNK_CHIPS);
-  function shed(particles, x, y, color, vx, vy, hard = true, world = null, across = 0) {
+  // (true when it threw a splinter - a cell of wood debris that lands; `spent`: its plant's splinters all
+  // thrown already - see fell's FELL_CHIPS - the wood goes as sawdust)
+  function shed(particles, x, y, color, vx, vy, hard = true, world = null, across = 0, spent = false) {
     const F = PW.PARTICLE;
-    if (!particles || !F) return;
+    if (!particles || !F) return false;
     const flags = world ? PW.getFlags(world, x, y) : 0;
     const wood = world ? (flags & (PW.FLAG.WOOD | PW.FLAG.CHARRED)) !== 0 : !leafy(color);
     // (wood of it that leaves no splinter: a puff of sawdust - or soot - now and then)
-    if (wood && across && (PW.hash3(x, y, 41) & 1023) >= chips(across) * 1024) {
+    if (wood && (spent || (across && (PW.hash3(x, y, 41) & 1023) >= chips(across) * 1024))) {
       if (leafy(color) && (PW.hash2(x, y) & 3) === 0) particles.spawn(x + 0.5, y + 0.5, vx, vy, 0, color, F.LEAF, 1.5);
       if (world && (PW.hash3(x, y, 43) & 7) === 0 && (PW.get(world, x, y) & PW.ID_MASK) === M.AIR) PW.set(world, x, y, M.DUST | 1 << 6, { quiet: true });
-      return;
+      return false;
     }
     if (flags & PW.FLAG.CHARRED) charcoal(world, particles, x, y, color, vx, vy);
     else if (!wood) {
@@ -693,7 +695,9 @@
       // (wood behind leaves: its leaves flutter off, its splinter is bark)
       if (leafy(color) && (PW.hash2(x, y) & 3) === 0) particles.spawn(x + 0.5, y + 0.5, vx, vy, 0, color, F.LEAF, 1.5);
       particles.spawn(x + 0.5, y + 0.5, vx, vy, WOOD_DEBRIS, leafy(color) ? barkTone(x, y) : color, hard ? F.LAND | F.DAMAGE : F.LAND, 8);
+      return true;
     }
+    return false;
   }
   // Leaves cut loose from their wood come down together, as a mass - sinking slowly, swaying and
   // spreading as they go, carried along on the wind, like a heavy gas settling - never left
@@ -732,12 +736,18 @@
   // A plant that lost its footing or had its trunk cut comes down: it topples away from the
   // blast (or to the side it leans), every cell of it thrown as leaves and splintered wood that
   // spreads further the higher it was, and lands as wood rubble.
+  // (as a litter, not a heap - the user's 12-18, Checklist turn 273: a tree a tank pushed over lay as a wall
+  // of wood rubble no man or tank got over: every cell of its wood landed as a splinter. Its splinters now go
+  // by its wood's girth as a blasted tree's do (N85's chips: a twig's one in 30, a bough's one in 6, a
+  // trunk's a third), and FELL_CHIPS of them at most - the rest sawdust: bits a man walks over)
+  const FELL_CHIPS = Math.max(6, Math.round(60 / (K * K)));
   function fell(world, particles, record, from = null) {
     const { mask } = record, sprite = mask ? null : regenerate(record);
     const left = mask ? record.x : Math.round(record.anchorX - sprite.anchorX), top = mask ? record.y : Math.round(record.row - sprite.anchorY);
     const w = mask ? record.width : sprite.width, h = mask ? record.height : sprite.height;
     const side = from ? (record.anchorX >= from.x ? 1 : -1) : (PW.hash2(record.anchorX, record.row) & 1 ? 1 : -1);
-    let n = 0;
+    const C = cellsOf(world, record), girth = C.w === w && C.h === h ? girthOf(C.kind, w, h) : null;
+    let n = 0, chipsLeft = FELL_CHIPS;
     for (let sy = 0; sy < h; sy += 1) {
       for (let sx = 0; sx < w; sx += 1) {
         const k = sy * w + sx;
@@ -749,7 +759,8 @@
         PW.setLayer(world, 'deco', wx, wy, 0);
         n += 1;
         const height = Math.max(0, record.row - wy), r = (PW.hash3(wx, wy, 7) & 255) / 255 - 0.5;
-        shed(particles, wx, wy, color, side * height * (1.2 + r * 0.6) + r * sc(30), -sc(10 + (PW.hash3(wx, wy, 9) & 31)), false, world);
+        const across = girth && C.kind[k] === 1 ? Math.max(1, girth[k]) : 0;
+        if (shed(particles, wx, wy, color, side * height * (1.2 + r * 0.6) + r * sc(30), -sc(10 + (PW.hash3(wx, wy, 9) & 31)), false, world, across, chipsLeft <= 0)) chipsLeft -= 1;
         PW.setFlag(world, wx, wy, PW.FLAG.FLORA | PW.FLAG.CHARRED | PW.FLAG.WOOD, false);
       }
     }
