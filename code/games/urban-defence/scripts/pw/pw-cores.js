@@ -708,7 +708,10 @@
         // (N122: a paced seed building is a site till its kind's time is up - pw-repair lets it go)
         if (b.underConstruction && (b.health || 0) >= 0.9 && !b.accrete
           && !(b.paceSecs && b.buildFree && ((world.tick || 0) - (b.paceAt || 0)) / 60 * (world.buildSpeed || 1) < b.paceSecs)) b.underConstruction = false;
-        if (b.ruined && !b.coresOpen && !b.underConstruction) expose(b);
+        // (a PLATE's core - WGM's plates grown from a core, PW.PLATE_GROW - is never exposed: a ruined plate
+        // stands as ground, its core under its deck - PS's review, 12-18; a fallen building's core bursts up
+        // through anything, its plate's deck too)
+        if (b.ruined && !b.coresOpen && !b.underConstruction && !b.plate) expose(b);
         // N18O support checks. A settled unit whose vault floor is gone from under it is given
         // up by the vault: its ball is freed and managed again (and falls whole just below).
         // A free ball over nothing comes down whole - marked by the sag's supportLost, and
