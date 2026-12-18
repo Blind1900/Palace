@@ -89,6 +89,7 @@ const smokeLeft = count(fx - sci(400), fy - sci(600), fx + sci(400), fy, [M.SMOK
 // (a few faint wisps may linger: smoke is meant to hang about; strikes keep theirs going on purpose)
 check(smokeLeft < 150 / (K * K), `the smoke thins away once the fire is out (${smokeLeft} cells left)`);
 
+
 // 2. Boiling water: steam rises, cools and condenses; no water is lost.
 // (N133: a centre lake where the map has one, else an end's)
 const lake = layout.lakes.filter((l) => !l.pond && l.left !== undefined)[0] || layout.lakes.filter((l) => l.left !== undefined)[0];
@@ -315,4 +316,28 @@ check(world.heatList.length < 6, `cold chunks drop their heat arrays (${world.he
   if (pwApp.setDevelopSpeed) pwApp.setDevelopSpeed(1);
 }
 pwApp.setPaused(false);
+// 6. A burnt tree chars the ground under it (the user's 12-18, Checklist turn 274: the grass under a burnt
+// tree stayed green): a tree on open ground, away from towns, water and the meadow, its crown set alight -
+// once it has burnt, the ground's top under most of its crown is scorched black (FLAG.SCORCH).
+{
+  const clearOf = (x0, x1) => !layout.sites.some((s) => x1 > s.x0 - sci(200) && x0 < s.x1 + sci(200)) && !layout.lakes.some((l) => x1 > (l.left ?? l.x - l.half) - sci(100) && x0 < (l.right ?? l.x + l.half) + sci(100)) && Math.abs((x0 + x1) / 2 - fx) > sci(500);
+  const tree = (world.flora || []).filter((t) => t.kind === 'tree' && !t.fallen && !t.felled && t.width >= sci(10) && clearOf(t.x, t.x + t.width)).sort((a, b) => b.width - a.width)[0];
+  if (!tree) checks.push('INFO no standing tree on open ground to burn');
+  else {
+    const cols = [];
+    for (let x = tree.x; x < tree.x + tree.width; x += 1) cols.push(x);
+    const scorched = () => cols.filter((x) => { for (let y = world.groundTop[x] - 1; y <= world.groundTop[x] + 1; y += 1) if (PW.getFlags(world, x, y) & FLAG.SCORCH) return true; return false; }).length;
+    const s0 = scorched();
+    await view('fire-tree-before', tree.anchorX, tree.y + (tree.height >> 1), 5);
+    for (let k = 0; k < 6; k += 1) { heat.heatDisc(tree.anchorX, tree.y + (tree.height >> 2), Math.max(sc(10), 4), 900); pwApp.stepWorld(30); }
+    const inCrown = () => { let n = 0; for (const i of heat.burning.keys()) { const x = i % W; if (x >= tree.x - sci(20) && x < tree.x + tree.width + sci(20)) n += 1; } return n; };
+    for (let s = 0; s < 90 && inCrown() > 0; s += 1) pwApp.stepWorld(60);
+    const s1 = scorched();
+    await view('fire-tree-after', tree.anchorX, tree.y + (tree.height >> 1), 5);
+    // (what still burns round it put out - the later parts want the woods as they were)
+    for (const i of [...heat.burning.keys()]) heat.extinguish(i, i % W, (i / W) | 0);
+    check(s1 - s0 >= cols.length * 0.5, `a burnt tree chars the ground under its crown (${s0} -> ${s1} of its ${cols.length} columns scorched; tree at ${tree.anchorX})`);
+  }
+}
+
 return { checks, shots: shots.length, fire: { at: fx, meadow: best.n }, stats: heat.stats, life: life.stats };

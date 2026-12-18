@@ -225,6 +225,7 @@
           if (charredAt.size > 60000) for (const [j, t] of charredAt) if (tick - t > CHAR_COOL) charredAt.delete(j);
         }
         charGround(x, y + 1);
+        charUnder(x, y);
         return;
       }
       // (burnt-out wood rubble goes up as smoke and heat, a pinch of ash left - an eighth of it,
@@ -263,6 +264,22 @@
       const paint = PW.getLayer(world, 'paint', x, y) || palettes[id][((mat[j] >> 6) * 2 + (PW.hash2(x, y) & 1)) & 7];
       PW.setLayer(world, 'paint', x, y, scorched(paint, CHAR));
       PW.setFlag(world, x, y, FLAG.SCORCH);
+    }
+    // ...and the ground UNDER a burnt plant - a tree's crown burning over the grass - is charred too, the
+    // grass and topsoil under and round it black (the user's 12-18, Checklist turn 274: the green under a
+    // burnt tree read as untouched): the first ground down from it, a column either side, its top cell and
+    // the one under. Not a building's roof or a plate (owned), not more than CHAR_DOWN down; the scorch
+    // fades as the ground's always has (pw-life), and counts as the war's (pw-capital-growth's warzones)
+    const CHAR_DOWN = sci(160), CHAR_SIDE = 1;
+    function charUnder(x, y) {
+      for (let cx = x - CHAR_SIDE; cx <= x + CHAR_SIDE; cx += 1) {
+        if (cx < 1 || cx >= W - 1) continue;
+        let gy = y + 1;
+        const end = Math.min(H - 2, y + CHAR_DOWN);
+        while (gy <= end && open[mat[gy * W + cx] & ID_MASK]) gy += 1;
+        if (gy > end || PW.getOwner(world, cx, gy)) continue;
+        charGround(cx, gy); charGround(cx, gy + 1);
+      }
     }
     function puffSmoke(x, y) {
       for (let k = 1; k <= 3; k += 1) {
