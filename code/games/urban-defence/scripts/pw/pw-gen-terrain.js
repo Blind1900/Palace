@@ -1955,7 +1955,15 @@
       if (ax < 8 || bx > world.width - 9 || ay < 8 || by > world.height - 9) return false;
       if (wet(ax, ay, bx, by)) return false;   // (an aquifer met is left walled: the arm dies there)
       const r = PW.tunnels.digBox(world, net, ax, ay, bx, by, { kind: 'drift' });
-      return !!(r && r.ok);
+      return r && r.ok ? (r.segment || true) : false;   // (its segment, for a ramp's smoothed roof)
+    };
+    // (the user's 12-17 order 4h: a ramp's ROOF runs SMOOTH up its slope - each step's crown climbs to
+    // the next one's roof (PW.tunnels.slopeCrown), so the roof is one slope rather than a stair of
+    // boxes; the floor keeps its small steps, under a trooper's stride. Never within a few rows of the
+    // surface.)
+    const smoothRoof = (seg, dir) => {
+      if (!seg || seg === true || !PW.tunnels.slopeCrown) return;
+      PW.tunnels.slopeCrown(world, net, seg, dir, RISE, RUN, (x, y) => y >= 8 && y > surf[x] + Li(4));
     };
     const galleries = [];
     const gallery = (ax, bx, floor) => {
@@ -1971,11 +1979,13 @@
       let y = yFrom, cx = xStart, made = 0;
       for (let i = 0; i < (maxSteps || 400); i += 1) {
         const ax = Math.min(cx, cx + dir * RUN), bx = Math.max(cx, cx + dir * RUN);
-        if (!dig(ax, y - H, bx, y)) return made ? { x: cx, y } : null;
+        const seg = dig(ax, y - H, bx, y);
+        if (!seg) return made ? { x: cx, y } : null;
         made += 1;
         cx += dir * RUN;
         if (yTo === null && y <= surf[Math.max(8, Math.min(world.width - 9, cx))] + Li(4)) return { x: cx, y, out: true };
         if (yTo !== null && y <= yTo) return { x: cx, y };
+        smoothRoof(seg, dir);   // (a step follows: its crown sloped up to it)
         y -= RISE;
       }
       return { x: cx, y };

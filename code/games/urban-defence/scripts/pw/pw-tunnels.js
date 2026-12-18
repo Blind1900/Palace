@@ -35,6 +35,17 @@
   const tone = (c, k) => [Math.min(255, c[0] * k), Math.min(255, c[1] * k), Math.min(255, c[2] * k)];
   const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
   const mod = (a, n) => ((a % n) + n) % n;
+  // A ramp step's SLOPED crown (the user's 12-17 order 4h, slopeCrown): seg.slope = { dir, rise, run }
+  // - the roof stands at seg.y0 at the step's low end and climbs `rise` rows over `run` columns toward
+  // `dir`, so a climb of steps has one smooth roof. Every look and box test reads the top through this.
+  const topAt = (seg, x) => {
+    const s = seg.slope;
+    if (!s) return seg.y0;
+    const along = s.dir > 0 ? x - seg.x0 : seg.x1 - x;
+    return seg.y0 - Math.round(Math.max(0, along) * s.rise / s.run);
+  };
+  const crownOf = (seg) => (seg.slope ? seg.y0 - seg.slope.rise : seg.y0);
+  const inBox = (seg, x, y) => x >= seg.x0 && x <= seg.x1 && y >= topAt(seg, x) && y <= seg.y1;
 
   const RAW = { rock: [44, 37, 31], dark: [33, 28, 23], light: [58, 49, 40], post: [122, 88, 54], postDark: [86, 60, 37],
     postLight: [152, 114, 72], plank: [108, 79, 50], mud: [60, 48, 37], bulb: [255, 196, 112], cable: [26, 24, 22] };
@@ -151,7 +162,7 @@
     if (patch < 2) c = RAW.dark; else if (patch === 7) c = RAW.light;
     if ((PW.hash2(x, y) & 63) === 0) c = tone(RAW.light, 1.12);   // pick marks
     // Overbreak beyond the planned profile: broken rock in shadow behind the timber and lagging.
-    if (x < seg.x0 || x > seg.x1 || y < seg.y0 || y > seg.y1) return tone(c, 0.72);
+    if (!inBox(seg, x, y)) return tone(c, 0.72);
     let glow = 0;
     if (seg.kind === 'shaft') {
       const along = mod(y - net.root.y, SET_PITCH);
@@ -162,7 +173,7 @@
       if (x === bx && y === by) return fit(RAW.bulb);
       glow = Math.max(0, 1 - Math.hypot(x - bx, y - by) / 22);
     } else {
-      const top = seg.y0, bottom = seg.y1;
+      const top = topAt(seg, x), bottom = seg.y1;
       const u = mod(x - net.root.x, SET_PITCH);
       const du = u <= SET_PITCH / 2 ? u - 1 : u - 1 - SET_PITCH;   // from the post's centre column
       if (Math.abs(du) <= 1 && y > top + 2) return fit(du < 0 ? RAW.postLight : du > 0 ? RAW.postDark : RAW.post);   // post
@@ -223,7 +234,7 @@
       const glow = Math.max(0, 1 - Math.hypot(x - lx, (y - ly) * 0.7) / 30);
       return glow > 0 ? mix(c, CIVIC.glow, glow * glow * 0.4) : c;
     }
-    const top = seg.y0, bottom = seg.y1, height = bottom - top + 1;
+    const top = topAt(seg, x), bottom = seg.y1, height = bottom - top + 1;
     const rise = bottom - y, fromTop = y - top, along = x - net.root.x;
     // The light strip, continuous along the crown, a housing joint every ring.
     if (fromTop === 0) return CIVIC.housing;
@@ -307,7 +318,7 @@
       glow = Math.max(0, 1 - Math.hypot(x - lx, (y - ly) * 0.7) / 28);
       return glow > 0 ? mix(c, A.glow, glow * glow * 0.4) : c;
     }
-    const top = seg.y0, bottom = seg.y1, height = bottom - top + 1;
+    const top = topAt(seg, x), bottom = seg.y1, height = bottom - top + 1;
     const rise = bottom - y, fromTop = y - top, along = x - net.root.x;
     // Lacquered gate frame between sectors: posts on stone footings, gold bands, a lintel.
     const b = mod(along, BULKHEAD);
@@ -396,7 +407,7 @@
       glow = Math.max(0, 1 - Math.hypot(x - lx, (y - ly) * 0.7) / 28);
       return glow > 0 ? mix(c, G.glow, glow * glow * 0.42) : c;
     }
-    const top = seg.y0, bottom = seg.y1, height = bottom - top + 1;
+    const top = topAt(seg, x), bottom = seg.y1, height = bottom - top + 1;
     const rise = bottom - y, fromTop = y - top, along = x - net.root.x;
     const capital = Math.round(height * 0.55);
     // A heavy pier between sectors, banded with iron, and a carved plaque with the sector number.
@@ -465,7 +476,7 @@
       glow = Math.max(0, 1 - Math.hypot(x - lx, (y - ly) * 0.7) / 30);
       return glow > 0 ? mix(c, DEV.glow, glow * glow * 0.4) : c;
     }
-    const top = seg.y0, bottom = seg.y1, height = bottom - top + 1;
+    const top = topAt(seg, x), bottom = seg.y1, height = bottom - top + 1;
     const rise = bottom - y, fromTop = y - top;
     const along = x - net.root.x;
     // Steel bulkhead frame with hazard stripes on its foot.
@@ -632,6 +643,36 @@
     return true;
   }
 
+  // A drift's step becomes a ramp step with a sloped crown (seg.slope, topAt): the rock between its box
+  // roof and the slope's line is opened into the segment - only where `ok(x, y)` lets it, never bedrock,
+  // water, ore, a hollow or anyone's cells - and the step's own overbreak under the line is kept open
+  // (it would be cast back in concrete as the old corner) and repainted to the new profile.
+  function slopeCrown(world, net, seg, dir, rise, run, ok) {
+    if (!seg || seg.kind === 'shaft' || !(rise > 0) || !(run > 0)) return 0;
+    seg.slope = { dir: dir > 0 ? 1 : -1, rise, run };
+    let opened = 0;
+    for (let x = seg.x0; x <= seg.x1; x += 1) {
+      for (let y = Math.max(1, topAt(seg, x)); y < seg.y0; y += 1) {
+        if (ok && !ok(x, y)) continue;
+        const mine = netAt(world, x, y);
+        if (mine) {
+          const f = PW.getFlags(world, x, y);
+          if (mine === net.id && (f & FLAG.OVERBREAK) && (f & FLAG.RAW)) {
+            PW.setFlag(world, x, y, FLAG.OVERBREAK, false);
+            setL(world, 'tunnelSeg', Uint16Array, x, y, seg.id);
+            paintRaw(world, net, seg, x, y);
+          }
+          continue;
+        }
+        const id = PW.get(world, x, y) & ID_MASK;
+        if (id === M.BEDROCK || id === M.WATER || id === M.ORE || PW.getOwner(world, x, y)) continue;
+        if (PW.getFlags(world, x, y) & FLAG.HOLLOW) continue;
+        if (claimCell(world, net, seg, x, y)) opened += 1;
+      }
+    }
+    return opened;
+  }
+
   // N116 (the user's): a side spends HM to rush a network's growth. The next `span` seconds of its
   // work - the development wave still to come and the digs planned for it - come in 1/factor of
   // the time (what lies beyond comes that much sooner too), and what it digs while rushed develops
@@ -646,7 +687,7 @@
     let cells = 0;
     for (const seg of T.segments) {
       if (seg.net !== net.id) continue;
-      for (let y = Math.max(0, seg.y0 - 4); y <= Math.min(world.height - 1, seg.y1 + 4); y += 1) {
+      for (let y = Math.max(0, crownOf(seg) - 4); y <= Math.min(world.height - 1, seg.y1 + 4); y += 1) {
         for (let x = Math.max(0, seg.x0 - 4); x <= Math.min(W - 1, seg.x1 + 4); x += 1) {
           if (netAt(world, x, y) !== net.id || !(PW.getFlags(world, x, y) & FLAG.RAW)) continue;
           const t = devAtOf(world, x, y);
@@ -713,7 +754,7 @@
   const isInterior = (world, x, y) => netAt(world, x, y) !== 0;
   function insideAnyBox(world, net, x, y) {
     for (const seg of state(world).segments) {
-      if (seg.net === net.id && x >= seg.x0 && x <= seg.x1 && y >= seg.y0 && y <= seg.y1) return true;
+      if (seg.net === net.id && inBox(seg, x, y)) return true;
     }
     return false;
   }
@@ -741,7 +782,7 @@
       PW.setLayer(world, 'pipe', x, y, 0);
       if (pipe) PW.setFlag(world, x, y, FLAG.FIXTURE);   // (the pipe goes on in its sleeve)
       if (PW.mat.open[mat[i] & ID_MASK]) {
-        const facing = y < seg.y0 ? 'ceiling' : y > seg.y1 ? 'floor' : 'wall';
+        const facing = y < topAt(seg, x) ? 'ceiling' : y > seg.y1 ? 'floor' : 'wall';
         PW.set(world, x, y, M.REINFORCED, { quiet: true });
         PW.setLayer(world, 'paint', x, y, fitting || rgb(liningColor(net, x, y, 1, facing, seg.y1 - y)));
         PW.setOwner(world, x, y, net.owner);
@@ -790,11 +831,11 @@
   function damaged(world, x0, y0, x1, y1) {
     const T = state(world);
     for (const seg of T.segments) {
-      if (seg.x1 + LINE < x0 || seg.x0 - LINE > x1 || seg.y1 + LINE < y0 || seg.y0 - LINE > y1) continue;
+      if (seg.x1 + LINE < x0 || seg.x0 - LINE > x1 || seg.y1 + LINE < y0 || crownOf(seg) - LINE > y1) continue;
       // (the whole stretch the blast reached: rubble spreads along it, and the roof beyond the hole
       // may come down into it)
       if ((T.repairs || []).some((b) => b.seg === seg)) continue;
-      const box = { seg, x0: seg.x0 - LINE, y0: seg.y0 - LINE, x1: seg.x1 + LINE, y1: seg.y1 + LINE, at: T.time + REPAIR_DELAY, work: null };
+      const box = { seg, x0: seg.x0 - LINE, y0: crownOf(seg) - LINE, x1: seg.x1 + LINE, y1: seg.y1 + LINE, at: T.time + REPAIR_DELAY, work: null };
       (T.repairs || (T.repairs = [])).push(box);
     }
   }
@@ -802,7 +843,7 @@
   function survey(world, box) {
     const { seg } = box, net = state(world).networks[seg.net - 1], W = world.width, out = [];
     for (let y = box.y0; y <= box.y1; y += 1) for (let x = box.x0; x <= box.x1; x += 1) {
-      const id = PW.get(world, x, y) & ID_MASK, inside = x >= seg.x0 && x <= seg.x1 && y >= seg.y0 && y <= seg.y1;
+      const id = PW.get(world, x, y) & ID_MASK, inside = inBox(seg, x, y);
       if (inside) {
         // (the profile itself: anything that is not open space, and not ore left as the face)
         if (netAt(world, x, y) === net.id && !PW.mat.open[id] && id !== M.ORE && id !== M.BEDROCK && (PW.mat.phase[id] === PW.PHASE.POWDER || PW.mat.terrain[id])) out.push(y * W + x, 1);
@@ -1200,6 +1241,6 @@
     return null;
   }
 
-  PW.tunnels = { RATE, LINE, SET_PITCH, RIB_PITCH, PROFILES, createNetwork, digBox, claimCell, step, advanceTo, networkAt, networkOfOwner, stats, state, damaged, rush, paceOf, RUSH, devAt: devAtOf,
+  PW.tunnels = { RATE, LINE, SET_PITCH, RIB_PITCH, PROFILES, createNetwork, digBox, claimCell, slopeCrown, step, advanceTo, networkAt, networkOfOwner, stats, state, damaged, rush, paceOf, RUSH, devAt: devAtOf,
     netAt, devAtOf, rawBack, devBack, caveBase, planTunnel, carveTunnel, HALLS, ROOMS };
 })();
