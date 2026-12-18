@@ -167,6 +167,9 @@
     // (a building's cells at or under a live plate's deck top are its footing, not passed - see PW.builtPass)
     // (a burnt-out hull in the street he walks round, in the street's depth - see WRECK_PASS)
     if (id === M.WRECK && PW.WRECK_PASS !== false) return false;
+    // (the enemy's ruin - a ruined building of the other side's, or a neutral town's, its rubble and debris
+    // - he walks through as he does a building of his own; his own side's he walks over: PW.rubbleSide)
+    if (passing && PW.RUBBLE_OF && PW.RUBBLE_OF[id]) { const rs = PW.rubbleSide(world, x, y); if (rs && rs !== passing) return false; }
     if (passing && ownWay(world, x, y, m, spansAt(world, x))) return false;
     // (but a base's T-wall or fence - N89: its own side's men pass it by its gate spans, above; the
     // enemy's it stops - the layers' contract, 12-12: "the T-wall holds them")
@@ -350,6 +353,9 @@
     return t.y >= d.liftTop - uci(6) && t.y - street <= uci(32) ? d : null;
   }
   function rideStops(world, d) {
+    // (a lift that says its own stops - the labyrinth's road lifts, order 4g, WGM's: the road's floor and
+    // the maze leg's, street first then up - stops there)
+    if (d.stops && d.stops.length) return d.stops;
     const b = (world.buildings || [])[d.owner - 1];
     const street = (d.emitterY ?? d.yBottom) - 1;
     const stops = [street];
@@ -371,7 +377,7 @@
     if (at < 0 || !t.onGround) return false;       // (not at a door: no boarding mid-air)
     t.riding = d; d.rider = t;
     t.rideTo = stops[Math.min(at + 1, stops.length - 1)];
-    t.inside = d.owner; t.climbing = false; t.crouch = false; t.prone = false;
+    t.inside = d.tunnel ? 0 : d.owner; t.climbing = false; t.crouch = false; t.prone = false;
     stats.rode = (stats.rode || 0) + 1;
     return true;
   }
@@ -383,7 +389,7 @@
     if (t.y < d.liftTop - uci(6) || t.y - street > uci(32) || !rideStops(world, d).length) return false;
     t.riding = d; d.rider = t;
     t.vy = 0; t.vx = 0; t.fallFrom = t.y;
-    t.inside = d.owner; t.climbing = false; t.crouch = false; t.prone = false;
+    t.inside = d.tunnel ? 0 : d.owner; t.climbing = false; t.crouch = false; t.prone = false;
     stats.rode = (stats.rode || 0) + 1; stats.caught = (stats.caught || 0) + 1;
     return true;
   }

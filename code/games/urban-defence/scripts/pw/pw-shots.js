@@ -353,6 +353,9 @@
       // (N89, the user's: a base's chain-link fence - its steel flagged FENCE - is mesh, rounds go
       // through it; its concrete T-walls stop them)
       if (id === M.STEEL && FENCE && (PW.getFlags(world, cx, cy) & FENCE)) { lx = cx; ly = cy; continue; }
+      // (the user's 12-14: a round goes through the enemy's ruin - its rubble and debris - as by a building of
+      // its own side's; its own side's ruin stops it: PW.rubbleSide)
+      if (s.side && PW.RUBBLE_OF && PW.RUBBLE_OF[id]) { const rs = PW.rubbleSide(world, cx, cy); if (rs && rs !== s.side) { lx = cx; ly = cy; continue; } }
       if (!PW.mat.stopsShots[id]) { lx = cx; ly = cy; continue; }
       stats.struck += 1;
       if (s.k.blast) { burst(world, s, lx + 0.5, ly + 0.5); return false; }

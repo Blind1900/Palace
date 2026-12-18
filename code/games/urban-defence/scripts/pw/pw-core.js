@@ -1196,6 +1196,34 @@
   // builtOn: on with PW.BACK_GRID (PW.BUILT_PASS, set, says so on its own - the labs');
   // builtPass(world, x, y, m): cell (x, y), holding m, is such a built thing.
   PW.builtOn = () => (PW.BUILT_PASS ?? PW.BACK_GRID) === true;
+  // RUBBLE BY ITS SIDE (the user's 12-14): what a ruined building came down as - its ruin, the rubble and
+  // the debris round it - is its side's. A unit walks AND shoots through the enemy's (a neutral town's too,
+  // for both sides: the recommended answer) as it passes a building of its own; its own side's it walks
+  // over, and its rounds stop in it. PW.rubbleSide(world, x, y): the side whose ruin's ground (x, y) lies in
+  // - a ruined building's body and RUIN_REACH round it, the way it came down - or null; the ruins looked
+  // over once a second, column by column. RUBBLE_OF: the materials of a ruin.
+  const RUBBLE_OF = new Uint8Array(64);
+  for (const id of [M.RUBBLE, M.DEBRIS, M.RUIN, M.ASH]) if (id !== undefined) RUBBLE_OF[id] = 1;
+  PW.RUBBLE_OF = RUBBLE_OF;
+  PW.rubbleSide = (world, x, y) => {
+    if (PW.RUBBLE_SIDES === false || !world.buildings) return null;
+    const tick = world.tick || 0;
+    let z = world.ruinZones;
+    if (!z || tick - z.at >= 60 || tick < z.at) {
+      const W = world.width, col = z && z.col && z.col.length === W ? z.col.fill(0) : new Int16Array(W), list = [null];
+      for (const b of world.buildings) {
+        if (!b || !b.ruined || b.dismantled || b.plate || !b.body || list.length >= 32000) continue;
+        const h = Math.max(1, (b.ground ?? b.body.bottom) - b.body.top), reach = Math.max(PW.sci ? PW.sci(10) : 10, Math.round(h * 0.5));
+        const zone = { side: b.faction || b.side || 'neutral', y0: b.body.top - reach, y1: (b.ground ?? b.body.bottom) + reach };
+        list.push(zone);
+        for (let cx = Math.max(0, b.body.left - reach); cx <= Math.min(W - 1, b.body.right + reach); cx += 1) col[cx] = list.length - 1;
+      }
+      z = world.ruinZones = { at: tick, col, list };
+    }
+    if (x < 0 || x >= z.col.length) return null;
+    const zone = z.list[z.col[x]];
+    return zone && y >= zone.y0 && y <= zone.y1 ? zone.side : null;
+  };
   PW.builtPass = (world, x, y, m) => {
     const o = getOwner(world, x, y), id = m & ID_MASK;
     if (!(o > 0 && o < 50000) || id === M.FOUNDATION || id === M.REINFORCED || id === M.LINING) return false;
