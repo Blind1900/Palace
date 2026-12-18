@@ -708,6 +708,23 @@
         lot.plate = host.id;
       } else if (PW.PLATES && PW.plates) {
         const bL = worldX + canvas.body.left, bR = worldX + canvas.body.right;
+        // (THE PLATE GROWS out of a ROOT - the user's 12-18: the roots grow outward first, and a core spawns
+        // where one runs. A new lot - not the city's main, the roots' own source - takes root only over a
+        // conduit (a root or a line: one conduit, the user's 12-11) running under its span; none there yet, the
+        // city waits ROOT_WAIT s for one and then builds all the same, never stalling for good)
+        if (PW.PLATE_GROW && grow && lot !== city.main && lot.ring !== -1 && PW.laneAt) {
+          let rooted = false;
+          for (let x = bL - Li(10); x <= bR + Li(10) && !rooted; x += 2) {
+            const g0 = world.groundTop[Math.max(0, Math.min(world.width - 1, x))];
+            for (let y = g0; y <= g0 + Li(90) && !rooted; y += 2) if (PW.laneAt(world, x, y)) rooted = true;
+          }
+          const t0 = world.tick || 0;
+          if (rooted) city.rootWait = undefined;
+          else {
+            if (city.rootWait === undefined) city.rootWait = t0;
+            if (t0 - city.rootWait < ROOT_WAIT * 60) return false;
+          }
+        }
         // (the plate's margin round the body stops short of a standing neighbour plate's works, its own
         // head wall included: s3's #118, laid round its lot with the full margin, reached 7 columns into
         // #1's west end, and its stamp carved its gallery through #1's head wall and first deck column -
@@ -720,17 +737,26 @@
           if (r2.works[0] > bR) pR = Math.min(pR, Math.max(bR, r2.works[0] - 1 - ET));
         }
         const ps = PW.plates.planAround(world, pL, pR, [[bL, bR]]);
-        const recs = ps.length ? PW.plates.build(world, ps) || [] : [];
+        // (THE PLATE GROWS, behind PW.PLATE_GROW: built as a blueprint, laid by the crews out of the core of
+        // the building seated on it - see pw-plates seedAround/growStep; its ramps, saddles and bridges then)
+        const recs = ps.length ? PW.plates.build(world, ps, { grow }) || [] : [];
         const host = recs.find((r) => PW.plates.levelUnder(r, bL, bR));
         const seated = host ? PW.plates.seat(world, host, canvas, worldX, { id: lot.owner, grow }) : null;
         if (seated && seated.record) {
           const r = seated.record;
           res = { stamp: { canvas, x: r.ox, y: r.oy, width: canvas.width, height: canvas.height }, works: host.works, grown: grow, plate: host };
           lot.plate = host.id;
-          // (12-13: a late plate bridges to each standing neighbour - the playtest cliff-belt fix)
-          if (PW.plates.bridgeTo) PW.plates.bridgeTo(world, host);
-          // (and the NEIGHBOURHOOD re-banks its stale edges against the changed ground)
-          if (PW.plates.regrade) for (const r2 of world.buildings) { if (r2 && r2.plate && r2.plates && r2.plates.length && !r2.takenUp && !r2.dismantled && Math.abs((r2.plates[0].x0 + r2.plates[r2.plates.length - 1].x1) / 2 - centerX) < Li(400)) PW.plates.regrade(world, r2); }
+          if (host.plateGrow && PW.plates.seedAround) {
+            // (its core is the plate's start: the first cells beside it, the rest grown out of them)
+            const xs = (r.cores || []).map((q) => q.x);
+            PW.plates.seedAround(world, host, xs.length ? xs : [Math.round(centerX)]);
+            for (const o of recs) if (o !== host && o.plateGrow && PW.plates.stampNow) PW.plates.stampNow(world, o);   // (a piece no lot stands on: the ground's at once)
+          } else {
+            // (12-13: a late plate bridges to each standing neighbour - the playtest cliff-belt fix)
+            if (PW.plates.bridgeTo) PW.plates.bridgeTo(world, host);
+            // (and the NEIGHBOURHOOD re-banks its stale edges against the changed ground)
+            if (PW.plates.regrade) for (const r2 of world.buildings) { if (r2 && r2.plate && r2.plates && r2.plates.length && !r2.takenUp && !r2.dismantled && Math.abs((r2.plates[0].x0 + r2.plates[r2.plates.length - 1].x1) / 2 - centerX) < Li(400)) PW.plates.regrade(world, r2); }
+          }
         } else for (const r of recs) PW.plates.takeUp(world, r);
       }
       if (!res) res = PW.foundations.place(world, canvas, worldX, { style: city.style, owner: lot.owner, grow });
@@ -4804,6 +4830,7 @@
     // bed and asphalt, a plate's foundation), open over it - growing out of the heap as regrowth does (unveil), bushes
     // mostly, a birch now and then; OVERGROW_MAX in all. Spots by hash: deterministic.
     const OVERGROW_AFTER = 60, OVERGROW_EVERY = 6, OVERGROW_MAX = 24;
+    const ROOT_WAIT = 60;
     const TOWN_GROUND = new Set([M.FILL, M.SLAB, M.COURSE, M.ROADBED, M.ASPHALT, M.FOUNDATION].filter((v) => v !== undefined));
     function overgrow(city) {
       if (!PW.flora || !PW.flora.plant || !PW.RUBBLE_OF || !city.edge) return;

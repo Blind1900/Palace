@@ -646,7 +646,10 @@
     }
     // Unowned natural ground standing inside the blueprint is the builders' to dig: a growing
     // lot's hillside, or the slide that filled a wound (A2.3b). Never ore and never bedrock.
-    const diggable = (b, now, x, y) => PW.mat.terrain[now] && now !== M.ORE && now !== M.BEDROCK && !PW.getOwner(G(b), x, y);
+    // (a GROWING PLATE takes back whatever unowned solid stands in its print - the dirt, and the orphaned matter
+    // a bed's underpin or a street left there before it: 90 gallery cells of unowned concrete under s7's
+    // capital stalled its plate at 93% for good - never ore, bedrock or a core)
+    const diggable = (b, now, x, y) => (PW.mat.terrain[now] || (b.plateGrow && !b.plateGrow.done && now !== M.CORE && PW.mat.phase[now] === PW.PHASE.SOLID)) && now !== M.ORE && now !== M.BEDROCK && !PW.getOwner(G(b), x, y);
     // The work SPREADS like Life (the user's model): a cell may only be built touching work
     // that already stands, each class growing its own way - the pillars climb from the
     // translator on top of the core; the floors branch off the pillars and reach outward; the
@@ -758,6 +761,9 @@
         // stand is laid - the rest wait their support. One ask a placed cell, no notify on the way:
         // the hold set made once follows the grown cells - PS's review)
         if (b.accrete && openish && !force && PW.stability && PW.stability.wouldHold && !PW.stability.wouldHold(world, cell.x, cell.y, b.id)) return 'skip';
+        // (a GROWING PLATE's cell going into the open stands only where PS's plateHolds says it would - joined
+        // to ground or its own laid cells and spanned; a cell replacing ground passes at once - PS's review (b))
+        if (b.plateGrow && !b.plateGrow.done && openish && !force && PW.stability && PW.stability.plateHolds && !PW.stability.plateHolds(world, cell.x, cell.y, b.id)) return 'skip';
         // (nor over the ground its root comes up through to its tap's foot - pw-roots-tap with
         // GROW_ACCRETE on, s3; the lines lay the tap again round the body - see clearAccreted)
         if (b.accrete && b.rootPort && Math.abs(cell.x - b.rootPort.x) <= Li(2) && cell.y > b.rootPort.y && cell.y <= b.rootPort.y + Li(8)) return 'skip';
@@ -1023,6 +1029,9 @@
         // standing on it, a ruined plate is taken up whole instead - pw-plates' clearRuin)
         const alive = b.plate ? plateCrew(b) : coresAlive(b);
         if (!alive) continue;
+        // (THE PLATE GROWS first: a building seated on a plate still growing waits with its gift - its core,
+        // its bed - and its body rises only once the plate is done; pw-plates growStep tells it then)
+        if (!b.plate && b.onPlate) { const host = world.buildings[b.onPlate - 1]; if (host && host.plateGrow && !host.plateGrow.done) continue; }
         b.growing = true;
         // (the user's 2026-12-08 rule: a NEUTRAL building's crews clear, mend, rebuild and raise
         // at the neutral pace - PW.NEUTRAL_PACE, set with the growth clock's)

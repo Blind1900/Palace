@@ -402,12 +402,12 @@
   // cells a 2.5 bank steps 2,3,2,3 and pw-tank reads its 3-row columns as faces: PW.tanks.drivable
   // stopped 'too steep' on s3's #39 bank at 3253, 12-16. At 2 every column is under the climb.)
   const BANK_GRADE = 2;
-  function build(world, platesIn) {
+  function build(world, platesIn, opts = {}) {
     let plates = Array.isArray(platesIn) ? platesIn : [platesIn];
     if (!plates.length) return null;
     // a non-contiguous span builds one compound PER contiguous group
     const groups = groupsOf(plates);
-    if (groups.length > 1) return groups.map((g2) => build(world, g2)).flat();
+    if (groups.length > 1) return groups.map((g2) => build(world, g2, opts)).flat();
     // (each deck on the ground as it stands NOW: a compound built before it in the same span ramps
     // its edge out over these columns - Large seed 3, a mountain post's pieces 4 columns apart,
     // the ramp left the next deck 24 rows under the ground and its canvas a negative height)
@@ -437,7 +437,14 @@
     const groundY = (topLevel - P.DECK_T + 1) + c.ground;      // canvas.ground's world row
     // THE USER'S 12-12 RULE: a plate is engineered MIDDLE-layer ground, like a road - whatever
     // the layers switch says. Buildings ride the back grid; the deck they stand on is the land's.
-    const stamp = PW.stampBuilding(world, c, worldX, groundY, { owner: id, grid: world, ignoreDoors: true });
+    // THE PLATE GROWS (the user's 12-18, turn 267; behind PW.PLATE_GROW): not one cell of it is stamped
+    // now - the record is its blueprint. The building seated on it brings its core (seat's gift), the
+    // plate's first cells are laid beside that core (seedAround), and the crews grow the rest out of
+    // them, replacing the dirt (pw-repair); growStep finishes it - gallery seal, ramps, saddles - once
+    // it all stands, and only then does the building over it rise.
+    const growing = !!(opts.grow && PW.PLATE_GROW);
+    const stamp = growing ? { x: worldX, y: groundY - c.ground, width: c.width, height: c.height, canvas: c }
+      : PW.stampBuilding(world, c, worldX, groundY, { owner: id, grid: world, ignoreDoors: true });
     const record = PW.buildingRecord(world, stamp, {
       id, type: 'plate', plate: true, level: 1,
       plates: c.meta.plates, joints: c.joints, natural, naturalX: worldX,
@@ -445,6 +452,22 @@
       // (no side, no faction: gatesOf skips it, vision takes no eye, hulls never ghost or ram)
     });
     world.buildings[id - 1] = record;
+    if (growing) {
+      record.plateGrow = { done: false, at: world.tick || 0 };
+      record.buildFree = true;   // (the lot's price pays its ground as it pays a newborn's body - N73)
+      FINISH.set(record, { plates, c, worldX, groundY, topLevel, id });
+      return [record];
+    }
+    finishBuild(world, record, plates, c, worldX, groundY, topLevel, id);
+    return [record];
+  }
+  // (what a plate's stamp is followed by - the ladder belt, the gallery seal, the outer ramps, the saddles
+  // to its neighbours, the stability's look and the lift of anyone the work filled over: at once for a
+  // stamped plate, at the end of its growth for a grown one)
+  const FINISH = new WeakMap();
+  function finishBuild(world, record, plates, c, worldX, groundY, topLevel, id) {
+    const Q = { quiet: true };
+    const first = plates[0], last = plates[plates.length - 1];
     // (a ladderway an older face or a bridge end flagged where this plate now stands is its no more -
     // the user's 12-12 belt: no ladder inside any record's body)
     // (above the land's own surface only: a mine's shaft ladders under it are the miners' - N37)
@@ -570,6 +593,7 @@
       let other = null, oEdge = 0, oLevel = 0;
       for (const ob of world.buildings) {
         if (!ob || !ob.plate || ob.id === id || ob.takenUp || ob.dismantled || !ob.works || !ob.plates || !ob.plates.length) continue;
+        if (ob.plateGrow && !ob.plateGrow.done) continue;   // (a neighbour still growing saddles to this one when it is done)
         const [w0, w1] = ob.works;
         // (a REPLATED town's compounds can overlap by a band - the Li(24) slack still pairs them)
         if (dir < 0 && w1 <= edge + Li(24) && edge - w1 < Li(220) && (!other || w1 > oEdge)) { other = ob; oEdge = w1; oLevel = ob.plates[ob.plates.length - 1].level; }
@@ -633,7 +657,6 @@
     }
     // (the ramps reach Li(200) out, the saddles Li(220): every man the work may have filled over)
     liftMen(world, first.x0 - P.EDGE_T - Li(230), last.x1 + P.EDGE_T + Li(230));
-    return [record];
   }
 
   // ---- seat: a building stamped ONTO a plate's deck --------------------------------------------
@@ -716,6 +739,7 @@
     let banked = 0;
     for (const other of world.buildings || []) {
       if (!other || !other.plate || other.id === record.id || other.takenUp || other.dismantled || !other.plates || !other.plates.length) continue;
+      if (other.plateGrow && !other.plateGrow.done) continue;   // (a neighbour still growing: it bridges to this one when it is done)
       for (const dir of [-1, 1]) {
         const mine = dir < 0 ? record.plates[0] : record.plates[record.plates.length - 1];
         const theirs = dir < 0 ? other.plates[other.plates.length - 1] : other.plates[0];
@@ -786,6 +810,7 @@
     // edges of a deck no longer there - s11's #57 at minute 20, deck 0%, 'regraded' every sweep and its
     // ladderways hanging in open air over the rubble. clearRuin takes it up once nothing stands on it.)
     if (!record || !record.plates || !record.plates.length || record.takenUp || record.dismantled || record.ruined) return 0;
+    if (record.plateGrow && !record.plateGrow.done) return 0;   // (growing: its finish banks it)
     const GRADE = BANK_GRADE, LEDGE = Li(21), Q = { quiet: true };
     const works = (x, y) => { const o = PW.getOwner(world, x, y); return o > 0 && o < 60000 && o !== record.id; };
     let banked = 0;
@@ -1156,6 +1181,7 @@
     const top = bd.top.fill(0), lv = bd.lv.fill(0);
     for (const r of world.buildings || []) {
       if (!r || !r.plate || !r.plates || r.takenUp || r.dismantled || r.ruined) continue;
+      if (r.plateGrow && !r.plateGrow.done) continue;   // (a plate still growing is no deck yet - PS's review (e))
       for (const p of r.plates) for (let x = Math.max(0, p.x0); x <= Math.min(W - 1, p.x1); x += 1) { top[x] = deckRow(p); lv[x] = p.level; }
     }
   }
@@ -1176,8 +1202,95 @@
     if (y <= l + P.GALLERY_H) return 'gallery';
     return null;
   }
+  // ---- THE PLATE GROWS (behind PW.PLATE_GROW) --------------------------------------------------------
+  // seedAround: the plate's first cells, laid beside the core of the building seated on it - each column of
+  // its blueprint within SEED of a core, the deck's rows only (the slab), replacing the dirt - the cells the
+  // crews' work spreads out of (pw-repair: a cell grows only touching what its own record already holds).
+  const SEED = Li(6);
+  function seedAround(world, record, xs) {
+    if (!record || !record.plateGrow || record.plateGrow.done) return 0;
+    const c = record.canvas, R = PW.buildingKit && PW.buildingKit.ROLE;
+    let laid = 0;
+    for (const cx of xs) {
+      for (let wx = Math.round(cx) - SEED; wx <= Math.round(cx) + SEED; wx += 1) {
+        const lx = wx - record.ox;
+        if (lx < 0 || lx >= c.width || wx < 2 || wx > world.width - 3) continue;
+        for (let ly = 0; ly < c.height; ly += 1) {
+          const i = ly * c.width + lx, wy = record.oy + ly;
+          if (!c.mat[i] || (R && c.role[i] !== R.SLAB)) continue;
+          const o = PW.getOwner(world, wx, wy);
+          if (o && o !== record.id) continue;   // (the building's own gift there stays its own)
+          const now = PW.get(world, wx, wy) & 63;
+          if (now === M.BEDROCK || now === M.ORE || now === M.WATER) continue;
+          PW.set(world, wx, wy, c.mat[i], { quiet: true, keepPaint: true });
+          PW.setLayer(world, 'paint', wx, wy, c.paint[i]);
+          PW.setLayer(world, 'deco', wx, wy, 0);
+          PW.setOwner(world, wx, wy, record.id);
+          laid += 1;
+        }
+      }
+    }
+    if (world.repair && world.repair.notify) world.repair.notify(record.id);
+    return laid;
+  }
+  // growStep: a growing plate looked over now and then - its blueprint cells still not its own counted; once
+  // none are left (or the last few the crews can never lay - bedrock, ore, water - and no progress for a
+  // while), it is finished: the gallery sealed, its ramps and saddles laid, as a stamped plate's are at once.
+  const GROW_LOOK = 120, GROW_GIVEUP = 20 * 60;
+  // stampNow: a growing plate laid whole at once after all - a plan's second piece no lot stands on (it has no
+  // crew to grow it), as the old flow left it: the ground's, stamped and finished.
+  function stampNow(world, record) {
+    if (!record || !record.plateGrow || record.plateGrow.done) return;
+    const fin = FINISH.get(record);
+    PW.stampBuilding(world, record.canvas, record.ox, record.oy + record.canvas.ground, { owner: record.id, grid: world, ignoreDoors: true });
+    record.plateGrow.done = true;
+    if (fin) { finishBuild(world, record, fin.plates, fin.c, fin.worldX, fin.groundY, fin.topLevel, fin.id); FINISH.delete(record); }
+    rebuildBands(world);
+  }
+  function growStep(world) {
+    const t = world.tick || 0;
+    for (const r of world.buildings || []) {
+      if (!r || !r.plate || !r.plateGrow || r.plateGrow.done || r.takenUp || r.dismantled) continue;
+      const g = r.plateGrow;
+      if (t - (g.lookedAt ?? -Infinity) < GROW_LOOK) continue;
+      g.lookedAt = t;
+      const c = r.canvas;
+      let missing = 0, total = 0;
+      for (let ly = 0; ly < c.height; ly += 1) for (let lx = 0; lx < c.width; lx += 1) {
+        const i = ly * c.width + lx;
+        if (!c.mat[i] && !c.back[i]) continue;
+        const wx = r.ox + lx, wy = r.oy + ly;
+        if (wx < 1 || wy < 1 || wx >= world.width - 1 || wy >= world.height - 1) continue;
+        total += 1;
+        const o = PW.getOwner(world, wx, wy);
+        if (o === r.id) continue;
+        if (o && o !== r.id) continue;   // (a building's own cells in the plate's print - its gift - are its)
+        missing += 1;
+      }
+      if (g.missing === undefined || missing < g.missing) { g.missing = missing; g.progressAt = t; }
+      g.total = total;
+      const stalled = t - (g.progressAt ?? t) > GROW_GIVEUP && missing <= Math.max(4, total * 0.02);
+      if (missing === 0 || stalled) {
+        g.done = true;
+        g.doneAt = t;
+        const fin = FINISH.get(r);
+        if (fin) { finishBuild(world, r, fin.plates, fin.c, fin.worldX, fin.groundY, fin.topLevel, fin.id); FINISH.delete(r); }
+        rebuildBands(world);
+        // (a grown plate bridges to its standing neighbours and the neighbourhood re-banks, as a stamped one
+        // does the moment it is laid)
+        bridgeTo(world, r);
+        const mid = (r.plates[0].x0 + r.plates[r.plates.length - 1].x1) / 2;
+        for (const r2 of world.buildings) if (r2 && r2.plate && r2.plates && r2.plates.length && !r2.takenUp && !r2.dismantled && Math.abs((r2.plates[0].x0 + r2.plates[r2.plates.length - 1].x1) / 2 - mid) < Li(400)) regrade(world, r2);
+        // (and the building over it rises now: its crews were held while the plate grew)
+        for (const b of world.buildings || []) if (b && b.onPlate === r.id && world.repair && world.repair.notify) world.repair.notify(b.id);
+      }
+    }
+  }
   function housekeep(world) {
-    const recs = (world.buildings || []).filter((r) => r && r.plate && r.plates && r.plates.length && !r.takenUp && !r.dismantled);
+    if (PW.PLATE_GROW) growStep(world);
+    // (a plate still GROWING is no finished ground yet: no skirt, no re-bank, no slot bridge round it - its
+    // own finish lays its ramps and saddles once it stands)
+    const recs = (world.buildings || []).filter((r) => r && r.plate && r.plates && r.plates.length && !r.takenUp && !r.dismantled && !(r.plateGrow && !r.plateGrow.done));
     if (!recs.length) return;
     rebuildBands(world);
     liftGalleryMen(world);
@@ -1329,5 +1442,5 @@
     return { ok: true, why: null };
   }
 
-  PW.plates = { P, plan, planAround, groupsOf, compoundCanvas, build, seat, reseal, takeUp, extend, deckRow, levelUnder, bridgeTo, regrade, housekeep, bridgeSlots, junctionBridge, ruinLadders, liftGalleryMen, liftMen, bandAt, deckAt, rebuildBands, galleryLifts: (world) => { const bd = BANDS.get(world); return bd ? bd.lifts : 0; } };
+  PW.plates = { P, plan, planAround, groupsOf, compoundCanvas, build, seat, seedAround, growStep, stampNow, reseal, takeUp, extend, deckRow, levelUnder, bridgeTo, regrade, housekeep, bridgeSlots, junctionBridge, ruinLadders, liftGalleryMen, liftMen, bandAt, deckAt, rebuildBands, galleryLifts: (world) => { const bd = BANDS.get(world); return bd ? bd.lifts : 0; } };
 })();
