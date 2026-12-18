@@ -21,6 +21,12 @@
   const L = (n) => n / SCALE_K;
   const SETTLE = 60;        // ticks after the gratings blow before the cores start to rise (1 s)
   const FLOAT_HOLD = 120;   // D15: a risen ball floats this long before it will descend (2 s)
+  // (the user's 12-18: a FALLEN building's core rises above its rubble to be shot - and stays out there
+  // EXPOSE_HOLD before it goes home to a vault made ready, its building's rebuild waiting on it: out two
+  // seconds, it was back under the ruin before any enemy came. A ball out with its building standing - its
+  // vault floor blown from under it - keeps FLOAT_HOLD. The user's to tune)
+  const EXPOSE_HOLD = 1800;   // ticks (30 s)
+  const holdOf = (b) => (b.ruined ? EXPOSE_HOLD : FLOAT_HOLD);
   const RISE_EVERY = SCALE_K;     // ticks per row risen (60 rows a second: up through a tower's heap in seconds)
   const CLEAR_RISE = Li(50);    // N86: once clear of the wreck the ball climbs on - at least this many
                             // rows above the rubble over it (the user's 50 px at the default zoom,
@@ -156,7 +162,18 @@
             PW.setOwner(world, x, y, 0);
             continue;
           }
-          core.stopped = `${x},${y}:${PW.mat.names[id]}:o${PW.getOwner(world, x, y)}`;
+          // (its building FALLEN, the core rises into the open to be shot - the user's 12-18: its field
+          // bursts up through whatever lies over its vault - its plate's made ground and deck, the town's
+          // concrete, a line's casing, the ground itself - all but bedrock. Stopped at its plate's made
+          // ground, 11 of s3's 13 vault cores never left their vaults, buried under the ruin for good -
+          // PS's trace, 12-18)
+          if (b.ruined && id !== M.BEDROCK) {
+            if (id === M.PIPE && world.pipes && world.pipes.notifyDamage) world.pipes.notifyDamage(x - Li(2), x + Li(2));
+            PW.set(world, x, y, PW.mat.breaksTo[id] || M.DEBRIS);
+            PW.setOwner(world, x, y, 0);
+            continue;
+          }
+          core.stopped =`${x},${y}:${PW.mat.names[id]}:o${PW.getOwner(world, x, y)}`;
           return false;
         }
       }
@@ -764,7 +781,7 @@
             // D15: risen clear of the wreck, the ball FLOATS two seconds - its Life burning
             // bright - before it will descend towards a ready vault. (A ball that fell past
             // its home still settles at once: hovering over a void is the old glitch.)
-            if (core.y < core.homeY && tick - (core.freeAt || 0) < FLOAT_HOLD) continue;
+            if (core.y < core.homeY && tick - (core.freeAt || 0) < holdOf(b)) continue;
             // (at or below home - a sink arrived, or a fall carried it past (N18O): it settles
             // whenever there is a bed to sit on - a wreck-filled vault is still home, as it
             // always was - but never onto NOTHING: settling over a void stamped the floating
@@ -825,7 +842,7 @@
             // N86: while it floats - before its way down is decided - it keeps station at least
             // CLEAR_RISE over the rubble: a heap still settling up under it lifts it again, at the
             // pace it rose (once it is coming down, the approach to its bed is its own business).
-            const hovering = core.y < (core.homeY ?? core.y + 1) && (b.refoundPending || tick - (core.freeAt || 0) < FLOAT_HOLD);
+            const hovering = core.y < (core.homeY ?? core.y + 1) && (b.refoundPending || tick - (core.freeAt || 0) < holdOf(b));
             if (hovering && tick % RISE_EVERY === 0 && gapBelow(core) < CLEAR_RISE) rise(b, core);
             if (tick % SWEEP_EVERY === 0) {
               sweep(b, core);
