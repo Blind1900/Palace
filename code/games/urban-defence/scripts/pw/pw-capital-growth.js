@@ -4797,6 +4797,38 @@
       s.branches.push(b);
       return b;
     }
+    // NATURE TAKES THE RUINS BACK (the user's 12-18, turn 267: a territory whose every core is gone can no
+    // longer regrow - its ruins are overgrown, and anyone may build over them, N6). OVERGROW_AFTER s after it
+    // fell, a plant every OVERGROW_EVERY s takes root on its ruins - a column of its span whose top is a
+    // ruin's matter (PW.RUBBLE_OF) or the town's own made ground (made ground, slab, courses, its street's
+    // bed and asphalt, a plate's foundation), open over it - growing out of the heap as regrowth does (unveil), bushes
+    // mostly, a birch now and then; OVERGROW_MAX in all. Spots by hash: deterministic.
+    const OVERGROW_AFTER = 60, OVERGROW_EVERY = 6, OVERGROW_MAX = 24;
+    const TOWN_GROUND = new Set([M.FILL, M.SLAB, M.COURSE, M.ROADBED, M.ASPHALT, M.FOUNDATION].filter((v) => v !== undefined));
+    function overgrow(city) {
+      if (!PW.flora || !PW.flora.plant || !PW.RUBBLE_OF || !city.edge) return;
+      const t = world.tick || 0;
+      if (city.fallenTick === undefined) city.fallenTick = t;
+      const n = city.overgrown || 0;
+      if (n >= OVERGROW_MAX || t - city.fallenTick < OVERGROW_AFTER * 60 || t - (city.overgrewAt ?? -Infinity) < OVERGROW_EVERY * 60) return;
+      city.overgrewAt = t;
+      const x0 = Math.round(city.edge.left), span = Math.max(1, Math.round(city.edge.right - city.edge.left));
+      for (let k = 0; k < 8; k += 1) {
+        const x = x0 + PW.hash2(city.id * 131 + n, k + 7) % span;
+        if (x < 4 || x > world.width - 5) continue;
+        const y = world.groundTop[x];
+        const top = PW.get(world, x, y) & 63;
+        if (!PW.RUBBLE_OF[top] && !TOWN_GROUND.has(top)) continue;
+        let open = true;
+        for (let dy = 1; dy <= Li(20) && open; dy += 1) if (!PW.mat.open[PW.get(world, x, y - dy) & 63]) open = false;
+        if (!open) continue;
+        // (the pioneers' sizes, as the wild's first growth on bare ground: a bush 12-22, a birch 90-140)
+        const h = PW.hash2(x, city.id), birch = (PW.hash2(x, n) & 7) === 0;
+        PW.flora.plant(world, birch ? 'birch' : 'bush', x, { row: y, unveil: true, seed: h || 1, size: birch ? 90 + (h % 51) : 12 + (h % 11) });
+        city.overgrown = n + 1;
+        return;
+      }
+    }
     function step(dt) {
       // Idle engine, idle cost: with no city grown (the live world before any seed lands)
       // nothing is scanned - the storm check alone walked the falling-pieces list every
@@ -4813,7 +4845,7 @@
       const heavyMax = storm ? 0 : (world.particles && world.particles.count > 60 ? 1 : 3);   // (matter only: the old 1500 of both - 82% of a storm against 98%)
       let heavy = 0;
       for (const city of cities) {
-        if (city.fallen) continue;   // (N6: nothing grows from a fallen city)
+        if (city.fallen) { overgrow(city); continue; }   // (N6: nothing grows from a fallen city - nature takes it back)
         if (city.kind === 'farm') {
           for (const field of city.fields) {
             if (field.growth >= 1) continue;

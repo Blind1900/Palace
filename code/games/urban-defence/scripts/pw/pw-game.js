@@ -364,12 +364,25 @@
     const world = match.world, eng = world.capitalGrowth;
     if (!eng) return;
     for (const c of eng.cities) {
-      if (c.fallen || c.kind !== 'capital') continue;
+      if (c.fallen) continue;
       const bs = buildingsOf(c, ids);
-      if (bs.length && !bs.some((b) => livingCore(b, world))) {
+      if (c.kind === 'capital') {
+        if (bs.length && !bs.some((b) => livingCore(b, world))) {
+          c.fallen = true;
+          c.fallenAt = match.clock;
+          alert(match, null, `${(c.faction || 'neutral').toUpperCase()} capital ${c.id} has fallen`, c.faction === match.human ? 'bad' : 'good', c.x);
+        }
+        continue;
+      }
+      // (the user's 12-18, turn 267: ANY territory - a farm town, a military one, a neutral town - whose
+      // every core is gone can no longer regrow: it falls as a capital does, claims nothing, grows nothing,
+      // and nature takes its ruins back (pw-capital-growth overgrow). Only once it has HAD a living core:
+      // a town just taking root, its buildings still rising, has none yet and is not a ruin.)
+      if (bs.some((b) => livingCore(b, world))) { c.hadCore = true; continue; }
+      if (c.hadCore && bs.length) {
         c.fallen = true;
         c.fallenAt = match.clock;
-        alert(match, null, `${(c.faction || 'neutral').toUpperCase()} capital ${c.id} has fallen`, c.faction === match.human ? 'bad' : 'good', c.x);
+        alert(match, null, `${(c.faction || 'neutral').toUpperCase()} ${c.kind || 'town'} ${c.id} has fallen - its last core is gone, it will not regrow`, c.faction === match.human ? 'bad' : '', c.x);
       }
     }
     for (const side of SIDES) {

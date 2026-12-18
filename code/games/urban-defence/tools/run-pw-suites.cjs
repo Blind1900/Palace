@@ -76,6 +76,7 @@ const SUITES = [
   // N6: the rules - deploying, hacking, cover - and the ruins and the win
   { name: 'pw-game-rules', alone: true, limit: 420, params: 'mode=game&start=versus&side=left&det=1&towns=1' },
   { name: 'pw-game-win', params: 'mode=game&start=versus&side=left&det=1&towns=1' },
+  { name: 'pw-territory-fall', params: 'mode=game&start=test&side=left&det=1' },   // the user's 12-18: a territory with every core gone falls, grows nothing, and nature takes its ruins back
   { name: 'pw-game-win-start', params: 'mode=game&start=test&side=left&det=1' },   // the user's 12-17 win rule: the starting capital decides
   // N102: the unit in hand - stands unless its keys are held, jumps, fires where the mouse is
   { name: 'pw-game-hand', params: 'mode=game&start=versus&side=left&det=1&towns=1' },
