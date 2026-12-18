@@ -270,10 +270,13 @@ check(world.heatList.length < 6, `cold chunks drop their heat arrays (${world.he
     const burningNear = (x) => world.buildings.some((b) => b && b.body && PW.fire.burning(b) && x > b.body.left - sci(300) && x < b.body.right + sci(300))
       || burnAt.some((bx) => Math.abs(bx - x) < sci(120));
     const ambient = PW.heatAt(world, -1, -1);
+    // (in the open: a field a road's bed was laid over keeps its plants' marks under the fill - the
+    // natural surface groundTop reads under a road's made ground, 12-18 - and s7's first crop was one,
+    // at 5563,905 in the bed's own cells, that no fire reaches)
     for (let x = 4; x < W - 4 && !crop; x += 3) {
       const g = world.groundTop[x];
       if (!(PW.getFlags(world, x, g) & FLAG.FIELD) || burningNear(x)) continue;
-      for (let y = g - 1; y > g - sci(12) && !crop; y -= 1) if ((PW.getFlags(world, x, y) & FLAG.FLORA) && PW.getLayer(world, 'deco', x, y) && PW.heatAt(world, x, y) <= ambient + 5) crop = [x, y];
+      for (let y = g - 1; y > g - sci(12) && !crop; y -= 1) if ((PW.getFlags(world, x, y) & FLAG.FLORA) && PW.getLayer(world, 'deco', x, y) && PW.mat.open[PW.get(world, x, y) & 63] && PW.heatAt(world, x, y) <= ambient + 5) crop = [x, y];
     }
     if (crop) {
       // (warmed as a fire by it warms it - a patch of air round it, not the one cell, which the air

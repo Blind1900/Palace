@@ -763,10 +763,13 @@ const fresh = () => { world.troops = []; world.grenades = []; };
     const top = L.baseY - 0.55 * m.height;
     // (on it: past its edge by more than a stride - the edge it may stand at, as near as it can get)
     const crestAt = (x, y) => world.groundTop[Math.round(x)] < top - sc(4) && Math.abs(y + 1 - world.groundTop[Math.round(x)]) <= sci(3) && Math.abs(x - m.x) <= m.half && !(PW.getFlags(world, Math.round(x), Math.round(y)) & PW.FLAG.TUNNEL);
-    // (the feet of its flanks: as far out as its ground is under the band, 60 cells more)
+    // (the feet of its flanks: as far out as its ground is under the band, 60 cells more - walked on
+    // over a base's works on it: its lift's shaft, open down into the maze, reads the maze's floor
+    // for ground - the summit bases, 12-18 - and the walk stopped at it, on the crest)
+    const inPost = (x) => (world.outposts || []).some((p) => (p.footprints || []).some(([a, b]) => x >= a && x <= b));
     let xl = Math.round(m.x), xr = Math.round(m.x);
-    while (xl > m.x - m.half && world.groundTop[xl] < top + sc(80)) xl -= 1;
-    while (xr < m.x + m.half && world.groundTop[xr] < top + sc(80)) xr += 1;
+    while (xl > m.x - m.half && (world.groundTop[xl] < top + sc(80) || inPost(xl))) xl -= 1;
+    while (xr < m.x + m.half && (world.groundTop[xr] < top + sc(80) || inPost(xr))) xr += 1;
     xl -= sci(60); xr += sci(60);
     const crestCols = Array.from({ length: xr - xl }, (_, d) => world.groundTop[xl + d] < top).filter(Boolean).length;
     const t = PW.troops.create(world, { x: xl + 0.5, y: world.groundTop[xl] - 1, side: 'left', facing: 1 });
@@ -774,8 +777,15 @@ const fresh = () => { world.troops = []; world.grenades = []; };
     const r = PW.troops.goTo(world, t, xr, world.groundTop[xr] - 1);
     let onIt = 0, high = Infinity;
     run(25, () => { if (crestAt(t.x, t.y)) onIt += 1; high = Math.min(high, world.groundTop[Math.round(t.x)]); });
-    // (and one set down on the crest itself, told down to the foot: it walks off it)
-    const px = Math.round(m.x), s = PW.troops.create(world, { x: px + 0.5, y: world.groundTop[px] - 1, side: 'left', facing: 1 });
+    // (and one set down on the crest itself, told down to the foot: it walks off it - on its open
+    // ground, the nearest to its middle outside a base's works)
+    let px = Math.round(m.x);
+    for (let d = 0; d < m.half; d += 1) {
+      const a = Math.round(m.x) - d, b = Math.round(m.x) + d;
+      if (world.groundTop[a] < top && !inPost(a)) { px = a; break; }
+      if (world.groundTop[b] < top && !inPost(b)) { px = b; break; }
+    }
+    const s = PW.troops.create(world, { x: px + 0.5, y: world.groundTop[px] - 1, side: 'left', facing: 1 });
     run(0.3);
     const r2 = PW.troops.goTo(world, s, xr, world.groundTop[xr] - 1);
     run(20);
