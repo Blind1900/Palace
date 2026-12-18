@@ -720,12 +720,15 @@
   // some worlds - the tunnel built before the first line - and a line grown through later
   // crosses the bore where it climbed the flank. The keep looks for bundle cells in the
   // road's clearance and lays the line again under the bed, as the build meant to.)
-  function bundleOverRoad(world, t) {
+  // (where along the road a bundle stands in its clearance, from the sample walk - null if nowhere: the
+  // keep's sweep looks there, not down the whole road)
+  function bundleSpan(world, t) {
+    let lo = Infinity, hi = -Infinity;
     for (let x = t.a + 10; x <= t.b - 10; x += 14) {
       const f = t.floorAt(x);
-      for (let y = f - CLEAR + 4; y < f - 2; y += 4) if (bundle(world, x, y)) return true;
+      for (let y = f - CLEAR + 4; y < f - 2; y += 4) if (bundle(world, x, y)) { lo = Math.min(lo, x); hi = Math.max(hi, x); break; }
     }
-    return false;
+    return lo <= hi ? [lo - 24, hi + 24] : null;
   }
   // (one pass keeps the bed: the line re-laid under it when bundle cells stand in the
   // clearance, the HUSK the bore never digs handed back to the road, and any FLOATING
@@ -733,15 +736,23 @@
   // Forced at bore completion - the world asks 'as bored' before any keep tick - and run
   // on the keep clock after, gated on the bundle so a quiet bore costs a sample walk.)
   function bedKeep(world, t, force) {
-    const over = bundleOverRoad(world, t);
-    if (over && world.pipes && world.pipes.relayAlong) world.pipes.relayAlong(t.a, t.b, (x) => t.floorAt(x) + PIPE_UNDER);
+    const span = bundleSpan(world, t), over = !!span;
+    // (re-laid where it stood over the road - its window, not the whole road: the line's relay down all of the
+    // labyrinth road's 2,800 columns was most of the same hitch)
+    if (over && world.pipes && world.pipes.relayAlong) world.pipes.relayAlong(Math.max(t.a, span[0]), Math.min(t.b, span[1]), (x) => t.floorAt(x) + PIPE_UNDER);
     if (!force && !over) return;
+    // (the sweep: the whole road when forced - the bore just done - else only where the bundle stood, and
+    // each pass after the first only round the columns the last one changed: six passes down the whole of
+    // the labyrinth's 2,800-column road in one keep tick were PS's 28 ms road hitch, s7 minute 15)
+    const sx0 = force ? t.a + 2 : Math.max(t.a + 2, span[0]), sx1 = force ? t.b - 2 : Math.min(t.b - 2, span[1]);
+    let cols = null;
     // (bounded passes: a floating BAND collapses one bottom cell per sweep - a three-row
     // soil sliver hanging mid-clearance outlived a single forced pass and the keep's later
     // looks, gated on a bundle that no longer existed, never returned for it)
     for (let pass = 0, again = true; pass < 6 && again; pass += 1) {
       again = false;
-      for (let x = t.a + 2; x <= t.b - 2; x += 1) {
+      const next = new Set();
+      for (const x of cols ? [...cols].sort((p, q) => p - q) : (function* () { for (let x = sx0; x <= sx1; x += 1) yield x; })()) {
       const f = t.floorAt(x);
       let dug = false;
       for (let y = f - CLEAR + 1; y <= f - 1; y += 1) {
@@ -764,8 +775,9 @@
         PW.setFlag(world, x, y, PW.FLAG.HOLLOW, false);
         dug = true;
       }
-      if (dug) { PW.refreshGroundTop(world, x); again = true; }
+      if (dug) { PW.refreshGroundTop(world, x); again = true; for (let d = -1; d <= 1; d += 1) if (x + d >= t.a + 2 && x + d <= t.b - 2) next.add(x + d); }
       }
+      cols = next;
     }
     // (the mouths too, out past the ring's shadow: a stale lane flag on unowned air at the
     // portal's own columns read as pipe over the road, seed 11's b. Only unowned air - the
