@@ -151,7 +151,7 @@
     // (a launcher told to attack a place lays its salvo on it; the batteries fight on their own)
     if (u.kind === 'defence' && u.type === 'launcher' && o.type === 'attack' && PW.defence) {
       const p = o.target && !o.target.dead ? o.target : o;
-      if (Number.isFinite(p.x)) { u.aim = { x: p.x, y: Number.isFinite(p.y) ? p.y : world.groundTop[Math.round(p.x)] }; PW.defence.fire(world, u); }
+      if (Number.isFinite(p.x)) { u.aim = { x: p.x, y: Number.isFinite(p.y) ? p.y : world.groundTop[Math.round(p.x)], spread: o.spread ?? 1 }; PW.defence.fire(world, u); }
     }
     return true;
   }

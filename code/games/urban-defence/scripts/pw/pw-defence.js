@@ -41,6 +41,7 @@
     // see the turrets below) - bursts at the hostile units it sees; a box of rounds, reloaded
     turret: { length: sc(26), ammo: 120, kind: 'cannon', hp: 45, burst: 5, rof: 1 / 7, rest: 0.9, reload: 4, fixed: true },
   };
+  const SCATTER_A = 0.012, SCATTER_V = 0.02;   // (rad and share of its speed a rocket of a salvo strays at most, a mark seen as a person would see it)
   const RIPPLE = 0.008;         // s between a salvo's rockets (N142, the user's: fired all at once - the pod's
                                 // twelve away within a tenth of a second)
   const LAUNCH_GAP = 0.2;       // s between a battery's interceptors
@@ -203,8 +204,14 @@
     u.salvoT -= dt;
     while (u.salvo > 0 && u.salvoT <= 0) {
       if (!pay(world, u.side, 'rocket')) { u.salvo = 0; stats.noHm = (stats.noHm || 0) + 1; break; }
-      const t = tubeOf(u), spread = ((PW.hash3(u.seed, u.salvo, 3) & 255) / 255 - 0.5) * 0.03, a = u.laid + spread;
-      PW.shots.fire(world, { kind: 'rocket', x: t.x, y: t.y, dx: Math.cos(a) * u.headF, dy: -Math.sin(a), side: u.side, from: u, speed: u.laidV });
+      // (each rocket its own scatter - the user's 12-14: a salvo's rockets all came down on one spot, the
+      // same each salvo. Off its laid angle and its speed by SCATTER_A and SCATTER_V at most, by the hash of
+      // the rocket's number - a new spread each salvo - and by how well the mark is known: aim.spread, half
+      // a mark in sight, half again for one only known; see PW.ai's bombard)
+      u.rockets = (u.rockets || 0) + 1;
+      const k = Math.max(0.2, (u.aim && u.aim.spread) ?? 1), h = PW.hash3(u.seed, u.rockets, 3);
+      const t = tubeOf(u), a = u.laid + ((h & 1023) / 1023 - 0.5) * 2 * SCATTER_A * k, v = u.laidV * (1 + ((h >>> 10 & 1023) / 1023 - 0.5) * 2 * SCATTER_V * k);
+      PW.shots.fire(world, { kind: 'rocket', x: t.x, y: t.y, dx: Math.cos(a) * u.headF, dy: -Math.sin(a), side: u.side, from: u, speed: v });
       if (PW.shots.report) PW.shots.report(world, t.x, t.y, -Math.cos(a) * u.headF, Math.sin(a), 2);
       u.salvo -= 1; u.ammo -= 1; u.salvoT += RIPPLE;
       stats.rockets += 1;

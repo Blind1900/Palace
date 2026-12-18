@@ -351,10 +351,12 @@
           if (PW.vision && !PW.vision.sees(world, side, bx)) continue;
           const d = Math.abs(bx - u.x);
           // (no reach for a launcher's salvo - the user's, 12-17: no range limit; pw-defence lays it)
-          if (!best || d < best.d) best = { d, x: bx, y: b.ground - (b.ground - b.body.top) / 3 };
+          // (a spot on it of its own each salvo - across its body, low on it - to bring it down, not one
+          // hole: the user's 12-14; and laid closer on one it sees now than on one it only knows)
+          if (!best || d < best.d) { const r = random(), q = random(); best = { d, x: b.body.left + (b.body.right - b.body.left) * (0.15 + 0.7 * r), y: b.ground - (b.ground - b.body.top) * (0.1 + 0.45 * q), spread: PW.vision && PW.vision.sees(world, side, bx) ? 0.5 : 1.5 }; }
         }
         if (!best) continue;
-        G.order(match, [u], { type: 'attack', x: Math.round(best.x), y: Math.round(best.y) });
+        G.order(match, [u], { type: 'attack', x: Math.round(best.x), y: Math.round(best.y), spread: best.spread });
         fired += 1;
       }
       if (fired) brain.last = `bombard: ${fired} firing`;
