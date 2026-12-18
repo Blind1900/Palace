@@ -208,7 +208,29 @@
   const CORE_AT_X = sc(8), CORE_AT_Y = sc(16), CORE_LOOK = sci(4), LAID = sc(6), LAID_NEAR = sc(60);
   const UNLAID = 120;           // ticks in range, loaded, its gun not laid on it, before a tank closes in (its turret's turn and more)
   const SHUT_R = sc(200);       // cells: the range a sealed core's deck is fired on from at most (see atCore)
-  const SHUT_LOW = sc(60);      // cells: a tank's mark on the building over a sealed core, over its ground at most
+  // WHERE A BUILDING FALLS FROM (the user's 12-18: units bring buildings DOWN - its supports, its lower
+  // storeys): its lowest storey over the ground, on the side the shooter comes from - a row of a storey
+  // that has lost its supports gives way, and all over it comes down as one, hinged down to the side that
+  // went (pw-structure). supportSpot(b, fromX, r1, r2): { x, y } - r1 across the near side (FALL_SIDE of
+  // the body from its edge in), r2 up the storey (FALL_UP of it), both in [0, 1)
+  const FALL_SIDE = [0.05, 0.4], FALL_UP = [0.25, 0.75];
+  function supportSpot(b, fromX, r1 = 0.5, r2 = 0.5) {
+    const L = b.body.left, R = b.body.right, w = Math.max(1, R - L), g = b.ground;
+    const up = (b.floors || []).map((f) => f.y).filter((y) => y <= g + 1).sort((p, q) => q - p);
+    const floor = up.length ? up[0] : g;
+    const ceil = up.length > 1 ? up[1] : Math.max(b.body.top, floor - Math.max(sci(6), (floor - b.body.top) / 3));
+    const across = w * (FALL_SIDE[0] + (FALL_SIDE[1] - FALL_SIDE[0]) * r1);
+    const x = fromX < (L + R) / 2 ? L + across : R - across;
+    return { x, y: floor - Math.max(1, floor - ceil) * (FALL_UP[0] + (FALL_UP[1] - FALL_UP[0]) * r2) };
+  }
+  // (each unit's own spot on it, kept: from its own number - the units' order taken, det - so a side's
+  // fire spreads over the near side's supports, and each man's stays on his)
+  let spotSeq = 0;
+  const spotOf = (u, b) => {
+    if (u.spotSeed === undefined) u.spotSeed = spotSeq++;
+    const h = PW.hash3(u.spotSeed, b.id | 0, 7);
+    return supportSpot(b, u.x, (h & 255) / 256, (h >> 8 & 255) / 256);
+  };
   // A trooper's way to a place a long way off - a core, a foe across the world - is looked for a stage
   // at a time: the way to a place STAGE cells on towards it, on the ground's top there, looked for as
   // the last is walked (the search's box spans the whole way: across the world, it was millions of
@@ -260,13 +282,16 @@
     const b = o.core.building && typeof o.core.building === 'object' ? o.core.building : (world.buildings || [])[(o.core.building | 0) - 1];
     const cx = Math.round(o.core.x);
     const rec = b && (b.cores || []).find((c) => Math.abs(c.x - cx) <= CORE_AT_X && Math.abs(Math.round(c.y) - Math.round(o.core.y)) <= CORE_AT_Y);
-    const shut = b && b.body && !b.coresOpen && !b.ruined && !(rec && rec.breach);
+    const shut = b && b.body && !b.coresOpen && !(rec && rec.breach);
+    // (the building over it standing: it is BROUGHT DOWN - every kind fires on its supports, its lowest
+    // storey on the near side - the user's 12-18; down, its core is gone after through the ruin)
+    const standing = shut && !b.ruined;
     const deck = cx > 0 && cx < world.width ? world.groundTop[cx] + 1 : b ? b.ground : o.core.y;
     // (a TANK's gun lays no lower than GUN_DOWN under its hull's line - the deck by the vault it could not
-    // take from close by, and fired none: WGM's s11 pw-tank, batch9's gate - so a tank shells the building
-    // over a sealed core low on it, as before, from its own range: its shell's burst breaks the vault open)
-    const deckAim = shut && u.kind !== 'tank';
-    const p = deckAim ? { x: o.core.x, y: Math.min(deck, o.core.y) } : shut ? { x: o.core.x, y: b.ground - Math.min(SHUT_LOW, (b.ground - b.body.top) / 3) } : { x: o.core.x, y: o.core.y };
+    // take from close by, and fired none: WGM's s11 pw-tank, batch9's gate - so a tank shells a ruin's
+    // sealed core at the core itself, from its own range: its shell's burst breaks the vault open)
+    const deckAim = shut && !standing && u.kind !== 'tank';
+    const p = standing ? spotOf(u, b) : deckAim ? { x: o.core.x, y: Math.min(deck, o.core.y) } : { x: o.core.x, y: o.core.y };
     const e = eyes(u), dx = p.x - e.x, R = deckAim ? Math.min(SHUT_R, CORE_RANGE[u.kind] || CORE_RANGE_ELSE) : CORE_RANGE[u.kind] || CORE_RANGE_ELSE;
     const far = Math.abs(dx) > R || Math.hypot(dx, p.y - e.y) > R * 1.4;
     if (u.kind === 'trooper') {
@@ -588,5 +613,5 @@
     return !!u.waiting;
   }
 
-  PW.units = { all, order, disable, disabled, sees, spot, step, eyes, body, stats, SIGHT, BORE_SEEN, spawnPoint, SPAWN, spawnGroup };
+  PW.units = { all, order, disable, disabled, sees, spot, supportSpot, step, eyes, body, stats, SIGHT, BORE_SEEN, spawnPoint, SPAWN, spawnGroup };
 })();

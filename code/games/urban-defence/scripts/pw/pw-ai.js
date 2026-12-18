@@ -351,9 +351,10 @@
           if (PW.vision && !PW.vision.sees(world, side, bx)) continue;
           const d = Math.abs(bx - u.x);
           // (no reach for a launcher's salvo - the user's, 12-17: no range limit; pw-defence lays it)
-          // (a spot on it of its own each salvo - across its body, low on it - to bring it down, not one
-          // hole: the user's 12-14; and laid closer on one it sees now than on one it only knows)
-          if (!best || d < best.d) { const r = random(), q = random(); best = { d, x: b.body.left + (b.body.right - b.body.left) * (0.15 + 0.7 * r), y: b.ground - (b.ground - b.body.top) * (0.1 + 0.45 * q), spread: PW.vision && PW.vision.sees(world, side, bx) ? 0.5 : 1.5 }; }
+          // (a spot on it of its own each salvo, not one hole - the user's 12-14 - on its supports: its lowest
+          // storey on the launcher's side, to bring it DOWN - the user's 12-18, PW.units' supportSpot; and laid
+          // closer on one it sees now than on one it only knows)
+          if (!best || d < best.d) { const r = random(), q = random(), s = PW.units.supportSpot(b, u.x, r, q); best = { d, x: s.x, y: s.y, spread: PW.vision && PW.vision.sees(world, side, bx) ? 0.5 : 1.5 }; }
         }
         if (!best) continue;
         G.order(match, [u], { type: 'attack', x: Math.round(best.x), y: Math.round(best.y), spread: best.spread });
@@ -488,7 +489,10 @@
       for (const c of eng.cities) {
         if (c.kind !== 'capital' || c.faction !== foe || c.fallen) continue;
         for (const b of G.buildingsOf(c, ids)) {
-          if (!b || !b.body || b.ruined || !G.livingCore(b, world)) continue;
+          // (a RUIN with a core alive in it too - its capital stands while any core of its lives (pw-game's
+          // ruins), and a ruin's core rises over its rubble to be shot, the user's 12-18: passed over, a
+          // capital brought down to its ruins was never taken)
+          if (!b || !b.body || !G.livingCore(b, world)) continue;
           const once = c.start || known(b);
           for (const k of b.cores || []) if (!k.dead && !k.lost && (once || seen(k.x))) cores.push({ b, k });
           if (once) (c.start ? firsts : aims).push(b);
@@ -498,7 +502,7 @@
       // (its men on a STRIKE at a building no core of which lives now are on their own way again)
       for (const u of army) {
         const s = u.game.strike, sb = s && s.building ? ids.get(s.building) : null;
-        if (s && (!sb || sb.ruined || !G.livingCore(sb, world))) u.game.strike = null;
+        if (s && (!sb || !G.livingCore(sb, world))) u.game.strike = null;
       }
       if (!cores.length) return false;
       // (one in its hands for a fight is free for a core too - the siege outranks the focus: at an enemy
