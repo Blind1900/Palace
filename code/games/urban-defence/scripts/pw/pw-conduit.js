@@ -32,7 +32,6 @@
   // (the pipe's own palette - pw-pipes' casing and lanes - so a tendril reads as the pipe's thin end)
   const CASING = [[52, 58, 68], [74, 92, 106], [48, 54, 66]];
   const JACKET = [140, 160, 174];
-  const LANE = { hm: [[84, 52, 148], [127, 71, 167]], sm: [[38, 136, 70], [58, 170, 96]], water: [[30, 128, 168], [52, 160, 200]] };
   const rgb = (c) => PW.abgr(c[0] | 0, c[1] | 0, c[2] | 0);
   // THE FLIP (2026-12-12 night, the user's go of 12-11): the one conduit is the game - pipes and roots
   // one thing, one growth and one die-back on PW.growers, root-wins precedence, the stale-lane clearing
@@ -79,13 +78,16 @@
     const id = PW.get(world, x, y) & ID_MASK;
     return id === M.STONE || id === M.GRAVEL || id === M.ORE ? 2.5 : 1;
   };
-  // (a lane cell laid: open, HOLLOW, the cargo's kind in its LANE field, the lane's colour behind it)
+  // (a lane cell laid: open, HOLLOW, the cargo's kind in its LANE field, BLACK behind it - the user's
+  // 12-18, turn 267: a root's and a pipe's inside completely black between the walls, so the cargo
+  // travelling in it shows exactly, each resource in its own colour)
+  const INSIDE = [10, 10, 12];
   function laneCell(world, r, x, y) {
     PW.set(world, x, y, M.AIR, { quiet: true, lay: true });
     PW.setOwner(world, x, y, r.owner);
     PW.setFlag(world, x, y, FLAG.HOLLOW);
     PW.setLane(world, x, y, KINDS.indexOf(r.kind) + 1);
-    PW.setLayer(world, 'back', x, y, rgb(LANE[r.kind][(x + y) & 1]));
+    PW.setLayer(world, 'back', x, y, rgb(INSIDE));
     PW.setLayer(world, 'paint', x, y, 0);
     PW.setLayer(world, 'deco', x, y, 0);
   }

@@ -493,12 +493,10 @@
         if (along % JOINT_EVERY === 0) return tone(row === 0 ? CASING_LIT : CASING_DARK, 1.25);   // a seam band
         return row === 0 ? CASING_LIT : CASING_DARK;
       }
-      if (isDivider(row)) return wisp ? INK : DIVIDER;
-      if (collarAt(along)) return tone(LANES[LANE_AT[row]].channel, 0.7);   // the lanes pass behind the ring
-      // Each lane reads as a run of fine neon tubes, ribbed every other cell - the conduit
-      // glow against the near-black shell.
-      const ch = LANES[LANE_AT[row]].channel;
-      return (along & 1) ? tone(ch, 1.5) : tone(ch, 0.66);
+      // (the user's 12-18, turn 267: the INSIDE between the outer walls is completely black - lanes,
+      // dividers, the lanes behind a ring - so the cargo travelling in it shows exactly, each resource in
+      // its own colour; the walls and their neon rings stay)
+      return INK;
     }
     const collarAt = (along) => !tendrilAt(along) && ((along % COLLAR_EVERY) + COLLAR_EVERY) % COLLAR_EVERY < COLLAR_W;
     // ---- N162 (the user's, 2026-11-27): one pipe design, each resource by its coloured lane ----------
@@ -575,9 +573,7 @@
     // (a branch's single lane: every row inside its casing in its resource's colour, ribbed)
     function branchColor(res, row, along) {
       if (row < 0 || row >= BORE || row === 0 || row === BORE - 1) return pipeColor(row, along);
-      const ch = LANES[LANE_OF[res]].channel;
-      if (isDivider(row)) return tone(ch, 0.5);
-      return (along & 1) ? tone(ch, 1.5) : tone(ch, 0.66);
+      return INK;   // (the inside black: the user's 12-18)
     }
     // Lay one bundle cell: in the ground a PIPE cell; across open space underground it is fixed to
     // the wall face; through a core's span it breaches plate and foundation into the bed's socket.
@@ -812,8 +808,7 @@
         if (collarAt(along)) return row === 0 ? NEON_RING_DIM : tone(NEON_RING_DIM, 0.7);
         return row === 0 ? tone(CASING_DARK, 1.15) : CASING_DARK;
       }
-      if (row === LANES[2].row) { const ch = LANES[2].channel; return (along & 1) ? tone(ch, 1.4) : tone(ch, 0.62); }
-      return INK;
+      return INK;   // (the inside black, the water lane's too: the user's 12-18)
     }
     function layColumn(line, x) {
       if (throughAt(line, x)) return;
@@ -937,7 +932,7 @@
           const x = anchor.x - HALF + lane.row;
           const yr = line.ys[Math.max(0, Math.min(line.ys.length - 1, x - line.x0))];
           for (const y of above ? [yr - 1, yr] : [yr + BORE - 1, yr + BORE]) {
-            if (boreCell(line, x, y) && (mat[y * W + x] & ID_MASK) === M.PIPE) PW.setLayer(world, 'paint', x, y, rgb(tone(lane.channel, 1.5)));
+            if (boreCell(line, x, y) && (mat[y * W + x] & ID_MASK) === M.PIPE) PW.setLayer(world, 'paint', x, y, rgb(INK));   // (a port through the casing: the inside's black)
           }
         }
       }
@@ -1065,7 +1060,7 @@
         PW.setOwner(world, cx, y, line.owner);
         PW.setFlag(world, cx, y, FLAG.HOLLOW);
         PW.setLane(world, cx, y, lane + 1);
-        PW.setLayer(world, 'back', cx, y, rgb(LANES[lane].channel));
+        PW.setLayer(world, 'back', cx, y, rgb(INK));
         PW.setLayer(world, 'paint', cx, y, 0);
         r.y1 = y;
       }
@@ -1201,9 +1196,7 @@
       if (idx >= BORE) return JACKET_DARK;
       if (idx === 0) return CASING_LIT;
       if (idx === BORE - 1) return CASING_DARK;
-      if (isDivider(idx)) return DIVIDER;
-      const ch = LANES[LANE_AT[idx]].channel;
-      return (along & 1) ? tone(ch, 1.5) : tone(ch, 0.66);
+      return INK;   // (the inside black: the user's 12-18)
     }
     // Would a fitting's turns or shaft (kinds 1 and 2) stand in a tunnel's open air or in a
     // building's works? (its own line's cells and a core bed's licenced span are its own to take)
@@ -2853,7 +2846,7 @@
       if (PW.conduit && PW.conduit.yieldCells) PW.conduit.yieldCells(world, route.map(([x, y]) => y * W + x));
       const cells = [], soil = [], spans = [];
       let run = null, lastMade = -1;
-      const ring = rgb(CASING), ringLit = rgb(CASING_LIT), chanCol = rgb(tone(LANES[0].channel, 0.9));
+      const ring = rgb(CASING), ringLit = rgb(CASING_LIT), chanCol = rgb(INK);
       for (const [x, y] of route) {
         const i = y * W + x;
         const before = mat[i] & ID_MASK;
