@@ -658,6 +658,9 @@
           const lx = tx * step + half;
           let color = decoChunk[row | lx];
           if (color && terrainIds[mat[worldRow + lx] & ID_MASK]) color = 0;
+          // (a crop grows in the open air only: a crop cell since filled - a street's concrete, a
+          // plate laid over the field - is the fill's, not maize drawn over it. PS's find 12-18)
+          if (color && (PW.getFlags(world, x0 + lx, y0 + ly) & FIELD) && (mat[worldRow + lx] & ID_MASK) !== M.AIR) color = 0;
           if (color && mode !== 'all'
             && ((PW.getFlags(world, x0 + lx, y0 + ly) & FIELD) !== 0) !== (mode === 'mid')) color = 0;
           if (color && strip) {
