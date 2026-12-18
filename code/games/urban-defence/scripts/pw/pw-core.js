@@ -1213,8 +1213,10 @@
     // by a slide or the rubble of a battle. Passed - no wall, no floor - each was a shaft the men fell
     // into and could not climb out of: s7's 7 at 5628 in a building's cells 15 rows under the land,
     // s3's 17 at 5731 and 5765 in two buried buildings' columns, the land 15 rows over the deck
-    // between them - PS's boxes, 12-17)
-    if (b && b.body && sunk(world, b.body.left - 1, y) && sunk(world, b.body.right + 1, y)) return false;
+    // between them - PS's boxes, 12-17). Its body's own columns only: a cell of its out over the land -
+    // a base's wall or gate, a yard's fence - is passed as ever, wherever its body is sunk (pw-fences
+    // s3: a mech held at a base's wall in the wilds, the base's bunker sunk in its hill)
+    if (b && b.body && x >= b.body.left && x <= b.body.right && sunk(world, b.body.left - 1, y) && sunk(world, b.body.right + 1, y)) return false;
     return !(world.barricades && world.barricades.length && PW.barricadeAt(world, x, y, m));
   };
   // (the land's solid at (x, y) - ground, rubble, a plate, a line's casing: solid, and no building's own)
