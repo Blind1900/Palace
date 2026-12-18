@@ -756,7 +756,8 @@ const fresh = () => { world.troops = []; world.grenades = []; };
 // mountain over the land's level - and never sets foot on it in 25 s; under it, its tunnels would be
 // a way (WGM's). A man set down on the crest walks off it when told.
 {
-  const L = world.layout, m = L && L.mountains && [...L.mountains].sort((a, b) => b.height - a.height)[0];
+  // (of the ranges the crest bars - not a side range crossed over the top, m.over: the user's 12-18, turn 270)
+  const L = world.layout, m = L && L.mountains && [...L.mountains].filter((q) => !q.over).sort((a, b) => b.height - a.height)[0];
   if (!m || !Number.isFinite(L.baseY)) check(false, 'a mountain in the world to cross');
   else {
     fresh();

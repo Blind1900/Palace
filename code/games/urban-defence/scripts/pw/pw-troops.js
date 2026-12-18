@@ -1029,7 +1029,7 @@
     const L = world.layout, crestTop = (x) => {
       if (!L || !L.mountains || !Number.isFinite(L.baseY)) return Infinity;
       let top = Infinity;
-      for (const m of L.mountains) if (x >= m.x - m.half && x <= m.x + m.half) top = Math.min(top, L.baseY - CREST * m.height);
+      for (const m of L.mountains) if (!m.over && x >= m.x - m.half && x <= m.x + m.half) top = Math.min(top, L.baseY - CREST * m.height);
       return top;
     };
     const underCrest = Number.isFinite(crestTop(gx)) && world.groundTop[gx] < crestTop(gx);
@@ -1122,6 +1122,9 @@
     const crest = new Uint8Array(bw);
     if (L && L.mountains && Number.isFinite(L.baseY)) {
       for (const m of L.mountains) {
+        // (a side range crossed OVER THE TOP - the user's 12-18, turn 270: no tunnels in the side mountains,
+        // a graded way over them, WGM's gen marking it m.over - bars no one: only the centre massif's crest)
+        if (m.over) continue;
         const top = L.baseY - CREST * m.height;
         for (let x = Math.max(x0, Math.floor(m.x - m.half)); x <= Math.min(x1, Math.ceil(m.x + m.half)); x += 1) if (world.groundTop[x] < top) crest[x - x0] = 1;
       }
