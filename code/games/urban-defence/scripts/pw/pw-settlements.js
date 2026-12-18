@@ -1738,8 +1738,11 @@
     // is left to the next candidate.
     let benchMax = 0;
     for (let x = summit - half; x <= summit + half; x += 1) benchMax = Math.max(benchMax, world.groundTop[x]);
-    const Y = Math.max(world.groundTop[summit] + Li(56), benchMax - Li(100));
-    if (Y - world.groundTop[summit] > Li(104)) return null;
+    const Y0 = Math.max(world.groundTop[summit] + Li(56), benchMax - Li(100));
+    // (at.benchY: a bench row shared with a neighbour - the middle massif's inner pair, one floor
+    // across the summit; its depth judged by the pair's own rule there)
+    const Y = at.benchY ? at.benchY(Y0, summit, half) : Y0;
+    if (!at.benchY && Y - world.groundTop[summit] > Li(104)) return null;
     const terrace = PW.foundations.rockTerrace(world, summit - half, summit + half, Y, style, id);
     if (!terrace) return null;
     const canvasX = summit - Math.round((canvas.body.left + canvas.body.right) / 2);
@@ -1789,18 +1792,31 @@
     // Outward from the summit, a pair a side: each site its blockhouse's half-width past the last one's
     // works (the crest a ridge GAP wide between the inner pair), stepped on down the flank where a
     // site won't take one (too sheer for the bench) - while it still stands over the maze's top level.
+    // (the INNER PAIR stand back to back on ONE bench across the summit - the same row cut under both,
+    // the deeper of their own two - so a man up there has a floor from one to the other and down their
+    // terraces, not a spike of rock between two cuts that he walks into and stops at: PS's crest suite,
+    // the man set down on the summit, 12-18)
     const GAP = Li(30), STEP = Li(24);
+    const naturalY = (s, h) => {
+      let bm = 0;
+      for (let x = s - h; x <= s + h; x += 1) bm = Math.max(bm, gT[Math.max(0, Math.min(W - 1, x))]);
+      return Math.max(gT[s] + Li(56), bm - Li(100));
+    };
+    let innerY = null;
     const sited = [];
     const style = styles.neutral || styles.left;
     for (const dir of [-1, 1]) {
-      let edge = summit + dir * GAP;   // (the inner edge the next site must stand clear of)
+      let edge = summit;   // (the inner edge the next site must stand clear of: the summit itself for the inner pair)
       for (let k = 0; k < 2; k += 1) {
         let post = null;
         for (let tries = 0; tries < 8 && !post; tries += 1) {
           post = placeOutpost(world, seed, random, 'neutral', style, { maze, facing: dir, xOf: (half) => {
             const x = edge + dir * (half + tries * STEP);
             return x - half < 8 || x + half > W - 9 || (top && (x < top.x0 || x > top.x1)) ? null : x;
-          } });
+          }, benchY: k === 0 && tries === 0 ? (Y0, x, half) => {
+            if (innerY === null) innerY = Math.max(Y0, naturalY(Math.round(2 * summit - x), half));
+            return Math.max(innerY, Y0);
+          } : null });
         }
         if (!post) break;
         sited.push(post);
