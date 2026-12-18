@@ -248,7 +248,7 @@
       }
     }
     // The ground under a plant that burnt is charred (once: the life lane fades it in time).
-    const CHAR = 0.45;
+    const CHAR = 0.25;   // (charred near black - the user's 12-18, turn 274: scorched land reads black, not a darker green; was 0.45)
     // Bark scorched by the fire beside it, or burning: blackened (darker each time, to near black).
     const BARK_SCORCH = 330;          // °C
     function scorchBark(x, y, k) {
