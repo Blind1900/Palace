@@ -1966,12 +1966,40 @@
       PW.tunnels.slopeCrown(world, net, seg, dir, RISE, RUN, (x, y) => y >= 8 && y > surf[x] + Li(4));
     };
     const galleries = [];
-    const gallery = (ax, bx, floor) => {
+    const gallery = (ax, bx, floor, h = H) => {
       if (bx - ax < Li(120)) return null;
-      if (!dig(ax, floor - H, bx, floor)) return null;
-      const g = { x0: ax, x1: bx, floor };
+      if (!dig(ax, floor - h, bx, floor)) return null;
+      const g = { x0: ax, x1: bx, floor, roof: floor - h };
       galleries.push(g);
       return g;
+    };
+    // (the user's 12-17 order 4e: LARGE MILITARY ROOMS in the maze - a hall on a leg, carved as the
+    // military networks' rooms are (carveTunnel): its middle at full height, its shoulders lower, so
+    // the roof steps down to its walls; typed for the room art. Only under real cover - the hall's
+    // roof is lowered to keep Li(14) of rock under the flank, and dropped below a trooper's room.
+    // No guns: the maze is no one's, and a turret in it would hold the raiders' way it exists for.)
+    const halls = [];
+    const HALL_TYPES = ['vault', 'hangar'];
+    const hall = (g, cx, w, h, type) => {
+      const x0 = Math.max(g.x0 + Li(10), cx - (w >> 1)), x1 = Math.min(g.x1 - Li(10), cx + (w >> 1));
+      if (x1 - x0 < Li(50)) return null;
+      let cover = Infinity;
+      for (let x = x0; x <= x1; x += 1) cover = Math.min(cover, g.floor - surf[x] - Li(14));
+      h = Math.min(h, cover);
+      if (h < Li(70)) return null;
+      const shoulder = Math.min(Li(40), Math.round((x1 - x0) * 0.18)), low = Math.max(Li(50), Math.round(h * 0.72));
+      const span = { x0, x1, top: g.floor - h, floor: g.floor + 1, kind: 'room', type };
+      const boxes = [[x0, g.floor - low, x0 + shoulder, g.floor], [x0 + shoulder, g.floor - h, x1 - shoulder, g.floor], [x1 - shoulder, g.floor - low, x1, g.floor]];
+      let made = 0;
+      for (const [bx0, by0, bx1, by1] of boxes) {
+        if (wet(bx0, by0, bx1, by1)) continue;
+        const r = PW.tunnels.digBox(world, net, bx0, by0, bx1, by1, { kind: 'room' });
+        if (r && r.ok) { r.segment.type = type; r.segment.span = span; span.top = Math.min(span.top, r.segment.y0); made += 1; }
+      }
+      if (!made) return null;
+      const rec = { x0, x1, floor: g.floor, top: span.top, type };
+      halls.push(rec);
+      return rec;
     };
     // A stepped climb from a gallery floor: up and along until yTo (a higher gallery's floor) or,
     // with yTo null, until it breaks the flank's own surface (an adit). Returns where it ended.
@@ -2041,8 +2069,14 @@
         let cx2 = ax + Li(20);
         for (let leg = 0; leg < legsN; leg += 1) {
           const f = leg % 2 ? fHigh : fLow;
-          const g = gallery(cx2, cx2 + legW, f);
-          if (g) levels.push(g);
+          // (4e: the legs' roofs at varying heights - each leg its own, a trooper's room and up)
+          const g = gallery(cx2, cx2 + legW, f, H + rng.int(0, Li(16)));
+          if (g) {
+            levels.push(g);
+            const w = Math.max(Li(100), Math.min(Li(260), Math.round(legW * rng.range(0.45, 0.75))));
+            const cx = Math.round(cx2 + legW * rng.range(0.4, 0.6));
+            hall(g, cx, w, rng.int(Li(110), Li(170)), HALL_TYPES[leg % HALL_TYPES.length]);
+          }
           if (leg < legsN - 1) {
             // the bend: the climb always rises FROM the low end - eastward when this leg is
             // the low one, westward from the next low leg's start when this one is high
@@ -2139,7 +2173,7 @@
     // a 113-row overlook of the trench. At each cut-to-bore transition a ladder joins the rim
     // to the trench floor: troops climb it, hulls cannot (N104 by nature).
     const ladders = t2 ? roadLadders(world, t2, Li) : [];
-    return (layout.labyrinth = { net: net.id, road, galleries, ramps, adits, stubs, ladders });
+    return (layout.labyrinth = { net: net.id, road, galleries, halls, ramps, adits, stubs, ladders });
   }
 
   // ---- The passes (PS's ask, 12-15): a high mountain OFF the centre has open ground over its
