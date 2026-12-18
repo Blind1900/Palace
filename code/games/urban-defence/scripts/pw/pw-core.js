@@ -1208,7 +1208,24 @@
     // Ground to men, tanks and mechs alike; the building's own grid is untouched)
     const deck = PW.plates && PW.plates.deckAt ? PW.plates.deckAt(world, x) : -1;
     if (deck >= 0 && y >= deck) return false;
+    // (nor a row of a building with the land's solid hard against it on both sides - its body's edges:
+    // the part of it sunk in the land, a vault or a basement under it, or a town buried to its eaves
+    // by a slide or the rubble of a battle. Passed - no wall, no floor - each was a shaft the men fell
+    // into and could not climb out of: s7's 7 at 5628 in a building's cells 15 rows under the land,
+    // s3's 17 at 5731 and 5765 in two buried buildings' columns, the land 15 rows over the deck
+    // between them - PS's boxes, 12-17)
+    if (b && b.body && sunk(world, b.body.left - 1, y) && sunk(world, b.body.right + 1, y)) return false;
     return !(world.barricades && world.barricades.length && PW.barricadeAt(world, x, y, m));
+  };
+  // (the land's solid at (x, y) - ground, rubble, a plate, a line's casing: solid, and no building's own)
+  const sunk = (world, x, y) => {
+    if (x < 0 || y < 0 || x >= world.width || y >= world.height) return true;
+    const id = world.mat[y * world.width + x] & ID_MASK;
+    if (phase[id] < PHASE.POWDER || passable[id]) return false;
+    const o = getOwner(world, x, y);
+    if (!(o > 0 && o < 50000)) return true;
+    const q = world.buildings && world.buildings[o - 1];
+    return !!(q && q.plate);
   };
   PW.debrisTo = (g, x, y) => {
     if (!g.isBackGrid || !Object.prototype.hasOwnProperty.call(g, 'particles') || !g.particles) return g.particles;
