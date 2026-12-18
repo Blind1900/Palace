@@ -1195,7 +1195,27 @@
     }
     // The casing's Life: the root cells with open ground (not root) beside them, B3/S23 among
     // themselves - drawn white over the black metal, crawling along it; seeded where it dies out.
+    // (the look only - nothing of the world reads it: stepped for a system the camera last drew near,
+    // LIFE_MARGIN round its box, the box looked over again every BOX_EVERY generations - a Large match's
+    // growers spent 2 ms a tick on it, every system's Life on the same tick, the 12-18 frame budget)
+    const LIFE_MARGIN = 64, BOX_EVERY = 16;
+    let lifeView = null;
+    function boxOf(sys) {
+      if (sys.box && gen - sys.box.gen < BOX_EVERY) return sys.box;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const i of (sys.run ? sys.body : sys.cells)) {
+        const x = i % W, y = (i / W) | 0;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+      sys.box = { x0, y0, x1, y1, gen };
+      return sys.box;
+    }
+    function inView(sys, v) {
+      const b = boxOf(sys);
+      return b.x1 >= v.x0 - LIFE_MARGIN && b.x0 <= v.x1 + LIFE_MARGIN && b.y1 >= v.y0 - LIFE_MARGIN && b.y0 <= v.y1 + LIFE_MARGIN;
+    }
     function life(sys) {
+      if (!lifeView || !inView(sys, lifeView)) return;
       const casing = [];
       // (a tendril's: the casing of its bores in the ore it took - where it wraps the body - the rest
       // of it the pipe's own look)
@@ -1285,11 +1305,12 @@
       const { ctx, camera, view } = renderer;
       const z = camera.zoom, size = Math.max(1, Math.round(z));
       const x0 = camera.x - 2, y0 = camera.y - 2, x1 = camera.x + view.width / z + 2, y1 = camera.y + view.height / z + 2;
+      lifeView = { x0, y0, x1, y1 };
       for (const kind of ['ore', 'water']) {
         ctx.fillStyle = LIFE_TONES[kind];
         ctx.beginPath();
         for (const sys of systems) {
-          if (sys.kind !== kind) continue;
+          if (sys.kind !== kind || !sys.life.size || !inView(sys, lifeView)) continue;
           for (const i of sys.life.keys()) {
             const x = i % W, y = (i / W) | 0;
             if (x < x0 || x > x1 || y < y0 || y > y1) continue;
