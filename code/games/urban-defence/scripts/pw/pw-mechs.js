@@ -129,9 +129,10 @@
   // cell/s k times the speed: times k)
   const FALL_SAFE = sc(330);    // cells/s it lands at unhurt
   const FALL_HURT = 0.25 * K;   // of its armour lost for each cell/s over that
-  // (the user's, 12-13: a mech fifteen times as hard to bring down - 1500 of armour, 100 before. What
-  // strikes it takes off what it did; its shares of it - tattered wings, smoke - are of the whole)
-  const ARMOUR = 1500;
+  // (the user's, 12-18: a mech three times as hard to bring down - 300 of armour; 100 before 12-13,
+  // the user's x15 of 12-13 (1500) taken back to x3. What strikes it takes off what it did; its shares
+  // of it - tattered wings, smoke - are of the whole)
+  const ARMOUR = 300;
   const SIGHT = sc(1500);       // cells off it sees a round coming
   const DODGE_LOOK = 0.7;       // s ahead it reads a round's way
   const DODGE_COOL = 3;         // s between its dodges
