@@ -871,6 +871,12 @@
     // building, and a block on fire cost 2 ms a tick more, ?scale=2 seed 11)
     const MOUTH_HEAT = 6, OUT_HEAT = 0.6;
     function roomHeat(b, f, i) {
+      // (THREE LAYERS: in the BACK grid - where the buildings and their rooms are - there is nothing by its openings for
+      // its heat to light: the wood and the grass are the street's. Written there, it warmed the building's own walls,
+      // which hold it, and the back's heat pass worked round every burning building for nothing: 0.47 ms a tick of a
+      // burning block's step, none of it lighting anything (its burns 0.001 ms) - PS's split of pw-fire's bench,
+      // 12-19. Its openings show the fire as drawn (drawRooms' tongues and glow). PW.ROOM_HEAT_BACK = true writes it)
+      if (world.isBackGrid === true && PW.ROOM_HEAT_BACK !== true) return;
       const r = f.g.rooms[i], T = roomTemp(b, f, i) * OUT_HEAT, m = r.mouths, every = Math.max(1, Math.ceil(m.length / 2 / MOUTH_HEAT));
       for (let q = 0; q < m.length; q += 2 * every) {
         const x = b.ox + m[q], y = b.oy + m[q + 1];
@@ -1148,15 +1154,17 @@
     // sways with the wind, and lies over away from a blast a moment (f.blow) and low; sparks rise off an
     // engulfed room a pixel at a time. Drawing only: the fire is its state.
     const LEAN_WIND = 0.35, LEAN_BLOW = 0.9;
-    function drawRooms(renderer, time) {
-      if (!roomFire.size) return;
-      const { ctx, camera, view } = renderer;
-      const z = camera.zoom, size = Math.max(1, Math.round(z));
-      const vx0 = camera.x - 4, vy0 = camera.y - 4, vx1 = camera.x + view.width / z + 4, vy1 = camera.y + view.height / z + 4;
-      // (the back grid's fire is drawn with no time - pw-layers: the clock's, then)
-      if (!Number.isFinite(time)) time = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
-      const frame = Math.floor(time * 12);
-      const groups = [[], [], [], []], sparks = [], glows = [];
+    // (THE FLAMES' FRAME: drawn a cell at a time, a burning block's tongues were a few thousand rects a frame,
+    // each walked and hashed anew sixty times a second - a millisecond a frame to draw, pw-fire's bench, s7/s3/s11
+    // 12-19. They change twelve times a second (`frame`): walked once a flame frame, over the view and half a view
+    // round it, into one image a pixel a cell, and that image laid over the world each frame - one drawImage; the
+    // room glows and the sparks, a few, as before. A cell over which two tongues lie takes the later's colour, as
+    // the rects' later fill lay over the earlier. PW.FLAME_IMAGE = false draws the rects as before)
+    const FLAME_RGBA = FLAME_COLORS.map((s) => { const v = s.match(/[\d.]+/g).map(Number); return PW.abgr(v[0], v[1], v[2], Math.round(v[3] * 255)); });
+    const flame = { frame: -1, rx0: 0, ry0: 0, rx1: -1, ry1: -1, x0: 0, y0: 0, w: 0, h: 0, canvas: null, ctx: null, image: null, px: null, cw: 0, ch: 0, any: false, glows: [], sparks: [], wind: 0, groups: [[], [], [], []] };
+    // (the rooms' fire over the box (vx0, vy0) - (vx1, vy1): each tongue's cells to emit(shade, x, y), each room's
+    // glow to glows, each spark's seed to sparks)
+    function walkRooms(vx0, vy0, vx1, vy1, frame, emit, glows, sparks) {
       const wind = Math.max(-1, Math.min(1, (world.wind || 0) / WIND_FULL)) * LEAN_WIND;
       const openAt = (x, y) => x >= 0 && y >= 0 && x < W && y < H && !!open[mat[y * W + x] & ID_MASK];
       // (a tongue over the cell (x, base - 1): up to `tall` cells, through air only, leaning `lean` a cell
@@ -1170,8 +1178,7 @@
           const fx = Math.round(x + lean * k) + sway;
           if (!openAt(fx, fy)) break;
           if (fy < vy0 || fy > vy1 || fx < vx0 || fx > vx1) { px = fx; continue; }
-          const shade = Math.min(3, Math.floor((k / top) * 4 + ((h >> (16 + (k & 3))) & 1) * 0.6));
-          groups[shade].push(Math.round((fx - camera.x) * z), Math.round((fy - camera.y) * z));
+          emit(Math.min(3, Math.floor((k / top) * 4 + ((h >> (16 + (k & 3))) & 1) * 0.6)), fx, fy);
           px = fx;
         }
         return px;
@@ -1229,6 +1236,10 @@
           }
         }
       }
+      return wind;
+    }
+    // (the glows, the sparks and the four shades' cells - in the screen's pixels - drawn)
+    function drawGlowsSparks(ctx, camera, z, size, time, glows, sparks, wind, groups) {
       if (glows.length) {
         ctx.fillStyle = ROOM_GLOW;
         for (let k = 0; k < glows.length; k += 5) { ctx.globalAlpha = Math.min(1, 0.4 + glows[k + 4]); ctx.fillRect(Math.round((glows[k] - camera.x) * z), Math.round((glows[k + 1] - camera.y) * z), Math.round(glows[k + 2] * z), Math.round(glows[k + 3] * z)); }
@@ -1246,7 +1257,64 @@
         ctx.beginPath();
         for (let k = 0; k < list.length; k += 2) ctx.rect(list[k], list[k + 1], size, size);
         ctx.fill();
+        list.length = 0;
       }
+    }
+    function drawRooms(renderer, time) {
+      if (!roomFire.size) return;
+      const { ctx, camera, view } = renderer;
+      const z = camera.zoom, size = Math.max(1, Math.round(z));
+      const vx0 = camera.x - 4, vy0 = camera.y - 4, vx1 = camera.x + view.width / z + 4, vy1 = camera.y + view.height / z + 4;
+      // (the back grid's fire is drawn with no time - pw-layers: the clock's, then)
+      if (!Number.isFinite(time)) time = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
+      const frame = Math.floor(time * 12);
+      if (PW.FLAME_IMAGE === false || typeof document === 'undefined') {
+        const groups = [[], [], [], []], sparks = [], glows = [];
+        const wind = walkRooms(vx0, vy0, vx1, vy1, frame, (g, fx, fy) => groups[g].push(Math.round((fx - camera.x) * z), Math.round((fy - camera.y) * z)), glows, sparks);
+        drawGlowsSparks(ctx, camera, z, size, time, glows, sparks, wind, groups);
+        return;
+      }
+      // (walked again on a new flame frame, or the view gone past what was walked)
+      if (flame.frame !== frame || vx0 < flame.rx0 || vy0 < flame.ry0 || vx1 > flame.rx1 || vy1 > flame.ry1) {
+        const mx = (vx1 - vx0) / 2, my = (vy1 - vy0) / 2;
+        flame.rx0 = vx0 - mx; flame.ry0 = vy0 - my; flame.rx1 = vx1 + mx; flame.ry1 = vy1 + my;
+        flame.frame = frame;
+        const cells = flame.groups;
+        for (const l of cells) l.length = 0;
+        flame.glows.length = 0; flame.sparks.length = 0;
+        let ax = Infinity, ay = Infinity, bx = -Infinity, by = -Infinity;
+        flame.wind = walkRooms(flame.rx0, flame.ry0, flame.rx1, flame.ry1, frame, (g, fx, fy) => {
+          cells[g].push(fx, fy);
+          if (fx < ax) ax = fx;
+          if (fx > bx) bx = fx;
+          if (fy < ay) ay = fy;
+          if (fy > by) by = fy;
+        }, flame.glows, flame.sparks);
+        flame.any = bx >= ax;
+        if (flame.any) {
+          const w = bx - ax + 1, h = by - ay + 1;
+          if (!flame.canvas || w > flame.cw || h > flame.ch) {
+            flame.cw = Math.max(w, flame.cw); flame.ch = Math.max(h, flame.ch);
+            flame.canvas = document.createElement('canvas'); flame.canvas.width = flame.cw; flame.canvas.height = flame.ch;
+            flame.ctx = flame.canvas.getContext('2d');
+            flame.image = flame.ctx.createImageData(flame.cw, flame.ch); flame.px = new Uint32Array(flame.image.data.buffer);
+          }
+          const px = flame.px, cw = flame.cw;
+          for (let y = 0; y < h; y += 1) px.fill(0, y * cw, y * cw + w);
+          for (let g = 0; g < 4; g += 1) { const l = cells[g], c = FLAME_RGBA[g]; for (let k = 0; k < l.length; k += 2) px[(l[k + 1] - ay) * cw + l[k] - ax] = c; }
+          flame.ctx.putImageData(flame.image, 0, 0, 0, 0, w, h);
+          flame.x0 = ax; flame.y0 = ay; flame.w = w; flame.h = h;
+        }
+      }
+      const groups = flame.drawGroups || (flame.drawGroups = [[], [], [], []]);
+      // (the room glows under the flames, as before; then the flames' image; then the sparks over them)
+      drawGlowsSparks(ctx, camera, z, size, time, flame.glows, [], flame.wind, groups);
+      if (flame.any) {
+        ctx.save(); ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(flame.canvas, 0, 0, flame.w, flame.h, Math.round((flame.x0 - camera.x) * z), Math.round((flame.y0 - camera.y) * z), Math.round(flame.w * z), Math.round(flame.h * z));
+        ctx.restore();
+      }
+      drawGlowsSparks(ctx, camera, z, size, time, [], flame.sparks, flame.wind, groups);
     }
     function draw(renderer, time) {
       if (detail.glow) glow(renderer);

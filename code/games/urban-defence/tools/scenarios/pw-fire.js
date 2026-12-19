@@ -164,7 +164,10 @@ check(world.heatList.length < 6, `cold chunks drop their heat arrays (${world.he
     // (the fire's own: less the conductors' step - item 15's, under PW.PIPE_WAVE: the lines' cargo moving
     // and their fields filled as the burning town's lines change, timed apart and judged by pw-conduct)
     const conductMs = () => (world.conduct && world.conduct.stats.ms) || 0;
-    const measure = () => { const s = [], d = []; for (let k = 0; k < 600; k += 1) { const t0 = performance.now(); pwApp.stepWorld(1); s.push(performance.now() - t0 - conductMs()); if (k % 4 === 0) { const t1 = performance.now(); heat.draw(pwApp.renderer, k / 60); if (HS !== heat) HS.draw(pwApp.renderer, k / 60); d.push(performance.now() - t1); } } return { s, d }; };
+    // (the draw sampled every fourth tick, as frames drawn one after another - a sixtieth of a second apart, as
+    // the game draws them: pw-heat walks the flames once a flame frame (12 a second) and lays them each frame
+    // since 12-19; sampled four frames apart, every sample walked them anew)
+    const measure = () => { const s = [], d = []; for (let k = 0; k < 600; k += 1) { const t0 = performance.now(); pwApp.stepWorld(1); s.push(performance.now() - t0 - conductMs()); if (k % 4 === 0) { const t1 = performance.now(), ft = k / 4 / 60; heat.draw(pwApp.renderer, ft); if (HS !== heat) HS.draw(pwApp.renderer, ft); d.push(performance.now() - t1); } } return { s, d }; };
     const mean = (a) => a.reduce((t, v) => t + v, 0) / a.length;
     const before = measure();
     const ground = Math.min(...G.rooms.filter((r) => r.storey >= 0).map((r) => r.storey));
