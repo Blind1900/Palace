@@ -54,7 +54,9 @@ const SUITES = [
   { name: 'pw-layer-rules', params: 'det=1&flags=BACK_GRID:1' },   // the user's 12-12 layer rules per type: defences front, military/pop/farmhouse back, crops middle
   { name: 'pw-debris-water', params: 'det=1' },   // the user's 12-18 turn 273: debris falling into a lake pushes its water aside and up, none lost, the level rising (PS)
   { name: 'pw-mech-cross', params: 'det=1', limit: 600 },   // the user's 12-18 turn 277: a mech of each side crosses the map end to end (PS)
-  { name: 'pw-tree-fell', params: 'det=1' },   // the user's 12-18 turn 273: a felled tree lies as a litter a man steps over; a tank drives past a tree (PS)   // the user's 12-18 turn 273: debris falling into a lake pushes its water aside and up, none lost, the level rising (PS)
+  { name: 'pw-tree-fell', params: 'det=1' },
+  { name: 'pw-tank-perch', params: 'det=1' },
+  { name: 'pw-turret-sweep', params: 'det=1' },   // the user's 12-19 turn 307: a turret turning round sweeps its gun through the turn, as a tank's (PS)   // the user's 12-19 turn 301: a tank finds high ground in its (longer) reach of its mark, drives up and shells it from there (PS)   // the user's 12-18 turn 273: a felled tree lies as a litter a man steps over; a tank drives past a tree (PS)   // the user's 12-18 turn 273: debris falling into a lake pushes its water aside and up, none lost, the level rising (PS)
   { name: 'pw-cores-group', params: 'det=1' },   // one core per building (PS): a core as tough as its old group - scaled rounds/grenades, noBreach death blasts
   { name: 'pw-roots-tap', params: 'det=1' },   // the user's 12-12 item 1 (PS half): with b.rootPort the root's origin meets the tap's foot and the junction hop is dropped
   { name: 'pw-tap', params: 'det=1' },   // the user's 12-12 item 1 (WGM half): the TAP laid through the bed's sockets - P a live lane cell, 4-connected to the line, the root's casing meeting it

@@ -634,7 +634,13 @@
     u.pivot = { x: px, y: py }; u.eye = { x: at(sc(-6), sc(21))[0], y: at(sc(-6), sc(21))[1] };
     u.muzzle = { x: px + dx * BARREL, y: py + dy * BARREL, dx, dy };
     u.aimA = a;
-    const key = `${u.x},${u.y},${u.headF},${Math.round(u.e * 60)},${Math.round(k * 20)},${u.off ? 1 : 0},${u.style}`;
+    // (its gun as drawn turning round - the user's 12-19, turn 307: it SWEEPS round as a tank's does, not a
+    // flat sprite's flip: seen from the side the barrel's run along it goes as the cosine of the turn - it
+    // shortens towards the eye, points at it half way, and comes out the other side - its rise kept; the
+    // gun drawn, the muzzle the same)
+    const yaw = u.turnT > 0 ? Math.abs(Math.cos(Math.PI * (1 - u.turnT / TURN_HEAD))) : 1;
+    const gx = dx * yaw, gy = dy, gl = Math.max(0.12, Math.hypot(gx, gy)), gdx = gx / gl, gdy = gy / gl, gBarrel = BARREL * gl;
+    const key = `${u.x},${u.y},${u.headF},${Math.round(u.e * 60)},${Math.round(k * 20)},${Math.round(yaw * 40)},${u.off ? 1 : 0},${u.style}`;
     if (u.ras && u.ras.key === key) return;
     const R = REACH_HEAD, w = 2 * R + 1, px32 = new Uint32Array(w * w), st = STYLES[u.style] || STYLES.modern;
     const rgb = (c, f = 1) => PW.abgr(Math.min(255, c[0] * f) | 0, Math.min(255, c[1] * f) | 0, Math.min(255, c[2] * f) | 0);
@@ -648,8 +654,8 @@
       const s = (rxd * S[0] + ryd * S[1]) / k, h = rxd * U[0] + ryd * U[1];
       let c = 0;
       // the barrel and its muzzle brake, the cradle at its trunnion (in the world's cells)
-      const qx = wx - px, qy = wy - py, along = qx * dx + qy * dy, across = Math.abs(-qx * dy + qy * dx);
-      if (along >= 0 && along <= BARREL && across <= (along > BARREL - BRAKE_LEN ? BRAKE_HALF : GUN_HALF)) c = along > BARREL - BRAKE_LEN ? C.brake : C.gun;
+      const qx = wx - px, qy = wy - py, along = qx * gdx + qy * gdy, across = Math.abs(-qx * gdy + qy * gdx);
+      if (along >= 0 && along <= gBarrel && across <= (along > gBarrel - BRAKE_LEN ? BRAKE_HALF : GUN_HALF)) c = along > gBarrel - BRAKE_LEN ? C.brake : C.gun;
       else if (qx * qx + qy * qy <= TRUNNION_R2) c = C.steel;
       else if (h >= 1 && h <= 4 && Math.abs(s) <= 6) c = C.ring;                                  // its ring
       else if (h > 4 && h <= 18 && s >= -11 && s <= 11 && !(h > 14 && Math.abs(s) > 11 - (h - 14))) {
