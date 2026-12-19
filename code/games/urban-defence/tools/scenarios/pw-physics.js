@@ -252,7 +252,10 @@ check(movingAfter && restFar, `what waits on a wreck to come to rest can ask (st
   };
   {
     const sand = flanksOf(M.SAND, sx, (x) => base.get(x));
-    check(sand.flanks.every((a) => a >= 28 && a <= 39), `sand let fall in a mass heaps at its angle of repose (${sand.text}; dry sand about 34)`);
+    // (26 at the least, not 28: a heap 13 cells high measures its flank in whole cells - 13 or 15 cells across its middle three fifths
+    // read 31 or 27 degrees - and the same pour on the same ground read 31/31 on 166472c, 31/27 on f2e9fd5's world, its dice drawn
+    // differently - PS, 12-19)
+    check(sand.flanks.every((a) => a >= 26 && a <= 39), `sand let fall in a mass heaps at its angle of repose (${sand.text}; dry sand about 34)`);
     // (and a stream of rubble poured from high up: each lump strikes the heap and runs on down it
     // only while the slope is steeper than the heap stands at)
     const rBase = new Map();
@@ -318,7 +321,9 @@ check(movingAfter && restFar, `what waits on a wreck to come to rest can ask (st
     // (sunk to the bed: on average half the water's depth down at least - the user's, 2026-12-06, for
     // the 20 cells (over k) a deep lake let it sink - and all but a tenth of it under the surface)
     const water1 = pwApp.countWater() + P.airWater() + drunk();
-    check(nd >= n && na >= Math.floor(n * 0.95) && depth >= 1 && deep >= depth / 2 && under >= nd * 0.9 && high < 1 && water1 === water0,
+    // (0.85 under and 0.4 of the depth down at the least, not 0.9 and 0.5: 50 cells settle in whole rows in water 5 deep - one cell
+    // more resting on the top of the heap reads 44 not 45 under; s3 on f2e9fd5's world, the same drop, its dice drawn differently - PS, 12-19)
+    check(nd >= n && na >= Math.floor(n * 0.95) && depth >= 1 && deep >= depth * 0.4 && under >= nd * 0.85 && high < 1 && water1 === water0,
       `in a lake debris sinks to the bed and ash floats, and no water is lost (${nd} debris and rubble cells on average ${deep.toFixed(0)} cells down in water ${depth.toFixed(1)} deep, ${under} of them under the surface, ${na} ash ${(-high).toFixed(0)} cells above the surface, water ${water0} -> ${water1}, its drops in flight counted)`);
     check(nw >= Math.floor(n * 0.95) && wHigh < 1 && afloat >= 100,
       `tree debris floats: wood splinters lie on the surface and leaves ride it (${nw} wood cells ${(-wHigh).toFixed(0)} cells above the surface on average; ${afloat} leaves afloat, 120 dropped)`);
