@@ -1711,7 +1711,9 @@
     const candidates = layout.mountains
       .filter((m) => m.height >= Li(430) && !nearSite(m.x) && Math.abs(m.x - centre) > W * 0.06 && inZone(m))
       .sort((a, b) => b.height - a.height);
-    for (const m of candidates) {
+    // (the user's 12-19: the sides' BEGINNER bases on their mountains are gone - a side's military grows from its own
+    // seeds now; the centre's neutral bases stay. PW.SIDE_OUTPOSTS: the old way)
+    if (PW.SIDE_OUTPOSTS) for (const m of candidates) {
       const side = m.x < centre ? 'left' : 'right';
       // Tallest first, until each side holds two summits; a peak too sheer even for terraces is
       // passed over for the next, and only built outposts keep others at a distance.

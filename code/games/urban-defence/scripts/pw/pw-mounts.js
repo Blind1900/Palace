@@ -30,6 +30,7 @@
   // (the plate's height rounds down at the rescale: a trooper's step is 2 rows at k = 4, and a plate
   // a step's height or more - with its lip down to a lower floor - stopped a whole group at it, PS's find)
   const BASE_W = Li(32), BASE_H = SCALE_K === 1 ? 6 : Math.max(1, Math.floor(6 / SCALE_K));   // the plate (a trooper 12 x 27, a tank 128 x 58; plate and head ~32 x 30)
+  const HIGHWAY_EVERY = Li(500), HIGHWAY_END = Li(200);   // (the highways' neutral turrets: their spacing, and kept off the portals)
   const CLEAR = Li(40);                // open rows a base wants over the floor it stands on: plate, head, a margin
   // N114 (the user's): the missile launchers and interceptors follow the turret - stationary artillery
   // on a planted base - but only under the open sky: never in a tunnel's room, never under a roof.
@@ -329,6 +330,18 @@
     for (const cb of world.caveBases || []) {
       const dir = towards(cb.side, cb.x);
       if (place(world, cb.x0 + Li(4), cb.x1 - Li(4), { room: true, top: cb.y - Li(20), bottom: cb.y + Li(2), near: cb.x, side: cb.side, style: styleOf(cb.side, cb.style), facing: dir, at: 'room' })) n += 1;
+    }
+    // (the user's 12-19: the underground HIGHWAYS are lined with NEUTRAL turrets - passable, but dangerous: one
+    // every HIGHWAY_EVERY along the covered bore's floor, clear of its portals; a plate is a low step a hull
+    // drives over, the turret no wall. PW.HIGHWAY_TURRETS = false: none)
+    if (PW.HIGHWAY_TURRETS !== false) for (const t of world.roadTunnels || []) {
+      if (!t.floorAt || t.plain || !t.done) continue;
+      const span = t.main || [t.a, t.b];   // (the covered bore, [x0, x1])
+      const x0 = Math.max(t.a, span[0]) + HIGHWAY_END, x1 = Math.min(t.b, span[1]) - HIGHWAY_END;
+      for (let x = x0; x <= x1; x += HIGHWAY_EVERY) {
+        const f = t.floorAt(x);
+        if (place(world, x - Li(40), x + Li(40), { room: true, top: f - Li(20), bottom: f + Li(2), near: x, side: 'neutral', style: 'modern', facing: x < mid ? 1 : -1, at: 'room', road: true, highway: t.id })) n += 1;
+      }
     }
     for (const s of world.settlements || []) {
       const mine = s.core && s.core.mine, rm = mine && mine.storage;
