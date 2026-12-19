@@ -61,6 +61,7 @@ const ANCH = PW.sc ? PW.sc(80) : 80, byCore = (i) => Math.hypot(i % W - ox, ((i 
 const wayA = way(A), wayB = way(B), only = [...sys.cells].filter((i) => !wayB.has(i) && !byB(i) && !byCore(i));
 const onlyA = [...wayA].filter((i) => !wayB.has(i) && !byB(i) && !byCore(i));
 const t0 = world.tick, faded0 = world.growers.stats.faded;
+const gt0 = Int32Array.from(world.groundTop);   // (the ground line before any fade - check 4)
 // 3. (nothing fades before FADE_IDLE: stepped to just short of it)
 // (what carries B's ore home is in use whatever the tree from the node says - the conductor's way and
 // the tree's may be two of the same length: a cell cargo passed through is not a spent branch's)
@@ -101,6 +102,14 @@ check(gone >= spent.length * 0.9 && goneA === spentA.length,
 if (takenB.length) checks.push(`INFO 2. of the way to B's body ${takenB.length} cells were taken by other works, not faded: ${takenB.slice(0, 6).map(what).join('; ')}${takenB.length > 6 ? ' ...' : ''}`);
 check(fadedB === 0 && !rootFaded && holds,
   `2. the way to the body still mined stands - none of its ${wayB.size} cells faded while it was mined (${fadedB}; ${standB} stand), its tip gripping on (${!!B.grip && !B.done}${B.grip ? '' : `; let go of its body with ${oreB} ore cells left in it, done ${!!B.done}`}${cutB ? `; cut off at ${(cutB.at / 60).toFixed(0)} s - reached from its core then ${cutB.now}, with the faded cells back ${cutB.back}: ${byDecay ? 'the DECAY cut it' : 'not the decay'}` : ''}), the node cell not faded (${!rootFaded}; standing ${sys.cells.has(root)})`);
+// 4. NO SLOT (12-19, PMS's seeds 3 and 7 on 3edae32): a faded run becomes earth again, never air - over every column a cell faded
+// in, the ground line is where it was (a root's vertical run came out as a 10-wide, 50-70-row slot through the road: the fill
+// read every cell as above a groundTop that had fallen to the run's foot), and no faded cell lies as AIR with earth both sides
+const cols = new Set([...fadedSet].map((i) => i % W));
+const slots = [...cols].filter((x) => world.groundTop[x] - gt0[x] > 2).map((x) => `${x}:${gt0[x]}>${world.groundTop[x]}`);
+const earth = (x, y) => PW.mat.terrain[PW.get(world, x, y) & 63] && !PW.getOwner(world, x, y);
+const airInEarth = [...fadedSet].filter((i) => { const x = i % W, y = (i / W) | 0; return (PW.get(world, x, y) & 63) === PW.M.AIR && earth(x - 1, y) && earth(x + 1, y); });
+check(slots.length === 0 && airInEarth.length === 0, `4. no slot: the ground line over the ${cols.size} faded columns holds (${slots.length} dropped${slots.length ? `: ${slots.slice(0, 6).join(' ')}` : ''}) and no faded cell is air between earth (${airInEarth.length}${airInEarth.length ? `: ${airInEarth.slice(0, 4).map(what).join('; ')}` : ''})`);
 PW.ROOT_DECAY = was;
 if (sys.shotFocus) { pwApp.focus(sys.shotFocus[0], sys.shotFocus[1], 4); for (let q = 0; q < 8; q += 1) await sleep(100); shots.push(await shot('root-fade-after')); }
 return { checks, shots };

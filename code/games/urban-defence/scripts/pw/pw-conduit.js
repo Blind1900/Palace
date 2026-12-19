@@ -352,11 +352,10 @@
       if (id !== M.LOOSE_STONE && id !== M.AIR && id !== M.PIPE) continue;
       if (PW.getFlags(world, x, y) & (FLAG.TUNNEL | FLAG.ROAD | FLAG.HOLLOW)) continue;
       const gt = world.groundTop[x];
-      if (y < gt) {                                                 // (above the ground line: open air, layers wiped)
-        if (id !== M.AIR) PW.set(world, x, y, M.AIR, { quiet: true });
-        PW.setLayer(world, 'back', x, y, 0); PW.setLayer(world, 'paint', x, y, 0); PW.setLayer(world, 'deco', x, y, 0);
-        continue;
-      }
+      // (THE VOTE FIRST, the ground line second - 12-19, PMS's seeds 3 and 7: a root's vertical run fading read every cell as
+      // "above the ground line" once removeStep's loose stone had let groundTop[x] fall to the run's foot, and the whole run came
+      // out as AIR - a 10-wide, 50-70-row slot through the road and the pipe line that stopped every tank. Earth on both sides
+      // of a cell makes it ground, whatever groundTop says; only a cell with no settled neighbourhood is open air above the line)
       counts.clear();
       for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
         if (!dx && !dy) continue;
@@ -366,6 +365,11 @@
       }
       let pick = 0, best = 0;
       for (const [m, n] of counts) if (n > best) { best = n; pick = m; }
+      if (best < 3 && y < gt) {                                     // (no settled neighbourhood, above the ground line: open air, layers wiped)
+        if (id !== M.AIR) PW.set(world, x, y, M.AIR, { quiet: true });
+        PW.setLayer(world, 'back', x, y, 0); PW.setLayer(world, 'paint', x, y, 0); PW.setLayer(world, 'deco', x, y, 0);
+        continue;
+      }
       if (best < 3) {                                               // (no clear neighbourhood: the depth profile)
         const d = y - gt;
         const inMade = (world.settlements || []).some((st) => st.madeGround && st.madeGround.ends && x >= st.madeGround.ends[0] && x <= st.madeGround.ends[1]);
