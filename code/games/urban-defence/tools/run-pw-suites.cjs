@@ -58,6 +58,7 @@ const SUITES = [
   { name: 'pw-tank-perch', params: 'det=1' },   // the user's 12-19 turn 301: a tank finds high ground in its (longer) reach of its mark, drives up and shells it from there (PS)
   { name: 'pw-turret-sweep', params: 'det=1' },   // the user's 12-19 turn 307: a turret turning round sweeps its gun through the turn, as a tank's (PS)
   { name: 'pw-core-rule', params: 'det=1' },
+  { name: 'pw-demolition', params: 'mode=game&start=watch&det=1' },   // the user's 12-19 order 4: charges on a defenceless territory's cores (PS)
   { name: 'pw-core-respawn', params: 'mode=game&start=watch&det=1' },   // the user's 12-19 turn 300 (4): laid open, a building's cores stay out 60 s (a city's main 120 s) - WGM's   // the user's 12-19 turn 300 (3)/(6): one core rule - sealed opens to rounds/a blast, open dies to any hit; a shelled-down core rises; the respawn hold (PS)
   { name: 'pw-neutral-men', params: 'mode=game&start=watch&det=1', limit: 420 },   // the user's 12-19 turn 300 (7): the neutral towns send men against both sides (PS)
   { name: 'pw-cores-group', params: 'det=1' },   // one core per building (PS): a core as tough as its old group - scaled rounds/grenades, noBreach death blasts

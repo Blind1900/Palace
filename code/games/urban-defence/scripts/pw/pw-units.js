@@ -228,6 +228,55 @@
     if (best) stats.perched = (stats.perched || 0) + 1;
     return best;
   }
+  // ---- DEMOLITION CHARGES (the user's 12-19, order 4: 'ground troops plant demolition charges on enemy cores once no defences remain in
+  // that territory') --------------------------------------------------------------------------------------------------------
+  // A territory - the city the building is of - has no defences left when none of its side's guns (world.defence) or mounts stand within
+  // its edges, nor any of its side's men. A man sent at a sealed core there walks to the deck over it and plants a CHARGE; CHARGE_FUSE s
+  // later it goes off - a blast of a grenade's power and more at the vault (the one core rule: it OPENS the core), and CHARGE_SECOND s on
+  // a second, smaller burst at the ball itself (open, any hit kills it). One charge a core at a time; a man plants once each CHARGE_EVERY.
+  const CHARGE_AT = sc(14), CHARGE_EVERY = 900, CHARGE_FUSE = 600, CHARGE_SECOND = 60;
+  const CHARGE_BLAST = [sc(12), 1.2], CHARGE_KILL = [sc(6), 0.9];
+  function cityOf(world, b) {
+    const eng = world.capitalGrowth, G = PW.game;
+    if (!eng || !G || !G.buildingsOf) return null;
+    const ids = new Map((world.buildings || []).filter(Boolean).map((q) => [q.id, q]));
+    return eng.cities.find((c) => G.buildingsOf(c, ids).includes(b)) || null;
+  }
+  function defenceless(world, b) {
+    const c = cityOf(world, b);
+    const side = (c && c.faction) || b.faction || b.side;
+    const x0 = c && c.edge ? c.edge.left : b.body.left - sc(400), x1 = c && c.edge ? c.edge.right : b.body.right + sc(400);
+    const inside = (x) => x >= x0 && x <= x1;
+    for (const d of world.defence || []) if (!d.dead && d.side === side && inside(d.x)) return false;
+    for (const mnt of world.mounts || []) if (!mnt.spent && !mnt.dead && (mnt.side || mnt.placedBy) === side && inside(mnt.x)) return false;
+    for (const k of ['troops', 'tanks', 'mechs']) for (const q of world[k] || []) if (!q.dead && q.side === side && inside(q.x)) return false;
+    return true;
+  }
+  const chargeAt = (world, core) => (world.charges || []).some((ch) => ch.core === core && !ch.done);
+  function plant(world, u, b, core, x, deck) {
+    const ch = { core, b, x, y: deck - 1, side: u.side, at: (world.tick || 0) + CHARGE_FUSE, by: u };
+    (world.charges || (world.charges = [])).push(ch);
+    stats.charges = (stats.charges || 0) + 1;
+    return ch;
+  }
+  function chargesStep(world) {
+    const list = world.charges;
+    if (!list || !list.length) return;
+    const tick = world.tick || 0;
+    for (const ch of list) {
+      if (ch.done) continue;
+      if (!ch.blown && tick >= ch.at) {
+        ch.blown = tick;
+        PW.explode(world, world.particles, { x: ch.x + 0.5, y: ch.y, radius: CHARGE_BLAST[0], power: CHARGE_BLAST[1] });
+        stats.chargesBlown = (stats.chargesBlown || 0) + 1;
+      } else if (ch.blown && tick >= ch.blown + CHARGE_SECOND) {
+        const k = ch.core;
+        if (k && !k.dead && !k.lost) PW.explode(world, world.particles, { x: Math.round(k.x) + 0.5, y: Math.round(k.y), radius: CHARGE_KILL[0], power: CHARGE_KILL[1] });
+        ch.done = true;
+      }
+    }
+    world.charges = list.filter((ch) => !ch.done);
+  }
   const CORE_CLOSE = sc(160);   // cells: an enemy this near in its sights is fought first
   // (a core's record is the one within CORE_AT_X, CORE_AT_Y of its place; a core cell looked for
   // CORE_LOOK round it - lengths, over k. A gun laid within its error and LAID cells at the target -
@@ -340,6 +389,18 @@
     const far = Math.abs(dx) > R || Math.hypot(dx, p.y - e.y) > R * 1.4;
     if (u.kind === 'trooper') {
       const U = PW.troops;
+      // (DEMOLITION - the user's 12-19, order 4: a sealed core of a territory with no defences left - no gun, mount or own man of its
+      // side standing in it - is not shot at: the man walks up to the deck over it and plants a CHARGE there; see charges)
+      if ((shut || (main && !(rec && rec.breach))) && b && defenceless(world, b)) {
+        const dxc = o.core.x - u.x;
+        if (Math.abs(dxc) > CHARGE_AT) { if (!u.route) headFor(world, u, o.core.x, deck - 1); return true; }
+        u.walk = 0; u.route = null;
+        if (!chargeAt(world, rec || o.core) && (world.tick || 0) >= (u.chargeAt || 0)) {
+          plant(world, u, b, rec || o.core, Math.round(o.core.x), deck);
+          u.chargeAt = (world.tick || 0) + CHARGE_EVERY;
+        }
+        return true;
+      }
       if (far) { if (!u.route) headFor(world, u, p.x, p.y); return true; }
       u.walk = 0; u.route = null;
       u.aim = { x: p.x, y: p.y };
@@ -546,6 +607,7 @@
   }
   function step(world, dt) {
     current = world;
+    chargesStep(world);
     for (const k of ['troops', 'tanks', 'mechs', 'jets']) for (const u of world[k] || []) if (!u.dead && u.order) think(world, u, dt);
   }
 

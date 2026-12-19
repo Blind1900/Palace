@@ -557,6 +557,25 @@
         for (const u of pick) free.splice(free.indexOf(u), 1);
         if (!free.length) break;
       }
+      // (TANKS HUNT what still has power - the user's 12-19, order 4: 'tanks hunt buildings still powered by cores, wipe the territory, then
+      // move on'. A free tank, not sent at a capital's core above, is sent at the nearest building of ANY enemy territory it knows with a
+      // living core - a farm town, a military one, a forward capital - SIEGE_MAX to a core; that territory done, the next nearest)
+      const hunt = [];
+      for (const c of eng.cities) {
+        if (c.faction !== foe || c.fallen) continue;
+        for (const b of G.buildingsOf(c, ids)) {
+          if (!b || !b.body || !G.livingCore(b, world) || !known(b)) continue;
+          for (const k of b.cores || []) if (!k.dead && !k.lost) hunt.push({ b, k });
+        }
+      }
+      if (hunt.length) for (const u of free.filter((q) => q.kind === 'tank' && !q.game.order.core)) {
+        const t = hunt.reduce((a2, q) => (Math.abs(q.k.x - u.x) < Math.abs(a2.k.x - u.x) ? q : a2));
+        const on = army.filter((q) => q.game.order.core && q.game.order.core.building === t.b.id && Math.abs(q.game.order.core.x - t.k.x) < 2).length;
+        if (on >= SIEGE_MAX || (u.game.coreBar && u.game.coreBar.building === t.b.id && match.clock < u.game.coreBar.until)) continue;
+        G.order(match, [u], { type: 'attack', core: { building: t.b.id, x: t.k.x, y: t.k.y } });
+        free.splice(free.indexOf(u), 1);
+        sent += 1; brain.hunts = (brain.hunts || 0) + 1;
+      }
       // (the rest of its free men, beyond SIEGE_NEAR of every core it knows, go on a STRIKE at the nearest
       // building of a capital it knows with a core alive - pw-game's advance makes for it by stage legs
       // and the maze crossing, as for the front; within SIEGE_NEAR the siege above sends them at its cores.
