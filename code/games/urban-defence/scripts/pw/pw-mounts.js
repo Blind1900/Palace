@@ -340,7 +340,7 @@
       const x0 = Math.max(t.a, span[0]) + HIGHWAY_END, x1 = Math.min(t.b, span[1]) - HIGHWAY_END;
       for (let x = x0; x <= x1; x += HIGHWAY_EVERY) {
         const f = t.floorAt(x);
-        if (place(world, x - Li(40), x + Li(40), { room: true, top: f - Li(20), bottom: f + Li(2), near: x, side: 'neutral', style: 'modern', facing: x < mid ? 1 : -1, at: 'room', road: true, highway: t.id })) n += 1;
+        if (place(world, x - Li(40), x + Li(40), { room: true, top: f - Li(20), bottom: f + Li(2), near: x, side: 'neutral', style: 'modern', facing: x < mid ? 1 : -1, at: 'highway', road: true })) n += 1;
       }
     }
     for (const s of world.settlements || []) {

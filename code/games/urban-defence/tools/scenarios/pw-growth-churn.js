@@ -59,6 +59,10 @@ for (const [i, [id, m]] of plateCells) {
   if (o && o !== id) continue;   // (a building seated on the deck owns its own cells there now)
   if (world.buildings[id - 1] && world.buildings[id - 1].takenUp) continue;   // (its building gone: counted below)
   if (o === id && (PW.get(world, x, y) & 63) === m) { plateKept += 1; continue; }
+  // (a GAS in a plate's open cell - the crews' dust venting through a gallery, smoke - is passing, not a change: s7 with the
+  // lot refund's richer towns, 118 cells of dust in #1's gallery at the minute's end, 12-19)
+  const nowId = PW.get(world, x, y) & 63;
+  if (o === id && (nowId === 0 || PW.mat.phase[nowId] <= PW.PHASE.GAS) && (m === 0 || PW.mat.phase[m] <= PW.PHASE.GAS)) { plateKept += 1; continue; }
   plateLost += 1;
   if (lostAt.length < 4) lostAt.push(`#${id} ${x},${y} ${m}->${PW.get(world, x, y) & 63}/o${o}`);
 }

@@ -1014,7 +1014,11 @@
               if (!clearGates(b)) job.gateLookAt = (world.tick || 0) + 60;
             } else {
               if (b.mound && homeOf(b) <= b.ground + Li(3)) b.mound = null;
-              if (b.accrete) clearAccreted(b, job);
+              // (STAGE 3's close re-baselines the structure's as-built: while the wider body went up, the old frame stood
+              // beside the new and the judge learnt their support TOGETHER (mostSupport); the old columns taken out here
+              // then read as a storey with half its supports lost, and the tower pancaked in peace 30 s after its
+              // level-up - s7's #4 on pw-growth-churn, 12-19. Judged afresh, as it stands now, from here on)
+              if (b.accrete) { clearAccreted(b, job); b.siteWanted = true; b.asBuilt = null; b.mostSupport = null; b.grownAnchored = undefined; b.grownFrame = undefined; b.struckAt = undefined; }
               bedFooting(b);
               const stock = stockOf(b);
               if (stock && job.heapCredit) { stock.hm += job.heapCredit * HM_PER_DEBRIS; stats.hmFromDebris += job.heapCredit * HM_PER_DEBRIS; }
