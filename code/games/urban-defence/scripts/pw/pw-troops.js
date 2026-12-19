@@ -1182,6 +1182,8 @@
       for (let xx = x - HALF, i = at(x - HALF, y + 1); xx < x + HALF; xx += 1, i += 1) if ((foot[i] & 1) || ((foot[i] & 2) !== 0 && (foot[i - bw] & 2) === 0)) return true;
       return inWater && floatAt(x, y);
     };
+    // (a landing on a ladder: floor - a platform, a grating, solid - under his feet in the shaft, the ladder going on under it)
+    const landing = (x, y) => { for (let xx = x - HALF, i = at(x - HALF, y + 1); xx < x + HALF; xx += 1, i += 1) if (foot[i] & 1) return true; return false; };
     // Nor over a mountain (N124, the user's): the open ground of a high mountain's crest - higher over
     // the land's level than CREST of the mountain's height - is no way; under it its tunnels are, and
     // its buildings, and its lower flanks. (A man up there already - set down, blown up - walks off it.)
@@ -1362,12 +1364,15 @@
       const xi = at(x, y);
       if (hNow >= CROUCH && (foot[xi] & 2)) {
         let y2 = y;
-        while ((foot[at(x, y2)] & 2) && inBox(x, y2 - 1) && room(x, y2 - 1) >= hNow) y2 -= 1;
+        // (and off it at a LANDING on the way - a floor across the shaft at a side passage's height, the ladder going on
+        // through it: a base's gallery meeting its shaft mid-height, WGM's s11 outer base at 15030,587, had no way in
+        // or out but the adit - the ladder had only its top and its foot)
+        while ((foot[at(x, y2)] & 2) && inBox(x, y2 - 1) && room(x, y2 - 1) >= hNow) { y2 -= 1; if (y2 < y && (foot[at(x, y2)] & 2) && (foot[at(x, y2 - 1)] & 2) && landing(x, y2) && standH(x, y2)) relax(i, at(x, y2), c0 + (y - y2) * 1.6, HOW.UP); }
         if (y2 < y && bearsAt(x, y2) && standH(x, y2)) relax(i, at(x, y2), c0 + (y - y2) * 1.6, HOW.UP);
       }
       if (hNow >= CROUCH && (foot[at(x, y + 1)] & 2)) {
         let y2 = y;
-        while (inBox(x, y2 + 1) && (foot[at(x, y2 + 1)] & 2) && room(x, y2 + 1) >= hNow) y2 += 1;
+        while (inBox(x, y2 + 1) && (foot[at(x, y2 + 1)] & 2) && room(x, y2 + 1) >= hNow) { y2 += 1; if ((foot[at(x, y2 + 1)] & 2) && landing(x, y2) && standH(x, y2)) relax(i, at(x, y2), c0 + (y2 - y) * 1.6, HOW.DOWN); }
         const land = y2 > y ? landAt(x, y2, hNow) : -1;
         if (land > y && standH(x, land)) relax(i, at(x, land), c0 + (land - y) * 1.6, HOW.DOWN);
       }
@@ -1510,6 +1515,8 @@
     }
     // (a climb: to the ladder, on to it, up or down it to its end)
     const up = w.mode === 'up';
+    // (off at a landing on the way: his leg ends there, not at the ladder's end - he steps off on to it)
+    if (t.climbing && (up ? t.y <= w.y : t.y >= w.y) && bears(world, t, t.x, t.y)) { t.climbing = false; t.wantUp = 0; t.lift = 0; r.climbed = false; r.at += 1; return; }
     if (t.climbing) { t.walk = 0; t.wantUp = up ? 1 : -1; r.climbed = true; return; }
     if (r.climbed) { r.climbed = false; r.at += 1; return; }
     const on = up ? ladderAt(world, cx, t.y) : ladderAt(world, cx, t.y + 1);
