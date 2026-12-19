@@ -597,7 +597,9 @@ else {
     const plow0 = PW.TANK_PLOW;
     PW.TANK_PLOW = false;
     run(t, 8);
-    const past = t.x - hx, spilled = t.spilled || 0;
+    // (and what its tracks tore off at their back end and threw back - the user's 12-19, item 50: in the
+    // air yet, only the tank stepped - loose again too)
+    const past = t.x - hx, spilled = (t.spilled || 0) + (t.flung || 0);
     let rubble = 0, top = g;
     for (let x = x0; x <= x0 + sci(500); x += 1) for (let y = g - sci(60); y < g; y += 1) {
       const id = PW.get(world, x, y) & 63;
@@ -1145,6 +1147,9 @@ else {
     let pushing = 0, slowest = Infinity, top = 0, shotMid = false;
     for (let k = 0; k < 20 * 60; k += 1) {
       run(t, DT);
+      // (the bow wave - the user's 12-19, item 50: what the blade takes rolls on ahead a moment in the air
+      // and lands to be pushed again - the particles stepped with the tank, as the world steps them)
+      if (world.particles) world.particles.step(DT);
       if (t.plowLoad > 0 && t.x < hx + sci(40)) { pushing += 1; slowest = Math.min(slowest, Math.abs(t.v)); }
       if (t.x > hx + sci(40) + sci(140)) T.drive(t, 0);
       // (and a picture of it pushing: its middle at the heap's foot)
@@ -1156,7 +1161,8 @@ else {
     // (all of it: what lies on the course - pushed on, packed - and what its tracks threw out behind it,
     // in the air yet: only the tanks were stepped. Then the world stepped on, that it lands - more may
     // come down on the course from elsewhere then, as in 5b - and lies loose behind it)
-    const c1 = count(), all0 = c0.d + c0.r, all1 = c1.d + c1.r + (t.spilled || 0);
+    // (the particles stepped with it, what it threw out behind and rolled on ahead has landed: all on the course)
+    const c1 = count(), all0 = c0.d + c0.r, all1 = c1.d + c1.r;
     pwApp.stepWorld(60 * 4);
     await view('tank-plow-after', hx + sci(120), g - sci(30), 6);
     check(past > sci(100) && pushing > 0 && slowest < T.VMAX * 0.8 && top <= sci(6) && Math.abs(all1 - all0) <= Math.max(2, all0 * 0.01) && c1.s === c0.s && (t.plowed || 0) > 100 / (K * K),

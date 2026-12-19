@@ -525,6 +525,22 @@
       if (r < 0.5) particles.spawn(px - m.facing * mc(4), py + mc(3), -m.facing * sc(30) + sc((r2 - 0.5) * 20), sc(40), 0, PW.abgr(190, 186, 180, 170), F.SMOKE | F.THIN, 1.4 + r);
     }
   }
+  // (its jets' WASH on a dodge - the user's 12-19, item 50: the burst of thrust drives the air under and
+  // behind it on, and the dust, smoke and light debris in it go with it - the air's own gust, as a falling
+  // building's; off the ground under it, near enough, its dust blown out to both sides)
+  const WASH_R = sc(36), WASH_V = sc(80), WASH_NEAR = sc(40), WASH_DUST = Math.max(4, Math.round(24 / (K * K)));
+  function jetWash(world, m) {
+    const back = -Math.sign(m.vx) || -m.facing;
+    if (world.air && world.air.gust) world.air.gust(m.x, m.y + sc(4), WASH_R, back * WASH_V * 0.6, WASH_V);
+    const particles = world.particles, F = PW.PARTICLE, gx = Math.max(0, Math.min(world.width - 1, Math.round(m.x)));
+    const g = world.groundTop[gx];
+    if (!particles || !F || M.DUST === undefined || !(g >= m.y - sc(2) && g - m.y < WASH_NEAR)) return;
+    for (let k = 0; k < WASH_DUST; k += 1) {
+      const h = PW.hash3(m.seed, gx + k, world.tick || 0), side = k & 1 ? 1 : -1, r = (h & 255) / 255, r2 = (h >>> 8 & 255) / 255;
+      particles.spawn(m.x + side * r * sc(10), g - 1 - r2 * sc(3), side * (sc(50) + r * sc(90)), -sc(10) - r2 * sc(30), M.DUST | (2 + (h >>> 16 & 1)) << 6, 0, F.LAND, 0.3 + r2 * 0.6);
+    }
+    stats.washed = (stats.washed || 0) + 1;
+  }
   function damageSmoke(world, m, dt) {
     const particles = world.particles, F = PW.PARTICLE;
     if (!particles || !F) return;
@@ -619,6 +635,7 @@
     m.onGround = false; m.accY = 0; m.charge = 0; m.jetT = DODGE_JETS;
     m.dodgeT = DODGE_COOL; m.dodged = best;
     stats.dodged += 1;
+    jetWash(world, m);
     // (and it answers: its guns, pointing the other way from its jets, fire back down the round's way;
     // at armour in its reach, a missile off the top of its dodge - see counter)
     const back = from ? { x: from.x, y: from.y - sc(10) } : { x: best.x - best.vx * 1.5, y: best.y - best.vy * 1.5 };
@@ -1661,7 +1678,7 @@
   }
 
   decode();
-  PW.mechs = { create, step, draw, walk, leap, boost, liftTank, seekLift, endLift, fire, launch, reload, hurt, blast, touches, struck, target, tool, key, click, release, hold, held: () => held, pixel, pose, stats, clear, plan, steer, circle, reach,
+  PW.mechs = { create, step, draw, walk, leap, boost, liftTank, seekLift, endLift, fire, launch, reload, hurt, blast, touches, struck, target, tool, key, click, release, hold, held: () => held, pixel, pose, stats, clear, plan, steer, circle, reach, jetWash,
     STYLES: Object.keys(STYLES), palette: (style) => STYLES[style], LENS, MARKER, DUST, LEGS, WINGS, DUSTED,
     frames: () => FR, clips: () => CLIP, bullet: () => BULLET, linkOf,
     HIP, HEIGHT, HALF, get WALK() { return WALK; }, STEP_UP, JUMP, FUEL, LIFT_STUCK, LIFT_REACH, CARRY_V, CARRY_BURN, FALL_SAFE, GLIDE_FALL, TATTERS, FRAME_T, ARMOUR, SIGHT, DODGE_COOL, MAG, MISSILES, WADE_SLOW };

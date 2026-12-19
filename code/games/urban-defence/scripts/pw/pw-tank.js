@@ -1032,6 +1032,87 @@
     }
     if (pressed) t.flattened = (t.flattened || 0) + pressed;
   }
+  // ITS TRACKS AT WORK (the user's 12-19, item 50: a continuous track round its road wheels, its
+  // grousers grinding the rubble under it, a dust trail and the debris flung back off it). Driving, the
+  // track's teeth come up off the ground at its back end round the sprocket or idler there, and what
+  // they bite into goes with them: a loose cell at the top of the ground there - debris, loose soil
+  // or stone, ash, a heap's packed rubble - is torn off and thrown back and up off the track, and
+  // rubble so torn is ground finer: it goes as debris of its own kind. The cell taken is the cell thrown
+  // (it lands behind as loose stuff again). And the ground the teeth scuff goes up as dust - the
+  // world's dust cells, drifting on the air and settling - in the ground's own colour: thick off loose
+  // stuff, thin off rock, roads and paving, none off water; the faster it goes, the more. Only what no
+  // one owns: never a building's, a plate's, a tunnel's or a bore's cell. flags=TANK_DUST:0 turns it off.
+  if (PW.TANK_DUST === undefined) PW.TANK_DUST = true;
+  const DUST_FROM = sc(6);         // cells/s it goes under which its tracks raise nothing
+  const DUST_RATE = 420 / (K * K); // grains of dust a second at its top speed over loose ground (an area's: over k^2)
+  const FLING_RATE = 14 / K;       // cells a second its tracks tear off loose ground and throw back at its top speed (a line's)
+  const FLING_V = sc(30), FLING_UP = sc(26);   // cells/s it throws them back and up (and as much again at random)
+  const DUST_UP = sc(30), DUST_BACK = 0.5;     // cells/s its dust is kicked up at, and of its own speed back
+  const SCUFF = new Float32Array(64), TORN = new Uint8Array(64);
+  for (const id of [M.DEBRIS, M.LOOSE_SOIL, M.LOOSE_STONE, M.ASH, M.SAND]) if (id !== undefined) { SCUFF[id] = 1; TORN[id] = 1; }
+  for (const id of [M.GRASS, M.TOPSOIL, M.SOIL, M.CLAY, M.GRAVEL, M.FILL]) if (id !== undefined) SCUFF[id] = 0.6;
+  if (M.RUBBLE !== undefined) { SCUFF[M.RUBBLE] = 0.8; TORN[M.RUBBLE] = 1; }
+  for (const id of [M.STONE, M.ORE, M.BEDROCK, M.ASPHALT, M.ROADBED, M.CONCRETE, M.RUIN]) if (id !== undefined) SCUFF[id] = 0.2;
+  // (a dust grain's colour off the ground's: its palette's shade, paled - dry dust is lighter than the ground)
+  const dustOf = (m) => {
+    const pal = PW.mat.palettes && PW.mat.palettes[m & ID_MASK];
+    if (!pal) return 0;
+    const c = pal[((m >>> 6) & 3) * 2] >>> 0, r = c & 255, g = (c >>> 8) & 255, b = (c >>> 16) & 255;
+    return PW.abgr(Math.round(r + (220 - r) * 0.35), Math.round(g + (205 - g) * 0.35), Math.round(b + (180 - b) * 0.35), 220);
+  };
+  function tracks(world, t, dt) {
+    const speed = Math.abs(t.v);
+    if (PW.TANK_DUST === false || speed < DUST_FROM || t.wet > 0.3) return;
+    const particles = world.particles, F = PW.PARTICLE;
+    if (!particles || !F) return;
+    const { mat, width: W, height: H } = world, back = -Math.sign(t.v), share = Math.min(1, speed / VMAX);
+    // (its back end: the bottom of its track's run round the sprocket or idler there, and the top of the
+    // ground under it)
+    const [ex, ey] = toWorld(t, back * bx(50), 0);
+    const x = Math.round(ex);
+    if (x < 1 || x >= W - 1) return;
+    let y = Math.max(1, Math.round(ey) - 2);
+    const deep = Math.min(H - 2, Math.round(ey) + bci(4));
+    while (y < deep && (mat[y * W + x] & ID_MASK) === M.AIR) y += 1;
+    const m = mat[y * W + x], id = m & ID_MASK;
+    if (y >= deep || !SCUFF[id]) return;
+    const own = PW.getOwner(world, x, y) || (PW.getFlags(world, x, y) & PW.FLAG.TUNNEL) || (PW.boreAt && PW.boreAt(world, y * W + x));
+    const tick = world.tick || 0;
+    // (the dust: what the teeth scuff, the ground's own colour)
+    const want = DUST_RATE * share * SCUFF[id] * dt + (t.dustOver || 0), n = Math.floor(want);
+    t.dustOver = want - n;
+    if (n > 0 && M.DUST !== undefined) {
+      const rgba = dustOf(m);
+      for (let k = 0; k < n; k += 1) {
+        const h = PW.hash3(x, tick, k + 17);
+        const f = (h & 255) / 255, g = (h >>> 8 & 255) / 255;
+        particles.spawn(ex + back * f * bx(6), y - 1 - g * bc(3), back * speed * DUST_BACK * (0.4 + f) + t.v * 0.2 * g, -DUST_UP * (0.5 + g),
+          M.DUST | (2 + (h >>> 16 & 1)) << 6, rgba, F.LAND, 0.4 + (h >>> 20 & 255) / 255 * 0.9);
+      }
+      t.dusted = (t.dusted || 0) + n;
+      stats.dust = (stats.dust || 0) + n;
+    }
+    // (what the teeth tear off: loose stuff no one owns, thrown back off the track - rubble ground finer)
+    if (own || !TORN[id]) return;
+    const take = FLING_RATE * share * dt + (t.flingOver || 0), q = Math.floor(take);
+    t.flingOver = take - q;
+    for (let k = 0; k < q; k += 1) {
+      let yy = Math.max(1, Math.round(ey) - 2);
+      while (yy < deep && (mat[yy * W + x] & ID_MASK) === M.AIR) yy += 1;
+      const mm = mat[yy * W + x], ii = mm & ID_MASK;
+      if (yy >= deep || !TORN[ii] || PW.getOwner(world, x, yy)) break;
+      const paint = PW.getLayer(world, 'paint', x, yy);
+      // (packed rubble ground finer by the teeth: debris of the kind its colour says - concrete's by default)
+      const byte = ii === M.RUBBLE ? M.DEBRIS | (mm >>> 6 & 3) << 6 : mm;
+      PW.set(world, x, yy, M.AIR);
+      if (paint) PW.setLayer(world, 'paint', x, yy, 0);
+      const h = PW.hash3(x, yy, tick + k);
+      particles.spawn(x + 0.5, yy - 0.5, back * (FLING_V * (0.6 + (h & 255) / 255) + speed * 0.3), -FLING_UP * (0.6 + (h >>> 8 & 255) / 255), byte, paint, F.LAND | F.LOOSE, 6);
+      t.flung = (t.flung || 0) + 1;
+      stats.flung = (stats.flung || 0) + 1;
+      if (ii === M.RUBBLE) { t.ground = (t.ground || 0) + 1; stats.groundFine = (stats.groundFine || 0) + 1; }
+    }
+  }
   // Its blade (the user's, 12-14: tanks push forward and flatten the debris in front of them): driving
   // into loose debris - a heap of rubble, spoil, ash before it - its nose pushes it on ahead as a
   // dozer's blade does and spreads it. What of the heap stands over its blade's edge (PLOW_EDGE over
@@ -1050,6 +1131,7 @@
   const PLOW_SPREAD = bxi(116);   // columns on from its blade it spreads what it pushes over, at most - its hull's length
   const PLOW_PACE = 0.5;          // of its pace it goes with its blade full
   const PLOW_FOR = 0.5;           // s what it pushed weighs on its pace after (its load: cells pushed, fading over this)
+  if (PW.TANK_BOW === undefined) PW.TANK_BOW = true;
   // (its blade full: a heap its hull's height over the edge, pushed at PLOW_PACE - its load then)
   const plowFull = (t) => Math.max(1, t.art.height - PLOW_EDGE) * VMAX * PLOW_PACE * PLOW_FOR;
   const TAKE = [], TOPS = new Int32Array(PLOW_SPREAD + 1);
@@ -1084,16 +1166,23 @@
       TOPS[n++] = y; prev = y;
     }
     let moved = 0;
+    const bow = PW.TANK_BOW !== false;
     for (const i of TAKE) {
       // (the lowest top - the nearest of the lowest - takes it)
       let best = -1;
-      for (let q = 0; q < n; q += 1) if (TOPS[q] - 1 > cap && (best < 0 || TOPS[q] > TOPS[best])) best = q;
+      // (THE BOW WAVE - the user's 12-19, item 50: a berm shoved on before the blade, rolling over its own face as
+      // a dozer's does - each cell comes to rest on the nearest column it would lie on, the next on not more than a
+      // cell lower, under its hull's height; it rolls on down the berm's face till then. flags=TANK_BOW:0 the
+      // lowest of the whole spread at once, a hull's length on)
+      if (bow) for (let q = 0; q < n; q += 1) { if (TOPS[q] - 1 <= cap || (q + 1 < n && TOPS[q + 1] > TOPS[q] + 1)) continue; best = q; break; }
+      if (best < 0) for (let q = 0; q < n; q += 1) if (TOPS[q] - 1 > cap && (best < 0 || TOPS[q] > TOPS[best])) best = q;
       if (best < 0) break;
       const x = nx + dir * (PLOW_W + 1 + best), y = TOPS[best] - 1, sx = i % W, sy = (i / W) | 0;
       const m = mat[i], paint = PW.getLayer(world, 'paint', sx, sy);
       PW.set(world, sx, sy, M.AIR);
       PW.set(world, x, y, m);
       if (paint) { PW.setLayer(world, 'paint', x, y, paint); PW.setLayer(world, 'paint', sx, sy, 0); }
+      if (bow) stats.bow = (stats.bow || 0) + 1;
       TOPS[best] = y;
       moved += 1;
     }
@@ -1455,7 +1544,7 @@
       t.travel += t.v * dt;
       settle(world, t, dt);
       // (driving: what it rams is crushed, what it drives over flattened)
-      if (Math.abs(t.v) > sc(0.5)) { ram(world, t); plow(world, t); flatten(world, t); runOver(world, t); }
+      if (Math.abs(t.v) > sc(0.5)) { ram(world, t); plow(world, t); flatten(world, t); tracks(world, t, dt); runOver(world, t); }
     }
     aim(t, dt);
     // (its gunner, on his machine gun - see gunner)

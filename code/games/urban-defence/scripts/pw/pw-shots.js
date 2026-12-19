@@ -892,6 +892,7 @@
   // A gun's report at its muzzle: the flash, the smoke blown out ahead of it and, near the ground,
   // the dust its blast kicks up (`size`: 1 a rifle, about 6 a tank's gun - the same at any scale: its
   // counts by it, its reach in cells L, over k).
+  const MUZZLE_GUST = sc(40), MUZZLE_GUST_R = sc(14);   // cells/s and cells (times the root of its size) of a big gun's blast wind
   function report(world, x, y, dx, dy, size = 1) {
     const particles = world.particles;
     if (!particles) return;
@@ -906,6 +907,12 @@
       const c = Math.cos(a), s = Math.sin(a);
       particles.spawn(x + ux * L * rnd() * 2, y + uy * L * rnd() * 2, (ux * c - uy * s) * sp, (ux * s + uy * c) * sp - sc(6), 0,
         PW.abgr(t[0], t[1], t[2], 200), fl.SMOKE | fl.THIN, 1.5 + rnd() * 2 * Math.sqrt(size));
+    }
+    // (a big gun's muzzle blast drives the air before it on the way it fired - the user's 12-19, item 50:
+    // the dust, smoke and light debris in it go with it - the air's own gust, as a falling building's)
+    if (size >= 3 && world.air && world.air.gust) {
+      const v = MUZZLE_GUST * Math.sqrt(size);
+      world.air.gust(x + ux * L * 2, y + uy * L * 2, MUZZLE_GUST_R * Math.sqrt(size), ux * v, uy * v);
     }
     // (the ground under a big gun's muzzle: dust blown off it to both sides)
     if (size >= 3) {
