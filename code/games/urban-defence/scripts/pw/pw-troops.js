@@ -1001,14 +1001,21 @@
     if (t.pitFails < POCKET_TRIES) return false;
     const h = heightOf(t), cx = Math.floor(t.x);
     const sky = (x, y) => { for (let yy = y - h; yy > y - h - POCKET_SKY; yy -= 1) if (blocks(world, x, yy)) return false; return true; };
+    // (every cell of each ring round him in turn, nearest ring first, its top row first: a few rays missed the
+    // street's open edge 35 cells off and 12 up - s3's 114 left men under made ground in a ruined farm's band,
+    // ps-pt18 at minute 45)
+    const fits = (x, y) => y >= 2 && y < world.height - 2 && blocks(world, x, y + 1) && sky(x, y) && clear(world, x + 0.5, y, h) && bears(world, t, x + 0.5, y);
     for (let d = 1; d <= POCKET_REACH; d += 1) {
-      for (const [ox, oy] of [[0, -d], [-d, -d], [d, -d], [-d, 0], [d, 0], [-d, Math.round(-d / 2)], [d, Math.round(-d / 2)]]) {
-        const nx = cx + ox + 0.5, ny = t.y + oy;
-        if (ny < 2 || ny >= world.height - 2 || !clear(world, nx, ny, h) || !bears(world, t, nx, ny) || !sky(Math.floor(nx), ny)) continue;
-        t.x = nx; t.y = ny; t.onGround = true; t.fallFrom = ny; t.pitDig = null; t.noWay = null; t.route = null; t.pitFails = 0;
-        hurt(world, t, HP * 0.1, 'buried');
-        stats.pocketFreed = (stats.pocketFreed || 0) + 1;
-        return true;
+      for (let oy = -d; oy <= d; oy += 1) {
+        const edge = Math.abs(oy) === d;
+        for (let ox = -d; ox <= d; ox += edge ? 1 : 2 * d) {
+          const nx = cx + ox, ny = t.y + oy;
+          if (!fits(nx, ny)) continue;
+          t.x = nx + 0.5; t.y = ny; t.onGround = true; t.fallFrom = ny; t.pitDig = null; t.noWay = null; t.route = null; t.pitFails = 0;
+          hurt(world, t, HP * 0.1, 'buried');
+          stats.pocketFreed = (stats.pocketFreed || 0) + 1;
+          return true;
+        }
       }
     }
     t.pitFails = 0;
