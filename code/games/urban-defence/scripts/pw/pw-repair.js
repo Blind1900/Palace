@@ -956,6 +956,10 @@
         // win's ground, exempt as the victor's capital over them is: held, their work never cleared
         // the wreck from the victor's site - s11's win stood at 9% for five minutes, 12-14)
         const CG = world.capitalGrowth;
+        // (a FALLEN city's ruins are never rebuilt - the user's 12-18 rule, turn 267: once every core of a territory is
+        // gone it can no longer regrow; nature, or its conqueror, takes the ground. Its crews had cast a farm's core
+        // anew in its ruin, pw-territory-fall's s3, 12-19)
+        if (b.ruined && CG && CG.ofFallen && CG.ofFallen(b.id) && !PW.FALLEN_REBUILD) { job.waiting = 'fallen'; b.waiting = 'fallen'; continue; }
         // (held so, it says so: the job's last gate answer otherwise stood as its label - 'debris' long
         // after the debris had stilled, PS's trace of pw-heap-rebuild, 12-14)
         // (12-14, WGM's recommendation taken under the standing orders, the user's veto open: a ruin

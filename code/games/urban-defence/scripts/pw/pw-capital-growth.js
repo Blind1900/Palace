@@ -1942,6 +1942,9 @@
         if (mm.centre && Math.abs(x - mm.x) <= (mm.half || 0)) return { ok: false, note: 'the centre mountains are neutral ground' };
       }
       if (!opts.start && onRoadWay(x)) return { ok: false, note: 'a road tunnel runs here' };
+      // (a fallen city's ground is its CONQUEROR's while the takeover runs - the loser's own seed dropped back on
+      // its ruins first, s3's farm 10 on farm 5's, 12-19)
+      if (!opts.start && !opts.takeover) { const res = reservedFor(x); if (res && res !== faction) return { ok: false, note: `the ruins are ${res.toUpperCase()}'s to take` }; }
       const other = claimed(x - Li(60), x + Li(60), null);
       // (a military seed joins only its OWN side's capital: dropped in a neutral town's claim - or the
       // enemy's - it merged into that city all the same, and s7's left pressed its seeds into the
@@ -1996,6 +1999,9 @@
         if (mm.centre && Math.abs(x - mm.x) <= (mm.half || 0)) return { ok: false, note: 'the centre mountains are neutral ground' };
       }
       if (!opts.start && onRoadWay(x)) return { ok: false, note: 'a road tunnel runs here' };
+      // (a fallen city's ground is its CONQUEROR's while the takeover runs - the loser's own seed dropped back on
+      // its ruins first, s3's farm 10 on farm 5's, 12-19)
+      if (!opts.start && !opts.takeover) { const res = reservedFor(x); if (res && res !== faction) return { ok: false, note: `the ruins are ${res.toUpperCase()}'s to take` }; }
       const other = claimed(x - Li(60), x + Li(60), null);
       if (other) {
         // N55: the military is the most versatile - dropped inside a capital's claim it
@@ -4911,6 +4917,58 @@
         return;
       }
     }
+    // THE CONQUEROR TAKES THE LAND (the user's 12-19: 'a faction's growth takes over enemy-held land when its
+    // territory falls or is overrun, rather than leaving it neutral or empty'). TAKEOVER_AFTER s after a city
+    // falls - its ruins overgrowing, claiming nothing - the side that took it seeds a capital of its own over
+    // them (drop's overRuins: the victor builds on the war's ground, as the win's raised capital does): a
+    // side's fallen city goes to the other side; a neutral town to the nearer side that still holds a capital.
+    // Tried at its main and a little either side, again every TAKEOVER_RETRY s, TAKEOVER_TRIES times.
+    // A side's starting capital is not taken: its fall ends the match. PW.TAKEOVER = false: left to nature.
+    const TAKEOVER_AFTER = 90, TAKEOVER_RETRY = 20, TAKEOVER_TRIES = 6;
+    const takerOf = (city) => {
+      if (city.faction === 'left') return 'right';
+      if (city.faction === 'right') return 'left';
+      const near = (sd) => Math.min(Infinity, ...cities.filter((c) => c.kind === 'capital' && c.faction === sd && !c.fallen).map((c) => Math.abs(c.x - city.x)));
+      return near('left') <= near('right') ? 'left' : 'right';
+    };
+    // (the side a fallen city's ground is held for, at x - while its takeover is still to come)
+    function reservedFor(x) {
+      if (PW.TAKEOVER === false) return null;
+      for (const c of cities) {
+        if (!c.fallen || c.start || !c.edge || (c.takenOver && (c.takenOver.by || c.takenOver.gaveUp))) continue;
+        // (the NEW town's likely span - its seed and a lot either side - against the ruins and their claim: a loser's farm
+        // seeded just past the ruins' edge spread its lot back over them, and claimed every spot the taker tried, s3)
+        if (x + Li(160) >= c.edge.left - Li(60) && x - Li(160) <= c.edge.right + Li(60)) return takerOf(c);
+      }
+      return null;
+    }
+    function takeover(city) {
+      if (PW.TAKEOVER === false || city.start || (city.takenOver && (city.takenOver.by || city.takenOver.gaveUp))) return;
+      const t = world.tick || 0;
+      if (city.fallenTick === undefined) city.fallenTick = t;
+      const st = city.takenOver || (city.takenOver = { tries: 0, at: city.fallenTick + (PW.TAKEOVER_AFTER ?? TAKEOVER_AFTER) * 60 });
+      if (t < st.at) return;
+      st.at = t + TAKEOVER_RETRY * 60;
+      const holds = (side) => cities.filter((c) => c.kind === 'capital' && c.faction === side && !c.fallen);
+      const side = takerOf(city);
+      const home = holds(side)[0];
+      if (!home) { st.gaveUp = 'no capital of the taker stands'; return; }
+      // (a seed queued for the dust to still lands later by itself: found by where it was dropped)
+      if (st.pending) {
+        const got = cities.find((c) => c.kind === 'capital' && c.faction === st.pending.side && !c.fallen && Math.abs(c.x - st.pending.x) < Li(200));
+        if (got) { st.by = got.id; st.side = got.faction; note(city, `taken over by ${got.faction.toUpperCase()}: its capital ${got.id} rises over the ruins`); return; }
+        if (t - st.pending.at < TAKEOVER_TRIES * TAKEOVER_RETRY * 60) return;
+        st.pending = null;
+      }
+      const x0 = Math.round((city.main && city.main.x) || city.x);
+      for (const d of [0, -Li(60), Li(60), -Li(120), Li(120)]) {
+        const r = drop(x0 + d, 'capital', home.style, side, { overRuins: true, takeover: true });
+        if (r && r.ok && r.city) { st.by = r.city.id; st.side = side; note(city, `taken over by ${side.toUpperCase()}: its capital ${r.city.id} rises over the ruins`); return; }
+        if (r && r.ok && r.queued) { st.pending = { x: x0 + d, side, at: t }; st.why = r.note; return; }
+        st.why = r && r.note;
+      }
+      if ((st.tries += 1) >= TAKEOVER_TRIES) st.gaveUp = st.why || 'no ground took the seed';
+    }
     function step(dt) {
       // Idle engine, idle cost: with no city grown (the live world before any seed lands)
       // nothing is scanned - the storm check alone walked the falling-pieces list every
@@ -4927,7 +4985,7 @@
       const heavyMax = storm ? 0 : (world.particles && world.particles.count > 60 ? 1 : 3);   // (matter only: the old 1500 of both - 82% of a storm against 98%)
       let heavy = 0;
       for (const city of cities) {
-        if (city.fallen) { overgrow(city); continue; }   // (N6: nothing grows from a fallen city - nature takes it back)
+        if (city.fallen) { overgrow(city); if (stepTick % 30 === 23) takeover(city); continue; }   // (N6: nothing grows from a fallen city - nature takes it back; the 12-19 takeover)
         if (city.kind === 'farm') {
           for (const field of city.fields) {
             if (field.growth >= 1) continue;
