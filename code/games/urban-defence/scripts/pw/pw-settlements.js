@@ -1930,7 +1930,16 @@
     if (!PW.BACK_GRID) ladder(world, shaftX - Li(6), Y - DH + Li(4), link ? link.floor : shaftBottom - Li(2));
     // (the user's 12-12 rule: the drawn shaft ladder goes - the lifts' same anti-grav column
     // rides the shaft between the gallery and the tunnel junction instead)
-    else if (PW.foundations && PW.foundations.siteColumn) PW.foundations.siteColumn(world, shaftX, Y - DH + Li(4), link ? link.floor + 1 : shaftBottom + Li(2), id);
+    else if (PW.foundations && PW.foundations.siteColumn) {
+      PW.foundations.siteColumn(world, shaftX, Y - DH + Li(4), link ? link.floor + 1 : shaftBottom + Li(2), id);
+      // (and the shaft flagged a LADDER its whole width, as the road lifts are - undrawn, the 12-12 rule: a man
+      // crossing the bench stands across the mouth on its top rung, and climbs it down or out. Open, the mouth
+      // was a 5-column hole 115 rows deep in the summit's walk - PS's s3 run, 285 men in one cell at a base's
+      // lift, 12-19; every outer-mountain base on s7/s3/s11)
+      for (let y = Y - DH + Li(4); y <= (link ? link.floor : shaftBottom - Li(2)); y += 1) {
+        for (let dx = -SW; dx <= SW; dx += 1) if (!(PW.get(world, shaftX + dx, y) & 63)) PW.setFlag(world, shaftX + dx, y, FLAG.LADDER);
+      }
+    }
     if (!link) {
       carveBox(world, shaftX - Li(16), shaftBottom + Li(2), shaftX + Li(16), shaftBottom + Li(24), id, Li(4));
       tunnelLamps(world, shaftX - Li(16), shaftX + Li(16), shaftBottom + Li(4), Li(64));
