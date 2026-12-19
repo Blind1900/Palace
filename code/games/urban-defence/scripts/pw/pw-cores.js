@@ -29,7 +29,7 @@
   const holdOf = (b) => (b.ruined || b.wreckOpen ? EXPOSE_HOLD : FLOAT_HOLD);
   // (a standing WRECK lays its cores open too - see step: WRECK_HEALTH of its blueprint or less left; it
   // can again once mended past WRECK_MENDED. The user's 12-19, turn 300 (6); PS's recommended numbers)
-  const WRECK_HEALTH = 0.5, WRECK_MENDED = 0.75;
+  const WRECK_HEALTH = 0.5, WRECK_MENDED = 0.75, WRECK_STOOD = 0.9;
   const RISE_EVERY = SCALE_K;     // ticks per row risen (60 rows a second: up through a tower's heap in seconds)
   const CLEAR_RISE = Li(50);    // N86: once clear of the wreck the ball climbs on - at least this many
                             // rows above the rubble over it (the user's 50 px at the default zoom,
@@ -735,7 +735,11 @@
         // balls home in their beds and then up out of them again as the crews began)
         if (b.ruined) b.wreckOpen = true;
         else if (b.wreckOpen && (b.health ?? 1) > WRECK_MENDED) b.wreckOpen = false;
-        if (!b.ruined && !b.coresOpen && !b.wreckOpen && !b.underConstruction && !b.accrete && !b.plate && b.health !== undefined && b.health <= WRECK_HEALTH) { b.wreckOpen = true; expose(b); }
+        // (a WRECK by damage: it stood WRECK_STOOD whole first - a building whose blueprint never all stood (a dug-in
+        // base's unbuilt rooms) reads low health from the start and was laid open in peace, its balls over its own
+        // works: s11's right base #59 on plate #60, a tank stopped at its risen ball on flat ground, pw-passes)
+        if (b.health !== undefined && b.health > (b.stoodHealth || 0)) b.stoodHealth = b.health;
+        if (!b.ruined && !b.coresOpen && !b.wreckOpen && !b.underConstruction && !b.accrete && !b.plate && b.health !== undefined && (b.stoodHealth || 0) >= WRECK_STOOD && b.health <= WRECK_HEALTH) { b.wreckOpen = true; expose(b); }
         // N18O support checks. A settled unit whose vault floor is gone from under it is given
         // up by the vault: its ball is freed and managed again (and falls whole just below).
         // A free ball over nothing comes down whole - marked by the sag's supportLost, and
