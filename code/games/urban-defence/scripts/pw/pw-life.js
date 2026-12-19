@@ -77,7 +77,9 @@
   // cell by cell where anyone may watch - its trunk from the foot, its boughs and branches, then the
   // leaves (PW.flora's unveil, paced: GROW_S seconds to stand whole) - not drawn again bigger in steps out
   // of the player's sight. PW.TREE_GROW = false: the seedlings and steps as before.
-  const GROW_S = { tree: 60, bush: 20 };
+  // (the old regrowth's own pace kept: a seedling at 22% and a 13% step every 30 s stood whole about three
+  // minutes on - now that same time is spent visibly growing in, not stepping up out of sight)
+  const GROW_S = { tree: 180, bush: 60 };
   const seenGrow = () => PW.TREE_GROW !== false;
   const LOST_EXPIRE = 60 * 600;   // ticks a place waits for grass and a plant near enough to seed it
   const YOUNG_MAX = 240 * K;      // young plants growing at once, at most (on a map 16384 wide: so many to the width - its metres)
