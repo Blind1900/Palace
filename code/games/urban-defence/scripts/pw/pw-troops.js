@@ -768,11 +768,32 @@
   // over its head; at the top, over the lip on to it - its body's width in a quarter of SCRAMBLE_TIME -
   // and it stands there. Its way blocked on it (something come down over it, a man in the way), or
   // three times as long as it should take, it lets go - and falls, or stands, where it is.
+  // A ROPE on a face (the user's 12-19, with answer A): the first man helped up a face higher than he scrambles
+  // makes it fast at the top and lets it down - drawn, a line from the lip to the foot - and the men after him
+  // go up it at a scramble's own pace; ROPE_LIFE s, or till the lip it hangs from is gone. world.ropes:
+  // { x, top, foot, dir, until } - x its column (the face's), top the row a man stands on over it.
+  const ROPE_LIFE = 180;
+  const ropeAt = (world, x, top) => (world.ropes || []).find((r) => Math.abs(r.x - x) <= HALF + 1 && Math.abs(r.top - top) <= 2 && (world.tick || 0) < r.until);
+  function ropesStep(world) {
+    const list = world.ropes;
+    if (!list || !list.length || (world.tick || 0) % 60 !== 0) return;
+    const now = world.tick || 0;
+    world.ropes = list.filter((r) => now < r.until && blocks(world, r.x, r.top + 1));
+  }
   function scrambleStep(world, t, dt) {
     const s = t.scramble, w = s.leg, h = heightOf(t), half = halfOf(t);
     t.vx = 0; t.vy = 0; t.accY = 0; s.t += dt;
-    const done = (made) => { t.scramble = null; if (made) w.done = true; t.onGround = bears(world, t, t.x, t.y); t.fallFrom = t.y; };
-    const helped = (w.k || 0) > SCRAMBLE_UP;
+    const faceX = Math.floor(w.fx) + w.dir * HALF;
+    const done = (made) => {
+      t.scramble = null; if (made) w.done = true; t.onGround = bears(world, t, t.x, t.y); t.fallFrom = t.y;
+      // (up a face over his own height, no rope there yet: he lets one down for the men after him)
+      if (made && (w.k || 0) > SCRAMBLE_UP && !ropeAt(world, faceX, w.y)) {
+        (world.ropes || (world.ropes = [])).push({ x: faceX, top: w.y, foot: s.y0, dir: w.dir, until: (world.tick || 0) + ROPE_LIFE * 60 });
+        stats.ropes = (stats.ropes || 0) + 1;
+      }
+    };
+    if (s.y0 === undefined) s.y0 = t.y;
+    const helped = (w.k || 0) > SCRAMBLE_UP && !ropeAt(world, faceX, w.y);
     if (t.dead || s.t > 3 * SCRAMBLE_TIME * (helped ? 3 : 1)) { done(false); return; }
     if (t.y > w.y) {
       s.lift += SCRAMBLE_RATE * (helped ? 0.5 : 1) * dt;
@@ -1295,7 +1316,7 @@
       // Up a face no higher than itself, standing: its going the cells it could walk in the time it takes.
       if (hNow === HEIGHT && !wet(x, y)) for (const dir of [-1, 1]) {
         const s = scrambleFrom(x, y, dir);
-        if (s && relax(i, at(s.x, s.y), c0 + 2 * HALF + WALK * SCRAMBLE_TIME * (s.k > SCRAMBLE_UP ? 3 : 1), HOW.SCRAMBLE)) scrambles.set(at(s.x, s.y), s);
+        if (s && relax(i, at(s.x, s.y), c0 + 2 * HALF + WALK * SCRAMBLE_TIME * (s.k > SCRAMBLE_UP && !ropeAt(world, s.fx + s.dir * HALF, s.y) ? 3 : 1), HOW.SCRAMBLE)) scrambles.set(at(s.x, s.y), s);
       }
       // Up a ladder from its foot, to where it stands at its top; down one, to what bears it at its
       // foot (not lying: there is room on a ladder to crouch at least).
@@ -1851,6 +1872,7 @@
     const list = world.troops;
     // (warnings of buildings no longer coming down let go - see warn)
     if (world.fallZones && world.fallZones.length) world.fallZones = world.fallZones.filter((z) => z.until >= (world.tick || 0));
+    ropesStep(world);
     if (list && list.length) {
       current = world;
       for (const t of list) {
@@ -1934,9 +1956,28 @@
     const A = PW.unitArt;
     if (!world || !A) return;
     const list = world.troops;
+    // (the ropes let down faces - see ropeAt: a line a cell wide from the lip to the foot, a stake at its top;
+    // and one being let down - a man going up a face over his height with none there - from his hand)
+    if (world.ropes && world.ropes.length) {
+      const { ctx, camera } = renderer, z = camera.zoom, w1 = Math.max(1, Math.round(z));
+      ctx.fillStyle = 'rgb(112,84,52)';
+      for (const r of world.ropes) {
+        ctx.fillRect(Math.round((r.x - r.dir - camera.x) * z), Math.round((r.top + 1 - camera.y) * z), w1, Math.max(1, Math.round((r.foot - r.top) * z)));
+        ctx.fillRect(Math.round((r.x + r.dir - camera.x) * z), Math.round((r.top - uci(2) - camera.y) * z), Math.max(1, Math.round(z)), Math.max(1, Math.round((uci(2) + 1) * z)));
+        ctx.fillRect(Math.round((Math.min(r.x - r.dir, r.x + r.dir) - camera.x) * z), Math.round((r.top - camera.y) * z), Math.round(3 * z), w1);
+      }
+    }
     if (list && list.length) {
       const { ctx, camera } = renderer, z = camera.zoom;
       const now = world.tick || 0;
+      ctx.fillStyle = 'rgb(112,84,52)';
+      for (const t of list) {
+        const s = t.scramble;
+        if (!s || t.dead || !s.leg || (s.leg.k || 0) <= SCRAMBLE_UP) continue;
+        const fx = Math.floor(s.leg.fx) + s.leg.dir * HALF;
+        if (ropeAt(world, fx, s.leg.y)) continue;
+        ctx.fillRect(Math.round((fx - s.leg.dir - camera.x) * z), Math.round((t.y - heightOf(t) + uci(4) - camera.y) * z), Math.max(1, Math.round(z)), Math.max(1, Math.round((s.y0 - t.y + heightOf(t) - uci(4)) * z)));
+      }
       for (const t of list) {
         if (t.buried && !t.dead) continue;
         const [clip, frame] = frameOf(t, now), s = A.sprite(t.look || 'trooper', clip, frame, t.style);

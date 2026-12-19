@@ -292,6 +292,7 @@ const fresh = () => { world.troops = []; world.grenades = []; };
       return out;
     };
     const full = many(wetReach), easy = many(Math.floor(wetReach * SURE));
+    world.ropes = [];
     const say = (c) => `${c.jump ? 'a jump planned' : c.planned ? 'a way without a jump' : 'no way'}, ${c.there ? 'there' : `stopped ${(c.x - E).toFixed(0)} from the lip`}${c.fell ? ', FELL IN' : ''}`;
     check(dry.jump && dry.there && !dry.fell && wet.jump && wet.there && !wet.fell && !wide.planned && !wide.fell && wide.x - U.HALF < E + 1 && plank.planned && !plank.jump && plank.there
       && full.misjudged >= 4 && full.misjudged <= 16 && full.fell >= full.misjudged && full.alive === 40 && full.there === 40 && easy.misjudged === 0 && easy.fell === 0 && easy.there === 40,
@@ -329,10 +330,11 @@ const fresh = () => { world.troops = []; world.grenades = []; };
       return { planned: !!(r && r.reached), scramble: !!(r && r.legs.some((l) => l.mode === 'scramble')), there: Math.abs(t.x - tx - 0.5) < 2 && t.y === ty, scrambled: (U.stats.scrambles || 0) - n0, hp: t.hp, secs: k / 60, x: t.x, y: t.y };
     };
     const HELP = U.SCRAMBLE_HELP || H;
-    const up = go(H - 1), helped = go(Math.min(HELP, H + 2)), tall = go(HELP + 2), pit = go(H - 1, true), wall = go(H - 1, false, true);
+    world.ropes = [];
+    const up = go(H - 1), helped = go(Math.min(HELP, H + 2)), ropes = (world.ropes || []).length, roped = go(Math.min(HELP, H + 2)), tall = go(HELP + 2), pit = go(H - 1, true), wall = go(H - 1, false, true);
     const say = (c) => `${c.scramble ? 'a scramble planned' : c.planned ? 'a way without one' : 'no way'}, ${c.there ? `there in ${c.secs.toFixed(1)} s` : `stopped at ${(c.x - E).toFixed(0)},${c.y - g}`}, ${c.scrambled} scrambled, ${c.hp} hp`;
-    check(up.scramble && up.there && up.hp === 100 && up.scrambled === 1 && helped.scramble && helped.there && helped.hp === 100 && helped.secs > up.secs && !tall.planned && tall.scrambled === 0 && Math.abs(tall.x - (E - U.HALF)) < 2 && pit.scramble && pit.there && pit.hp === 100 && !wall.scramble && wall.scrambled === 0 && Math.abs(wall.x - (E - U.HALF)) < 2,
-      `a scramble: up a block's face ${H - 1} rows high (its step ${U.STEP_UP}, itself ${H}): ${say(up)}; helped up one ${Math.min(HELP, H + 2)} high (the user's 12-18 A, up to ${HELP}): ${say(helped)}; up one ${HELP + 2} high: ${say(tall)}; out of a pit ${H - 1} deep: ${say(pit)}; at another side's T-wall ${H - 1} high, told past it: ${say(wall)}`);
+    check(up.scramble && up.there && up.hp === 100 && up.scrambled === 1 && helped.scramble && helped.there && helped.hp === 100 && helped.secs > up.secs && ropes === 1 && roped.there && roped.secs < helped.secs && !tall.planned && tall.scrambled === 0 && Math.abs(tall.x - (E - U.HALF)) < 2 && pit.scramble && pit.there && pit.hp === 100 && !wall.scramble && wall.scrambled === 0 && Math.abs(wall.x - (E - U.HALF)) < 2,
+      `a scramble: up a block's face ${H - 1} rows high (its step ${U.STEP_UP}, itself ${H}): ${say(up)}; helped up one ${Math.min(HELP, H + 2)} high (the user's 12-18 A, up to ${HELP}): ${say(helped)}, a rope let down (${ropes}) - the next man up it: ${say(roped)}; up one ${HELP + 2} high: ${say(tall)}; out of a pit ${H - 1} deep: ${say(pit)}; at another side's T-wall ${H - 1} high, told past it: ${say(wall)}`);
   }
 }
 
