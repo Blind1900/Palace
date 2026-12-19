@@ -26,8 +26,17 @@ world.buildSpeed = 8;
 if (world.stock && world.stock.left) { world.stock.left.hm = 1e6; world.stock.left.sm = 1e5; }
 const secs = (s) => { for (let k = 0; k < s; k += 1) pwApp.stepWorld(60); };
 let base = null;
-if (eng) for (let k = 0; k < 24 && !base; k += 1) {
-  const x = Math.round(layout.sites[0].x1 + 1400 / W + k * 160 / W);
+// (on OPEN ground: off every mountain's span, on past the left's outer one if need be - with the five mountains the
+// old 24 tries all fell on its flank and lake, s3, and since hangars keep off flanks over 0.7 none took - WGM 12-19)
+const onMountain = (x) => (layout.mountains || []).some((m) => Math.abs(x - m.x) <= m.half + 60 / W);
+// (the old spots first, as they were; then the rest of the open ground, the HIGHEST first - the barriers' stretch below
+// is wanted at or under the base's grade, and a base dropped in the low gap by the wide lake left none: s3)
+const spots = [];
+for (let k = 0; k < 120; k += 1) { const x = Math.round(layout.sites[0].x1 + 1400 / W + k * 160 / W); if (x < world.width - 200 / W && !onMountain(x)) spots.push(x); }
+const first = spots.filter((x) => x <= Math.round(layout.sites[0].x1 + 1400 / W + 23 * 160 / W));
+const rest = spots.filter((x) => !first.includes(x)).sort((a, b) => world.groundTop[a] - world.groundTop[b]);
+for (const x of [...first, ...rest]) {
+  if (base || !eng) break;
   const r = eng.drop(x, 'military', 'modern', 'left');
   if (r && r.city && r.city.setting !== 'mountain') base = r.city;
 }
@@ -59,7 +68,9 @@ else {
   // on the side mountain at 4508, 130 rows over the base's grade: the enemy's hull drove through the wall
   // untouched, 0 of 21 crushed)
   const relief = (x) => (layout.relief ? layout.relief[Math.max(0, Math.min(world.width - 1, x))] || 0 : 0);
-  const plain = (x) => { for (let d = 0; d <= sci(700); d += sci(10)) if (relief(x + d) >= 0.15 || world.groundTop[x + d] < rec.ground) return false; return true; };
+  // (the WHOLE barrier under the grade - its top row too: pw-tank meets() passes a building's cells over its ground (y < b.ground)
+  // as R2a's; a stretch level with the grade, s3's 831 = 831 with the five mountains, stood the wall's 13 rows over it)
+  const plain = (x) => { for (let d = 0; d <= sci(700); d += sci(10)) if (relief(x + d) >= 0.15 || world.groundTop[x + d] < rec.ground + FENCE_H + 2) return false; return true; };
   for (const z of layout.wilds) for (let x = Math.ceil(z.x0) + sci(100); x0 < 0 && x + sci(800) < z.x1; x += sci(50)) if (Math.abs(x + sci(350) - base.x) > sc(2500) && plain(x)) x0 = x;
   if (x0 < 0) check(false, 'a stretch of the wilds for the barriers');
   else {
