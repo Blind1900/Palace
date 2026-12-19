@@ -234,6 +234,12 @@
     if (!PW.buildingTypes || !K) return;
     const W = world.width, centre = W / 2;
     world.bunkers = [];
+    // (OFF unless PW.BUNKERS (flags=BUNKERS:1) - the user's 12-19: the sides' beginner works on their outer mountains are gone, a
+    // side's military grows from its own seeds, and the side mountains are crossed OVER THE TOP with no tunnels under them (12-18).
+    // Step C's gun gallery sat in that very crossing with COVER 8 rows of rock over its roof and a ladder shaft to a tunnel stub:
+    // on 3edae32 the roof was shelled in by minute 12 on s3 (the right's flank at x14463, building #16) and s11 (the left's at
+    // x4201), and both armies piled at the pit for the rest of the match - PMS's 12-19 rounds)
+    if (PW.BUNKERS !== true) return;
     for (const side of ['left', 'right']) {
       const facing = side === 'left' ? 1 : -1;
       const style = world.styles[side];
