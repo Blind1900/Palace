@@ -646,17 +646,22 @@
     }
     // (see placeLot's slope seat: the land's mean grade under the body and a little round it, as the
     // slope-site suite reads it; PW.SLOPE_SEAT = false keeps the plates everywhere)
-    const SLOPE_SEAT = 0.35, HANGAR_STEEP = 0.7;
+    const SLOPE_SEAT = 0.35, HANGAR_STEEP = 0.7, HANGAR_DROP = Li(80);
     // (a HANGAR or a runway on such a site: 'steep' - no seat takes it, its floor being the hulls' way out, and its plate
     // there was the summit bench's face of the user's second shot, 62-104 rows on s7/s3/s11's mountain bases at grades 0.78-1.43; placeLot refuses it over HANGAR_STEEP)
     function slopeSite(bL, bR, canvas) {
       if (!PW.BACK_GRID || !PW.layers || PW.SLOPE_SEAT === false || PW.SLOPE_SEAT === 0) return false;
       const a = Math.max(0, bL - Li(20)), b = Math.min(world.width - 1, bR + Li(20));
-      let r = 0, n = 0;
+      let r = 0, n = 0, lo = Infinity, hi = -Infinity;
       for (let x = a; x + 8 <= b; x += 4) { r += Math.abs(world.groundTop[x + 8] - world.groundTop[x]) / 8; n += 1; }
+      for (let x = a; x <= b; x += 2) { lo = Math.min(lo, world.groundTop[x]); hi = Math.max(hi, world.groundTop[x]); }
+      // (a hangar's plate banks down off a gentle slope well enough - a mountain's flank, over HANGAR_STEEP, it does not;
+      // nor one a little gentler but as wide as a hangar and its runway: the land falling HANGAR_DROP (40 rows at k2) and more under it
+      // stood its deck's low end a face over the flank - s11's left outer base main #97 at 3917..4052, a 0.65 grade
+      // over 130 columns, an 83-row face, turn 308's second shot)
+      const onMtn = (((world.layout && world.layout.mountains) || []).some((m) => b >= m.x - m.half && a <= m.x + m.half));
+      if (canvas.hangar || canvas.runway) return (n > 0 && r / n > HANGAR_STEEP) || (onMtn && hi - lo > HANGAR_DROP) ? 'steep' : false;
       if (!(n > 0 && r / n > SLOPE_SEAT)) return false;
-      // (a hangar's plate banks down off a gentle slope well enough - a mountain's flank, over HANGAR_STEEP, it does not)
-      if (canvas.hangar || canvas.runway) return r / n > HANGAR_STEEP ? 'steep' : false;
       return true;
     }
     function placeLot(city, lot, centerX, opts = {}) {
@@ -752,7 +757,8 @@
       // stilts with its floor at the site's top (PW.foundations, the layers only); the walk keeps the slope.
       // (not a hangar or a runway: their floor is the vehicles' way out, at grade)
       const site = !opts.onPlate && slopeSite(worldX + canvas.body.left, worldX + canvas.body.right, canvas);
-      if (site === 'steep' && !opts.start) { note(city, 'a hangar refused: the slope is too steep for its floor'); return false; }
+      // (at the FOUNDING only: a base standing there already levels up in place - refused, its level-up never came, pw-mil-base s7)
+      if (site === 'steep' && !opts.start && !(city.main && city.main.everPlaced) && !city.everFounded) { note(city, 'a hangar refused: the slope is too steep for its floor'); return false; }
       const seat = site === true;
       // (THE GROWTH ENGINE, stage 1: a building regrown IN PLACE seats on the plate it already
       // stands on - no plate laid, none taken up, no bank or regrade round it; if its body does
@@ -839,6 +845,7 @@
       if (!res) res = PW.foundations.place(world, canvas, worldX, { style: city.style, owner: lot.owner, grow, slopeSeat: seat });
       if (!res) return false;
       lot.seat = seat || undefined;
+      lot.everPlaced = true; if (lot === city.main) city.everFounded = true;
       lot.seatLine = seatLine || undefined;
       lot.x = Math.round(centerX);
       lot.placed = { x0: res.stamp.x, y0: res.stamp.y, x1: res.stamp.x + res.stamp.width - 1,
