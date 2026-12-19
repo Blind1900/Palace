@@ -1196,6 +1196,9 @@
         if (foot - top <= STEP || foot <= p.level - P.DECK_T + 1 + STEP || PW.getOwner(world, nb, foot) >= 60000) continue;
         for (let y = top - 1; y < foot; y += 1) {
           if (solidMen(nb, y) || liveBody(nb, y) || (PW.getFlags(world, nb, y) & PW.FLAG.LADDER)) continue;
+          // (never down a line's BORE - its air is the conduit's, in a casing: s7's fallen farm #11, ladders laid into
+          // the open bores at 14090-14100 under the heap, men climbed in and stood boxed, 12-19)
+          if (PW.getOwner(world, nb, y) >= 60000 || (PW.getFlags(world, nb, y) & PW.FLAG.HOLLOW) || PW.getLayer(world, 'pipe', nb, y)) continue;
           PW.setFlag(world, nb, y, PW.FLAG.LADDER, true); n += 1;
           (record.ladderCells || (record.ladderCells = [])).push(y * world.width + nb);
         }
