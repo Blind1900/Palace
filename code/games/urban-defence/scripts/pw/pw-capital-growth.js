@@ -766,6 +766,19 @@
           if (r2.works[0] > bR) pR = Math.min(pR, Math.max(bR, r2.works[0] - 1 - ET));
         }
         const ps = PW.plates.planAround(world, pL, pR, [[bL, bR]]);
+        // NO LADDER-ONLY EDGE (the user's 12-18 turns 267 and 275: building generation must leave the tanks
+        // their way and the land its shape). A deck sits at the highest ground in its span, so a step at its
+        // end comes from the land outside: a hill beyond it (the deck's edge under the land) or a neighbour's
+        // deck below it. Where that step is over a tank's ledge and its bank cannot fit - a 2-a-row wedge on
+        // this deck between the edge and the building, within a third of the deck, or a bank down onto the
+        // neighbour's deck within a third of it - the plate rules fall back to a LADDER, a wall to every hull
+        // (s7 #61 'uphill 35 ladder' under its street, s3 #74 'uphill 79', s11 #112 'ladder d29': twelve on
+        // s7/s3/s11 at minute 10, WGM's slope-site probe). Such a lot is not seated here; the town grows on
+        // elsewhere or stops at the hill as at any wall. The city's main lot always seats.
+        if (ps.length && lot !== city.main && PW.plates.edgeTrouble) {
+          const t = PW.plates.edgeTrouble(world, ps, [[bL, bR]]);
+          if (t) { note(city, `a lot refused: ${t.why}`); return false; }
+        }
         // (THE PLATE GROWS, behind PW.PLATE_GROW: built as a blueprint, laid by the crews out of the core of
         // the building seated on it - see pw-plates seedAround/growStep; its ramps, saddles and bridges then)
         const recs = ps.length ? PW.plates.build(world, ps, { grow }) || [] : [];

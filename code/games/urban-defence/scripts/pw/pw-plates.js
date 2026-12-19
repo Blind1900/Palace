@@ -632,11 +632,19 @@
       }
       const foreign = (x, y) => { const o = PW.getOwner(world, x, y); return o > 0 && o < 60000 && o !== id && o !== other.id; };
       const lo = Math.min(edge, oEdge) + 1, hi = Math.max(edge, oEdge) - 1;
+      // (where the two gentle lines cannot MEET across the gap - the decks further apart in height than the
+      // gap carries at RAMP_GRADE - the saddle is ONE straight line deck to deck, at the hulls' grade or under:
+      // the higher deck's line alone stopped short over the gap and left the lower deck's edge a cliff up to
+      // it - s7's #79, 55 under #76 across 42 columns, its saddle 39 over its deck and a ladder there, WGM's
+      // slope-site probe 12-18)
+      const meet = dLv <= gapW * P.RAMP_GRADE;
+      const straight = !meet && gapW > 0 && dLv / gapW <= BANK_GRADE;
       for (let x = lo; x <= hi; x += 1) {
         if (x < 3 || x > world.width - 4) continue;
         const kA = Math.abs(x - edge), kB = Math.abs(x - oEdge);
         // (the saddle: the higher of the two decks' ramp lines - down from each at the grade)
-        const want = Math.round(Math.min(level - 1 + kA * P.RAMP_GRADE, oLevel - 1 + kB * P.RAMP_GRADE));
+        const want = straight ? Math.round(level - 1 + (oLevel - level) * (kA / gapW))
+          : Math.round(Math.min(level - 1 + kA * P.RAMP_GRADE, oLevel - 1 + kB * P.RAMP_GRADE));
         PW.refreshGroundTop(world, x);
         const g = world.groundTop[x];
         if (g <= want + 1) continue;      // nature (or the other end's ramp) already carries it
@@ -853,6 +861,11 @@
         const g = world.groundTop[x];
         want = Math.round(level - 1 + Math.max(0, k) * GRADE);
         if (g <= want + 1) { if (k <= 0) continue; break; }   // (the land meets the bank)
+        // (never over a NEIGHBOUR's deck: its top is another's works, and the bank filled the open air over
+        // it - s7's #76 banked down east over #78/#79's decks 30 rows deep by minute 5, and they read the
+        // buried bank as an 'uphill 39' face and took a ladder, a wall to the hulls. Two decks meet by
+        // bridgeTo's bank, laid on the lower one)
+        if (k > 0 && works(x, g)) break;
         let filled = false, stop = false;
         for (let y = want; y < g; y += 1) {
           if ((PW.get(world, x, y) & 63) === M.WATER) { stop = true; break; }
@@ -1442,5 +1455,33 @@
     return { ok: true, why: null };
   }
 
-  PW.plates = { P, plan, planAround, groupsOf, compoundCanvas, build, seat, seedAround, growStep, stampNow, reseal, takeUp, extend, deckRow, levelUnder, bridgeTo, regrade, housekeep, bridgeSlots, junctionBridge, ruinLadders, liftGalleryMen, liftMen, bandAt, deckAt, rebuildBands, galleryLifts: (world) => { const bd = BANDS.get(world); return bd ? bd.lifts : 0; } };
+  // NO LADDER-ONLY EDGE (the user's 12-18 turns 267 and 275: generation leaves the tanks their way and the land
+  // its shape). Would a planned plate run's outer edge be a step over a tank's ledge that no bank can take -
+  // a 2-a-row wedge on its end deck between the edge and the nearest body there (or a third of that deck), or
+  // a bank down onto a neighbour's deck close by (a third of THAT deck) - so that regrade and bridgeTo fall
+  // back to a ladder, a wall to every hull? ps: planAround's decks, keep: the bodies' [left, right] spans.
+  // The reason, or null. (s7 #61 'uphill 35 ladder' under its street, s3 #74 'uphill 79', s11 #112
+  // 'ladder d29': twelve on s7/s3/s11 at minute 10, WGM's slope-site probe 12-18.)
+  function edgeTrouble(world, ps, keep) {
+    if (!ps || !ps.length || PW.LADDER_EDGES) return null;
+    const LEDGE = Li(21), ET = P.EDGE_T, share = (p) => (p.x1 - p.x0) / 3;
+    for (const [p, dir, edgeX] of [[ps[0], -1, ps[0].x0], [ps[ps.length - 1], 1, ps[ps.length - 1].x1]]) {
+      let out = Infinity;
+      for (let k = 2; k <= Li(8); k += 1) { const gx = edgeX + dir * (ET + k); if (gx > 2 && gx < world.width - 3) out = Math.min(out, world.groundTop[gx]); }
+      if (!Number.isFinite(out)) continue;
+      let room = p.x1 - p.x0;
+      for (const [l, r] of keep || []) if (r >= p.x0 && l <= p.x1) room = Math.min(room, dir < 0 ? l - p.x0 : p.x1 - r);
+      const up = p.level - out;
+      if (up > LEDGE && (Math.ceil(up / 2) + Li(2) > room || Math.ceil(up / 2) > share(p))) return { side: dir, why: `an uphill face of ${up} at its ${dir < 0 ? 'west' : 'east'} edge, no room to bank it` };
+      const nb = (world.buildings || []).find((r2) => r2 && r2.plate && r2.plates && r2.plates.length && r2.works && !r2.takenUp && !r2.dismantled
+        && (dir < 0 ? r2.works[1] < edgeX && edgeX - r2.works[1] <= Li(20) + ET : r2.works[0] > edgeX && r2.works[0] - edgeX <= Li(20) + ET));
+      if (nb) {
+        const theirs = dir < 0 ? nb.plates[nb.plates.length - 1] : nb.plates[0];
+        const d = theirs.level - p.level;
+        if (d > LEDGE && Math.ceil(d / 2) + Li(4) > share(theirs)) return { side: dir, why: `${d} over #${nb.id}'s deck, no room to bank down to it` };
+      }
+    }
+    return null;
+  }
+  PW.plates = { P, plan, planAround, edgeTrouble, groupsOf, compoundCanvas, build, seat, seedAround, growStep, stampNow, reseal, takeUp, extend, deckRow, levelUnder, bridgeTo, regrade, housekeep, bridgeSlots, junctionBridge, ruinLadders, liftGalleryMen, liftMen, bandAt, deckAt, rebuildBands, galleryLifts: (world) => { const bd = BANDS.get(world); return bd ? bd.lifts : 0; } };
 })();

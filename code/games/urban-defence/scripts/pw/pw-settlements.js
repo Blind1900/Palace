@@ -1337,8 +1337,20 @@
         }
         for (const run of runs) {
           if (!run) continue;
-          const a = run[0].left - Li(20), b = run[run.length - 1].right + Li(20);
-          const ps = PW.plates.planAround(world, a, b, run.map((l) => [l.left, l.right]));
+          let a = run[0].left - Li(20), b = run[run.length - 1].right + Li(20);
+          let ps = PW.plates.planAround(world, a, b, run.map((l) => [l.left, l.right]));
+          // (NO LADDER-ONLY EDGE - pw-plates edgeTrouble, the user's 12-18 turns 267/275: a run's end lot whose
+          // outer edge would be a step no bank can take is not built - the standing town ends short of the hill
+          // - and the run is planned again; s7's #61 'uphill 35 ladder' under its street was one)
+          for (let t = PW.plates.edgeTrouble ? PW.plates.edgeTrouble(world, ps, run.map((l) => [l.left, l.right])) : null; t && run.length; t = run.length ? PW.plates.edgeTrouble(world, ps, run.map((l) => [l.left, l.right])) : null) {
+            const gone = t.side < 0 ? run.shift() : run.pop();
+            placed.splice(placed.indexOf(gone), 1);
+            settlement.plateNotes.push(`lot ${gone.left}..${gone.right}: not built - ${t.why}`);
+            if (!run.length) { ps = []; break; }
+            a = run[0].left - Li(20); b = run[run.length - 1].right + Li(20);
+            ps = PW.plates.planAround(world, a, b, run.map((l) => [l.left, l.right]));
+          }
+          if (!run.length) continue;
           const recs = ps.length ? PW.plates.build(world, ps) || [] : [];
           for (const lot of run) {
             const host = recs.find((r2) => PW.plates.levelUnder(r2, lot.left, lot.right));
