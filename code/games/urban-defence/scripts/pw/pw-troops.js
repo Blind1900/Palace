@@ -943,6 +943,7 @@
       return true;
     }
     t.noWay.for = -PIT_AGAIN;
+    pocketed(world, t);
     return false;
   }
   function pitDigStep(world, t, dt) {
@@ -980,12 +981,38 @@
     };
     let owned = false;
     for (let yy = ny - h + 1; yy <= ny && !owned; yy += 1) for (let xx = Math.floor(nx) - HALF; xx < Math.floor(nx) + HALF && !owned; xx += 1) if (blocks(world, xx, yy) && !broken(xx, yy)) owned = true;
-    if (P.rows >= PIT_MOST || owned || !diggable(world, nx, ny, h)) { t.pitDig = null; if (t.noWay) t.noWay.for = -PIT_AGAIN; stats.pitDigsStopped = (stats.pitDigsStopped || 0) + 1; return false; }
+    if (P.rows >= PIT_MOST || owned || !diggable(world, nx, ny, h)) { t.pitDig = null; if (t.noWay) t.noWay.for = -PIT_AGAIN; stats.pitDigsStopped = (stats.pitDigsStopped || 0) + 1; pocketed(world, t); return false; }
     carve(world, t, nx, ny, h, dir);
     t.x = nx; t.y = ny; t.onGround = true; t.vy = 0; t.fallFrom = ny;
     P.rows += 1;
     stats.pitDug = (stats.pitDug || 0) + 1;
     return true;
+  }
+  // SHUT IN A POCKET: a man with no way out whose dig out of it fails POCKET_TRIES times running - the pocket
+  // walled by what he may not dig (a line's casing, a ruin's steel and concrete, stone) - works himself out
+  // to the nearest place within POCKET_REACH where he stands clear under open sky, as a man pinned under a
+  // wreck is pulled out (see dig), a little hurt. 45-min round on the five-mountain world (dc08c0b), 12-19:
+  // 77 left men in two cells of a ruined population building's steel ringed by its town's pipes, 15 rows
+  // under the street (s11, minute 44); 71 right men in one cell inside a battle heap (s7 flags on, 37.5) -
+  // every one 'no way', his dig refused or given up, for the rest of the match.
+  const POCKET_TRIES = 2, POCKET_REACH = sci(90), POCKET_SKY = 2 * HEIGHT;
+  function pocketed(world, t) {
+    t.pitFails = (t.pitFails || 0) + 1;
+    if (t.pitFails < POCKET_TRIES) return false;
+    const h = heightOf(t), cx = Math.floor(t.x);
+    const sky = (x, y) => { for (let yy = y - h; yy > y - h - POCKET_SKY; yy -= 1) if (blocks(world, x, yy)) return false; return true; };
+    for (let d = 1; d <= POCKET_REACH; d += 1) {
+      for (const [ox, oy] of [[0, -d], [-d, -d], [d, -d], [-d, 0], [d, 0], [-d, Math.round(-d / 2)], [d, Math.round(-d / 2)]]) {
+        const nx = cx + ox + 0.5, ny = t.y + oy;
+        if (ny < 2 || ny >= world.height - 2 || !clear(world, nx, ny, h) || !bears(world, t, nx, ny) || !sky(Math.floor(nx), ny)) continue;
+        t.x = nx; t.y = ny; t.onGround = true; t.fallFrom = ny; t.pitDig = null; t.noWay = null; t.route = null; t.pitFails = 0;
+        hurt(world, t, HP * 0.1, 'buried');
+        stats.pocketFreed = (stats.pocketFreed || 0) + 1;
+        return true;
+      }
+    }
+    t.pitFails = 0;
+    return false;
   }
   const PINNED_FOR = 2;         // s shut in what he cannot dig before he works himself out from under it
   const PINNED_REACH = sci(40); // cells from where he was pinned he finds himself room, at most

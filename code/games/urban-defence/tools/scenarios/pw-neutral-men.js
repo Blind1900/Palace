@@ -20,17 +20,20 @@ check(by('left') > 0 && by('right') > 0, `against both sides (${by('left')} agai
 const most = Math.max(0, ...towns.map((c) => (world.troops || []).filter((t) => !t.dead && t.game && t.game.town === c.id).length));
 check(most <= 4, `no town has more than 4 of its men afield (${most})`);
 // (they are every side's enemy: a left man and a right man each see a neutral man put before them as a foe)
-const n = (world.troops || []).find((t) => !t.dead && t.side === 'neutral');
+// (one out on the surface - s3's first was down in a town's works, 4 rows under the ground, and no one sees through ground)
+const n = (world.troops || []).find((t) => !t.dead && t.side === 'neutral' && t.game && t.game.town !== undefined && Math.abs(t.y - world.groundTop[Math.round(t.x)]) <= 1)
+  || (world.troops || []).find((t) => !t.dead && t.side === 'neutral');
 if (!n) check(false, 'a neutral man alive to test sight on');
 else {
   const g = world.groundTop[Math.round(n.x)];
   const probe = (side) => {
-    const t = PW.troops.create(world, { x: n.x - 40.5, y: world.groundTop[Math.round(n.x - 40)], side, style: 'modern', facing: 1 });
+    // (beside him, at his own feet's row, facing him: sight is the test, not the ground between - s3's 40 cells off stood behind a rise)
+    const t = PW.troops.create(world, { x: n.x - PW.sci(8) + 0.5, y: n.y, side, style: 'modern', facing: 1 });
     const ok = PW.units.sees ? PW.units.sees(world, t, n) : null;
     t.dead = true; world.troops = world.troops.filter((q) => q !== t);
     return ok;
   };
   const l = probe('left'), r = probe('right');
-  check(l !== false && r !== false && (l || r || !PW.units.sees), `a neutral man is a foe to both sides' men (seen by a left man ${l}, a right man ${r}; ground ${g})`);
+  check(l !== false && r !== false && (l || r || !PW.units.sees), `a neutral man is a foe to both sides' men (seen by a left man ${l}, a right man ${r}; he at ${Math.round(n.x)},${Math.round(n.y)}, ground ${g}${n.inside ? ', inside' : ''}${n.riding ? ', riding' : ''}${n.climbing ? ', climbing' : ''}${PW.troops.inBore && PW.troops.inBore(world, n) ? ', in a bore' : ''})`);
 }
 return { checks };

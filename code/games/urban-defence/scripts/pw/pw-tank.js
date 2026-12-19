@@ -1939,10 +1939,42 @@
   // still its own, as a building's ruins are - burning a while, its smoke hanging over the place
   // long after; the town's crews clear it in time, as any ruin.
   // (`kind`: the round to fire this once, if not the one it has up - see click)
+  // (DANGER CLOSE: a high-explosive shell whose first solid lies within its own burst and a half of the muzzle
+  // would go up over the tank and its men - since the bigger shell of the user's 12-19 (turn 301) the burst
+  // reaches them: s11's assault group lost 5 men to their own tank's shell bursting on the bank at its muzzle,
+  // the debris coming down on them a second on (pw-group-advance). There it fires a dart instead)
+  // (and an own tank or man in the line within that reach: it holds its fire - a dart would hurt him too)
+  const DANGER = 1.5;
+  function dangerClose(world, m, kind, t) {
+    const K = PW.shots.KINDS && PW.shots.KINDS[kind];
+    const R = K && K.blast ? K.blast[0] * DANGER : sc(30), back = world.backGrid;
+    // (an own hull: its own drawn pixels on the line, from the muzzle out - two of a group pulled up on one
+    // spot, s11's assault at 4534,825, the second's shell burst in the first's hull at the muzzle)
+    const B = bc(8), hull = target.hit(world, { from: t }, m.x - m.dx * B, m.y - m.dy * B, m.x + m.dx * R, m.y + m.dy * R);   // (from a little behind the muzzle: the shell burst 2 cells behind it, in the other's hull)
+    if (hull && hull.ref && hull.ref.side === t.side) return 'friend';
+    for (const o of world.troops || []) {
+      if (o.dead || o.side !== t.side) continue;
+      const along = (o.x - m.x) * m.dx + (o.y - bc(6) - m.y) * m.dy;
+      if (along < -sc(4) || along > R) continue;
+      const off = Math.abs((o.x - m.x) * m.dy - (o.y - bc(6) - m.y) * m.dx);
+      if (off <= sc(6)) return 'friend';
+    }
+    if (!K || !K.blast) return null;
+    for (let d = 1; d <= R; d += 1) {
+      const x = Math.round(m.x + m.dx * d), y = Math.round(m.y + m.dy * d);
+      if (PW.mat.stopsShots[PW.get(world, x, y) & ID_MASK]) return 'solid';
+      if (back && PW.mat.stopsShots[PW.get(back, x, y) & ID_MASK]) return 'solid';
+    }
+    return null;
+  }
   function fire(world, t, kind = null) {
     if (!t || t.dead || t.reload > 0 || t.turning || t.falling || !PW.shots) return null;
     const m = muzzle(t);
-    const shot = PW.shots.fire(world, { kind: kind || t.ammo, x: m.x, y: m.y, dx: m.dx, dy: m.dy, side: t.side, from: t, spread: 0.002 });
+    let k = kind || t.ammo;
+    const close = dangerClose(world, m, k, t);
+    if (close === 'friend') { stats.heldForFriends = (stats.heldForFriends || 0) + 1; return null; }
+    if (close === 'solid') { k = 'ap'; stats.dangerClose = (stats.dangerClose || 0) + 1; }
+    const shot = PW.shots.fire(world, { kind: k, x: m.x, y: m.y, dx: m.dx, dy: m.dy, side: t.side, from: t, spread: 0.002 });
     t.reload = RELOAD; t.recoil = RECOIL;
     // (its recoil: the round's momentum, the other way - the hull rocks back on its tracks)
     if (!t.tipping) t.v -= t.facing * Math.cos(t.elevation) * sc(9);
