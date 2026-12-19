@@ -1939,8 +1939,13 @@
       // (from the bench's deck down - its top rung flush with the floor men stand on: the door's height over
       // the bench, and the row they stand in, are inside the outpost's body, and the 12-12 rule allows no
       // ladder cell there - pw-no-stairs s7, 80 cells)
+      // (and its air the LAND's, not the outpost's: lined, the shaft's cells kept the base's id, and a building's
+      // own cell is passed as the building - no wall, no floor, and its ladder no ladder to the way-finding. Men in
+      // the galleries planned no way out but the adit: s11's right outer base, every plan from g1/g2 west ending at
+      // the shaft's wall at 15002, and the armies that walked in by the adit piled there - r@15020,600, PS's
+      // 45-min rounds 12-19. A climbable shaft in the rock, as N37's mine shafts are)
       for (let y = Y + 1; y <= (link ? link.floor : shaftBottom - Li(2)); y += 1) {
-        for (let dx = -SW; dx <= SW; dx += 1) if (!(PW.get(world, shaftX + dx, y) & 63)) PW.setFlag(world, shaftX + dx, y, FLAG.LADDER);
+        for (let dx = -SW; dx <= SW; dx += 1) if (!(PW.get(world, shaftX + dx, y) & 63)) { PW.setFlag(world, shaftX + dx, y, FLAG.LADDER); PW.setOwner(world, shaftX + dx, y, 0); }
       }
     }
     if (!link) {

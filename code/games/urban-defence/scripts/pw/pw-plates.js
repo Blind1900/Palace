@@ -1173,6 +1173,17 @@
     const liveBody = (x, y) => B.some((b) => b && b.body && !b.plate && !b.ruined && !b.dismantled && !b.takenUp && x >= b.body.left && x <= b.body.right && y >= b.body.top && y <= (b.ground ?? b.body.bottom));
     const from = Math.max(3, Math.min(...record.plates.map((p) => p.level)) - Li(200));
     const floorAt = (x) => { let y = from; while (y < world.height - 4 && !solidMen(x, y)) y += 1; return y; };
+    // (a ladder laid here that rubble, wreck or debris has since filled is no ladder: its flag on solid matter read as
+    // a way up to the way-finding while the man's body met the heap - s7 flags-on, 26-160 right men by neutral #10's
+    // fallen block at 14093-14100, rows 861-887, 'route, not moving', PS's trace 12-19. Taken off; the next look
+    // lays a fresh ladder down the heap's new face if a pit is still there)
+    if (record.ladderCells) record.ladderCells = record.ladderCells.filter((i) => {
+      const x = i % world.width, y = (i / world.width) | 0;
+      if (!(PW.getFlags(world, x, y) & PW.FLAG.LADDER)) return false;
+      if (!solidMen(x, y)) return true;
+      PW.setFlag(world, x, y, PW.FLAG.LADDER, false);
+      return false;
+    });
     let n = 0;
     for (let x = Math.max(3, record.works[0]); x <= Math.min(world.width - 4, record.works[1]); x += 1) {
       const top = floorAt(x);
@@ -1186,6 +1197,7 @@
         for (let y = top - 1; y < foot; y += 1) {
           if (solidMen(nb, y) || liveBody(nb, y) || (PW.getFlags(world, nb, y) & PW.FLAG.LADDER)) continue;
           PW.setFlag(world, nb, y, PW.FLAG.LADDER, true); n += 1;
+          (record.ladderCells || (record.ladderCells = [])).push(y * world.width + nb);
         }
       }
     }
