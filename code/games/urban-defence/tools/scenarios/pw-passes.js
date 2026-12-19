@@ -51,6 +51,16 @@ for (const m of sides) {
   const we = reach(fa, fb, sideOf(m0, m1)), ew = reach(fb, fa, sideOf(m0, m1));
   walks.set(m, { we, ew, stop: stopAt });
 }
+// (and the WAR held off while the hulls drive - both computers, the advance, the levy and the deploys stopped, the armies
+// in the field stood down: the ground is judged, not the war. Eight drives step the world 6-12 minutes; a base wrecked next
+// to s11's right range by then, its open cores' bursts, moved the ground the tank stopped on - PS's bisect, 12-19, agreed)
+const match = pwApp.match && pwApp.match();
+const held = match ? { ctl: Object.fromEntries(Object.entries(match.sides).map(([s, v]) => [s, v.controller])), auto: match.autoClock, rule: match.ruleClock } : null;
+if (match) {
+  for (const s of Object.values(match.sides)) s.controller = 'held';
+  match.autoClock = 1e9; match.ruleClock = 1e9;
+  for (const list of ['troops', 'tanks', 'mechs']) for (const u of world[list] || []) if (u.game && !u.dead) { u.dead = true; u.hp = 0; }
+}
 for (const m of sides) {
   const [m0, m1] = span(m);
   if (m.over) marked += 1;
@@ -92,6 +102,7 @@ for (const m of sides) {
 const why = (r) => (!r ? 'n/a' : r.ok ? 'over' : `stopped ${r.stop.why} at ${r.stop.x},${r.stop.y}${near(r.stop.x)}`);
   out.push(`m ${Math.round(m.x)} [${m0},${m1}] h ${Math.round(m.height)}: ${roads.length} road(s)${roads.map((t) => ` #${t.id} ${t.a}..${t.b}`).join('')}, ${drifts.length} drift(s); man W->E ${we ? 'reached' : 'NOT'}, E->W ${ew ? 'reached' : 'NOT'}${we && ew ? '' : stopAt}; tank W->E ${why(tw)}, E->W ${why(te)}`);
 }
+if (match && held) { for (const [s, c] of Object.entries(held.ctl)) match.sides[s].controller = c; match.autoClock = held.auto; match.ruleClock = held.rule; }
 const n = sides.length;
 return {
   checks: [
