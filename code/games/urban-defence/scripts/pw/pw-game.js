@@ -56,7 +56,7 @@
     // N116 (the user's): no city levels by itself in a match - its side buys each level (upgrade);
     // N115: and each side's military faces the enemy's end
     if (world.capitalGrowth) { world.capitalGrowth.manual = true; world.capitalGrowth.factionFacing = true; }
-    for (const side of SIDES) if (match.sides[side].controller === 'ai' && PW.ai) match.sides[side].ai = PW.ai.create(match, side);
+    for (const side of SIDES) brainsFor(match, side);
     if (placing) world.visionExtra = SIDES.map((side) => { const [x0, x1] = thirdOf(world, side); return { side, x0, x1, start: true }; });
     // (N130: the neutral towns open the match at their lowest level - see neutrals)
     const eng = world.capitalGrowth;
@@ -482,6 +482,7 @@
     for (const side of SIDES) {
       const s = match.sides[side];
       if (s.controller === 'ai' && s.ai) s.ai.step(dt);
+      else if (s.builder) s.builder.step(dt);   // (PROMPTED OPTIONS: the person's side builds itself)
     }
     match.autoClock = (match.autoClock || 0) - dt;
     if (match.autoClock <= 0) { match.autoClock = AUTO_EVERY; advance(match); }
@@ -494,10 +495,32 @@
 
   // ---- Who plays which side ------------------------------------------------------------------------
   // (watching: the person takes a side's chair - the computer steps aside for it - or hands it back)
+  // PROMPTED OPTIONS (the user's 12-19, approved; board/PROMPTED-OPTIONS-PLAN-wgm-ps.md): the person picks OFFERS
+  // and upgrades only - the side's seeds and defences build themselves, by PS's BUILDER brain (pw-ai: rebuild,
+  // grow and fortify, never a unit), spending only above the side's RESERVE: OFFERS_RESERVE of its HM, or the
+  // price of the offer the person has pinned to save for. The computer's full brain honours the same reserve.
+  // PW.OFFERS = false: the old way (the SEED/BUILD tools by hand); the test world (start=test) keeps the tools.
+  const OFFERS_RESERVE = 0.4;
+  const offersOn = (match) => PW.OFFERS !== false && !match.test;
+  const pinnedOf = (match, side) => { const st = match.sides[side]; return st && st.saveFor && OFFERS[st.saveFor] ? offerPrice(match, side, st.saveFor).hm : 0; };
+  function reserveOf(match, side) {
+    return Math.max(Math.round((purse(match, side).hm || 0) * OFFERS_RESERVE), pinnedOf(match, side));
+  }
+  // (the brains a side's chair calls for: the computer's full brain in its chair; the person's builder when the
+  // offers are on; neither for a person building by hand)
+  function brainsFor(match, side) {
+    const st = match.sides[side];
+    if (!PW.ai) { st.ai = null; st.builder = null; return; }
+    const reserve = () => reserveOf(match, side);
+    // (the computer's full brain keeps back only what it is SAVING for - its own pin, when PS's picking saves for the
+    // missile: with the person's 40% on top of its KEEP_HM 300 it never planted a seed, pw-game/pw-game-menu 12-19)
+    if (st.controller === 'ai') { st.ai = PW.ai.create(match, side, offersOn(match) ? { reserve: () => pinnedOf(match, side) } : {}); st.builder = null; }
+    else { st.ai = null; st.builder = offersOn(match) ? PW.ai.create(match, side, { builder: true, reserve }) : null; }
+  }
   function takeOver(match, side) {
     for (const s of SIDES) {
       const st = match.sides[s];
-      if (s === side) { st.controller = 'human'; st.ai = null; } else if (st.controller !== 'ai') { st.controller = 'ai'; st.ai = PW.ai ? PW.ai.create(match, s) : null; }
+      if (s === side) { st.controller = 'human'; brainsFor(match, s); } else if (st.controller !== 'ai') { st.controller = 'ai'; brainsFor(match, s); }
     }
     match.human = side;
     match.view = side;
@@ -507,7 +530,7 @@
     if (match.mode !== 'watch' || !match.human) return;
     const st = match.sides[match.human];
     st.controller = 'ai';
-    st.ai = PW.ai ? PW.ai.create(match, match.human) : null;
+    brainsFor(match, match.human);
     alert(match, null, `The computer plays the ${match.human} side again.`, '');
     match.human = null;
     match.view = 'both';
@@ -561,6 +584,79 @@
   // rations), the machines on the hard.
   // (N114, the user's: the rockets, the Iron Dome and the Patriot are no longer deployed - they are
   // stationary artillery set on a base: ARTILLERY, below)
+  // THE OFFERS (the plan's table, board/PROMPTED-OPTIONS-PLAN-wgm-ps.md): what a side may buy when it can pay. The unit
+  // offers are the deploys and groups that exist, at their own prices (deploy charges them); the MISSILE is the one offer
+  // priced here - it needs a live LAUNCHER of the side (PS's PW.defence.canLrm/lrm) and runs its own cooldown. Prices and
+  // cooldowns are tuned after PMS measures them (the user's 12-19).
+  const OFFERS = {
+    squad: { label: 'SQUAD', deploy: 'group:squad' },
+    tank: { label: 'TANK', deploy: 'tank' },
+    drone: { label: 'DRONE', deploy: 'jet' },
+    assault: { label: 'ASSAULT WAVE', deploy: 'group:assault', cooldown: 60 },
+    mech: { label: 'MECH', deploy: 'mech' },
+    lrm: { label: 'MISSILE', missile: true, hm: 600, sm: 150, cooldown: 120 },
+  };
+  const offerState = (match, side) => (match.sides[side].offers || (match.sides[side].offers = { cooldown: {} }));
+  // (an offer's price: the missile's own, a group's sum, a kind's)
+  function offerPrice(match, side, key) {
+    const O = OFFERS[key];
+    if (!O) return { hm: 0, sm: 0 };
+    if (O.missile) return { hm: O.hm, sm: O.sm };
+    if (O.deploy.startsWith('group:')) { const p = groupPlan(match, side, O.deploy.slice(6)); return p ? { hm: p.hm, sm: p.sm } : { hm: 0, sm: 0 }; }
+    const K = UNIT_KINDS[O.deploy]; return { hm: K.hm, sm: K.sm || 0 };
+  }
+  // (the side's live launcher nearest the enemy: the one its missile leaves from)
+  function launcherOf(match, side) {
+    const dir = match.sides[side].dir, list = [...((match.world.mountUnits || new Map()).values())].filter((u) => u && !u.dead && u.type === 'launcher' && u.side === side);
+    return list.sort((a, b) => (b.x - a.x) * dir)[0] || null;
+  }
+  function canOffer(match, side, key) {
+    const O = OFFERS[key];
+    if (!O) return { ok: false, note: 'no such offer' };
+    if (match.over) return { ok: false, note: 'the match is over' };
+    const st = offerState(match, side), wait = (st.cooldown[key] || 0) - match.clock;
+    if (wait > 0) return { ok: false, note: `${O.label.toLowerCase()} ready in ${Math.ceil(wait)} s`, wait };
+    const price = offerPrice(match, side, key), p = purse(match, side);
+    const shortHm = Math.max(0, price.hm - (p.hm || 0)), shortSm = Math.max(0, price.sm - (p.sm || 0));
+    if (shortHm || shortSm) return { ok: false, note: `needs ${shortHm ? shortHm + ' HM' : ''}${shortHm && shortSm ? ' and ' : ''}${shortSm ? shortSm + ' SM' : ''} more`, short: true, price };
+    if (O.missile) {
+      const l = launcherOf(match, side);
+      if (!l) return { ok: false, note: 'no launcher: build a rocket launcher first' };
+      const c = PW.defence && PW.defence.canLrm ? PW.defence.canLrm(match.world, l) : { ok: false, note: 'no missiles yet' };
+      return c.ok ? { ok: true, launcher: l, price } : c;
+    }
+    const can = O.deploy.startsWith('group:') ? canDeployGroup(match, side, O.deploy.slice(6)) : canDeploy(match, side, O.deploy);
+    return can.ok ? { ok: true, price } : can;
+  }
+  // (buy: the unit offers go out by the deploys (which take their price); the missile is charged here and fired at the
+  // aim, the price given back if the launcher refuses)
+  function buyOffer(match, side, key, aim = null) {
+    const O = OFFERS[key], can = canOffer(match, side, key);
+    if (!can.ok) return can;
+    const st = offerState(match, side);
+    if (O.missile) {
+      if (!aim || !Number.isFinite(aim.x) || !Number.isFinite(aim.y)) return { ok: false, note: 'aim first: pick a spot on the map' };
+      if (!seen(match, side, Math.round(aim.x))) return { ok: false, note: 'out of sight: aim at ground your side has seen' };
+      // (the side's STOCK itself - purse() is a reading of it; the suite pw-offers caught the copy charged, 12-19)
+      const p = match.world.stock[side];
+      p.hm -= O.hm; p.sm -= O.sm;
+      const r = PW.defence.lrm(match.world, can.launcher, Math.round(aim.x), Math.round(aim.y));
+      if (!r.ok) { p.hm += O.hm; p.sm += O.sm; return r; }
+      st.cooldown[key] = match.clock + (O.cooldown || 0);
+      alert(match, side, 'MISSILE launched', '', can.launcher.x);
+      return { ok: true, shot: r.shot };
+    }
+    const r = O.deploy.startsWith('group:') ? deployGroup(match, side, O.deploy.slice(6)) : deploy(match, side, O.deploy);
+    if (r.ok && O.cooldown) st.cooldown[key] = match.clock + O.cooldown;
+    return r;
+  }
+  // (the pin: the offer the person is saving for - its price is the side's reserve; the same key again unpins)
+  function pinOffer(match, side, key) {
+    const st = match.sides[side];
+    st.saveFor = st.saveFor === key || !OFFERS[key] ? null : key;
+    return st.saveFor;
+  }
+  const seen = (match, side, x) => !PW.vision || PW.vision.sees(match.world, side, x);
   const UNIT_KINDS = {
     trooper: { label: 'TROOPER', hm: 10, sm: 10, pop: 1, level: 1, list: 'troops' },
     tank: { label: 'TANK', hm: 80, sm: 20, pop: 3, level: 2, list: 'tanks' },
@@ -1680,7 +1776,7 @@
     return r.ok ? { ok: true, note: r.queued ? `${kind} waiting: debris` : `${kind} planted`, city: r.city, queued: !!r.queued } : { ok: false, note: r.note || 'refused' };
   }
 
-  PW.game = { create, step, alert, takeOver, handBack, purse, frontOf, seed, ownerOf, other, SIDES, mazeGraph, mazeRoute,
+  PW.game = { create, step, alert, takeOver, handBack, purse, frontOf, seed, ownerOf, other, SIDES, mazeGraph, mazeRoute, OFFERS, offerPrice, canOffer, buyOffer, pinOffer, launcherOf, offersOn, reserveOf,
     UNIT_KINDS, bases, unitsOf, kindOf, fielded, armyCap, ARMY_RAISE, canRaiseArmy, raiseArmy, canDeploy, deploy, order, standing, ruinsAt, buildingsOf, livingCore,
     GROUPS, groupPlan, canDeployGroup, deployGroup,   // N142: whole groups in one press
     HACK_TIME, HACK_REACH, rules, cover, standAt, TURRET, canTurret, placeTurret, turretCap, adopt, current: () => current,

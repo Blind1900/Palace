@@ -13,13 +13,30 @@
   .gm { --ph: #6ef08a; --ph-dim: #3c9a58; --ph-lit: #d8ffe0; font: 16px 'Ithaca', Consolas, monospace; color: var(--ph);
     letter-spacing: 0.04em; -webkit-font-smoothing: none; }
   .gm button { font: inherit; color: var(--ph); background: none; border: none; padding: 1px 2px; cursor: pointer; letter-spacing: inherit; }
-  .gm button:before { content: '[ '; color: var(--ph-dim); }
-  .gm button:after { content: ' ]'; color: var(--ph-dim); }
+  .gm button:before { content: '[ ' / ''; color: var(--ph-dim); }
+  .gm button:after { content: ' ]' / ''; color: var(--ph-dim); }
   .gm button:hover { color: var(--ph-lit); }
   .gm button.on { color: #020402; background: var(--ph); }
   #gm-bar button.dim { color: var(--ph-dim); }
   #gm-bar button.go { border: 1px solid var(--ph-dim); padding: 0 8px; }
   #gm-bar button.go.lit { color: #020402; background: var(--ph); border-color: var(--ph); }
+  /* THE OFFERS (the prompted options, 12-19) to the accessibility review: cards focusable when unaffordable
+     (aria-disabled, never disabled), states told by text as well as colour, a visible focus ring, forced colours kept */
+  #gm-bar .offers { display: inline-flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
+  #gm-bar .offer { display: inline-flex; align-items: baseline; gap: 2px; }
+  #gm-bar button[aria-disabled="true"] { color: var(--ph-dim); cursor: default; }
+  #gm-bar button.pin { padding: 0 3px; font-size: 11px; }
+  #gm-bar button.pin:before, #gm-bar button.pin:after { content: ''; }
+  #gm-bar button.pin[aria-pressed="true"] { color: #020402; background: var(--ph); border-color: var(--ph); }
+  #gm-bar button.armed, #gm-bar button.on, #gm-bar button.go.lit { border: 2px solid currentColor; }
+  #gm-bar output { color: var(--ph-dim); margin-left: 6px; }
+  .gm button:focus-visible { outline: 2px solid #d8ffe0; outline-offset: 2px; }
+  @media (forced-colors: active) { #gm-bar button.on, #gm-bar button.go.lit, #gm-bar button.armed, #gm-bar button.pin[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; } }
+  .gm .vh { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+  #gm-reticle { position: fixed; width: 26px; height: 26px; margin: -13px 0 0 -13px; border: 2px solid #ff9a3c; border-radius: 50%; box-shadow: 0 0 0 2px #000; pointer-events: none; display: none; z-index: 12; }
+  #gm-reticle:before, #gm-reticle:after { content: ''; position: absolute; background: #ff9a3c; }
+  #gm-reticle:before { left: 50%; top: -8px; width: 2px; height: 42px; margin-left: -1px; }
+  #gm-reticle:after { top: 50%; left: -8px; height: 2px; width: 42px; margin-top: -1px; }
   .gm button.on:before, .gm button.on:after { color: #020402; }
   .gm button:disabled { color: #24503a; cursor: default; }
   .gm button:disabled:before, .gm button:disabled:after { color: #1c3a2a; }
@@ -355,6 +372,13 @@
     renderBar();
     top.addEventListener('click', onTopClick);
     bar.addEventListener('click', onBarClick);
+    bar.addEventListener('contextmenu', (event) => {
+      const b = event.target.closest('[data-offer]');
+      if (!b || !match.human) return;
+      event.preventDefault();
+      const pin = bar.querySelector(`[data-pin="${b.dataset.offer}"]`);
+      if (pin) pin.click();
+    });
     // (look at the side being played, or the left capital when watching: half a cell a pixel, the
     // whole capital in view)
     const home = match.sides[match.human || 'left'].home;
@@ -421,9 +445,21 @@
   // from the base nearest the front that can.
   function renderBar() {
     const K = PW.game.UNIT_KINDS;
-    const grp = (word) => `<span class="grp">${word}</span>`;
-    bar.innerHTML = TOOLS.map((t) => `${t.group ? grp(t.group) : ''}<button data-tool="${t.id}" title="${t.tip}" class="${gameTool === t.id ? 'on' : ''}">${t.label}</button>`).join('') +
-      grp('DEPLOY') +
+    const grp = (word, hide) => `<span class="grp"${hide ? ' hidden' : ''}>${word}</span>`;
+    // (THE PROMPTED OPTIONS, the user's 12-19: outside the test world the SEED and BUILD tools are hidden - the side's seeds
+    // and defences build themselves - and the deploys are OFFER cards)
+    const offers = PW.game.offersOn && PW.game.offersOn(match);
+    let g = '';
+    bar.innerHTML = TOOLS.map((t) => {
+      if (t.group) g = t.group;
+      const hide = offers && (g === 'SEED' || g === 'BUILD');
+      return `${t.group ? grp(t.group, hide) : ''}<button data-tool="${t.id}" title="${t.tip}" aria-pressed="${gameTool === t.id}" class="${gameTool === t.id ? 'on' : ''}"${hide ? ' hidden' : ''}>${t.label}</button>`;
+    }).join('') + (offers ? renderOffers() : renderDeploys(K, grp));
+    deployKey = '';
+  }
+  // (the deploy picker: a kind picked, one DEPLOY button - the test world's, and PW.OFFERS = false)
+  function renderDeploys(K, grp) {
+    return grp('DEPLOY') +
       // (N116: each costs HM and SM both - shown HM+SM. N126, the user's: the kinds are options -
       // one picked at a time - and a single DEPLOY button lights when the picked one can go)
       Object.keys(K).map((k) => `<button data-deploy="${k}" class="opt${deployKind === k ? ' on' : ''}" title="Pick ${K[k].label.toLowerCase()} to deploy (${K[k].hm} HM, ${K[k].sm || 0} SM)">${K[k].label} ${K[k].hm}+${K[k].sm || 0}</button>`).join('') +
@@ -434,11 +470,23 @@
         return `<button data-deploy="group:${g}" class="opt${deployKind === `group:${g}` ? ' on' : ''}" title="Pick the ${label.toLowerCase()} to deploy (${hm} HM, ${sm} SM)">${label} ${hm}+${sm}</button>`;
       }).join('') +
       `<button data-deploy-go="1" class="go" title="Deploy the picked unit">DEPLOY</button>`;
-    deployKey = '';
+  }
+  // THE OFFERS ROW (the plan's cards): one card an offer - its name the label and the price with the units read, not shown;
+  // the reason it cannot go in a hidden span the card is described by; a PIN beside each (aria-pressed: the one the person
+  // saves for, its reserve in an output); the MISSILE card arms the aim (aria-pressed while armed). Built once, kept in place.
+  function renderOffers() {
+    const O = PW.game.OFFERS, side = match.human || 'left';
+    const price = (k) => { const p = PW.game.offerPrice(match, side, k); return `${p.hm}<span class="vh"> HM</span>+${p.sm}<span class="vh"> SM</span>`; };
+    return `<span class="grp" id="gm-offers-lbl">OFFERS</span><div class="offers" role="group" aria-labelledby="gm-offers-lbl">` +
+      Object.keys(O).map((k) => `<span class="offer"><button data-offer="${k}" aria-describedby="gm-off-why-${k}" aria-disabled="true" class="dim"${O[k].missile ? ' aria-pressed="false"' : ''}>${O[k].label} <span data-price>${price(k)}</span><span data-state></span></button>` +
+        `<button data-pin="${k}" class="pin" aria-pressed="false" aria-label="Save for ${O[k].label.toLowerCase()}" title="Save for ${O[k].label.toLowerCase()}: the builders keep its price back">PIN</button>` +
+        `<span class="vh" id="gm-off-why-${k}"></span></span>`).join('') +
+      `<output aria-live="off" data-reserve hidden></output></div>`;
   }
   let deployKey = '', deployKind = 'trooper';
   function refreshDeploys() {
     if (!match.human) return;
+    if (PW.game.offersOn && PW.game.offersOn(match)) { refreshOffers(); return; }
     const base = cmd.building && PW.game.ownerOf(cmd.building) === match.human && cmd.building.type === 'military' ? cmd.building : null;
     // (N142: a key may be a kind, or a whole group - "group:squad" and its kin)
     const G = PW.game;
@@ -465,6 +513,133 @@
       go.title = ok ? `Deploy ${labelOf(deployKind)}` : pick >= 0 ? can[pick].note : 'Pick a unit first';
     }
   }
+  // (the cards kept in place at every look - affordable or not, the reason, the pin, the missile's cooldown and armed state.
+  // The review's live rules: a card is announced affordable only once it has held so 2 s, one line in 5 s at most, never
+  // the other way; the cooldown is a timer nobody reads out; the missile says only "fired" and "ready")
+  const offerSeen = new Map();
+  let offerSaid = 0, lrmWasReady = null;
+  function refreshOffers() {
+    const G = PW.game, side = match.human, O = G.OFFERS, st = match.sides[side];
+    const now = performance.now();
+    const ready = [];
+    for (const k of Object.keys(O)) {
+      const b = bar.querySelector(`[data-offer="${k}"]`), why = bar.querySelector(`#gm-off-why-${k}`), pin = bar.querySelector(`[data-pin="${k}"]`);
+      if (!b) continue;
+      const can = G.canOffer(match, side, k), p = G.offerPrice(match, side, k);
+      b.setAttribute('aria-disabled', String(!can.ok));
+      b.classList.toggle('dim', !can.ok);
+      const price = b.querySelector('[data-price]'), priceText = `${p.hm}<span class="vh"> HM</span>+${p.sm}<span class="vh"> SM</span>`;
+      if (price && price.innerHTML !== priceText) price.innerHTML = priceText;
+      const state = b.querySelector('[data-state]');
+      const armed = !!O[k].missile && gameTool === 'lrm';
+      const text = armed ? ' ARMED' : can.wait ? ` ${Math.ceil(can.wait)}s` : can.short ? ' NEED' : '';
+      if (state && state.textContent !== text) state.textContent = text;
+      if (state) { if (can.wait) { state.setAttribute('role', 'timer'); state.setAttribute('aria-live', 'off'); } else { state.removeAttribute('role'); state.removeAttribute('aria-live'); } }
+      if (O[k].missile) { b.setAttribute('aria-pressed', String(armed)); b.classList.toggle('armed', armed); }
+      const whyText = can.ok ? (O[k].missile ? 'ready: arms the aim - click the map, or the arrows and Enter' : 'ready') : can.note;
+      if (why && why.textContent !== whyText) why.textContent = whyText;
+      if (pin) { const on = st.saveFor === k; pin.setAttribute('aria-pressed', String(on)); if (pin.textContent !== (on ? 'SAVING' : 'PIN')) pin.textContent = on ? 'SAVING' : 'PIN'; }
+      // (the dwell: affordable 2 s running before it is said; the pinned one's "reserve reached" is said at once)
+      const was = offerSeen.get(k) || { ok: false, since: 0, said: false };
+      if (can.ok && !was.ok) offerSeen.set(k, { ok: true, since: now, said: false });
+      else if (!can.ok && was.ok) offerSeen.set(k, { ok: false, since: 0, said: false });
+      const cur = offerSeen.get(k) || was;
+      if (cur.ok && !cur.said && (now - cur.since > 2000 || st.saveFor === k)) ready.push(k);
+      if (O[k].missile) {
+        if (lrmWasReady === false && can.ok && PW.notify && PW.notify.announce) PW.notify.announce('Missile ready');
+        lrmWasReady = can.ok;
+      }
+    }
+    if (ready.length && now - offerSaid > 5000 && PW.notify && PW.notify.announce) {
+      const pinned = ready.find((k) => st.saveFor === k);
+      PW.notify.announce(pinned ? `${O[pinned].label} reserve reached` : `Now affordable: ${ready.map((k) => O[k].label.toLowerCase()).join(', ')}`);
+      offerSaid = now;
+      for (const k of ready) offerSeen.get(k).said = true;
+    }
+    const out = bar.querySelector('[data-reserve]');
+    if (out) {
+      const r = st.saveFor && O[st.saveFor] ? G.reserveOf(match, side) : 0;
+      const t = r ? `RESERVE ${Math.round(r)} HM` : '';
+      if (out.textContent !== t) out.textContent = t;
+      out.hidden = !r;
+    }
+    placeReticle();
+  }
+  // THE AIM (the missile card armed): a reticle in the world the person moves with the pointer, or with the arrows
+  // (Shift coarse) from the keyboard, the canvas focused; Enter or Space fires, Escape stands down and the focus goes
+  // back to the card. Both ways feed the one buy.
+  let aim = null, reticleEl = null, lastOffer = null;
+  function armAim() {
+    const side = match.human, l = PW.game.launcherOf(match, side);
+    if (!l) { if (PW.notify) PW.notify.flash('No launcher: build a rocket launcher first', 'bad', 2.5); return false; }
+    const dir = match.sides[side].dir;
+    const x = Math.max(10, Math.min(match.world.width - 10, Math.round(l.x + dir * PW.sc(600))));
+    aim = { x, y: (match.world.groundTop[x] || 1600) - 1 };
+    gameTool = 'lrm';
+    updateToolButtons();
+    if (!reticleEl) { reticleEl = make('div', { id: 'gm-reticle' }); document.body.appendChild(reticleEl); }
+    reticleEl.style.display = 'block';
+    placeReticle();
+    const canvas = document.getElementById('world-canvas');
+    if (canvas) {
+      if (!canvas.hasAttribute('tabindex')) canvas.setAttribute('tabindex', '0');
+      if (!canvas.getAttribute('aria-label')) canvas.setAttribute('aria-label', 'The battlefield');
+      canvas.focus({ preventScroll: true });
+    }
+    if (PW.notify) { PW.notify.cursor('Missile armed: click the map, or the arrows aim and Enter fires; Escape cancels', 'good'); if (PW.notify.announce) PW.notify.announce('Missile armed: arrows aim, Enter fires, Escape cancels'); }
+    refreshOffers();
+    return true;
+  }
+  function disarmAim(say = true) {
+    if (gameTool !== 'lrm') return;
+    gameTool = 'select'; aim = null;
+    if (reticleEl) reticleEl.style.display = 'none';
+    updateToolButtons();
+    if (PW.notify) { PW.notify.clear(); if (say && PW.notify.announce) PW.notify.announce('Aim cancelled'); }
+    const card = bar.querySelector('[data-offer="lrm"]');
+    if (card && document.activeElement && document.activeElement.id === 'world-canvas') card.focus({ preventScroll: true });
+    refreshOffers();
+  }
+  function fireAim(at) {
+    const r = PW.game.buyOffer(match, match.human, 'lrm', at || aim);
+    lastOffer = { key: 'lrm', ...r, at: at || aim };
+    if (PW.notify) PW.notify.flash(r.ok ? 'Missile fired, ready in 2 minutes' : `Missile: ${r.note}`, r.ok ? 'good' : 'bad', 2.5);
+    if (r.ok) disarmAim(false);
+    return r.ok;
+  }
+  function placeReticle() {
+    if (!reticleEl || !aim || gameTool !== 'lrm' || !app.toClient) return;
+    const c = app.toClient(aim.x, aim.y);
+    if (!c) return;
+    reticleEl.style.left = `${c.x}px`; reticleEl.style.top = `${c.y}px`;
+  }
+  const AIM_KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, -1], KeyS: [0, 1] };
+  function aimKey(event) {
+    if (gameTool !== 'lrm' || !aim) return false;
+    if (event.code === 'Escape') { disarmAim(); return true; }
+    if (event.code === 'Enter' || event.code === 'Space') { fireAim(); return true; }
+    const d = AIM_KEYS[event.code];
+    if (!d) return false;
+    const step = (event.shiftKey ? 10 : 2) * PW.sc(12);
+    aim.x = Math.max(10, Math.min(match.world.width - 10, aim.x + d[0] * step));
+    aim.y = Math.max(10, Math.min(match.world.height - 10, aim.y + d[1] * step));
+    if (d[0]) aim.y = Math.min(aim.y, (match.world.groundTop[Math.round(aim.x)] || 1600) - 1);
+    placeReticle();
+    return true;
+  }
+  // (the pointer moving while armed carries the reticle with it)
+  function aimMove(p) {
+    if (gameTool !== 'lrm' || !aim || !p) return false;
+    aim = { x: p.x, y: p.y };
+    placeReticle();
+    return true;
+  }
+  // (the tools' buttons updated in place - a rebuild took the focused button away under the keyboard)
+  function updateToolButtons() {
+    bar.querySelectorAll('[data-tool]').forEach((b) => { const on = b.dataset.tool === gameTool; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+    const lrm = bar.querySelector('[data-offer="lrm"]');
+    if (lrm) { const armed = gameTool === 'lrm'; lrm.setAttribute('aria-pressed', String(armed)); lrm.classList.toggle('armed', armed); }
+  }
   function deployPicked() {
     if (!match.human || !deployKind) return;
     const base = cmd.building && PW.game.ownerOf(cmd.building) === match.human && cmd.building.type === 'military' ? cmd.building : null;
@@ -477,8 +652,9 @@
     deployKey = '';
   }
   function setTool(id) {
+    if (gameTool === 'lrm' && id !== 'lrm') disarmAim(false);
     gameTool = id;
-    renderBar();
+    if (bar.querySelector('[data-tool]')) updateToolButtons(); else renderBar();
     if (PW.notify) PW.notify.clear();
   }
   function onBarClick(event) {
@@ -487,6 +663,18 @@
     if (b.dataset.tool) setTool(b.dataset.tool === gameTool ? 'select' : b.dataset.tool);
     if (b.dataset.deploy && match.human) { deployKind = b.dataset.deploy; deployKey = ''; refreshDeploys(); }
     if (b.dataset.deployGo && match.human) deployPicked();
+    if (b.dataset.offer && match.human) {
+      if (b.dataset.offer === 'lrm') { if (gameTool === 'lrm') disarmAim(); else if (b.getAttribute('aria-disabled') !== 'true') armAim(); else if (PW.notify) PW.notify.flash(bar.querySelector('#gm-off-why-lrm').textContent, 'bad', 2); return; }
+      if (b.getAttribute('aria-disabled') === 'true') { if (PW.notify) PW.notify.flash(bar.querySelector(`#gm-off-why-${b.dataset.offer}`).textContent, 'bad', 2); return; }
+      const r = PW.game.buyOffer(match, match.human, b.dataset.offer);
+      if (PW.notify) PW.notify.flash(r.ok ? `${PW.game.OFFERS[b.dataset.offer].label} sent` : r.note, r.ok ? 'good' : 'bad', 2);
+      refreshOffers();
+    }
+    if (b.dataset.pin && match.human) {
+      const k = PW.game.pinOffer(match, match.human, b.dataset.pin);
+      if (PW.notify && PW.notify.announce) PW.notify.announce(k ? `Reserve pinned on ${PW.game.OFFERS[k].label.toLowerCase()}` : 'Pin released');
+      refreshOffers();
+    }
   }
   function onTopClick(event) {
     const b = event.target.closest('button');
@@ -516,6 +704,7 @@
   const down = { x: 0, y: 0, on: false, box: false };
   function pointerDown(event, p) {
     if (!match) return false;
+    if (gameTool === 'lrm') { if (event.button === 0 && match.human) fireAim({ x: p.x, y: p.y }); else if (event.button === 2) disarmAim(); return true; }
     if (event.button === 0 && gameTool.startsWith('seed:')) {
       if (!match.human) return true;
       const kind = gameTool.slice(5);
@@ -573,6 +762,7 @@
     return false;
   }
   function pointerMove(event, p) {
+    if (aimMove(p)) return true;
     cursor = p;
     if (!match) return;
     if (down.box) cmd.boxMove(p);
@@ -669,6 +859,7 @@
   }
   function key(event) {
     if (!match) return false;
+    if (aimKey(event)) return true;
     if (quitEl) {
       if (event.code === 'Escape' || event.code === 'KeyN') closeQuit();
       else if (event.code === 'KeyY' || event.code === 'Enter') quitEl.querySelector(`[data-q="${event.code === 'KeyY' ? 'yes' : document.activeElement && document.activeElement.dataset.q || 'no'}"]`).click();
@@ -925,5 +1116,5 @@
   }
 
   PW.gameUI = { menu, loading, attach, pointerDown, pointerMove, pointerUp, key, tookControl, drawWorld, setTool,
-    tool: () => gameTool, command: () => cmd, STYLE_LETTER };
+    tool: () => gameTool, command: () => cmd, lastOffer: () => lastOffer, STYLE_LETTER };
 })();

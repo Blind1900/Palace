@@ -351,6 +351,9 @@
     // N78 (in a match the game's hand lets the selection go - its selection and the one in hand together)
     if (event.code === 'Escape' && selected && !match) { select(null); return; }
     if (event.target.closest?.('input, textarea, select')) return;
+    // (a focused control of the game's own bars presses with Enter and Space - the offers' cards and pins; the keys
+    // below are the map's, and Space never a button's press before: accessibility-lead review, 12-19)
+    if ((event.code === 'Space' || event.code === 'Enter') && event.target.closest?.('.gm button, .gm [tabindex]')) return;
     // (N6: a key a held unit takes puts it in the person's hands - off its own way for a while)
     if (unitKey(event)) { event.preventDefault(); if (match && PW.gameUI) PW.gameUI.tookControl(); return; }
     // N6: the game's own keys (pan the view, put the selection down)
@@ -364,6 +367,7 @@
   });
   window.addEventListener('keyup', (event) => {
     if (!world || event.target.closest?.('input, textarea, select')) return;
+    if (event.code === 'Space' && event.target.closest?.('.gm button, .gm [tabindex]')) return;
     if (unitKey(event) || event.code === 'Space') event.preventDefault();
   });
   // (a key let go outside the window would leave a unit walking: on losing the focus, let go)

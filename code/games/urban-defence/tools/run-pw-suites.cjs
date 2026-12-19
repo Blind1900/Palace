@@ -60,7 +60,8 @@ const SUITES = [
   { name: 'pw-core-rule', params: 'det=1' },
   { name: 'pw-demolition', params: 'mode=game&start=watch&det=1' },   // the user's 12-19 order 4: charges on a defenceless territory's cores (PS)
   { name: 'pw-missile', params: 'det=1' },   // the user's 12-19 prompted options: the long-range missile off a launcher - lands on its mark, opens a core, two hits to bring down (PS)
-  { name: 'pw-ai-builder', params: 'mode=game&start=watch&det=1' },   // the user's 12-19 prompted options: the builder brain - seeds and defences, no units, never under its reserve (PS)
+  { name: 'pw-ai-builder', params: 'mode=game&start=watch&det=1' },
+  { name: 'pw-offers', params: 'mode=game&start=versus&side=left&det=1&towns=1' },   // the user's 12-19 prompted options, stage 2: the OFFERS cards, the pin, the MISSILE's aim by pointer and keyboard (WGM; to the a11y review's requirements)   // the user's 12-19 prompted options: the builder brain - seeds and defences, no units, never under its reserve (PS)
   { name: 'pw-core-respawn', params: 'mode=game&start=watch&det=1' },   // the user's 12-19 turn 300 (4): laid open, a building's cores stay out 60 s (a city's main 120 s) - WGM's   // the user's 12-19 turn 300 (3)/(6): one core rule - sealed opens to rounds/a blast, open dies to any hit; a shelled-down core rises; the respawn hold (PS)
   { name: 'pw-neutral-men', params: 'mode=game&start=watch&det=1', limit: 420 },   // the user's 12-19 turn 300 (7): the neutral towns send men against both sides (PS)
   { name: 'pw-cores-group', params: 'det=1' },   // one core per building (PS): a core as tough as its old group - scaled rounds/grenades, noBreach death blasts
@@ -82,7 +83,7 @@ const SUITES = [
   // pw-game-test's, pw-first-seed's and the menu runs')
   // N6: the match on the game page - against the computer from a link, and from the menu watching
   // the computer play itself (the person takes a chair and hands it back)
-  { name: 'pw-game', params: 'mode=game&start=versus&side=left&det=1&towns=1' },
+  { name: 'pw-game', params: 'mode=game&start=versus&side=left&det=1&towns=1&flags=OFFERS:0' },
   { name: 'pw-game-menu', scenario: 'pw-game', ready: "!!document.getElementById('gm-menu')", params: 'mode=game&det=1' },
   // N6: the rules - deploying, hacking, cover - and the ruins and the win
   { name: 'pw-game-rules', alone: true, limit: 420, params: 'mode=game&start=versus&side=left&det=1&towns=1' },
@@ -92,15 +93,15 @@ const SUITES = [
   { name: 'pw-territory-fall', params: 'mode=game&start=test&side=left&det=1' },   // the user's 12-18: a territory with every core gone falls, grows nothing, and nature takes its ruins back
   { name: 'pw-game-win-start', params: 'mode=game&start=test&side=left&det=1' },   // the user's 12-17 win rule: the starting capital decides
   // N102: the unit in hand - stands unless its keys are held, jumps, fires where the mouse is
-  { name: 'pw-game-hand', params: 'mode=game&start=versus&side=left&det=1&towns=1' },
+  { name: 'pw-game-hand', params: 'mode=game&start=versus&side=left&det=1&towns=1&flags=OFFERS:0' },
   { name: 'pw-lift-order', params: 'mode=game&start=versus&side=left&det=1&towns=1' },   // the player's lift (the user's 12-14): one mech in hand, a right-click on its own tank - the lift job
   // N103: turrets on their bases - on the roofs, the land and the tunnel rooms; set down by a click
-  { name: 'pw-turret-mounts', params: 'mode=game&start=versus&side=left&det=1&towns=1&test=1' },
+  { name: 'pw-turret-mounts', params: 'mode=game&start=versus&side=left&det=1&towns=1&test=1&flags=OFFERS:0' },
   // N111: the spawn pad in every hangar floor over the base's armoured core; units come up on it
-  { name: 'pw-spawn-pad', params: 'mode=game&start=versus&side=left&det=1&towns=1' },
+  { name: 'pw-spawn-pad', params: 'mode=game&start=versus&side=left&det=1&towns=1&flags=OFFERS:0' },
   { name: 'pw-group-advance', params: 'mode=game&start=versus&side=left&det=1&towns=1' },
   // N116: levels bought by hand, units priced in HM and SM, HM to rush a tunnel's works
-  { name: 'pw-game-upgrade', params: 'mode=game&start=versus&side=left&det=1&towns=1' },
+  { name: 'pw-game-upgrade', params: 'mode=game&start=versus&side=left&det=1&towns=1&flags=OFFERS:0' },
   // N115: the gameplay test - each side places its starting capital, four times the build speed
   { name: 'pw-game-test', limit: 320, params: 'mode=game&start=test&side=left&det=1' },   // (156 s alone on the combined stack, over 230 under the matrix's load - measured plus margin)
   // The labyrinth (12-02, carved 12-13): the miners' maze through the middle mountain at game
@@ -120,7 +121,7 @@ const SUITES = [
   // with the clearway pass, no reference moved
   { name: 'pw-mil-passage', params: 'det=1' },
   // N114: missile launchers and interceptors on planted bases, out under the sky
-  { name: 'pw-artillery-mounts', params: 'mode=game&start=versus&side=left&det=1&towns=1' },
+  { name: 'pw-artillery-mounts', params: 'mode=game&start=versus&side=left&det=1&towns=1&flags=OFFERS:0' },
   // N118: the start screen and the game-mode menu, by real clicks and keys
   { name: 'pw-start-menu', ready: "!!document.getElementById('gm-menu')", params: 'mode=game&det=1' },
   // the user's: the computer player is all three - builds, fortifies, rushes - and fights hands-on

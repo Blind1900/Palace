@@ -22,10 +22,22 @@
   }
   window.addEventListener('pointermove', (event) => { state.x = event.clientX; state.y = event.clientY; place(); });
   function cursor(text, tone = '') { state.text = text; state.tone = tone; state.sticky = true; place(); }
+  // (the ANNOUNCER: #sr-status, a visually-hidden role=status the host page carries - every flash is mirrored there, cleared
+  // then set so a repeat is read again; the pointer note itself is no live region, and cursor() never writes here -
+  // accessibility-lead review, 12-19)
+  let announceAt = 0;
+  function announce(text) {
+    const el = document.getElementById('sr-status');
+    if (!el || !text) return;
+    el.textContent = '';
+    const t = (announceAt = performance.now());
+    setTimeout(() => { if (announceAt === t) el.textContent = text; }, 30);
+  }
   function flash(text, tone = '', seconds = 2.5) {
     state.text = text; state.tone = tone; state.sticky = false; state.until = performance.now() + seconds * 1000; place();
+    announce(text);
     setTimeout(place, seconds * 1000 + 30);
   }
   function clear() { if (state.sticky) { state.text = ''; state.sticky = false; } place(); }
-  PW.notify = { cursor, flash, clear, state };
+  PW.notify = { cursor, flash, clear, announce, state };
 })();
