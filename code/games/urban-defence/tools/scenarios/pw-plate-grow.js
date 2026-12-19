@@ -26,8 +26,10 @@ const strayOf = (r) => {
 };
 const seen = new Map();
 let stray = 0;
-for (let s = 0; s < 24; s += 1) {
-  pwApp.stepWorld(600);
+// (sampled every 2 s for 240 s: a plate paced to its building - the suites' 11-s GROW_SECS; 90-180 s in a match - grows over
+// 8-10 s here, and a 10-s sample read it as stamped whole, 12-19)
+for (let s = 0; s < 120; s += 1) {
+  pwApp.stepWorld(120);
   for (const r of plates()) {
     const b = on(r);
     if (!b) continue;
@@ -40,9 +42,11 @@ for (let s = 0; s < 24; s += 1) {
   }
 }
 const all = [...seen.entries()];
-info(`plates: ${all.map(([id, e]) => `#${id} (bldg ${e.b}) ${e.samples.join('>')}/${e.total} done@${e.doneAt === null ? '-' : (e.doneAt + 1) * 10 + 's'} body growing ${e.grow} after ${e.after}`).join(' | ')}`);
+info(`plates: ${all.map(([id, e]) => `#${id} (bldg ${e.b}) ${e.samples.join('>')}/${e.total} done@${e.doneAt === null ? '-' : (e.doneAt + 1) * 2 + 's'} body growing ${e.grow} after ${e.after}`).join(' | ')}`);
 check(all.length > 0, `1. growing plates appear under seated buildings (${all.length})`);
-const partial = all.filter(([, e]) => e.samples.length >= 1 && e.samples.every((v, i) => i === 0 || v >= e.samples[i - 1]) && e.samples[0] < e.total * 0.95);
+// (rising within a dip of 1% between looks: a dozen cells a shot or a fall took and the crews re-laid is growth still, not a stamp -
+// s7's #53 2741>2729 among 2846, 12-19)
+const partial = all.filter(([, e]) => e.samples.length >= 1 && e.samples.every((v, i) => i === 0 || v >= e.samples[i - 1] - e.total * 0.01) && e.samples[0] < e.total * 0.95);
 check(partial.length === all.length, `2. each plate's laid cells rise over time from a part, never stamped whole (${partial.length}/${all.length})`);
 const over = all.filter(([, e]) => e.grow > e.width * 3);
 check(over.length === 0, `3. no building's body rises while its plate grows - its gift only, up to three rows of its width (${over.map(([id, e]) => `#${id} ${e.grow}>${e.width * 3}`).join(', ') || 'none over'})`);

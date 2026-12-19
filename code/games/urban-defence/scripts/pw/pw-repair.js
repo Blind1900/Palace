@@ -572,7 +572,10 @@
       return b.paceCells || 1;
     }
     const BUILD_MAX = 11;   // N139: seconds (at the build speed) any building takes at the most
-    function paceOf(b) { return cellsOf(b) / b.paceSecs; }
+    // (held for a while - the work gate's calm, a plate still growing under it - a paced building lays in the time it has left,
+    // never faster than 30% of its kind's time: pw-game-upgrade under PLATE_GROW, the gate 5.5 s on the tap re-laid at the click)
+    const heldFor = (b, dt) => { if (!b.paceSecs || !b.buildFree) return; if (b.plateHeldAt !== b.paceAt) { b.plateHeldAt = b.paceAt; b.plateHeld = 0; } b.plateHeld = (b.plateHeld || 0) + dt * (world.buildSpeed || 1); };
+    function paceOf(b) { const held = b.plateHeldAt === b.paceAt ? (b.plateHeld || 0) : 0; return cellsOf(b) / Math.max(b.paceSecs * 0.3, b.paceSecs - held); }
     const frozenVault = (b, x, y) => (b.cores || []).some((k) => k.vaultPrint && k.vault && x >= k.vault.x0 && x <= k.vault.x1
       && y >= (k.vault.lid ?? k.vault.top) && y <= k.vault.bottom);
     function scan(b, job) {
@@ -986,8 +989,15 @@
         const printsLen = printCells(b).length;
         if (job.scanCol < b.canvas.width || (job.printAt || 0) < printsLen) scan(b, job);
         // (the wound is looked over whatever the gate says - looking is not work; the work waits)
-        if (!gateOpen(b, job)) continue;
-        if (job.queue.length - (job.dead || 0) <= 0) {
+        if (!gateOpen(b, job)) { heldFor(b, dt); continue; }
+        // (ORNAMENTS alone left - a cornice beyond the plate's edge waiting on the skirt - do not keep a paced site open past its time:
+        // the building counts whole, and they are laid as wounds when the ground beside carries them; 14 cells held s7's base a
+        // site 20 s under PLATE_GROW, 12-19)
+        const pending = job.queue.length - (job.dead || 0);
+        const RO = PW.buildingKit && PW.buildingKit.ROLE;
+        const ornamentsOnly = pending > 0 && pending <= 64 && b.paceSecs && b.buildFree && paceElapsed(b) >= b.paceSecs && RO
+          && job.queue.every((cell) => !cell || cell.back || b.canvas.role[cell.i] === RO.ORNAMENT);
+        if (pending <= 0 || ornamentsOnly) {
           if (job.scanCol >= b.canvas.width && (job.printAt || 0) >= printsLen) {
             // A pass that built or cleared anything may have unblocked wounds that were dropped
             // while debris or wreckage sat in them (and back walls hidden behind solids are not
@@ -1039,7 +1049,15 @@
         if (!alive) continue;
         // (THE PLATE GROWS first: a building seated on a plate still growing waits with its gift - its core,
         // its bed - and its body rises only once the plate is done; pw-plates growStep tells it then)
-        if (!b.plate && b.onPlate) { const host = world.buildings[b.onPlate - 1]; if (host && host.plateGrow && !host.plateGrow.done) continue; }
+        // (a PACED building held so counts the time: once let go it catches up within its kind's time - paceOf, below;
+        // pw-game-upgrade under the flag, whole in 44-51 s against 11, 12-19)
+        if (!b.plate && b.onPlate) {
+          const host = world.buildings[b.onPlate - 1];
+          if (host && host.plateGrow && !host.plateGrow.done) {
+            heldFor(b, dt);
+            continue;
+          }
+        }
         b.growing = true;
         // (the user's 2026-12-08 rule: a NEUTRAL building's crews clear, mend, rebuild and raise
         // at the neutral pace - PW.NEUTRAL_PACE, set with the growth clock's)
@@ -1062,8 +1080,12 @@
         // N139 (the user's, 2026-11-25): no building takes more than BUILD_MAX seconds to build - a
         // site's crews lay at least its blueprint's cells in that time, whatever its cores
         const floor = b.underConstruction && !PW.NO_FAST_BUILD ? cellsOf(b) / BUILD_MAX * 1.1 : 0;
-        if (pace || floor > alive * CELLS_PER_HM / RATE) {
-          const r = Math.max(pace, floor);
+        // (THE PLATE GROWS at the pace of the paced building seated on it: a seed's first plate, or a level-up's, finishes
+        // with the body it carries instead of at the crews' own rate - pw-game-upgrade under the flag, 12-19)
+        const pacedOn = b.plate && b.plateGrow && !b.plateGrow.done ? (world.buildings || []).find((o) => o && o.onPlate === b.id && o.paceSecs && o.buildFree && !o.ruined && !o.dismantled && !o.takenUp) : null;
+        const platePace = pacedOn ? cellsOf(b) / (pacedOn.paceSecs * 0.35) : 0;
+        if (pace || platePace || floor > alive * CELLS_PER_HM / RATE) {
+          const r = Math.max(pace, platePace, floor);
           job.budget = Math.min(r * rdt * 2 + 2, (job.budget || 0) + rdt * r);
         } else job.budget = Math.min(alive * CELLS_PER_HM * 2, (job.budget || 0) + rdt * alive * CELLS_PER_HM / RATE);
         const before = stats.restored + stats.backRestored + stats.recycled + (stats.dug || 0);

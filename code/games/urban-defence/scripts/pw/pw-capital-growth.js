@@ -785,7 +785,9 @@
         // where one runs. A new lot - not the city's main, the roots' own source - takes root only over a
         // conduit (a root or a line: one conduit, the user's 12-11) running under its span; none there yet, the
         // city waits ROOT_WAIT s for one and then builds all the same, never stalling for good)
-        if (PW.PLATE_GROW && grow && lot !== city.main && lot.ring !== -1 && PW.laneAt) {
+        // (a MILITARY base's own lots - its mast, its hangar - are the base's body, not a town's growth from its roots:
+        // no root wait for them; pw-mil-base under the flag, the tower 60 s late on s7/s11, 12-19)
+        if (PW.PLATE_GROW && grow && lot !== city.main && lot.ring !== -1 && city.kind !== 'military' && PW.laneAt) {
           let rooted = false;
           for (let x = bL - Li(10); x <= bR + Li(10) && !rooted; x += 2) {
             const g0 = world.groundTop[Math.max(0, Math.min(world.width - 1, x))];
