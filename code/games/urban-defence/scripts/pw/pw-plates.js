@@ -165,7 +165,46 @@
     const holds = (p) => keep.some(([l, r]) => r >= p.x0 && l <= p.x1);
     while (trimmed.length > 1 && trimmed[0].x1 - trimmed[0].x0 < P.MIN_W && !holds(trimmed[0])) trimmed.shift();
     while (trimmed.length > 1 && trimmed[trimmed.length - 1].x1 - trimmed[trimmed.length - 1].x0 < P.MIN_W && !holds(trimmed[trimmed.length - 1])) trimmed.pop();
-    return trimmed;
+    return PW.PLATE_STEPS === false ? trimmed : stepMargins(world, trimmed, keep, topOf);
+  }
+  // THE PLATE FOLLOWS THE SLOPE (the user's 12-19, Checklist turn 308: 'when buildings generate over sloped
+  // terrain, their plate foundations and cores can also spawn diagonally to match the slope of the natural
+  // terrain instead of a horizontally flat foundation on mountains creating a cliff'). A building needs its
+  // floor flat, so the deck under its body keeps one level - its OWN ground's highest, not the margin's - but
+  // each END of a run, past its outermost body, is laid as STEPS down (or up) the land: STEP_W columns each,
+  // each on its own highest ground and never more than STEP_H from the one before, joined by the compound's
+  // 2-a-row wedges - a stepped deck at the land's gradient, its last step near the ground, where a flat deck
+  // stood high over the falling slope (a cliff, or a bank heaped down it) or under a rising one (a face).
+  // PW.PLATE_STEPS = false: one flat deck as before.
+  const STEP_W = Li(14), STEP_H = Li(10);
+  function stepMargins(world, ps, keep, topOf) {
+    if (!ps.length || !keep || !keep.length) return ps;
+    const out = ps.slice();
+    for (const end of [-1, 1]) {
+      const i = end < 0 ? 0 : out.length - 1, p = out[i];
+      const bodies = keep.filter(([l, r]) => r >= p.x0 && l <= p.x1);
+      if (!bodies.length) continue;
+      // (the margin: from the piece's end to a little short of its outermost body)
+      const inner = end < 0 ? Math.min(...bodies.map(([l]) => l)) - Li(4) : Math.max(...bodies.map(([, r]) => r)) + Li(4);
+      const width = end < 0 ? inner - p.x0 : p.x1 - inner;
+      if (width < STEP_W * 2) continue;
+      const main = end < 0 ? { ...p, x0: inner + 1 } : { ...p, x1: inner - 1 };
+      main.level = topOf(main.x0, main.x1) - 1;
+      const steps = [];
+      let cur = main.level;
+      for (let k = 0; k * STEP_W < width; k += 1) {
+        const a = end < 0 ? Math.max(p.x0, inner - (k + 1) * STEP_W + 1) : inner + k * STEP_W, b = end < 0 ? inner - k * STEP_W : Math.min(p.x1, inner + (k + 1) * STEP_W - 1);
+        if (b - a < Li(4)) { if (steps.length) { const s = steps[steps.length - 1]; if (end < 0) s.x0 = a; else s.x1 = b; } else if (end < 0) main.x0 = a; else main.x1 = b; break; }
+        const own = topOf(a, b) - 1;
+        cur = Math.max(cur - STEP_H, Math.min(cur + STEP_H, own));
+        steps.push({ x0: a, x1: b, level: cur, step: true });
+      }
+      // (all steps within a row of the deck: the land is level there, the old flat deck is right)
+      if (steps.every((s) => Math.abs(s.level - main.level) <= Li(2))) continue;
+      const repl = end < 0 ? [...steps.reverse(), main] : [main, ...steps];
+      out.splice(i, 1, ...repl);
+    }
+    return out;
   }
   // Contiguous runs of plates: a WATER split (or any true hole) parts a span into separate
   // compounds - each gets its own record, head walls and edge ramps.
@@ -402,6 +441,11 @@
   // cells a 2.5 bank steps 2,3,2,3 and pw-tank reads its 3-row columns as faces: PW.tanks.drivable
   // stopped 'too steep' on s3's #39 bank at 3253, 12-16. At 2 every column is under the climb.)
   const BANK_GRADE = 2;
+  // (a FARM'S FIELD is no bank's ground - fields and roads never share ground, the lane bank's rule, and a
+  // plate's banks are the same made ground: s3's right capital's plates #42/#43 banked 14 rows of soil over
+  // farm #24's crops, and two farms of every world stood buried by minute 6, 12-19. Its tilled rows and the
+  // crop rows over them carry FIELD)
+  const fieldAt = (world, x) => { const g = world.groundTop[x]; for (let y = Math.max(2, g - Li(30)); y <= Math.min(world.height - 2, g + Li(3)); y += 1) if (PW.getFlags(world, x, y) & PW.FLAG.FIELD) return true; return false; };
   function build(world, platesIn, opts = {}) {
     let plates = Array.isArray(platesIn) ? platesIn : [platesIn];
     if (!plates.length) return null;
@@ -515,6 +559,7 @@
           if (x < 3 || x > world.width - 4) { why = `g${tryGrade}:world-edge@${x}`; break; }
           const g = world.groundTop[x], want = Math.round(level - 1 + k * tryGrade);
           if ((PW.get(world, x, g) & 63) === M.WATER) { why = `g${tryGrade}:water@${x}`; break; }
+          if (fieldAt(world, x)) { why = `g${tryGrade}:field@${x}`; break; }
           if (works(x, g)) { why = `g${tryGrade}:works@${x}(o${PW.getOwner(world, x, g)})`; break; }
           if (g <= want + 1) { grade = tryGrade; break; }
           if (k === Li(200) - 1) why = `g${tryGrade}:no-land-in-${Li(200)}`;
@@ -649,7 +694,7 @@
         const g = world.groundTop[x];
         if (g <= want + 1) continue;      // nature (or the other end's ramp) already carries it
         for (let y = want; y < g; y += 1) {
-          if ((PW.get(world, x, y) & 63) === M.WATER) break;   // never bank into water
+          if ((PW.get(world, x, y) & 63) === M.WATER || fieldAt(world, x)) break;   // never bank into water, nor over a farm's field
           if (foreign(x, y) || (PW.getFlags(world, x, y) & PW.FLAG.TUNNEL)) break;   // (the comb banks over carved surface trenches too - flag-on only code)
           if (PW.getOwner(world, x, y)) continue;   // (own and neighbour cells stay as laid)
           PW.set(world, x, y, (y - want < Li(2) ? M.GRASS : M.SOIL) | ((PW.hash2(x, y) & 3) << 6), Q);
@@ -781,7 +826,7 @@
           for (let y = top; y <= Math.min(low.level + P.DECK_T, world.height - 3); y += 1) {
             const cid = PW.get(world, col, y) & 63;
             const o = PW.getOwner(world, col, y);
-            if (cid === M.WATER || (PW.getFlags(world, col, y) & (PW.FLAG.TUNNEL | PW.FLAG.CARVED))) { blocked = true; break; }
+            if (cid === M.WATER || fieldAt(world, col) || (PW.getFlags(world, col, y) & (PW.FLAG.TUNNEL | PW.FLAG.CARVED))) { blocked = true; break; }
             if (o && o !== lowRec.id && o !== record.id && o !== other.id) { blocked = true; break; }
           }
           if (blocked) break;
@@ -868,7 +913,7 @@
         if (k > 0 && works(x, g)) break;
         let filled = false, stop = false;
         for (let y = want; y < g; y += 1) {
-          if ((PW.get(world, x, y) & 63) === M.WATER) { stop = true; break; }
+          if ((PW.get(world, x, y) & 63) === M.WATER || fieldAt(world, x)) { stop = true; break; }
           if ((PW.getFlags(world, x, y) & PW.FLAG.TUNNEL)) { stop = true; break; }
           // (a base's PERIMETER - its T-wall or fence, N89, sited at the first open stretch past its edge - is
           // passed as a line's column is, the bank filled round it: its own side's men pass it by its gate

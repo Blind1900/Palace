@@ -13,6 +13,7 @@ const L = world.layout;
 if (!L || !L.mountains || !Number.isFinite(L.baseY)) return { checks: ['FAIL no layout mountains'] };
 if (PW.SIDE_TUNNELS) return { checks: ['INFO PW.SIDE_TUNNELS: the old passes - does not apply'] };
 const k = (PW.SCALE && PW.SCALE.k) || 1;
+const sci = (n) => Math.max(1, Math.round(n / k));
 const sides = L.mountains.filter((m) => !m.centre);
 const span = (m) => [Math.max(8, Math.round(m.x - m.half)), Math.min(world.width - 9, Math.round(m.x + m.half))];
 const centre = L.mountains.find((m) => m.centre);
@@ -21,12 +22,12 @@ const inCentre = (t) => centre && t.a <= centre.x + centre.half && t.b >= centre
 // then ends at its nearest place to the goal, and the man plans again from there, as he does walking it.
 // So: up to HOPS plans, each from where the last one's way ends, each to get on)
 const HOPS = 6;
-const reach = (fx, tx) => {
+const reach = (fx, tx, side = 'left') => {
   let top = world.groundTop[fx];
   for (let x = fx - 3; x <= fx + 3; x += 1) top = Math.min(top, world.groundTop[x]);
   let x = fx + 0.5, y = top - 1;
   for (let h = 0; h < HOPS; h += 1) {
-    const t = PW.troops.create(world, { x, y, side: 'left', style: 'modern', facing: Math.sign(tx - x) });
+    const t = PW.troops.create(world, { x, y, side, style: 'modern', facing: Math.sign(tx - x) });
     const plan = PW.troops.goTo(world, t, tx, world.groundTop[tx] - 1);
     t.dead = true; const i = world.troops.indexOf(t); if (i >= 0) world.troops.splice(i, 1);
     if (plan && plan.reached) return true;
@@ -44,12 +45,34 @@ for (const m of sides) {
   const drifts = (L.passes || []).filter((p) => Number.isFinite(p.a) && p.b >= m0 && p.a <= m1);
   if (!roads.length && !drifts.length) clean += 1;
   const fa = Math.max(8, Math.round(m0 - 120 / k)), fb = Math.min(world.width - 9, Math.round(m1 + 120 / k));
-  const we = reach(fa, fb), ew = reach(fb, fa);
+  // (walked and driven by the side whose base stands on the mountain, if one does - its guns hold their fire; its works pass its own
+  // side; another side's men and hulls must break them, which is the war, not the ground)
+  const post = (world.outposts || []).find((p) => p.building && p.building.body && p.building.body.right >= m0 && p.building.body.left <= m1);
+  const tside = post && post.side !== 'neutral' ? post.side : 'left';
+  const we = reach(fa, fb, tside), ew = reach(fb, fa, tside);
   if (we && ew) men += 1;
+  // (a REAL tank driven over it, not drivable's look-ahead model: with the five mountains a side's base dug
+  // into a summit, drivable's strides read its buried rooms as the ground and stopped 'tunnel' where a hull
+  // drives straight over - s7's 4366 and 14965, s3's 4108, 12-19)
+  const drive = (from, to) => {
+    const t = PW.tanks.create(world, { x: from, y: world.groundTop[from] - 1, side: tside, style: 'modern', facing: Math.sign(to - from) });
+    if (world.tanks && !world.tanks.includes(t)) world.tanks.push(t);
+    let best = Math.abs(to - t.x), still = 0, end = null;
+    for (let s = 0; s < 90 && !end; s += 1) {
+      PW.tanks.drive(t, Math.sign(to - t.x));
+      // (the ground is judged, not the war: kept whole under fire, a second at a time)
+      for (let q = 0; q < 6; q += 1) { t.hp = Math.max(t.hp, 1e6); pwApp.stepWorld(10); }
+      const d = Math.abs(to - t.x);
+      if (d < sci(20)) end = { ok: true };
+      else if (t.dead) end = { ok: false, stop: { why: 'died', x: Math.round(t.x), y: Math.round(t.y) } };
+      else if (d < best - 4) { best = d; still = 0; } else if ((still += 1) >= 10) end = { ok: false, stop: { why: t.blocked || 'held 10 s', x: Math.round(t.x), y: Math.round(t.y) } };
+    }
+    t.dead = true; const i = world.tanks ? world.tanks.indexOf(t) : -1; if (i >= 0) world.tanks.splice(i, 1);
+    return end || { ok: false, stop: { why: 'out of time', x: 0, y: 0 } };
+  };
   let tw = null, te = null;
-  if (PW.tanks && PW.tanks.drivable) {
-    tw = PW.tanks.drivable(world, fa, world.groundTop[fa], 1, fb - fa);
-    te = PW.tanks.drivable(world, fb, world.groundTop[fb], -1, fb - fa);
+  if (PW.tanks && PW.tanks.create) {
+    tw = drive(fa, fb); te = drive(fb, fa);
     if (tw.ok && te.ok) tanks += 1;
   }
   const why = (r) => (!r ? 'n/a' : r.ok ? 'over' : `stopped ${r.stop.why} at ${r.stop.x},${r.stop.y}`);

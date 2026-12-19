@@ -123,6 +123,10 @@ const roomAt = (x) => {
   // trade - grew to both shores and had nowhere to stand a single T-wall: '0 of 0'. The test
   // spot keeps the LOT clear of every lake's span (sci(300) ~ the lot's half + a step; wider pushed s3's drop into the left base's farm belt). Test position only.)
   for (const l of layout.lakes || []) if (Math.abs(x - l.x) < (l.half || 0) + sci(300)) return false;
+  // (and off a mountain's foot: with the user's five mountains (12-19) the outer one stands ~950 cells past
+  // the home town, and a base dropped against its foot had no open stretch for a single T-wall - '0 of 0'.
+  // Test position only)
+  for (const m of layout.mountains || []) if (Math.abs(x - m.x) < (m.half || 0) + sci(500)) return false;
   return true;
 };
 for (let k = 0; k < 48 && !base; k += 1) {

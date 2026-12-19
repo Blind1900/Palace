@@ -37,8 +37,9 @@ for (const b of blds) {
   if (sites.some((s) => Math.abs(s.x - (x0 + x1) / 2) < REACH / 2)) continue;   // (one site a stretch: neighbours share the way)
   sites.push({ b, x: Math.round((x0 + x1) / 2), x0, x1, g });
 }
-const onSide = sites.filter((s) => onSideSlope(s.x0, s.x1));
-check(onSide.length === 0, `1. no building stands on a side mountain's slope (${onSide.map((s) => `#${s.b.id}@${s.x}`).join(' ') || 'none'})`);
+// (a MILITARY base may dig into a side slope - the user's answer A, 12-19; towns, farms and capitals not)
+const onSide = sites.filter((s) => onSideSlope(s.x0, s.x1) && s.b.type !== 'military' && s.b.kind !== 'military');
+check(onSide.length === 0, `1. no town, farm or capital building stands on a side mountain's slope (${onSide.map((s) => `#${s.b.id} ${s.b.type || s.b.kind}@${s.x}`).join(' ') || 'none'})`);
 // (the site's own side walks it: a side passes its own buildings, not the enemy's - the user's lane rule B;
 // a neutral town is crossed by both, read as the left's)
 const sideOf = (b) => { const st = (world.settlements || []).find((q) => q.buildings && q.buildings.includes(b)); const s = (st && st.side) || b.faction || b.side; return s === 'right' ? 'right' : 'left'; };

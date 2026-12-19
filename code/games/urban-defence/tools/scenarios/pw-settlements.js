@@ -15,7 +15,7 @@ check(settlements.length === 4, `4 settlements (got ${settlements.length})`);
 // each end.
 {
   const L = pwApp.layout, W = world.width, [fl, fr] = L.flatEnd;
-  const intrude = L.mountains.filter((m) => m.x - m.half < fl || m.x + m.half > fr);
+  const intrude = L.mountains.filter((m) => m.x - m.half < fl - 2 || m.x + m.half > fr + 2);   // (the band's ends are the outer feet themselves: rounding at the reduce)
   // (the user's 12-19 five mountains: the open country at each end runs to the outer mountain's foot - the
   // band is the layout's own, no longer the middle 45%)
   const bandOk = L.five ? fl > W * 0.15 && fr < W * 0.85 : Math.abs(fl - W * 0.275) < 2;
@@ -47,7 +47,9 @@ check(settlements.length === 4, `4 settlements (got ${settlements.length})`);
   // back by the world factor - a large k2 map read 19072 against 26000 and took the small
   // bound)
   const Wold = W * ((PW.SCALE && PW.SCALE.k > 1) ? (PW.SCALE.world || 1) : 1);
-  check(L.mountains.length >= 1 && L.mountains.length <= 1 + (Wold >= 26000 ? 3 : 2) && lakes.length <= (Wold >= 26000 ? 6 : 5) && L.centre.kind === 'mountain' && !L.lakes.some((l) => l.river),
+  // (the user's 12-19 turn 305: FIVE - the centre and two a side, laid evenly; the cap above is the rolled world's)
+  const capM = L.five ? 5 : 1 + (Wold >= 26000 ? 3 : 2);
+  check(L.mountains.length >= 1 && L.mountains.length <= capM && lakes.length <= (Wold >= 26000 ? 6 : 5) && L.centre.kind === 'mountain' && !L.lakes.some((l) => l.river),
     `${L.mountains.length} mountain(s) - the kept ranges and the centre, by the map's size - ${lakes.length} lakes, no rivers (${L.hills.length} ranges worn to hills)`);
   const S = L.surface, wetAt = (x) => L.lakes.some((l) => Math.abs(x - l.x) < l.half * 1.3);
   let steep = 0, worst = 0, at = 0;

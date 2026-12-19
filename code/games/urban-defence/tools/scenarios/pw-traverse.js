@@ -107,7 +107,8 @@ for (const kind of ['trooper', 'tank']) {
 // size threshold, as pw-settlements reads it.
 const Wold = W * ((PW.SCALE && PW.SCALE.k > 1) ? (PW.SCALE.world || 1) : 1);
 const high = (layout.mountains || []).length;
-check(high >= 1 && high <= 1 + (Wold >= 26000 ? 3 : 2), `high mountains within the cap (${high})`);
+// (the user's 12-19 turn 305: five mountains, laid - the rolled world's cap otherwise)
+check(high >= 1 && high <= (layout.five ? 5 : 1 + (Wold >= 26000 ? 3 : 2)), `high mountains within the cap (${high}${layout.five ? ', five mountains' : ''})`);
 // (the land's own level - the mountains' columns and the lakes' left out)
 const band = (a, b) => {
   let s = 0, n = 0;

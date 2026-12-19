@@ -648,6 +648,13 @@
       const canvas = lot.canvas || (lot.canvas = canvasFor(city, lot));
       const w = bodyWidth(canvas);
       const worldX = Math.round(centerX - canvas.body.left - w / 2);
+      // (a FARM'S FIELD is no lot's ground - fields and roads never share it, and a town's building is no
+      // different: s3's capitals #33 and #46 seated on farms #2's and #9's fields, their plates over the crops,
+      // the farms left fieldless by minute 6, 12-19. A farm's own works keep their ground by it.)
+      if (city.kind !== 'farm') {
+        const a0 = worldX + canvas.body.left - Li(10), a1 = worldX + canvas.body.right + Li(10);
+        if ((world.buildings || []).some((b) => b && b.field && !b.ruined && !b.dismantled && !b.takenUp && b.field.x1 >= a0 && b.field.x0 <= a1)) return false;
+      }
       // (turn 275: never on a side range's slope - its plate's margin too)
       // (a MILITARY base is the one thing that digs into a mountain - N130's shafts, adits and spawn cores, the
       // only work the side ranges took before turn 270; its own side passes its works, the enemy breaks them)

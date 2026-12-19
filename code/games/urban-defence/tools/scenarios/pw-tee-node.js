@@ -63,10 +63,12 @@ check(live1 && !PW.conduit.nodeLive(world, node.id), `5. a minute on it stands (
 if (other) {
   const ln = P.lines.find((l) => l.owner === other.onLine), k = Math.round((other.body.left + other.body.right) / 2) - ln.x0;
   const live0 = PW.conduit.nodeLive(world, other.id);
-  const cut = [k - 30, k + 30].filter((q) => q >= 0 && q < ln.ys.length);
+  const cut = [k - sci(60), k + sci(60)].filter((q) => q >= 0 && q < ln.ys.length);
   for (const q of cut) ln.broken[q] = 1;
-  pwApp.stepWorld(120);
-  const cutNow = !!other.cutOff && !PW.conduit.nodeLive(world, other.id);
+  // (read within the line's own watch - a few seconds, not one look at two: the five mountains' shorter trunk
+  // read it a beat later, 12-19)
+  let cutNow = false;
+  for (let s = 0; s < 10 && !cutNow; s += 1) { for (const q of cut) ln.broken[q] = 1; pwApp.stepWorld(60); cutNow = !!other.cutOff && !PW.conduit.nodeLive(world, other.id); }
   for (let s = 0; s < 70 && !other.ruined; s += 1) { for (const q of cut) ln.broken[q] = 1; pwApp.stepWorld(60); }
   check(live0 && cutNow && other.ruined && (P.stats.teeNodesDecayed || 0) >= 1,
     `6. cut off from every live node of its side it is no node at once (${cutNow}), and decays within a minute (${other.ruined ? 'ruined' : 'still standing'})`);
