@@ -1219,7 +1219,16 @@
         const h = Math.max(1, (b.ground ?? b.body.bottom) - b.body.top), reach = Math.max(PW.sci ? PW.sci(10) : 10, Math.round(h * 0.5));
         const zone = { side: b.faction || b.side || 'neutral', y0: b.body.top - reach, y1: (b.ground ?? b.body.bottom) + reach };
         list.push(zone);
-        for (let cx = Math.max(0, b.body.left - reach); cx <= Math.min(W - 1, b.body.right + reach); cx += 1) col[cx] = list.length - 1;
+        // (and on over its HEAP: on past the reach, either way, while the column's top is still rubble or debris, HEAP_MORE at most - the
+        // heap spreads past the body's edge, and its rubble flipped from walk-through to solid at the zone's edge column: a man's body
+        // straddling it stood half in, half out, buried, under a slab - s3's 24 left men at 4987,895 at the left gap's neutral farm #2,
+        // b620375 minute 20, WGM's trace)
+        let xl = Math.max(0, b.body.left - reach), xr = Math.min(W - 1, b.body.right + reach);
+        const heapTop = (x) => { const gt = world.groundTop ? world.groundTop[x] : -1; return gt >= 0 && RUBBLE_OF[world.mat[gt * W + x] & ID_MASK] === 1; };
+        const HEAP_MORE = PW.sci ? PW.sci(120) : 120;
+        for (let k = 0; k < HEAP_MORE && xl > 0 && heapTop(xl - 1); k += 1) xl -= 1;
+        for (let k = 0; k < HEAP_MORE && xr < W - 1 && heapTop(xr + 1); k += 1) xr += 1;
+        for (let cx = xl; cx <= xr; cx += 1) col[cx] = list.length - 1;
       }
       z = { at: tick, col, list };
       RUIN_ZONES.set(world, z);
