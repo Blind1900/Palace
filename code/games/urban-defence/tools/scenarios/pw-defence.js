@@ -42,6 +42,12 @@ const clearTrees = (x, r = sc(120), always = false) => {
     p.felled = true;
     world.floraIndex = null;
   }
+  // (and left clear: the trees taken out of the world's list, and no place of a lost plant there - else the
+  // ground grows them back, in sight now, trees growing in as buildings do (WGM's 9672da5, the user's 12-18):
+  // on s11 a crown regrown over the Dome's spot held its fire, and the no-HM Dome never tried at all)
+  world.flora = (world.flora || []).filter((p) => !(p.kind === 'tree' && p.felled && p.x < x + r && p.x + p.width > x - r));
+  if (world.floraLost) world.floraLost = world.floraLost.filter((l) => l.x < x - r || l.x > x + r);
+  world.floraIndex = null;
 };
 
 // 1 and 2. A town of one side with a Dome battery beside it; a launcher of the other side 2400 cells
