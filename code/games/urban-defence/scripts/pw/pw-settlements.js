@@ -1768,7 +1768,7 @@
     // and doors), so the steps carry a broken defensive wall down both flanks.
     for (const tread of terrace.treads) if (Math.abs(tread.x - summit) > half + Li(20)) hesco(world, tread, style, random);
     const works = mountainWorks(world, summit, half, Y, id, facing, record.cores.map((q) => q.x), at.maze || null);
-    const post = { side, style, building: record, terrace, summit, half,
+    const post = { side, style, building: record, terrace, summit, half, ladder: works.ladder || null,
       footprints: [[terrace.x0 - Li(10), terrace.x1 + Li(10)], ...works.footprints] };
     if (at.xOf) { post.centre = true; post.maze = works.maze; }
     world.outposts.push(post);
@@ -1927,6 +1927,8 @@
         PW.setLayer(world, 'deco', shaftX + dx, y, 0);
       }
     }
+    let shaftLadder = null;   // (the shaft's ladder and landings, kept by keepShafts)
+    const landings = [];
     if (!PW.BACK_GRID) ladder(world, shaftX - Li(6), Y - DH + Li(4), link ? link.floor : shaftBottom - Li(2));
     // (the user's 12-12 rule: the drawn shaft ladder goes - the lifts' same anti-grav column
     // rides the shaft between the gallery and the tunnel junction instead)
@@ -1962,7 +1964,9 @@
           PW.setOwner(world, shaftX + dx, fy, 0);
           PW.setFlag(world, shaftX + dx, fy, FLAG.LADDER, true);
         }
+        landings.push(fy);
       }
+      shaftLadder = { x0: shaftX - SW, x1: shaftX + SW, y0: Y + 1, y1: link ? link.floor : shaftBottom - Li(2), landings };
     }
     if (!link) {
       carveBox(world, shaftX - Li(16), shaftBottom + Li(2), shaftX + Li(16), shaftBottom + Li(24), id, Li(4));
@@ -2060,7 +2064,7 @@
         }
       }
     }
-    return { footprints, galleries: [g1, g2], shaft: { x: shaftX, top: Y, bottom: shaftBottom }, maze: link ? { x: shaftX, top: link.top, floor: link.floor } : null };
+    return { footprints, galleries: [g1, g2], shaft: { x: shaftX, top: Y, bottom: shaftBottom }, ladder: shaftLadder, maze: link ? { x: shaftX, top: link.top, floor: link.floor } : null };
   }
   // A HESCO gabion on a terrace tread: a wire basket of ballast, drawn as a sand-coloured block
   // with the mesh as a dark grid over its face and a folded steel lip along the top. (Solid as a
@@ -2080,6 +2084,24 @@
     }
   }
 
+  // A mountain base's SHAFT is kept a way up and down whatever the war does to it: every open cell of it flagged a
+  // LADDER again, each landing laid again where it is open. A blast's set clears a cell's flags and takes the landing's
+  // deck - s7's right outer base at minute 20, its shaft bare and its mouth's deck gone, and 56 of the right's men
+  // stood in a blasted pocket beside it, their way through the shaft the plan still read (b620375, WGM's probe 12-19).
+  // Rubble in it is left to the men's own dig; nothing is laid over a cell that is not open.
+  function keepShafts(world) {
+    for (const o of world.outposts || []) {
+      const L = o.ladder;
+      if (!L) continue;
+      for (let y = L.y0; y <= L.y1; y += 1) for (let x = L.x0; x <= L.x1; x += 1) {
+        if (PW.get(world, x, y) & 63) continue;
+        if (L.landings.includes(y)) { PW.set(world, x, y, M.PLATFORM, { quiet: true }); PW.setOwner(world, x, y, 0); PW.setFlag(world, x, y, FLAG.LADDER, true); continue; }
+        if (!(PW.getFlags(world, x, y) & FLAG.LADDER)) PW.setFlag(world, x, y, FLAG.LADDER, true);
+        if (PW.getOwner(world, x, y)) PW.setOwner(world, x, y, 0);
+      }
+    }
+  }
+  PW.keepShafts = keepShafts;
   PW.generateSettlements = generateSettlements;
   PW.capturePumpPrints = capturePumpPrints;
   PW.settlementTools = { terracePad, paveStreet, urbanSkin, paveRunway, carveBox, ladder, tunnelLamps, sowField, drawCrop, recountField, fieldY, underpin, TUNNEL, PAVING, PAD_DEPTH };
