@@ -2927,6 +2927,9 @@
         }
         core.vaultPrint = cells;
       }
+      // (PS's 12-19: a standing tap is kept unless its port moves - a forced retap on every level-up cleared the channel and
+      // the next reconcile dug a new one beside it, the slab and dirt over the old falling loose under the work gate)
+      const portWas = world.pipes && world.pipes.portOf ? world.pipes.portOf(rec.id, 'hm') : null;
       const fresh = PW.buildingRecord(world, { canvas: c, x: worldX, y: oy }, {});
       for (const k of RETARGET_KEYS) rec[k] = fresh[k];
       rec.level = t.after.level;
@@ -2955,7 +2958,9 @@
       world.repair.notify(rec.id);
       // (its root's tap, laid round the old body, is let go now - the lines' tap step lays it round the
       // body as it grows - and again when the growth is done: pw-repair's clearAccreted)
-      if (world.pipes && world.pipes.retap) world.pipes.retap(rec.id);
+      const portNow = world.pipes && world.pipes.portOf ? world.pipes.portOf(rec.id, 'hm') : null;
+      const portMoved = !portWas || !portNow || Math.round(portWas.x) !== Math.round(portNow.x) || Math.round(portWas.y) !== Math.round(portNow.y);
+      if (portMoved && world.pipes && world.pipes.retap) world.pipes.retap(rec.id);
       city.accreted = (city.accreted || 0) + 1;
       return true;
     }
