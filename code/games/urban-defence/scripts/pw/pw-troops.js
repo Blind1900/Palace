@@ -1418,10 +1418,13 @@
     if (!w) { t.route = null; t.walk = 0; t.wantUp = 0; t.arrived = true; return; }
     // (held up: no headway for a while - it looks for the way again from where it is; not while it
     // waits out a building coming down - see dodgeFall)
-    if (Math.abs(t.x - r.lastX) + Math.abs(t.y - r.lastY) > sc(1.5) || t.dodging) { r.lastX = t.x; r.lastY = t.y; r.idle = 0; }
+    if (Math.abs(t.x - r.lastX) + Math.abs(t.y - r.lastY) > sc(1.5) || t.dodging) { r.lastX = t.x; r.lastY = t.y; r.idle = 0; t.pitFails = 0; }
     else if ((r.idle += dt) > REPLAN_IDLE) {
       const tries = r.tries + 1;
-      if (tries > REPLAN_TRIES || !goTo(world, t, r.goal.x, r.goal.y)) { t.route = null; t.walk = 0; t.lost = true; return; }
+      // (held up for good on a way he was given - wedged in a heap's crack his way-finding reads as a walk, s7's
+      // 43 right men at 14352,924 on wgm-b17 at minute 44, every one pressing on a walk leg, not moving: twice so,
+      // he works himself out as from a pocket - see pocketed)
+      if (tries > REPLAN_TRIES || !goTo(world, t, r.goal.x, r.goal.y)) { t.route = null; t.walk = 0; t.lost = true; pocketed(world, t); return; }
       t.route.tries = tries;
       return;
     }
