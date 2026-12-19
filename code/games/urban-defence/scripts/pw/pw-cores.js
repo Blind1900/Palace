@@ -26,7 +26,10 @@
   // seconds, it was back under the ruin before any enemy came. A ball out with its building standing - its
   // vault floor blown from under it - keeps FLOAT_HOLD. The user's to tune)
   const EXPOSE_HOLD = 1800;   // ticks (30 s)
-  const holdOf = (b) => (b.ruined ? EXPOSE_HOLD : FLOAT_HOLD);
+  const holdOf = (b) => (b.ruined || b.wreckOpen ? EXPOSE_HOLD : FLOAT_HOLD);
+  // (a standing WRECK lays its cores open too - see step: WRECK_HEALTH of its blueprint or less left; it
+  // can again once mended past WRECK_MENDED. The user's 12-19, turn 300 (6); PS's recommended numbers)
+  const WRECK_HEALTH = 0.5, WRECK_MENDED = 0.75;
   const RISE_EVERY = SCALE_K;     // ticks per row risen (60 rows a second: up through a tower's heap in seconds)
   const CLEAR_RISE = Li(50);    // N86: once clear of the wreck the ball climbs on - at least this many
                             // rows above the rubble over it (the user's 50 px at the default zoom,
@@ -61,9 +64,14 @@
         // world's rubble - the user's risen-core rule. At expose the ball's cells MIGRATE
         // into the middle (unowned, as own() wants them) and the vault floor stays behind
         // in the ruin; rise, exposed and gapBelow then work the middle unchanged.
-        const gb = GB(b);
+        // (a core BREACHED before its building fell - a shell's burst at its vault - has its cells unowned
+        // in the building's grid already (breachCore): they go too. Only the building's own were taken,
+        // and the breached ball stayed in the back grid, under the ruin for good - rise found nothing in
+        // the middle ('gone'), the ball freed where it lay and settled home at once: PS's corehits probe
+        // 12-19, a farm shelled down in 2 shells, its core never out)
+        const gb = GB(b), breached = gb !== world && !!core.breach;
         for (let y = c.top; y <= c.bottom; y += 1) for (let x = c.x0; x <= c.x1; x += 1) {
-          if ((PW.get(gb, x, y) & ID_MASK) === M.CORE && PW.getOwner(gb, x, y) === b.id) {
+          if ((PW.get(gb, x, y) & ID_MASK) === M.CORE && (PW.getOwner(gb, x, y) === b.id || (breached && !PW.getOwner(gb, x, y)))) {
             if (gb !== world) {
               // (a SWAP, never a delete: a sunk vault's ball sits below the middle's ground -
               // the displaced middle cell takes the ball's old back-grid place, so no matter
@@ -712,6 +720,13 @@
         // stands as ground, its core under its deck - PS's review, 12-18; a fallen building's core bursts up
         // through anything, its plate's deck too)
         if (b.ruined && !b.coresOpen && !b.underConstruction && !b.plate) expose(b);
+        // (a WRECK - still standing, WRECK_HEALTH or less of it left - lays its cores open as a ruin does,
+        // once: they rise over it and stay out EXPOSE_HOLD for any round to kill (the user's 12-19, turn
+        // 300 (6): cores out more often; a building stands till its whole frame is gone, and an ap's 725
+        // cells broken out of a farm left it standing, its core sealed - PS's corehits probe). Mended past
+        // WRECK_MENDED, it can be laid open again)
+        if (b.wreckOpen && !b.ruined && (b.health ?? 1) > WRECK_MENDED) b.wreckOpen = false;
+        if (!b.ruined && !b.coresOpen && !b.wreckOpen && !b.underConstruction && !b.accrete && !b.plate && b.health !== undefined && b.health <= WRECK_HEALTH) { b.wreckOpen = true; expose(b); }
         // N18O support checks. A settled unit whose vault floor is gone from under it is given
         // up by the vault: its ball is freed and managed again (and falls whole just below).
         // A free ball over nothing comes down whole - marked by the sag's supportLost, and
@@ -776,8 +791,12 @@
         const refounding = b.coresOpen && b.refoundFor !== b.coresOpen && refoundable(b);
         // (the crews keep off the heap from the moment the balls are out until the bed is decided)
         b.refoundPending = !!refounding && (b.cores || []).some((q) => !q.orb && !q.standing && !q.settled);
-        if (refounding && tick % REFOUND_LOOK === 0) lookToRefound(b);
-        if (b.coresOpen && tick % RISE_EVERY === 0) {
+        // (the respawn delay - the user's 12-19, turn 300 (4), WGM's: b.coresBackAt, the tick before which
+        // no core of the building goes home or is re-founded - on the world's clock, world.tick; the one core
+        // rule's hook, PS's)
+        const held = b.coresBackAt > (world.tick || 0);
+        if (refounding && !held && tick % REFOUND_LOOK === 0) lookToRefound(b);
+        if (b.coresOpen && !held && tick % RISE_EVERY === 0) {
           for (const core of b.cores) {
             if (core.orb || !core.free) continue;
             if (refounding && b.refoundFor !== b.coresOpen) continue;   // (floating until the bed is decided)
@@ -979,7 +998,7 @@
       core.breach = 0;
       // (one-core, PS's scaled opening: a reseal starts the vault's ledger over - the rounds'
       // carried fraction and the blasts' counted openings both clear with the new lid)
-      core.opens = 0; core.chipped = 0;
+      core.opens = 0; core.chipped = 0; core.breachLoss = 0;
     }
     // Every half second, standing buildings' vaults are looked over (a ruin's cores are expose()'s).
     function breachWatch() {
@@ -989,8 +1008,15 @@
           if (!core.vault || core.orb || core.standing || core.lost || core.dead) continue;
           const loss = vaultLoss(GB(b), b, core);
           if (!core.breach && loss >= BREACH) breachCore(b, core);
-          else if (core.breach && loss < BREACH / 2) reseal(b, core);
-          else if (core.breach && core.vault) shedLoose(GB(b), core.vault);
+          else if (core.breach) {
+            // (sealed again once the crews have MENDED it - under half the breach AND under the worst it
+            // was since it opened. On loss alone, a grenade's breach - its grating blown, its walls
+            // whole, under BREACH / 2 lost - was sealed again at the next look, half a second on, the
+            // open core never there to hit: PS's pw-core-rule, 12-19)
+            core.breachLoss = Math.max(core.breachLoss || 0, loss);
+            if (loss < BREACH / 2 && loss < core.breachLoss - 1e-9) reseal(b, core);
+            else if (core.vault) shedLoose(GB(b), core.vault);
+          }
         }
       }
     }

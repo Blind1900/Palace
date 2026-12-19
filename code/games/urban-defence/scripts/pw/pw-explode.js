@@ -389,6 +389,9 @@
     // (spec.noBreach - a core's own death blast, WGM's deathWatch: it breaks what it breaks, and opens
     // no other building's vault - one-core plan, PS's review: else the first core killed on a base opens
     // its neighbours' for nothing)
+    // (an open core in its reach dies to it - the one core rule, pw-shots' blastCores - before it opens a
+    // sealed one: the blast that opens a core does not kill it too)
+    if (!spec.noBreach && PW.shots && PW.shots.blastCores) PW.shots.blastCores(world, cx, cy, r);
     if (!spec.noBreach) breachVaults(world, cx, cy, r, power);
     return { removed, damaged };
   }
@@ -398,11 +401,24 @@
   // round's - only breaks what it breaks, its share of the foundation counted as the rounds' is)
   const BREACH_POWER = 0.8;
   function breachVaults(world, cx, cy, r, power) {
-    if (power < BREACH_POWER || !PW.cores || !PW.cores.open) return;
+    if (!PW.cores || !PW.cores.open) return;
     for (const b of world.buildings || []) {
-      if (!b || !b.cores || !b.body || b.ruined) continue;
+      if (!b || !b.cores || !b.body) continue;
       if (cx + r < b.body.left || cx - r > b.body.right) continue;
       for (const core of b.cores) {
+        // (a base's main core: its pit is its vault - pw-shots' one core rule, standing bunker or fallen: a
+        // blast of a grenade's power or more reaching the pit opens it, core.group of them for a core of a
+        // group; a smaller burst - a mech's cannon round - is a round into it, 4 x group of them open it)
+        if (PW.shots && PW.shots.isMain && PW.shots.isMain(core)) {
+          if (core.breach || core.lost || core.dead) continue;
+          const p = PW.shots.pitOf(core), nx = Math.max(p.x0, Math.min(cx, p.x1 + 1)), ny = Math.max(p.y0, Math.min(cy, p.y1 + 1));
+          if ((nx - cx) ** 2 + (ny - cy) ** 2 > r * r) continue;
+          if (power < BREACH_POWER) { if (PW.shots.chipPitBy) PW.shots.chipPitBy(world, b, core); continue; }
+          core.opens = (core.opens || 0) + Math.max(1, Math.floor(power / BREACH_POWER + 1e-9));
+          if (core.opens >= (core.group || 1)) PW.shots.openPit(world, b, core);
+          continue;
+        }
+        if (power < BREACH_POWER || b.ruined) continue;
         const v = core.vault;
         if (!v || core.breach || core.orb || core.lost || core.dead || core.standing) continue;
         const nx = Math.max(v.x0, Math.min(cx, v.x1 + 1)), ny = Math.max(v.lid, Math.min(cy, v.bottom + 1));

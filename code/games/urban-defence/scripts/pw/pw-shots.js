@@ -451,15 +451,28 @@
       const vault = PW.cores.vaultAt(world, x, y);
       if (id === M.CORE && openCore(world, x, y, vault)) { coreHit(world, s, x, y); return 'stop'; }
       if (vault) { chipVault(world, s, x, y, vault); return 'stop'; }
+      // (a base's MAIN core in its bunker's pit, sealed: its pit is its vault - see chipPit)
+      const pit = pitAt(world, x, y);
+      if (pit) { chipPit(world, s, x, y, pit); return 'stop'; }
       // (the user's 12-14 ruling, B: a round on the street's deck right over a sealed vault - the plate
       // laid over it, the vault sunk under the building behind the street - chips the vault as one into
       // it does: a man in the street rifles a sealed core open again, 3-4 rounds through its foundation)
       const back = world.backGrid;
       if (back && world.isBackGrid !== true) for (let yy = y + 1; yy <= y + DECK_OVER; yy += 1) {
         const under = PW.cores.vaultAt(back, x, yy);
-        if (!under) continue;
-        if (under.core.breach) break;
-        chipVault(back, s, x, yy, under);
+        // (and over a main core's pit - the street's deck laid over the core bunker's pit: the same)
+        const pit = !under && pitAt(back, x, yy, true);
+        const core = under ? under.core : pit ? pit.core : null;
+        if (!core) continue;
+        // (an OPEN core under the deck - its vault breached, its pit opened - dies to the round, as an open
+        // core does to any hit: the one rule. The deck stopped it whole, and a main core opened under the
+        // street by four rounds was never killed by the fifth: PS's pitshots probe, 12-19)
+        if (core.breach) {
+          if (killCore(s, core, [back, world])) { stats.deckKills = (stats.deckKills || 0) + 1; return 'stop'; }
+          break;
+        }
+        if (pit) chipPit(back, s, x, yy, pit);
+        else chipVault(back, s, x, yy, under);
         stats.deckChips = (stats.deckChips || 0) + 1;
         return 'stop';
       }
@@ -558,6 +571,45 @@
     if (world.particles) sparks(world.particles, x + 0.5, y + 0.5, -s.vx * 0.06, -s.vy * 0.06, 8);
     stats.coresHit += 1;
   }
+  // ONE RULE for every core (the user's 12-19, turn 300 (3)/(6)): a SEALED core - in its vault, its
+  // building over it - is opened by 4 rounds into its vault (chipVault) or one blast of a grenade's power
+  // or more reaching the vault (pw-explode's breachVaults); an OPEN core - its vault breached, or risen
+  // over its ruin - dies to ANY hit: a round on its ball (coreHit) or a blast whose reach takes in a cell
+  // of it - this. (pw-explode breaks no core cell, so a shell bursting on an open core left it whole: a
+  // he, cannon or grenade burst breached it and never killed it, PS's corehits probe 12-19.) The blast
+  // that opens a sealed core does not kill it too - pw-explode calls this before it breaches.
+  const NO_DRIFT = { vx: 0, vy: 0 };
+  function blastCores(world, cx, cy, r) {
+    let n = 0;
+    for (const b of world.buildings || []) {
+      if (!b || !b.cores || !b.body || cx + r + CORE_SIDE < b.body.left || cx - r - CORE_SIDE > b.body.right) continue;
+      const grids = [world];
+      const g = PW.gridOf ? PW.gridOf(world, b) : world;
+      if (g !== world) grids.unshift(g);
+      for (const core of b.cores) {
+        if (core.dead || core.lost) continue;
+        const main = isMain(core);
+        if (!main && (core.orb || !core.vault)) continue;
+        const p = main ? pitOf(core) : placeOf(core);
+        const x0 = Math.max(p.x0, Math.floor(cx - r)), x1 = Math.min(p.x1, Math.ceil(cx + r));
+        const y0 = Math.max(p.y0, Math.floor(cy - r)), y1 = Math.min(p.y1, Math.ceil(cy + r));
+        if (x0 > x1 || y0 > y1) continue;
+        let hit = null;
+        for (const G of grids) {
+          for (let y = y0; y <= y1 && !hit; y += 1) for (let x = x0; x <= x1; x += 1) {
+            if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 > r * r) continue;
+            if ((PW.get(G, x, y) & ID_MASK) === M.CORE && openCore(G, x, y)) { hit = [G, x, y]; break; }
+          }
+          if (hit) break;
+        }
+        if (!hit) continue;
+        coreHit(hit[0], NO_DRIFT, hit[1], hit[2]);
+        stats.coresBlasted = (stats.coresBlasted || 0) + 1;
+        n += 1;
+      }
+    }
+    return n;
+  }
   // A round into a sealed core's vault (PW.cores.vaultAt: { b, core, cells }) breaks out CORE_CHIP of
   // its foundation - the blueprint's cells there still standing as the building's own, the nearest
   // the hit first - and stops in it: 4 rounds through the foundation, and the core opens at
@@ -590,6 +642,66 @@
     for (let k = 0; k < want && k < near.length; k += 1) breakOut(world, s, near[k][1], near[k][2], near[k][3], 0.12);
     if (world.particles) sparks(world.particles, x + 0.5, y + 0.5, -s.vx * 0.06, -s.vy * 0.06, 3);
     stats.vaultChips += 1;
+  }
+  // THE MAIN CORE under the one rule (the user's 12-19: the win is the enemy's MAIN BUNKER CORE destroyed,
+  // turn 307): a base's main core - the orb in its bunker's pit (pw-building-military) - has no vault; its PIT
+  // is its vault. A round striking the orb or the bunker's own cells round it in the pit (pitOf) chips it,
+  // and the 4 x group-th opens it - its cells no more the bunker's - as a vault's 4th round opens a core;
+  // a blast of a grenade's power or more reaching it opens it at once (pw-explode's breachVaults). Open,
+  // it dies to any hit (coreHit, blastCores). (Before: a round on the orb was stopped by it whole - core
+  // matter is proof - and bullets and darts never hurt a main core: PS's maincore probe, 12-19: 20 rounds
+  // of each, 136 of 136 cells left.) A pump's small orb is no main core.
+  // (the pit: the clamp arms' reach either side - pw-building-military's 34 - and over the orb to its rim)
+  const PIT_SIDE = sci(34), PIT_UP = sci(12), PIT_DOWN = sci(2), ORB_R = sci(14);
+  const isMain = (core) => !!core.orb && core.kind === 'main' && !core.small;
+  const pitOf = (core) => {
+    const r = Math.ceil(core.radius || ORB_R), y = Math.round(core.y), w = Math.max(r + sci(6), PIT_SIDE);
+    return { x0: core.x - w, x1: core.x + w, y0: y - r - PIT_UP, y1: y + r + PIT_DOWN };
+  };
+  // (the sealed main core whose pit the cell of building `owner` struck lies in - or, `open`, an opened one too)
+  function pitAt(world, x, y, open = false) {
+    const owner = PW.getOwner(world, x, y);
+    const b = owner > 0 && owner < 50000 && world.buildings ? world.buildings[owner - 1] : null;
+    if (!b || b.id !== owner || !b.cores) return null;
+    for (const core of b.cores) {
+      if (!isMain(core) || core.dead || core.lost || (core.breach && !open)) continue;
+      const p = pitOf(core);
+      if (x >= p.x0 && x <= p.x1 && y >= p.y0 && y <= p.y1) return { b, core };
+    }
+    return null;
+  }
+  // (an open core struck through what lies over it: the first of its cells in the open, in any of the grids)
+  function killCore(s, core, grids) {
+    const p = isMain(core) ? pitOf(core) : core.vault ? placeOf(core) : null;
+    if (!p) return false;
+    for (const g of grids) for (let y = p.y0; y <= p.y1; y += 1) for (let x = p.x0; x <= p.x1; x += 1) {
+      if ((PW.get(g, x, y) & ID_MASK) === M.CORE && openCore(g, x, y)) { coreHit(g, s, x, y); return true; }
+    }
+    return false;
+  }
+  const PIT_ROUNDS = 4;
+  function chipPit(world, s, x, y, { b, core }) {
+    if (world.particles) sparks(world.particles, x + 0.5, y + 0.5, -s.vx * 0.06, -s.vy * 0.06, 3);
+    chipPitBy(world, b, core);
+  }
+  // (a round's count on a sealed main core - a round struck, or a small burst reaching it: pw-explode)
+  function chipPitBy(world, b, core) {
+    if (core.breach || core.dead) return;
+    core.chipped = (core.chipped || 0) + 1;
+    stats.pitChips = (stats.pitChips || 0) + 1;
+    if (core.chipped >= PIT_ROUNDS * (core.group || 1)) openPit(world, b, core);
+  }
+  // (opened: its cells no more the bunker's - core matter in the open, any hit kills it)
+  function openPit(world, b, core) {
+    if (!isMain(core) || core.breach || core.dead || core.lost) return false;
+    core.breach = (world.tick || 0) || 1;
+    const G = PW.gridOf ? PW.gridOf(world, b) : world, p = pitOf(core);
+    for (const g of new Set([G, world])) for (let yy = p.y0; yy <= p.y1; yy += 1) for (let xx = p.x0; xx <= p.x1; xx += 1) {
+      if ((PW.get(g, xx, yy) & ID_MASK) === M.CORE && PW.getOwner(g, xx, yy) === b.id) PW.setOwner(g, xx, yy, 0);
+    }
+    stats.pitsOpened = (stats.pitsOpened || 0) + 1;
+    if (world.onDamage) world.onDamage(b.id);
+    return true;
   }
   // (a cell broken out by a round: thrown on ahead as debris - in its own colours - the building it
   // was part of told it is hurt)
@@ -877,6 +989,6 @@
 
   // The world's loop steps the rounds (PW.shots.step each tick); until it does, the tanks' step does
   // (see pw-tank) - `looped` set by a loop that steps them itself.
-  PW.shots = { fire, step, draw, report, addTarget, targets, stats, KINDS, looped: false, get stepping() { return stepping; },
+  PW.shots = { fire, step, draw, report, addTarget, targets, stats, KINDS, blastCores, openPit, chipPitBy, pitOf, isMain, looped: false, get stepping() { return stepping; },
     spark: (world, x, y, vx, vy, n) => { if (world.particles) sparks(world.particles, x, y, vx, vy, n); } };
 })();

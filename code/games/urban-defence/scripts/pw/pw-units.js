@@ -273,10 +273,24 @@
     const sx = ahead ? Math.max(1, Math.min(world.width - 2, Math.round(t.x + Math.sign(x - t.x) * STAGE))) : x;
     if (!PW.troops.goTo(world, t, sx, ahead ? world.groundTop[sx] : y)) t.planWait = tick + WAIT;
   }
-  function coreGone(world, core) {
+  // (the core's own record: the one in its column - a core moves only up and down, rising over its ruin
+  // and going home again (pw-cores) - the nearest in row of those; the order's place is kept on it, so
+  // the hunt follows a risen core (the user's 12-19, turn 304). Matched within CORE_AT_Y of the place the
+  // order was given at, a core risen past it read 'gone' and the order was done before a round)
+  function recOf(world, core) {
     const b = core.building && typeof core.building === 'object' ? core.building : (world.buildings || [])[(core.building | 0) - 1];
     const x = Math.round(core.x), y = Math.round(core.y);
-    const rec = b && (b.cores || []).find((c) => Math.abs(c.x - x) <= CORE_AT_X && Math.abs(Math.round(c.y) - y) <= CORE_AT_Y);
+    let rec = null;
+    for (const c of (b && b.cores) || []) {
+      if (Math.abs(c.x - x) > CORE_AT_X) continue;
+      if (!rec || Math.abs(c.x - x) < Math.abs(rec.x - x) || (Math.abs(c.x - x) === Math.abs(rec.x - x) && Math.abs(c.y - y) < Math.abs(rec.y - y))) rec = c;
+    }
+    if (rec && !rec.dead && !rec.lost) { core.x = rec.x; core.y = rec.y; }
+    return { b, rec };
+  }
+  function coreGone(world, core) {
+    const { b, rec } = recOf(world, core);
+    const x = Math.round(core.x), y = Math.round(core.y);
     if (rec && (rec.dead || rec.lost)) return true;
     // (the layers are the game: a living core's cells sit in ITS BUILDING'S GRID, and a freed
     // ball stands in the middle - read both, as livingCore does; the middle-only read called
@@ -306,18 +320,21 @@
     // s3 to minute 31 with the levy and the cap, the right's men on the left's capital at 6837 - 0
     // chips, no core down - PS's siege trace, 12-17. Closer for it, SHUT_R: the round comes down
     // steeper on to the deck, on the vault's few columns)
-    const b = o.core.building && typeof o.core.building === 'object' ? o.core.building : (world.buildings || [])[(o.core.building | 0) - 1];
+    const { b, rec } = recOf(world, o.core);
     const cx = Math.round(o.core.x);
-    const rec = b && (b.cores || []).find((c) => Math.abs(c.x - cx) <= CORE_AT_X && Math.abs(Math.round(c.y) - Math.round(o.core.y)) <= CORE_AT_Y);
     const shut = b && b.body && !b.coresOpen && !(rec && rec.breach);
     // (the building over it standing: it is BROUGHT DOWN - every kind fires on its supports, its lowest
     // storey on the near side - the user's 12-18; down, its core is gone after through the ruin)
-    const standing = shut && !b.ruined;
+    // (a base's MAIN core - the orb in its bunker's pit, the street's deck over it - is not brought down
+    // first: the bunker stands open over its pit, and rounds on the deck over the pit open it and, open,
+    // kill it - pw-shots' one core rule, the user's 12-19 test goal: the enemy's main bunker core)
+    const main = !!(rec && PW.shots.isMain && PW.shots.isMain(rec));
+    const standing = shut && !b.ruined && !main;
     const deck = cx > 0 && cx < world.width ? world.groundTop[cx] + 1 : b ? b.ground : o.core.y;
     // (a TANK's gun lays no lower than GUN_DOWN under its hull's line - the deck by the vault it could not
     // take from close by, and fired none: WGM's s11 pw-tank, batch9's gate - so a tank shells a ruin's
     // sealed core at the core itself, from its own range: its shell's burst breaks the vault open)
-    const deckAim = shut && !standing && u.kind !== 'tank';
+    const deckAim = (shut || main) && !standing && u.kind !== 'tank';
     const p = standing ? spotOf(u, b) : deckAim ? { x: o.core.x, y: Math.min(deck, o.core.y) } : { x: o.core.x, y: o.core.y };
     const e = eyes(u), dx = p.x - e.x, R = deckAim ? Math.min(SHUT_R, CORE_RANGE[u.kind] || CORE_RANGE_ELSE) : CORE_RANGE[u.kind] || CORE_RANGE_ELSE;
     const far = Math.abs(dx) > R || Math.hypot(dx, p.y - e.y) > R * 1.4;
