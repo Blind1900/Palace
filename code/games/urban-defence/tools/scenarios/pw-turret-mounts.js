@@ -157,4 +157,14 @@ if (keepKey) {
   const later = liveOn(keepKey);
   check(!early && !!later && later !== u0, `a building's turret lost is replaced on its standing plate after a while (${keepKey}: ${early ? 'at once' : 'not at once'}, ${later ? 'later yes' : 'later no'})`);
 }
+// 8. a NEUTRAL town's gun, once lost, is not seated again (PS's shooter count, 12-19: a re-armed neutral turret held the
+// gap all match) - while a side's (7) is
+const sideOfKey = (k) => { const b = world.buildings[Number(k.slice(1).split(':')[0]) - 1]; return b ? (b.faction ?? b.side) || 'neutral' : null; };
+const nKey = [...world.mountUnits.keys()].find((k) => k[0] === 'b' && liveOn(k) && sideOfKey(k) === 'neutral' && !world.buildings[Number(k.slice(1).split(':')[0]) - 1].ruined);
+if (!nKey) info('8. no live neutral turret to try');
+else {
+  PW.defence.hurt(world, liveOn(nKey), 999, 'test');
+  pwApp.stepWorld(60 * 45);
+  check(!liveOn(nKey), `8. a neutral town's turret lost stays lost (${nKey}: ${liveOn(nKey) ? 'seated again' : 'not seated again'} 45 s on)`);
+}
 return { checks, shots: shots.length };

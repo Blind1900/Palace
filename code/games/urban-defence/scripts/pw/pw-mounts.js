@@ -246,17 +246,17 @@
     const handle = (key, standing, rec, owner, rearm) => {
       let u = live.get(key);
       const st = state.get(key) || {};
-      if (u && u.dead) { live.delete(key); st.deadAt = tick; if (!rearm) rec.spent = true; state.set(key, st); u = null; }
+      if (u && u.dead) { live.delete(key); st.deadAt = tick; if (!rearm) { rec.spent = true; st.spent = true; } state.set(key, st); u = null; }
       // (taken out of the world's list by something else - a clean slate a test or a reset makes - it
       // waits its while before it is seated again, as a lost one does)
       if (u && !listed.has(u)) { live.delete(key); st.deadAt = tick; state.set(key, st); u = null; }
-      if (u && !standing) { kill(u); live.delete(key); st.deadAt = tick; if (!rearm) rec.spent = true; state.set(key, st); return; }
+      if (u && !standing) { kill(u); live.delete(key); st.deadAt = tick; if (!rearm) { rec.spent = true; st.spent = true; } state.set(key, st); return; }
       if (u) {
         // (a building's plate moves with it - brought down with its heap, N100; re-seated)
         if (u.x !== rec.x || u.y !== rec.y) { u.x = rec.x; u.y = rec.y; u.base = { ...rec.base }; }
         return;
       }
-      if (!standing || rec.spent || !intact(world, rec.base, owner)) return;
+      if (!standing || rec.spent || st.spent || !intact(world, rec.base, owner)) return;
       if (st.deadAt !== undefined && tick - st.deadAt < REARM * 60) return;
       // (the 12-16 defence-side cap, behind PW.TURRET_CAP: a base's own turret is not seated while its
       // side already has that many alive - s7's right stood 21 by minute 20, a base's each, the wall
@@ -279,7 +279,10 @@
         const key = `b${b.id}:${i}`;
         seen.add(key);
         const side = sideOf(b);
-        handle(key, !b.ruined && !b.coresOpen, { ...d, building: b.id, side, style: styleOf(side, b.style), level: b.level || 1 }, b.id, true);
+        // (a NEUTRAL town's gun, once lost, stays lost - the town beaten once stays beaten, and the gap it holds is open: PS's
+        // shooter count on f0801f3 s7, 12-19 - its turret's cannon the second killer of the right's army in its own gap,
+        // 413 rounds in 20 minutes, re-armed REARM s after each loss. PW.NEUTRAL_REARM: as before)
+        handle(key, !b.ruined && !b.coresOpen, { ...d, building: b.id, side, style: styleOf(side, b.style), level: b.level || 1 }, b.id, side !== 'neutral' || !!PW.NEUTRAL_REARM);
       });
     }
     for (const m of world.mounts || []) {
