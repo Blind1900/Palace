@@ -610,6 +610,9 @@
   // would strand units as the money went - at most the side's population in raised slots (twice its
   // people at the most). The same rule for a player and the computer. (Named apart from the capitals'
   // income levy above.)
+  // (ON BY DEFAULT - the user's choice A, 12-19, with the muster, after one confirming round: old off / new on. PW.ARMY_LEVY = false for the
+  // army held at its population)
+  if (PW.ARMY_LEVY === undefined) PW.ARMY_LEVY = true;
   const ARMY_RAISE = { hm: 300, slots: 2 };
   function canRaiseArmy(match, side) {
     if (!PW.ARMY_LEVY) return { ok: false, note: 'no levies' };
