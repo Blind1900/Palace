@@ -70,6 +70,43 @@ for (const s of tested) {
   lines.push(`#${s.b.id} ${side[0]} ${s.b.kind || s.b.type || ''} ${s.b.body.left}..${s.b.body.right} grade ${s.g.toFixed(2)}: man ${we ? 'E' : '-'}${ew ? 'W' : '-'}, tank E ${why(tw)}, W ${why(te)}`);
 }
 info(`slope sites ${sites.length} (tested ${tested.length}): ${lines.join(' | ')}`);
+// 4. THE SLOPE SEAT (the user's 12-19, turns 308/316): a lot seated on a slope stands on stilts in the back,
+// no flat plate - under its body the walk is the land's own line within OFF_MAX rows, and no face there over a
+// hull's ledge that the land as generated did not have
+const OFF_MAX = sci(16), LEDGE = sci(21), HEAD = sci(24);
+const seats = [];
+for (const c of (world.capitalGrowth && world.capitalGrowth.cities) || []) for (const l of [c.main, ...c.rings.left, ...c.rings.right]) {
+  const b = l && l.placed && l.seat && l.seatLine ? world.buildings[l.owner - 1] : null;
+  if (b && b.body && !b.ruined && !b.dismantled) seats.push({ b, c, line: l.seatLine });
+}
+// (the WALK at x: the first solid near the land's line with a man's height open over it - the building's
+// own conduit through its body, high over the slope, is a roof over the walk, not the walk)
+const walkAt = (x, near) => {
+  let open = 0;
+  for (let y = near - sci(60); y <= near + sci(60); y += 1) {
+    if (PW.mat.open[PW.get(world, x, y) & 63]) { open += 1; continue; }
+    if (open >= HEAD) return y;
+    open = 0;
+  }
+  return near + sci(60);
+};
+const seatBad = [];
+let seatOff = 0;
+for (const { b, c, line } of seats) {
+  let off = 0, face = 0, at = 0, prev = null;
+  for (let i = 0; i < line.ys.length; i += 1) {
+    const x = line.x0 + i, w = walkAt(x, line.ys[i]);
+    off = Math.max(off, Math.abs(w - line.ys[i]));
+    if (prev !== null) { const st = Math.abs(w - prev) - Math.abs(line.ys[i] - line.ys[i - 1]); if (st > face) { face = st; at = x; } }
+    prev = w;
+  }
+  seatOff = Math.max(seatOff, off);
+  if (off > OFF_MAX || face > LEDGE) seatBad.push(`#${b.id} ${c.kind} ${b.body.left}..${b.body.right} off ${off} face +${face}@${at}`);
+}
+check(seats.length > 0 && seatBad.length === 0, `4. every slope seat (${seats.length}) keeps the walk the land had under it when seated: within ${OFF_MAX} rows (worst ${seatOff}), no new face over ${LEDGE}${seatBad.length ? ': ' + seatBad.join('; ') : ''}`);
+// (seated on stilts: its floor at the site's top, its legs in the back grid)
+const legless = seats.filter(({ b }) => { const g = PW.gridOf ? PW.gridOf(world, b) : world; let n = 0; for (let x = b.body.left; x <= b.body.right; x += 1) if ((PW.get(g, x, b.ground + 1) & 63) === PW.M.FOUNDATION && PW.getOwner(g, x, b.ground + 1) === b.id) n += 1; return n === 0 && world.groundTop[b.body.left] > b.ground + 2 && world.groundTop[b.body.right] > b.ground + 2; });
+check(legless.length === 0, `4b. no seat stands over the slope without its stilts (${legless.map(({ b }) => `#${b.id}`).join(' ') || 'none'})`);
 check(men === tested.length, `2. a man's plan crosses past every building site on a slope, both ways (${men}/${tested.length})`);
 check(tanks === tested.length, `3. a tank drives past every building site on a slope, both ways (${tanks}/${tested.length})`);
 return { checks };

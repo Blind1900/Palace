@@ -34,6 +34,12 @@
   const COURT_MAX = Li(48);    // widest sunken forecourt in front of a retaining wall (about 3.4 m)
   const COURT_MIN = Li(16);    // the narrow area left in front of a wall climbed by a ladder
   const REACH = Li(400);       // how far either side of a lot the natural ground is remembered
+  // THE SLOPE SEAT (the user's 12-19, Checklist turn 308: no cliff under a building on a slope - the plan
+  // approved turn 316). A building on a sloped site, under the layers, takes no flat plate: its flat floor
+  // stands at the TOP of its site, in the back grid, on stilts down to the slope; the middle - the ground
+  // men and hulls walk - keeps its natural line under a thin made-ground skin.
+  const STILT_MAX = Li(120);   // the tallest stilts a seat stands on; a deeper drop refuses the site
+  const STILT_EVERY = Li(10), STILT_W = Li(3), BEAM_H = Li(4), SKIN = Li(2);
   const STYLE = {
     asian: { bias: 0.2, supportMax: Li(170), stage: Li(22), deck: Li(3) },
     gothic: { bias: 0.5, supportMax: Li(130), stage: Li(10), deck: Li(5) },
@@ -138,7 +144,7 @@
   // ---- Plan -----------------------------------------------------------------------------------------
   // Where the floor goes for a canvas placed at worldX, and what each side needs. Returns null if
   // the lot is under water or too steep for the style.
-  function plan(world, canvas, worldX, style) {
+  function plan(world, canvas, worldX, style, opts = {}) {
     const s = STYLE[style] || STYLE.modern;
     const x0 = worldX + canvas.body.left, x1 = worldX + canvas.body.right;
     let gMin = Infinity, gMax = -Infinity;
@@ -169,6 +175,11 @@
     // building is dug into the hill behind it instead).
     const hangarSide = canvas.hangar ? (canvas.hangar.door.x > (canvas.body.left + canvas.body.right) / 2 ? 1 : -1) : 0;
     let G;
+    // (a slope seat: the floor at the site's top, nothing cut - see STILT_MAX)
+    if (opts.slopeSeat) {
+      if (gMax - gMin > STILT_MAX) return null;
+      return { x0, x1, G: gMin, gMin, gMax, style, natural, hangarSide: 0, uphill: [], downhill: [], steep: true, slopeSeat: true };
+    }
     if (gMax - gMin <= FLAT * 2) G = sorted[sorted.length >> 1];
     else {
       G = hangarSide ? outside(hangarSide) : Math.round(gMin + s.bias * (gMax - gMin));
@@ -627,8 +638,8 @@
   // The columns [left, right] that place() would build on for this canvas at worldX (walls,
   // forecourts, stages, steps, ramps and buttresses), without writing anything. null if the lot
   // can't take the building.
-  function measure(world, canvas, worldX, style) {
-    const p = plan(world, canvas, worldX, style);
+  function measure(world, canvas, worldX, style, opts = {}) {
+    const p = plan(world, canvas, worldX, style, opts);
     if (!p) return null;
     // (the CANVAS's own solid extent, not just the body's: a military yard's apron - asphalt
     // over bedding, drawn in the canvas past body.left - stamped 5-7 columns outside the old
@@ -1087,7 +1098,8 @@
   }
   function placeInner(world, canvas, worldX, options = {}) {
     const style = options.style || (canvas.meta && canvas.meta.style) || 'modern';
-    const extent = measure(world, canvas, worldX, style);
+    const seat = !!options.slopeSeat;
+    const extent = measure(world, canvas, worldX, style, { slopeSeat: seat });
     if (!extent) return null;
     const p = extent.plan;
     const owner = options.owner || 0;
@@ -1104,7 +1116,7 @@
       for (const d of b.doors) if (d.x + 8 >= worldX && d.x - 8 <= worldX + canvas.width) doorSpans.push({ x0: d.x - 6, x1: d.x + 6, top: d.top, bottom: d.bottom });
     }
     // N154: the floor's own line per column; the cut, the plinth and the canvas follow it, not G.
-    const follow = floorProfile(world, p, canvas, worldX);
+    const follow = seat ? null : floorProfile(world, p, canvas, worldX);   // (a seat's floor is flat)
     const lineAt = (x) => G + (follow ? follow.at(x) : 0);
     if (follow) canvas = applyFloorFollow(canvas, follow, worldX);
     // Three layers, stage 1 (flags=BACK_GRID): the footprint CUT goes - buildings never alter the
@@ -1120,6 +1132,15 @@
       if (!layered) for (let y = Math.min(ground(world, x), L); y < L; y += 1) dig(world, x, y);
     }
     // A plinth under the floor wherever the ground is only a little lower (on a level lot too).
+    const vaultCols = seat ? (canvas.cores || []).filter((k) => !k.standing && k.vault).map((k) => [worldX + k.vault.x0 - Li(2), worldX + k.vault.x1 + Li(2)]) : [];
+    // (a seat's skin: the slope's own top cells become made ground - its line, its height unchanged)
+    if (seat && layered) for (let x = p.x0 - Li(4); x <= p.x1 + Li(4); x += 1) {
+      const g = ground(world, x);
+      for (let y = g; y < g + SKIN; y += 1) {
+        const id = PW.get(world, x, y) & ID_MASK;
+        if (PW.mat.terrain[id] && id !== M.WATER && !PW.getOwner(world, x, y) && !(PW.getFlags(world, x, y) & (PW.FLAG.ROAD | PW.FLAG.TUNNEL))) { PW.set(world, x, y, M.FILL, { quiet: true }); PW.setLayer(world, 'paint', x, y, rgb([104, 96, 84])); }
+      }
+    }
     for (let x = p.x0; x <= p.x1; x += 1) {
       const g = p.natural(x), L = lineAt(x);
       if (layered) {
@@ -1127,7 +1148,14 @@
         // building stands on - it replaces the plinth, the under-structure's piers and the deep
         // stage legs; no EMBED, nothing driven into the middle's soil)
         if (g > L) {
-          for (let y = L; y < g; y += 1) { PW.set(fg, x, y, M.FOUNDATION, { quiet: true }); PW.setLayer(fg, 'paint', x, y, rgb([118, 116, 110])); if (owner) PW.setOwner(fg, x, y, owner); }
+          // (a SLOPE SEAT stands on stilts, not a block: a beam under the floor, a leg every STILT_EVERY, the
+          // ends, and the core vaults' own columns solid down to the slope - the core's foundation follows it)
+          const leg = !seat || x - p.x0 < STILT_W || p.x1 - x < STILT_W || (x - p.x0) % STILT_EVERY < STILT_W
+            || vaultCols.some(([a, b]) => x >= a && x <= b);
+          for (let y = L; y < g; y += 1) {
+            if (!leg && y >= L + BEAM_H) continue;
+            PW.set(fg, x, y, M.FOUNDATION, { quiet: true }); PW.setLayer(fg, 'paint', x, y, rgb(seat && y >= L + BEAM_H ? [92, 94, 98] : [118, 116, 110])); if (owner) PW.setOwner(fg, x, y, owner);
+          }
           if (owner) (fg.held || (fg.held = new Set())).add(owner);
         }
       } else if (g > L && g <= L + PLINTH) {

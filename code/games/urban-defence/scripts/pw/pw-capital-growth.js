@@ -644,6 +644,16 @@
         if (l && l !== lot && l.placed && l.groundSig !== undefined) l.groundSig = apronSig(l.placed);
       }
     }
+    // (see placeLot's slope seat: the land's mean grade under the body and a little round it, as the
+    // slope-site suite reads it; PW.SLOPE_SEAT = false keeps the plates everywhere)
+    const SLOPE_SEAT = 0.35;
+    function slopeSite(bL, bR, canvas) {
+      if (!PW.BACK_GRID || !PW.layers || PW.SLOPE_SEAT === false || PW.SLOPE_SEAT === 0 || canvas.hangar || canvas.runway) return false;
+      const a = Math.max(0, bL - Li(20)), b = Math.min(world.width - 1, bR + Li(20));
+      let r = 0, n = 0;
+      for (let x = a; x + 8 <= b; x += 4) { r += Math.abs(world.groundTop[x + 8] - world.groundTop[x]) / 8; n += 1; }
+      return n > 0 && r / n > SLOPE_SEAT;
+    }
     function placeLot(city, lot, centerX, opts = {}) {
       const canvas = lot.canvas || (lot.canvas = canvasFor(city, lot));
       const w = bodyWidth(canvas);
@@ -732,6 +742,11 @@
       // with its reserved id; if it will not seat, what was built is lifted again and the lot
       // takes its foundations as ever.
       let res = null;
+      // THE SLOPE SEAT (the user's 12-19, Checklist turns 308/316): a site whose land runs at a mean grade over
+      // SLOPE_SEAT takes no flat plate - the plate's low face was the cliff in the user's shots - but stands on
+      // stilts with its floor at the site's top (PW.foundations, the layers only); the walk keeps the slope.
+      // (not a hangar or a runway: their floor is the vehicles' way out, at grade)
+      const seat = !opts.onPlate && slopeSite(worldX + canvas.body.left, worldX + canvas.body.right, canvas);
       // (THE GROWTH ENGINE, stage 1: a building regrown IN PLACE seats on the plate it already
       // stands on - no plate laid, none taken up, no bank or regrade round it; if its body does
       // not lie on one level of that plate the regrowth is refused, nothing else tried)
@@ -742,7 +757,7 @@
         const r = seated.record;
         res = { stamp: { canvas, x: r.ox, y: r.oy, width: canvas.width, height: canvas.height }, works: host.works, grown: grow, plate: host };
         lot.plate = host.id;
-      } else if (PW.PLATES && PW.plates) {
+      } else if (PW.PLATES && PW.plates && !seat) {
         const bL = worldX + canvas.body.left, bR = worldX + canvas.body.right;
         // (THE PLATE GROWS out of a ROOT - the user's 12-18: the roots grow outward first, and a core spawns
         // where one runs. A new lot - not the city's main, the roots' own source - takes root only over a
@@ -782,7 +797,11 @@
         // (s7 #61 'uphill 35 ladder' under its street, s3 #74 'uphill 79', s11 #112 'ladder d29': twelve on
         // s7/s3/s11 at minute 10, WGM's slope-site probe). Such a lot is not seated here; the town grows on
         // elsewhere or stops at the hill as at any wall. The city's main lot always seats.
-        if (ps.length && lot !== city.main && PW.plates.edgeTrouble) {
+        // (a MILITARY city's main too - its hangar, the one lot no slope seat takes (its floor is the hulls' way
+        // out): a base seeded on a mountain's flank laid its hangar's deck as a 90-row face across the way over
+        // the top, s3's right outer mountain at 14726, every man's plan ending on it - pw-passes, 12-19; refused,
+        // the base takes root where its hangar's deck banks down)
+        if (ps.length && (lot !== city.main || city.kind === 'military') && PW.plates.edgeTrouble) {
           const t = PW.plates.edgeTrouble(world, ps, [[bL, bR]]);
           if (t) { note(city, `a lot refused: ${t.why}`); return false; }
         }
@@ -808,8 +827,12 @@
           }
         } else for (const r of recs) PW.plates.takeUp(world, r);
       }
-      if (!res) res = PW.foundations.place(world, canvas, worldX, { style: city.style, owner: lot.owner, grow });
+      // (the land's line under a seat as it lay when the seat was taken - the walk it must keep)
+      const seatLine = seat ? { x0: worldX + canvas.body.left, ys: Array.from(world.groundTop.subarray(worldX + canvas.body.left, worldX + canvas.body.right + 1)) } : null;
+      if (!res) res = PW.foundations.place(world, canvas, worldX, { style: city.style, owner: lot.owner, grow, slopeSeat: seat });
       if (!res) return false;
+      lot.seat = seat || undefined;
+      lot.seatLine = seatLine || undefined;
       lot.x = Math.round(centerX);
       lot.placed = { x0: res.stamp.x, y0: res.stamp.y, x1: res.stamp.x + res.stamp.width - 1,
         y1: res.stamp.y + res.stamp.height - 1, worksL: res.works[0], worksR: res.works[1] };
@@ -845,7 +868,10 @@
         const rec = world.buildings[lot.owner - 1];
         for (const core of rec.cores || []) {
           if (core.orb || core.standing || !core.vault) continue;
-          world.pipes.connectCore(core.x, core.y, lot.pipeSide, world.pipes.TAPS[lot.type], lot.owner);
+          // (a SEAT's vault stands on its column over the slope: the line meets it at the column's foot, in the
+          // land - fed up to the vault in the air, its riser stood in the walk, a 17-row post under s11's #89)
+          const foot = lot.seatLine ? lot.seatLine.ys[Math.max(0, Math.min(lot.seatLine.ys.length - 1, core.x - lot.seatLine.x0))] + Li(6) : -Infinity;
+          world.pipes.connectCore(core.x, Math.max(core.y, foot), lot.pipeSide, world.pipes.TAPS[lot.type], lot.owner);
         }
       }
       // N73: the build order the user asked for - the cores stand first and the pipes already

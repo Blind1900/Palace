@@ -22,6 +22,7 @@ const inCentre = (t) => centre && t.a <= centre.x + centre.half && t.b >= centre
 // then ends at its nearest place to the goal, and the man plans again from there, as he does walking it.
 // So: up to HOPS plans, each from where the last one's way ends, each to get on)
 const HOPS = 6;
+let stopAt = '';   // (where the last failed plan ended, for the line below)
 const reach = (fx, tx, side = 'left') => {
   let top = world.groundTop[fx];
   for (let x = fx - 3; x <= fx + 3; x += 1) top = Math.min(top, world.groundTop[x]);
@@ -32,12 +33,24 @@ const reach = (fx, tx, side = 'left') => {
     t.dead = true; const i = world.troops.indexOf(t); if (i >= 0) world.troops.splice(i, 1);
     if (plan && plan.reached) return true;
     const end = plan && plan.legs && plan.legs.length ? plan.legs[plan.legs.length - 1] : null;
-    if (!end || Math.abs(tx - end.x) >= Math.abs(tx - x) - 4) return false;   // (no way on)
+    if (!end || Math.abs(tx - end.x) >= Math.abs(tx - x) - 4) { { const sx = Math.round(x); stopAt = ` stuck at ${sx},${Math.round(y)} (ground ${[-12, -6, 0, 6, 12, 18, 24].map((d) => world.groundTop[sx + d]).join("/")}; ${(world.buildings || []).filter((b) => b && b.body && b.body.left - 30 <= sx && b.body.right + 30 >= sx).map((b) => `#${b.id} ${b.plate ? "plate" : b.type} ${b.body.left}..${b.body.right}`).join(" ")})`; } return false; }   // (no way on)
     x = end.x + 0.5; y = end.y;
   }
   return false;
 };
 let marked = 0, clean = 0, men = 0, tanks = 0;
+// (every man's plan first, on the land as made: the tank drives below step the world a minute and more each, the
+// war goes on meanwhile, and a crater's face blown at a mountain's foot by then is the war's, not the ground's -
+// s3's 14079 with the slope seats, a fresh rubble-lipped bowl, 12-19)
+const sideOf = (m0, m1) => { const post = (world.outposts || []).find((p) => p.building && p.building.body && p.building.body.right >= m0 && p.building.body.left <= m1); return post && post.side !== 'neutral' ? post.side : 'left'; };
+const walks = new Map();
+for (const m of sides) {
+  const [m0, m1] = span(m);
+  const fa = Math.max(8, Math.round(m0 - 120 / k)), fb = Math.min(world.width - 9, Math.round(m1 + 120 / k));
+  stopAt = '';
+  const we = reach(fa, fb, sideOf(m0, m1)), ew = reach(fb, fa, sideOf(m0, m1));
+  walks.set(m, { we, ew, stop: stopAt });
+}
 for (const m of sides) {
   const [m0, m1] = span(m);
   if (m.over) marked += 1;
@@ -49,7 +62,7 @@ for (const m of sides) {
   // side; another side's men and hulls must break them, which is the war, not the ground)
   const post = (world.outposts || []).find((p) => p.building && p.building.body && p.building.body.right >= m0 && p.building.body.left <= m1);
   const tside = post && post.side !== 'neutral' ? post.side : 'left';
-  const we = reach(fa, fb, tside), ew = reach(fb, fa, tside);
+  const { we, ew, stop: stopAt } = walks.get(m);
   if (we && ew) men += 1;
   // (a REAL tank driven over it, not drivable's look-ahead model: with the five mountains a side's base dug
   // into a summit, drivable's strides read its buried rooms as the ground and stopped 'tunnel' where a hull
@@ -75,8 +88,9 @@ for (const m of sides) {
     tw = drive(fa, fb); te = drive(fb, fa);
     if (tw.ok && te.ok) tanks += 1;
   }
-  const why = (r) => (!r ? 'n/a' : r.ok ? 'over' : `stopped ${r.stop.why} at ${r.stop.x},${r.stop.y}`);
-  out.push(`m ${Math.round(m.x)} [${m0},${m1}] h ${Math.round(m.height)}: ${roads.length} road(s)${roads.map((t) => ` #${t.id} ${t.a}..${t.b}`).join('')}, ${drifts.length} drift(s); man W->E ${we ? 'reached' : 'NOT'}, E->W ${ew ? 'reached' : 'NOT'}; tank W->E ${why(tw)}, E->W ${why(te)}`);
+  const near = (sx) => ` (ground ${[-12, -6, 0, 6, 12].map((d) => world.groundTop[sx + d]).join('/')}; ${(world.buildings || []).filter((b) => b && b.body && b.body.left - 30 <= sx && b.body.right + 30 >= sx).map((b) => `#${b.id} ${b.plate ? 'plate' : b.type} ${b.body.left}..${b.body.right}`).join(' ')})`;
+const why = (r) => (!r ? 'n/a' : r.ok ? 'over' : `stopped ${r.stop.why} at ${r.stop.x},${r.stop.y}${near(r.stop.x)}`);
+  out.push(`m ${Math.round(m.x)} [${m0},${m1}] h ${Math.round(m.height)}: ${roads.length} road(s)${roads.map((t) => ` #${t.id} ${t.a}..${t.b}`).join('')}, ${drifts.length} drift(s); man W->E ${we ? 'reached' : 'NOT'}, E->W ${ew ? 'reached' : 'NOT'}${we && ew ? '' : stopAt}; tank W->E ${why(tw)}, E->W ${why(te)}`);
 }
 const n = sides.length;
 return {
