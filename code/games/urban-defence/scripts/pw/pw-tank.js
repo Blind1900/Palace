@@ -751,9 +751,17 @@
       const why = ahead(world, t, d);
       if (why) return { ok: false, reached: Math.abs(t.x - x0), stop: { x: t.stopAt ? t.stopAt[0] : Math.round(t.x), y: t.stopAt ? t.stopAt[1] : Math.round(t.y), why } };
       if (Math.abs(t.x - x0) >= len) return { ok: true, reached: Math.abs(t.x - x0) };
-      const nx = t.x + d * step;
-      if (nx < 2 || nx > world.width - 3) return { ok: true, reached: Math.abs(t.x - x0) };
-      const ny = surface(world, Math.round(nx), t.y, t, true);
+      // (the stretch's end set down on the ground there - looked for from the hull's height down a set depth: on a
+      // steep way down - a 2-a-column bank or ramp off a plate, well inside MAX_DESCENT - a whole stretch fell
+      // past that depth and the probe said 'no ground' where a tank drives on down, a cell a tick. The stretch
+      // shortened till its end's ground is in reach - WGM's slope-site probe, 12-19: s3 3106,665, s11 3010,655)
+      let nx = t.x + d * step, ny = -1;
+      for (let s = step; s >= 1; s = Math.floor(s / 2)) {
+        nx = t.x + d * s;
+        if (nx < 2 || nx > world.width - 3) return { ok: true, reached: Math.abs(t.x - x0) };
+        ny = surface(world, Math.round(nx), t.y, t, true);
+        if (ny >= 0) break;
+      }
       if (ny < 0) return { ok: false, reached: Math.abs(t.x - x0), stop: { x: Math.round(nx), y: Math.round(t.y), why: 'no ground' } };
       t.x = nx; t.y = ny; t.angle = 0;
       settle(world, t, 0);
