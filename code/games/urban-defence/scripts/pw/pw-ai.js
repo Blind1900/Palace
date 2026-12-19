@@ -752,5 +752,49 @@
     return { side, brain, step };
   }
 
-  PW.ai = { create };
+  // ---- The neutral towns' men (the user's 12-19, Checklist turn 300 (7): 'neutrals send units against both
+  // sides') ------------------------------------------------------------------------------------------------
+  // A neutral town with a military base standing - a living core in it - sends a man out from its pad every
+  // NEUTRAL_EVERY seconds from NEUTRAL_FIRST on (each town on its own beat), NEUTRAL_CAP of its own afield at
+  // most, against each side in turn: at that side's building nearest the town, fighting whatever of either
+  // side he meets on the way (a neutral man is every side's enemy, and every side's his - pw-units' sight).
+  // Paid for by no one; a town fallen or its base down sends no more. PS's numbers, under the standing orders.
+  const NEUTRAL_FIRST = 120, NEUTRAL_EVERY = 45, NEUTRAL_CAP = 4;
+  function neutral(match) {
+    const G = PW.game, world = match.world, eng = world.capitalGrowth;
+    if (!eng || !G || !PW.troops || !PW.units || match.neutralHold) return;
+    let ids = null;
+    for (const c of eng.cities) {
+      if ((c.faction && c.faction !== 'neutral') || c.fallen) continue;
+      if (c.menAt === undefined) c.menAt = match.clock + NEUTRAL_FIRST + (c.id * 29) % 40;
+      if (match.clock < c.menAt) continue;
+      c.menAt = match.clock + NEUTRAL_EVERY;
+      const afield = (world.troops || []).filter((t) => !t.dead && t.game && t.game.town === c.id).length;
+      if (afield >= NEUTRAL_CAP) continue;
+      ids = ids || new Map(world.buildings.map((b) => [b.id, b]));
+      const base = G.buildingsOf(c, ids).find((b) => b.type === 'military' && !b.ruined && G.livingCore(b, world));
+      if (!base) continue;
+      // (each side in turn - at its building nearest the town; a side with none standing, the other)
+      const near = (side) => (world.buildings || []).filter((b) => b && b.body && !b.ruined && !b.plate && (b.faction ?? b.side) === side)
+        .reduce((best, b) => (!best || Math.abs(b.x - c.x) < Math.abs(best.x - c.x) ? b : best), null);
+      let side = c.menTurn === 'left' ? 'right' : 'left', goal = near(side);
+      if (!goal) { side = side === 'left' ? 'right' : 'left'; goal = near(side); }
+      if (!goal) continue;
+      c.menTurn = side;
+      // (up on the base's pad, else over its core - as a side's own come up)
+      const core = (base.cores || []).find((k) => !k.dead && k.vault) || (base.cores || []).find((k) => !k.dead);
+      const at = base.pad ? { x: Math.round((base.pad.x0 + base.pad.x1) / 2), y: base.pad.y } : core ? { x: Math.round(core.x), y: base.ground } : null;
+      const p = at && PW.units.spawnPoint ? PW.units.spawnPoint(world, 'trooper', at.x, at.y) : at;
+      if (!p) continue;
+      const dir = Math.sign(goal.x - p.x) || 1;
+      const u = PW.troops.create(world, { x: p.x + 0.5, y: p.y, side: 'neutral', style: (world.styles && world.styles.neutral) || 'modern', facing: dir });
+      if (!u) continue;
+      const gx = Math.round((goal.body.left + goal.body.right) / 2);
+      u.game = { side: 'neutral', kind: 'trooper', town: c.id, against: side, base: base.id, order: { type: 'attack', x: gx }, born: match.clock };
+      PW.units.order(world, u, { type: 'attack', x: gx, y: goal.ground - PW.sci(8) });
+      match.neutralMen = (match.neutralMen || 0) + 1;
+    }
+  }
+
+  PW.ai = { create, neutral };
 })();

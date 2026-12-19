@@ -1,0 +1,36 @@
+// The neutral towns' men (the user's 12-19, Checklist turn 300 (7): 'neutrals send units against both sides'):
+// a match watched from its start - a neutral town with a military base sends men out of it, against each
+// side in turn (pw-ai's neutral), and every side's units take them for enemies and they take every side's.
+const checks = [];
+const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
+const { world } = pwApp;
+const m = pwApp.match(), G = PW.game;
+const ids = new Map(world.buildings.map((b) => [b.id, b]));
+const towns = world.capitalGrowth.cities.filter((c) => (!c.faction || c.faction === 'neutral') && G.buildingsOf(c, ids).some((b) => b.type === 'military'));
+check(towns.length > 0, `neutral towns with a military base (${towns.length})`);
+const seen = new Map();
+const watch = () => { for (const t of world.troops || []) if (t.side === 'neutral' && t.game && t.game.town !== undefined && !seen.has(t)) seen.set(t, { town: t.game.town, against: t.game.against, x0: t.x }); };
+// (to minute 5, a look a second)
+for (let s = 0; s < 300 && !m.over; s += 1) { pwApp.stepWorld(60); watch(); }
+const men = [...seen.values()];
+const by = (k) => men.filter((x) => x.against === k).length;
+check(men.length >= 2 && new Set(men.map((x) => x.town)).size >= Math.min(2, towns.length), `the neutral towns send men out by minute 5 (${men.length} men from ${new Set(men.map((x) => x.town)).size} towns; ${m.neutralMen || 0} sent)`);
+check(by('left') > 0 && by('right') > 0, `against both sides (${by('left')} against the left, ${by('right')} against the right)`);
+// (afield, a town keeps no more than its cap: 4)
+const most = Math.max(0, ...towns.map((c) => (world.troops || []).filter((t) => !t.dead && t.game && t.game.town === c.id).length));
+check(most <= 4, `no town has more than 4 of its men afield (${most})`);
+// (they are every side's enemy: a left man and a right man each see a neutral man put before them as a foe)
+const n = (world.troops || []).find((t) => !t.dead && t.side === 'neutral');
+if (!n) check(false, 'a neutral man alive to test sight on');
+else {
+  const g = world.groundTop[Math.round(n.x)];
+  const probe = (side) => {
+    const t = PW.troops.create(world, { x: n.x - 40.5, y: world.groundTop[Math.round(n.x - 40)], side, style: 'modern', facing: 1 });
+    const ok = PW.units.sees ? PW.units.sees(world, t, n) : null;
+    t.dead = true; world.troops = world.troops.filter((q) => q !== t);
+    return ok;
+  };
+  const l = probe('left'), r = probe('right');
+  check(l !== false && r !== false && (l || r || !PW.units.sees), `a neutral man is a foe to both sides' men (seen by a left man ${l}, a right man ${r}; ground ${g})`);
+}
+return { checks };

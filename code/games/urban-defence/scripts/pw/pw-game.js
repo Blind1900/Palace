@@ -486,7 +486,7 @@
     match.autoClock = (match.autoClock || 0) - dt;
     if (match.autoClock <= 0) { match.autoClock = AUTO_EVERY; advance(match); }
     match.ruleClock = (match.ruleClock || 0) - dt;
-    if (match.ruleClock <= 0) { match.ruleClock = 1; rules(match); levy(match); neutrals(match); }
+    if (match.ruleClock <= 0) { match.ruleClock = 1; rules(match); levy(match); neutrals(match); if (PW.ai && PW.ai.neutral) PW.ai.neutral(match); }
     if (!PW.units || !PW.units.order) {
       for (const list of ['tanks', 'mechs']) for (const u of match.world[list] || []) if (u.game && u.game.goal != null) towards(u);
     }
