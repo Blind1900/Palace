@@ -1529,7 +1529,15 @@
               while (g.mazePath.length && Math.abs(u.x - g.mazePath[0].x) < Li(60) && Math.abs(u.y - g.mazePath[0].y) < Li(20)) { g.mazePath.shift(); g.mazeAt = match.clock; g.mazeX = u.x; }
               const wp = g.mazePath[0];
               if (!wp) { g.mazePath = null; }
-              else if (Math.abs(u.x - (g.mazeX ?? u.x)) < Li(8) && match.clock - (g.mazeAt || 0) > 45) { g.mazePath = null; g.mazeBar = match.clock + 120; }   // (let go AND barred a while: a re-path from the same stuck spot is the same stall again)
+              else if (Math.abs(u.x - (g.mazeX ?? u.x)) < Li(8) && match.clock - (g.mazeAt || 0) > 45) {
+                // (let go AND barred a while: a re-path from the same stuck spot is the same stall again - unless the
+                // ground has changed under the graph: a crater face blown since its last build left an edge the man
+                // cannot walk, and 285 of the right's men re-pathed onto it 238 times at s3's 11035,592, PS's 45-min
+                // run 12-19. So a stall REBUILDS the graph at its next look (once in 20 s at most), and the bar is
+                // short - his next path is on the ground as it stands.)
+                g.mazePath = null; g.mazeBar = match.clock + 30;
+                if (match.clock - (match.mazeStamp || 0) >= 20) match.mazeStamp = -Infinity;
+              }
               else {
                 if (Math.abs(u.x - (g.mazeX ?? u.x)) >= Li(8)) { g.mazeAt = match.clock; g.mazeX = u.x; }
                 carry(world, u, { type: 'move', x: wp.x, y: wp.y });
