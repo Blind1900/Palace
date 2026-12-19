@@ -33,6 +33,13 @@
   // hurt no run. PW.MUSTER = false: the old rally at the home gate and waves of 4-12)
   if (PW.MUSTER === undefined) PW.MUSTER = true;
   const MUSTER_N = 12, MUSTER_WAIT = 60;   // the muster's wave and its longest wait, s (PW.MUSTER)
+  // THE COMPUTER'S OFFERS (the user's 12-19 prompted options, approved - board/PROMPTED-OPTIONS-PLAN-wgm-ps.md; PW.game.offersOn): its
+  // units bought off PW.game's OFFERS as the person's are - an assault wave whenever it can, else the mix, a man's or a tank's place in
+  // it a squad or a tank by what the enemy fields - and THE STALEMATE RULE: its army's body (the median x of the forward quarter of its
+  // field units, not a forerunner) not on by STALE_GAIN in STALE_FOR s, it saves for the MISSILE (pinned: its reserve) and fires it at
+  // the enemy's nearest seen standing core, a main bunker's first
+  const STALE_FOR = 180, STALE_GAIN = PW.sc(300);
+  const TANK_SHARE = [0.15, 0.5];   // its tanks' share of its men and tanks (a squad 3 men) against an enemy all armour .. all men
   const WAVE = 6;               // gathered units that make a wave
   const HACK_EVERY = [70, 110]; // s between hack attempts
   const GUARD_EVERY = [20, 35]; // s between looks at its towers' guard posts
@@ -202,6 +209,85 @@
       return false;
     }
 
+    // The offers (PW.game.offersOn - the computer's side buys off the same cards as the person's)
+    const offering = () => !!(G.offersOn && G.buyOffer && G.offersOn(match));
+    const bought = (key) => { const o = brain.bought || (brain.bought = {}); o[key] = (o[key] || 0) + 1; brain.last = `offer: ${key}`; };
+    // (fresh units to the rally point, a group as one)
+    const gather = (units) => {
+      const list = units.filter((u) => u && !u.dead && u.game);
+      if (!list.length) return;
+      G.order(match, list, { type: 'move', x: rally(list[0]) });
+      for (const u of list) u.game.order = { type: 'gather' };
+    };
+    // (a man's place or a tank's: its tanks' share of its men and tanks kept to the enemy's men's share of what it fields in its sight -
+    // a tank's shells in a knot of men; against armour, squads - cheap, many, spread, with a grenade and a charge)
+    function versus() {
+      let men = 0, armour = 0, mine = 0, tanks = 0;
+      for (const u of G.unitsOf(match, G.other(side))) {
+        if (!field(u) || u.kind === 'jet' || (PW.vision && !PW.vision.sees(world, side, u.x))) continue;
+        if (u.kind === 'trooper') men += 1; else armour += powerOf(u);
+      }
+      for (const u of G.unitsOf(match, side)) if (field(u)) { if (u.kind === 'trooper') mine += 1; else if (u.kind === 'tank') tanks += 1; }
+      const share = men + armour ? men / (men + armour) : 0.5;
+      const want = TANK_SHARE[0] + (TANK_SHARE[1] - TANK_SHARE[0]) * share;
+      return tanks / Math.max(1, tanks + mine / 3) < want ? 'tank' : 'squad';
+    }
+    // (its army's body: the median x of the forward quarter of its field units - one forerunner is not the army)
+    function body() {
+      const xs = G.unitsOf(match, side).filter((u) => field(u) && u.kind !== 'jet').map((u) => u.x * dir()).sort((a, b) => b - a);
+      if (!xs.length) return null;
+      const q = xs.slice(0, Math.ceil(xs.length / 4));
+      return q[Math.floor(q.length / 2)] * dir();
+    }
+    // (stalled: the body not on by STALE_GAIN since its mark, STALE_FOR s - its army dead or gone home counts the time on)
+    function stalled() {
+      const x = body(), m = brain.staleMark;
+      if (x !== null && (!m || (x - m.x) * dir() >= STALE_GAIN)) brain.staleMark = { x, at: match.clock };
+      return !!brain.staleMark && match.clock - brain.staleMark.at >= STALE_FOR;
+    }
+    // (the missile's mark: the enemy's nearest standing core in its sight - nearest its launcher - a main bunker's first)
+    function missileMark() {
+      const foe = G.other(side), L = G.launcherOf(match, side), from = L ? L.x : G.frontOf(match, side, true);
+      let main = null, near = null;
+      for (const b of world.buildings || []) {
+        if (!b || !b.body || G.ownerOf(b) !== foe) continue;
+        for (const k of b.cores || []) {
+          if (k.dead || k.lost || (PW.vision && !PW.vision.sees(world, side, k.x))) continue;
+          const d = Math.abs(k.x - from), t = { b, k, d };
+          if (PW.shots.isMain(k)) { if (!main || d < main.d) main = t; } else if (!near || d < near.d) near = t;
+        }
+      }
+      const t = main || near;
+      if (!t) return null;
+      const x = Math.max(0, Math.min(world.width - 1, Math.round(t.k.x)));
+      return { x, y: world.groundTop[x] - 1, b: t.b, k: t.k };
+    }
+    // Strike: stalled, the missile - bought when it can pay, saved for (its pin: its reserve) when it cannot; a launcher set first if
+    // it has none. Not stalled, the pin let go.
+    const pin = (on) => { if ((match.sides[side].saveFor === 'lrm') !== on) G.pinOffer(match, side, 'lrm'); };
+    function strike() {
+      if (!offering()) return false;
+      if (!brain.stale) { pin(false); return false; }
+      const mark = missileMark();
+      if (!mark) { pin(false); return false; }
+      if (!G.launcherOf(match, side)) {
+        pin(false);
+        return G.canArtillery(match, side, 'launcher').ok && afford(G.ARTILLERY.launcher.hm) && placeArtillery('launcher');
+      }
+      const can = G.canOffer(match, side, 'lrm');
+      if (!can.ok) { pin(!!can.short); return false; }
+      const r = G.buyOffer(match, side, 'lrm', { x: mark.x, y: mark.y });
+      if (!r.ok) { brain.last = `missile: ${r.note}`; return false; }
+      pin(false);
+      brain.strikes = (brain.strikes || 0) + 1;
+      brain.struck = { x: mark.x, building: mark.b.id, main: PW.shots.isMain(mark.k), at: match.clock };
+      // (the clock on the stalemate started again: the missile has its time to tell)
+      brain.staleMark = { x: body() ?? (brain.staleMark ? brain.staleMark.x : mark.x), at: match.clock };
+      brain.stale = false;
+      brain.last = `missile at ${mark.x} (#${mark.b.id})`;
+      return true;
+    }
+
     // Arm: one deployment at a time, the next kind in its mix it can field (a kind it cannot yet -
     // its bases too low, no runway - is passed over).
     function arm() {
@@ -236,15 +322,36 @@
       // match, 3 to 25 thousand at minute 30, its army held at its population, and its waves were too few
       // to take a capital - s7/s3/s11 at 2e80379)
       if (PW.ARMY_LEVY && G.canRaiseArmy && G.raiseArmy && G.fielded(match, side) + 1 > G.armyCap(match, side)
-        && G.purse(match, side).hm >= LEVY_RICH + ((G.ARMY_RAISE && G.ARMY_RAISE.hm) || 0) && G.canRaiseArmy(match, side).ok) {
+        && G.purse(match, side).hm >= LEVY_RICH + ((G.ARMY_RAISE && G.ARMY_RAISE.hm) || 0) && afford((G.ARMY_RAISE && G.ARMY_RAISE.hm) || 0) && G.canRaiseArmy(match, side).ok) {
         const r = G.raiseArmy(match, side);
         if (r && r.ok) { brain.levies = (brain.levies || 0) + 1; brain.last = `levy: army ${G.armyCap(match, side)}`; return true; }
       }
       // (fortifying, its artillery first; rushing, none - men, tanks, mechs and drones)
       const mix = fortify ? MIX.filter((k) => G.ARTILLERY[k]).concat(MIX.filter((k) => !G.ARTILLERY[k]))
         : brain.posture === 'rush' ? MIX.filter((k) => !G.ARTILLERY[k]) : MIX;
+      // (the offers: an assault wave whenever it can pay for it over its keep - its cooldown paces it; the muster sends it whole)
+      if (offering()) {
+        const P = G.offerPrice(match, side, 'assault');
+        if (G.purse(match, side).hm >= P.hm + keepFor(P.hm) && G.canOffer(match, side, 'assault').ok) {
+          const r = G.buyOffer(match, side, 'assault');
+          if (r.ok) { brain.deployed += r.units.length; bought('assault'); gather(r.units); return true; }
+        }
+      }
       for (let k = 0; k < mix.length; k += 1) {
-        const kind = mix[(brain.mixN + k) % mix.length];
+        let kind = mix[(brain.mixN + k) % mix.length];
+        // (offering: a man's or a tank's place goes to a squad or a tank by what the enemy fields - the drone and the mech are their own)
+        if (offering() && (kind === 'trooper' || kind === 'tank')) {
+          kind = versus();
+          if (kind === 'squad') {
+            const P = G.offerPrice(match, side, 'squad');
+            if (G.purse(match, side).hm < P.hm + keepFor(P.hm) || !G.canOffer(match, side, 'squad').ok) continue;
+            const r = G.buyOffer(match, side, 'squad');
+            if (!r.ok) continue;
+            brain.mixN = (brain.mixN + k + 1) % mix.length;
+            brain.deployed += r.units.length; bought('squad'); gather(r.units);
+            return true;
+          }
+        }
         // (N114: the rockets and the interceptors are set on bases behind its front, not deployed)
         if (G.ARTILLERY[kind]) {
           const A = G.ARTILLERY[kind];
@@ -266,15 +373,16 @@
           if (!open.length) { brain.jammedSkips = (brain.jammedSkips || 0) + 1; continue; }
           if (open.length < (can.from || []).length) from = open.sort((p, q) => ((q.body.left + q.body.right) - (p.body.left + p.body.right)) * dir())[0];
         }
-        const r = from ? G.deploy(match, side, kind, from) : G.deploy(match, side, kind);
+        // (offering: bought as the person buys it - the tank, drone and mech offers are these deploys, no cooldown of their own; a
+        // tank from a chosen base past a jam by the deploy itself)
+        const key = { tank: 'tank', jet: 'drone', mech: 'mech' }[kind];
+        const r = from ? G.deploy(match, side, kind, from) : offering() && key ? G.buyOffer(match, side, key) : G.deploy(match, side, kind);
         if (!r.ok) continue;
         brain.mixN = (brain.mixN + k + 1) % mix.length;
         brain.deployed += 1;
+        if (offering() && key) bought(key);
         // (fresh units gather at the rally point; a drone flies its own way)
-        if (kind !== 'jet') {
-          G.order(match, [r.unit], { type: 'move', x: rally(r.unit) });
-          r.unit.game.order = { type: 'gather' };
-        }
+        if (kind !== 'jet') gather([r.unit]);
         return true;
       }
       return false;
@@ -811,6 +919,7 @@
       if (!world.capitalGrowth) return;
       if (opts.builder) { for (const act of [rebuild, grow, fortifyBuild]) if (act()) { brain.doing = act.name; break; } return; }
       posture();
+      if (offering()) brain.stale = stalled();
       fight();   // (its hands in the fight - every look, beside the one thing it does)
       // (one thing a look, the most pressing first - in the order its posture puts them)
       // (N139 exposed: with 11-second builds arm and attack have something to do at EVERY look,
@@ -821,11 +930,12 @@
       guard();
       siege();
       cross();
-      const order = brain.posture === 'fortify' ? [rebuild, defend, bombard, arm, upgrade, hack]
-        : brain.posture === 'rush' ? [rebuild, attack, bombard, arm, hack, upgrade, grow]
+      // (the stalemate's missile next to rebuilding, in every posture)
+      const order = brain.posture === 'fortify' ? [rebuild, strike, defend, bombard, arm, upgrade, hack]
+        : brain.posture === 'rush' ? [rebuild, strike, attack, bombard, arm, hack, upgrade, grow]
           // (arming before the next seed: it keeps its own pace - DEPLOY_EVERY - and a side
           // seeding every look never armed at all)
-          : [rebuild, attack, bombard, hack, upgrade, arm, grow];
+          : [rebuild, strike, attack, bombard, hack, upgrade, arm, grow];
       for (const act of order) if (act()) { brain.doing = act.name; break; }
     }
     return { side, brain, step };

@@ -24,6 +24,11 @@ check(b.posture === 'build', `a quiet field: it builds (posture ${b.posture})`);
 
 // 2. The enemy at its door: it fortifies - and sends what it has at them, sets defences.
 const fx = Math.round(front() - dirR * sci(160));   // (in its own ground, past its front)
+// (its own field army stood down first, and its purse short while they come: with the offers on (the user's 12-19), at 8000 HM it
+// bought an assault wave and a squad a second off the cards before its next look, outweighed the raiders and rushed - 'power 8
+// near, its own 20+', s7 12-19; the posture at the door is what is read here)
+clear('right');
+world.stock.right.hm = 400;
 const raiders = [];
 for (let k = 0; k < 3; k += 1) raiders.push(PW.tanks.create(world, { style: 'modern', side: 'left', x: fx + k * sci(40) * dirR, facing: dirR }));
 // (feet at ground(x) - 1, all four creates: ground(x) is the top SOLID cell, so a man spawned
@@ -33,6 +38,7 @@ for (let k = 0; k < 6; k += 1) raiders.push(PW.troops.create(world, { x: fx + 0.
 const def0 = (b.defends || 0), tur0 = (b.turrets || 0) + (b.artillery || 0);
 for (let s = 0; s < 20 && b.posture !== 'fortify'; s += 1) secs(1);
 check(b.posture === 'fortify', `the enemy at its door (${b.sized ? `power ${b.sized.near} near, its own ${b.sized.mine}` : '-'}): it fortifies (posture ${b.posture})`);
+world.stock.right.hm = 8000;
 secs(15);
 check((b.defends || 0) > def0 || (b.turrets || 0) + (b.artillery || 0) > tur0,
   `fortifying, it answers - its men sent at them (${(b.defends || 0) - def0}) or defences set (${(b.turrets || 0) + (b.artillery || 0) - tur0})`);
