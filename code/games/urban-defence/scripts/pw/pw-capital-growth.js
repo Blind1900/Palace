@@ -2548,6 +2548,11 @@
           const inner = i === 0 ? city.capEdge[side] : (dir > 0 ? lots[i - 1].placed.worksR : lots[i - 1].placed.worksL);
           const outer = dir > 0 ? lots[i].placed.worksL : lots[i].placed.worksR;
           if (dir > 0 ? outer <= inner : outer >= inner) continue;   // out of order: never fill into a scramble
+          // (nor into a gap a JOINT already spans: stamped over the joint in its grid, the infill broke its
+          // vault's grating, the breach took its floor and the joint pancaked in peace - s7's pw-growth-churn,
+          // joint #40 between #22 and #23 at 5.3 min, PS's dc08c0b)
+          const g0 = Math.min(inner, outer), g1 = Math.max(inner, outer);
+          if ((city.joints || []).some((J) => J.placed && J.placed.worksR >= g0 && J.placed.worksL <= g1)) continue;
           const room = Math.abs(outer - inner);
           if (!best || room > best.room) best = { i, room, inner, outer };
         }
