@@ -176,7 +176,7 @@
           // concrete, a line's casing, the ground itself - all but bedrock. Stopped at its plate's made
           // ground, 11 of s3's 13 vault cores never left their vaults, buried under the ruin for good -
           // PS's trace, 12-18)
-          if (b.ruined && id !== M.BEDROCK) {
+          if ((b.ruined || b.wreckOpen) && id !== M.BEDROCK) {
             if (id === M.PIPE && world.pipes && world.pipes.notifyDamage) world.pipes.notifyDamage(x - Li(2), x + Li(2));
             PW.set(world, x, y, PW.mat.breaksTo[id] || M.DEBRIS);
             PW.setOwner(world, x, y, 0);

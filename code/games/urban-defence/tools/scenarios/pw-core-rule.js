@@ -119,5 +119,30 @@ else {
     }
   }
 }
+// 5. a MOUNTAIN base dug into a side slope, wrecked by blasts along its lower storey (the user's 12-19, turn 304;
+//    WGM's item 38 probe): its vaults are cut in the rock and stand, so it never falls to a ruin - laid open as
+//    a wreck, its cores burst up through the rock over them (all but bedrock) and stand out over the ground
+//    to be shot within 10 s. (Before: they pressed on the soil over their vaults and stayed home under it.)
+{
+  const relief = (x) => (world.layout && world.layout.relief ? world.layout.relief[Math.round(x)] || 0 : 0);
+  const bases = (world.buildings || []).filter((b) => b && b.type === 'military' && !b.ruined && b.body && (b.side === 'left' || b.side === 'right')
+    && relief((b.body.left + b.body.right) / 2) > 0.2 && (b.cores || []).some((c) => !c.orb && !c.dead && c.vault));
+  if (!bases.length) check(false, 'a side-mountain base with a living core');
+  else {
+    const notes = [];
+    let all = true;
+    for (const b of bases.slice(0, 2)) {
+      const cs = b.cores.filter((c) => !c.orb && !c.dead && c.vault);
+      const y = b.ground - Math.round((b.ground - b.body.top) / 4);
+      for (let k = 0; k < 6; k += 1) pwApp.explode(Math.round(b.body.left + (k + 0.5) * (b.body.right - b.body.left) / 6), y, sci(18), 3);
+      let t = 0;
+      const out = () => cs.every((c) => c.dead || (c.free && Math.round(c.y) < world.groundTop[c.x]));
+      for (; t < 60 * 10 && !out(); t += 1) pwApp.stepWorld(1);
+      all = all && out();
+      notes.push(`#${b.id} ${b.side} health ${(b.health ?? 1).toFixed(2)}${b.ruined ? ' ruined' : ''}: ${cs.map((c) => `${c.dead ? 'dead' : c.free ? 'out' : c.settled ? 'HOME' : 'IN'} ${Math.round(c.y)} (ground ${world.groundTop[c.x]})`).join(', ')} in ${(t / 60).toFixed(1)} s`);
+    }
+    check(all, `a side-mountain base wrecked by blasts has every living core out over the ground within 10 s (${notes.join('; ')})`);
+  }
+}
 pwApp.setPaused(false);
 return { checks };
