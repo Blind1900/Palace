@@ -164,6 +164,21 @@
       return false;
     });
   }
+  // (a seat's MAIN core - the orb in its core bunker's pit - destroyed: dead, lost, or not a cell of it left
+  // round its place. A seat with no main core is never 'down' by this)
+  function mainDown(b, world) {
+    const mains = (b.cores || []).filter((c) => c.orb && c.kind === 'main' && !c.small);
+    if (!mains.length) return false;
+    return mains.every((c) => {
+      if (c.dead || c.lost) return true;
+      const g = PW.gridOf ? PW.gridOf(world, b) : world;
+      for (let dy = -Li(8); dy <= Li(8); dy += 1) for (let dx = -Li(8); dx <= Li(8); dx += 1) {
+        if ((PW.get(g, c.x + dx, Math.round(c.y) + dy) & PW.ID_MASK) === PW.M.CORE) return false;
+        if (g !== world && (PW.get(world, c.x + dx, Math.round(c.y) + dy) & PW.ID_MASK) === PW.M.CORE) return false;
+      }
+      return true;
+    });
+  }
   // A city's buildings: its seat and every lot placed round it.
   function buildingsOf(city, ids) {
     const out = [];
@@ -367,7 +382,11 @@
       if (c.fallen) continue;
       const bs = buildingsOf(c, ids);
       if (c.kind === 'capital') {
-        if (bs.length && !bs.some((b) => livingCore(b, world))) {
+        // (THE USER'S 12-19 TEST GOAL, Checklist turn 307: 'one side has to destroy the other's MAIN BUNKER
+        // CORE' - a capital falls when the main core in its seat's pit is destroyed, whatever else of it still
+        // lives; or, as before, when no core of it lives)
+        const seat = c.main && c.main.placed && ids.get(c.main.owner);
+        if ((seat && mainDown(seat, world)) || (bs.length && !bs.some((b) => livingCore(b, world)))) {
           c.fallen = true;
           c.fallenAt = match.clock;
           alert(match, null, `${(c.faction || 'neutral').toUpperCase()} capital ${c.id} has fallen`, c.faction === match.human ? 'bad' : 'good', c.x);
