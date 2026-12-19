@@ -235,6 +235,51 @@
           seed: m.seed, mesa: 0 });
       }
     }
+    // FIVE MOUNTAINS (the user's 12-19, Checklist turn 305: 'two more mountains on each side of the map,
+    // a total of 5; the space between each mountain roughly the same length; two wider lakes between the
+    // middle mountain and the two next to it'). The free massifs' rolls give way to a laid row: the
+    // centre, then on each side an INNER mountain one gap out from its feet and an OUTER one a gap past
+    // that - every gap foot to foot the same, G. The neutral town stands in the outer gap (G is solved
+    // from where the towns already stand, so they keep their ground) and the wide lake fills the inner
+    // gap. The side mountains are crossed over the top (turn 270). PW.FIVE_MOUNTAINS = false: the rolls.
+    let five = null;
+    if (centreMountain && PW.FIVE_MOUNTAINS !== false) {
+      const cHalf = (c1 - c0) / 2, cReach = cHalf * 1.26;   // (the centre's feet: its foothills reach 1.26 of its half)
+      const townW = Math.max(sites[1].x1 - sites[1].x0, sites[3].x1 - sites[3].x0);
+      // (the row is laid from the centre's feet out to the open country before each base - the outer
+      // mountain's foot 1400 past the base's end - and the gaps are its equal shares)
+      const room = Math.min((cx - cReach) - (sites[0].x1 + 1400), (sites[4].x0 - 1400) - (cx + cReach));
+      for (const hs of [800, 640, 520]) {
+        const G = (room - 4 * hs) / 2;
+        if (G < townW + 400) continue;   // (the town fits its gap with room either side)
+        const inner = cReach + G + hs, outer = cReach + 2 * G + 3 * hs;
+        five = { gap: Math.round(G), half: hs, reach: Math.round(cReach), xs: [-1, 1].flatMap((d) => [cx + d * inner, cx + d * outer].map(Math.round)) };
+        // (each neutral town moves into its OUTER gap's middle, between its side's two mountains)
+        for (const [i, d] of [[1, -1], [3, 1]]) {
+          const mid = cx + d * (cReach + 1.5 * G + 2 * hs), w = sites[i].x1 - sites[i].x0;
+          sites[i].x0 = Math.round(mid - w / 2); sites[i].x1 = sites[i].x0 + w;
+        }
+        wilds[0].x1 = sites[1].x0; wilds[1].x0 = sites[1].x1; wilds[2].x1 = sites[3].x0; wilds[3].x0 = sites[3].x1;
+        break;
+      }
+      if (five) {
+        mountains.length = 0;
+        for (const x of five.xs) {
+          const height = Math.min(random.range(800, 1000), baseY - 300), hs = five.half;
+          const peaks = [{ x, height, left: hs, right: hs, shape: random.range(1.0, 1.15), kind: 'pyramid' }];
+          for (let s = random.int(0, 2); s > 0; s -= 1) {
+            const side = random() < 0.5 ? -1 : 1, spread = hs * random.range(0.3, 0.42);
+            peaks.push({ x: x + side * hs * random.range(0.25, 0.5), height: height * random.range(0.42, 0.66), left: spread, right: spread, shape: random.range(1.0, 1.2), kind: 'pyramid' });
+          }
+          mountains.push({ x, half: hs, height, peaks, seed: random.int(1, 1e9), mesa: 0, relocated: 1, reachL: hs, reachR: hs, five: true });
+        }
+        // (no worn-down hill under a mountain or in a lake's gap)
+        for (let i = hills.length - 1; i >= 0; i -= 1) {
+          const h = hills[i];
+          if (Math.abs(h.x - cx) < cReach + 2 * five.gap + 4 * five.half) hills.splice(i, 1);
+        }
+      }
+    }
     // The relocation's trade, settled after the cull (so a straddler's valley laid above is caught
     // too): the ground under a relocated range is a mountain's now - the valley/river pockets there
     // give it up, clipped to what stands clear (slivers under 300 dropped). The clip stands off by
@@ -323,6 +368,15 @@
         && hills.every((hl) => Math.abs(x - hl.x) > hl.half * 0.6 + half)
         && lakes.every((l) => Math.abs(x - l.x) > l.half + half + 400)
         && sites.every((s) => x + half + 200 < s.x0 || x - half - 200 > s.x1);
+      // (FIVE MOUNTAINS: the two at the centre's feet are the user's WIDE lakes, each filling its inner gap -
+      // the gap's middle, its breadth over a third of the gap, between the centre and its inner neighbour)
+      if (five) {
+        for (const d of [-1, 1]) {
+          const x = Math.round(cx + d * (five.reach + five.gap / 2)), half = Math.round(five.gap * 0.4);   // (its rims - 1.25 of its half - on the two mountains' feet: a narrower bowl left a strip of low valley outside its rim, and the water read perched over it, s3)
+          lakes.push({ x, half, depth: Math.round(70 + crest(50 + d) * 15), added: true, wide: true });
+        }
+        reaches.splice(0, 2);
+      }
       reaches.forEach((r0, k) => {
         const want = Math.round(150 + crest(40 + k) * 200), depth = Math.round(55 + crest(50 + k) * 15);
         const tries = [];
@@ -375,7 +429,10 @@
       }
     }
     for (let i = pockets.length - 1; i >= 0; i -= 1) if (pockets[i].x1 - pockets[i].x0 < 200) pockets.splice(i, 1);
-    return { baseY, sites, wilds, mountains, hills, lakes, pockets, centre, flatEnd: [Math.round(flatL), Math.round(flatR)] };
+    // (FIVE MOUNTAINS: the open country at each end now runs to the outer mountain's foot)
+    const fe = five ? [Math.round(cx - five.reach - 2 * five.gap - 4 * five.half), Math.round(cx + five.reach + 2 * five.gap + 4 * five.half)] : [Math.round(flatL), Math.round(flatR)];
+    if (five) delete five.xs;
+    return { baseY, sites, wilds, mountains, hills, lakes, pockets, centre, flatEnd: fe, five };
   }
 
   // Surface height (row of the first ground cell) for every column.
@@ -548,7 +605,9 @@
       const lake = layout.lakes[i];
       const a = Math.max(1, Math.floor(lake.x - lake.half * 1.25)), b = Math.min(W - 2, Math.ceil(lake.x + lake.half * 1.25));
       let ok = false;
-      for (let round = 0; round < 4 && !ok; round += 1) {
+      // (the user's two WIDE lakes by the centre - turn 305 - are never given up: their gap tilts with the
+      // valley, and they are cut deeper, round by round, till they hold)
+      for (let round = 0; round < (lake.wide ? 9 : 4) && !ok; round += 1) {
         let rimL = Infinity, rimR = Infinity;
         for (let x = a; x < lake.x; x += 1) rimL = Math.min(rimL, surface[x]);
         for (let x = Math.ceil(lake.x); x <= b; x += 1) rimR = Math.min(rimR, surface[x]);
@@ -1733,7 +1792,7 @@
   // the later stages read is scaled with it: its coordinates and sizes over k, its per-column lines
   // sampled. At k = 1 none of this runs - today's generator, cell for cell.
   const LEN_KEYS = new Set(['x', 'y', 'x0', 'x1', 'y0', 'y1', 'cx', 'cy', 'half', 'height', 'depth', 'radius', 'r', 'left', 'right',
-    'width', 'w', 'h', 'top', 'bottom', 'level', 'baseY', 'shoulder', 'length', 'thick', 'halfW', 'halfH', 'flatEnd', 'foot', 'roof']);
+    'width', 'w', 'h', 'top', 'bottom', 'level', 'baseY', 'shoulder', 'length', 'thick', 'halfW', 'halfH', 'flatEnd', 'foot', 'roof', 'gap', 'reach']);
   const AREA_KEYS = new Set(['amount', 'cells']);
   // (a span's ends are columns and rows: whole cells - a suite read groundTop at 2137.75)
   const EDGE_KEYS = new Set(['x0', 'x1', 'y0', 'y1', 'left', 'right', 'top', 'bottom', 'roof', 'level', 'foot']);

@@ -16,7 +16,10 @@ check(settlements.length === 4, `4 settlements (got ${settlements.length})`);
 {
   const L = pwApp.layout, W = world.width, [fl, fr] = L.flatEnd;
   const intrude = L.mountains.filter((m) => m.x - m.half < fl || m.x + m.half > fr);
-  check(Math.abs(fl - W * 0.275) < 2 && intrude.length === 0, `no free mountain outside the flat centre - the middle 45% (${fl} and ${W - fr} cells to the walls; ${intrude.length} intruding)`);
+  // (the user's 12-19 five mountains: the open country at each end runs to the outer mountain's foot - the
+  // band is the layout's own, no longer the middle 45%)
+  const bandOk = L.five ? fl > W * 0.15 && fr < W * 0.85 : Math.abs(fl - W * 0.275) < 2;
+  check(bandOk && intrude.length === 0, `no free mountain outside the mountains' band (${fl} and ${W - fr} cells to the walls${L.five ? ', five mountains' : ', the middle 45%'}; ${intrude.length} intruding)`);
   // (the land as generated - the open country's own lie, before the bases' lots are cut into it:
   // at k=2 their cut pits alone, 18 rows deep, read as steep steps on seed 11)
   const land = (x) => (L.surface ? Math.round(L.surface[x]) : world.groundTop[x]);
