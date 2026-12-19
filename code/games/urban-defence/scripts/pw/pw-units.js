@@ -32,7 +32,7 @@
   // it sees whatever the way, and how often (ticks) it looks
   const SIGHT = {
     trooper: { reach: sc(420), arc: 1.3, near: sc(40), every: 10 },
-    tank: { reach: sc(900), arc: 1.4, near: sc(80), every: 12 },
+    tank: { reach: sc(1400), arc: 1.4, near: sc(80), every: 12 },   // (900 before the user's 12-19, turn 301: tanks shoot further)
     mech: { reach: sc(700), arc: 1.4, near: sc(60), every: 10 },
     jet: { reach: sc(1400), arc: 0.9, near: sc(120), every: 8 },
     turret: { reach: sc(720), arc: 1.31, near: sc(30), every: 10 },   // (an autocannon on its mount, its sensor head: N103)
@@ -200,7 +200,34 @@
   // first. The core gone - its record dead or lost, no core left round its place (as PW.game's
   // livingCore: the win rule's) - the order is done ({ ...order, done: true } kept as u.orderDone) and
   // it is on its own again. (True while the order has it.)
-  const CORE_RANGE = { trooper: sc(300), mech: sc(350), tank: sc(700) }, CORE_RANGE_ELSE = sc(300);
+  const CORE_RANGE = { trooper: sc(300), mech: sc(350), tank: sc(1100) };   // (a tank's 700 before the user's 12-19, turn 301)
+  const CORE_RANGE_ELSE = sc(300);
+  // (a tank's high point - see atCore: looked over from PERCH_LOOK short of its reach, PERCH_GAIN rows over its
+  // own ground at least, a tank's eyes there with a clear line to the mark; reached within PERCH_AT)
+  const PERCH_LOOK = sc(300), PERCH_GAIN = sci(12), PERCH_AT = sc(10), PERCH_OFF = sc(60), PERCH_NEAR = sc(200), PERCH_STEP = sci(6);
+  const PERCH_FLAT = sci(24), PERCH_TILT = sci(2);   // (columns either side level within PERCH_TILT rows: room for its hull)
+  function perchFor(world, u, p, R) {
+    const dir = Math.sign(p.x - u.x) || 1, here = world.groundTop[Math.round(u.x)];
+    let best = null;
+    // (from a little back the way it came on towards the mark, short of it; in its reach of it - see below)
+    const from = Math.round(u.x - dir * sc(80)), to = Math.round(p.x - dir * sc(60));
+    for (let x = from; dir > 0 ? x <= Math.max(from, to) : x >= Math.min(from, to); x += dir * PERCH_STEP) {
+      if (x < 2 || x > world.width - 3) continue;
+      const g = world.groundTop[x];
+      // (off the mark by PERCH_NEAR at least: a high point by the mark - its town's own street over the vault -
+      // is no place to shell it from, the gun never laid so far under the hull)
+      if (here - g < PERCH_GAIN || Math.abs(p.x - x) > R || Math.abs(p.x - x) < PERCH_NEAR) continue;
+      // (level under its hull there - on a slope the hull's pitch holds the gun off a mark under it)
+      let level = true;
+      for (let k = -PERCH_FLAT; k <= PERCH_FLAT && level; k += 2) if (Math.abs(world.groundTop[Math.max(0, Math.min(world.width - 1, x + k))] - g) > PERCH_TILT) level = false;
+      if (!level) continue;
+      if (!PW.tanks.drivable || !PW.tanks.drivable(world, u.x, u.y, Math.sign(x - u.x) || dir, Math.abs(x - u.x), { side: u.side, style: u.style }).ok) continue;
+      if (!clearLine(world, x, g - sc(26), p.x, p.y)) continue;
+      if (!best || g < best.g) best = { x, g };
+    }
+    if (best) stats.perched = (stats.perched || 0) + 1;
+    return best;
+  }
   const CORE_CLOSE = sc(160);   // cells: an enemy this near in its sights is fought first
   // (a core's record is the one within CORE_AT_X, CORE_AT_Y of its place; a core cell looked for
   // CORE_LOOK round it - lengths, over k. A gun laid within its error and LAID cells at the target -
@@ -305,7 +332,19 @@
     }
     if (u.kind === 'tank') {
       const T = PW.tanks;
-      if (far) { u.unlaid = 0; T.drive(u, Math.sign(dx) || 1); return true; }
+      // (HIGH GROUND - the user's 12-19, turn 301: a tank parks on a high point in its reach of the mark, the
+      // line to it clear, to shell it from as far as it reaches: looked for once as it comes within
+      // PERCH_LOOK of its reach - the highest column, PERCH_GAIN over where it is, between it and its reach's
+      // end - and driven to; there, it fires)
+      if (u.perch && u.perch.for !== o.core) u.perch = null;
+      if (!u.perch && Math.abs(dx) < R + PERCH_LOOK) u.perch = Object.assign(perchFor(world, u, p, R) || { none: true }, { for: o.core });
+      if (u.perch && !u.perch.none) {
+        const px = u.perch.x - u.x;
+        // (there once, it stays: a hull's braking leaves it a few cells off, and it is not driven to and fro
+        // about the point - only knocked well off it, it goes back)
+        if (Math.abs(px) <= PERCH_AT) u.perch.there = true;
+        if (Math.abs(px) > (u.perch.there ? PERCH_OFF : PERCH_AT)) { u.perch.there = false; u.unlaid = 0; T.drive(u, Math.sign(px)); return true; }
+      } else if (far) { u.unlaid = 0; T.drive(u, Math.sign(dx) || 1); return true; }
       T.aimAt(u, p.x, p.y);
       if (u.reload > 0) { T.drive(u, 0); return true; }
       const m = T.muzzle(u), want = Math.atan2(p.y - m.y, p.x - m.x), have = Math.atan2(m.dy, m.dx);
@@ -321,6 +360,8 @@
       // hull's line: the tank on a hill over the town, item 10's lower buildings, seed 7's farm 38 rows
       // under it 281 cells off - it closes in, down to it, till it is)
       u.unlaid = (u.unlaid || 0) + 1;
+      // (a high point it cannot lay from given up - it closes in as before, not back and forth to it)
+      if (u.unlaid > UNLAID && u.perch && !u.perch.none) u.perch = { none: true, for: o.core };
       T.drive(u, u.unlaid > UNLAID ? (Math.sign(dx) || 1) : 0);
       return true;
     }
@@ -613,5 +654,5 @@
     return !!u.waiting;
   }
 
-  PW.units = { all, order, disable, disabled, sees, spot, supportSpot, step, eyes, body, stats, SIGHT, BORE_SEEN, spawnPoint, SPAWN, spawnGroup };
+  PW.units = { all, order, disable, disabled, sees, spot, supportSpot, perchFor, CORE_RANGE, step, eyes, body, stats, SIGHT, BORE_SEEN, spawnPoint, SPAWN, spawnGroup };
 })();

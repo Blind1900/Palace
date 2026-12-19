@@ -38,15 +38,19 @@
     // a rifle round (5.56 / 7.62 mm)
     bullet: { speed: sc(2400), drag: 0.35, punch: 0.33, damage: 0, tracer: [255, 232, 160], len: sc(9), life: 2, brush: true },
     // a tank's armour-piercing fin-stabilised dart (APFSDS): very fast, flat, boring through
-    ap: { speed: sc(5200), drag: 0.02, punch: 9, damage: 60, tracer: [255, 222, 150], len: sc(30), life: 5 },
+    // (punch 9 -> 12: more of a building taken by each - the user's 12-19, turn 300)
+    ap: { speed: sc(5200), drag: 0.02, punch: 12, damage: 60, tracer: [255, 222, 150], len: sc(30), life: 5 },
     // a tank's high-explosive shell
     // (bigger - the user's, 12-13: tank shells and launchers' rockets blow bigger, to even out the
     // heaps of debris that building and battle leave: radius 18, power 1.0 - 9 and 0.9 before. Three
     // at the crest of a heap 15 rows high and 57 wide leave it 7 high if loose debris, 8 if packed
     // rubble; they left it 11 and 10-11. ?scale=2, seed 7, i10ps/pt-blastheap.js)
-    he: { speed: sc(4000), drag: 0.04, blast: [sc(18), 1.0], ignite: 0.35, damage: 22, tracer: [255, 196, 120], len: sc(24), life: 6 },
+    // (bigger again, and further - the user's 12-19, turn 301: tanks shoot further, their shells blow bigger:
+    // radius 18 -> 26, power 1.0 -> 1.15; its flight a second longer for the reach)
+    he: { speed: sc(4000), drag: 0.04, blast: [sc(26), 1.15], ignite: 0.35, damage: 22, tracer: [255, 196, 120], len: sc(24), life: 7 },
     // a mech's (or a turret's) autocannon round: a small high-explosive one
-    cannon: { speed: sc(3000), drag: 0.1, blast: [sc(3.5), 0.45], ignite: 0.08, damage: 4, tracer: [255, 210, 140], len: sc(14), life: 4, brush: true },
+    // (bigger - the user's 12-19, turn 300: mechs' rounds take more of a building: radius 3.5 -> 5, power 0.45 -> 0.6)
+    cannon: { speed: sc(3000), drag: 0.1, blast: [sc(5), 0.6], ignite: 0.08, damage: 4, tracer: [255, 210, 140], len: sc(14), life: 4, brush: true },
     // (N142, the user's: missiles' and rockets' blasts medium - 32 cells, the medium blast)
     // a missile: thrown off its rail at `launch`, then flown on its motor (thrust, for burn seconds)
     // up to its speed, turning for its mark at up to `turn` rad/s; it leaves a trail of smoke. (Its fins
@@ -58,7 +62,8 @@
     // (bigger - the user's, 12-13, as the tank's shell: radius 44, power 1.2 - 32 and 1.1 before, the
     // medium blast. Three at the crest of that heap leave it 3 high if loose, 4 if packed; they left
     // it 4 and 6)
-    rocket: { speed: sc(1100), launch: sc(1100), thrust: 0, burn: 0.8, turn: 0, drag: 0.004, blast: [sc(44), 1.2], ignite: 0.4, damage: 40, len: sc(6), life: 30, missile: true },
+    // (and bigger again - the user's 12-19, turn 301: radius 44 -> 56, power 1.2 -> 1.35)
+    rocket: { speed: sc(1100), launch: sc(1100), thrust: 0, burn: 0.8, turn: 0, drag: 0.004, blast: [sc(56), 1.35], ignite: 0.4, damage: 40, len: sc(6), life: 30, missile: true },
     // interceptors (N90, the user's Iron Dome and Patriot): fast, turning hard for the threat they
     // were launched at - led, where it will be - and bursting beside it on their proximity fuse,
     // destroying it more often than not (kill: the share of their bursts that do). Each climbs off its
