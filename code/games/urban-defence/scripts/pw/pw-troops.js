@@ -1414,6 +1414,7 @@
     if (none) { if (!t.noWay) t.noWay = { for: 0 }; t.noWay.goalX = x; } else t.noWay = null;
     if (!p) { t.route = null; return null; }
     t.route = { legs: p.legs, at: 0, goal: { x, y }, reached: p.reached, lastX: t.x, lastY: t.y, idle: 0, tries: 0, climbed: false };
+    if (!t.goalWas || Math.abs(t.goalWas.x - x) > sc(40) || Math.abs(t.goalWas.y - y) > sc(40)) { t.goalWas = { x, y }; t.bestToGoal = undefined; }
     t.lost = false;
     return t.route;
   }
@@ -1435,7 +1436,12 @@
     if (!w) { t.route = null; t.walk = 0; t.wantUp = 0; t.arrived = true; return; }
     // (held up: no headway for a while - it looks for the way again from where it is; not while it
     // waits out a building coming down - see dodgeFall)
-    if (Math.abs(t.x - r.lastX) + Math.abs(t.y - r.lastY) > sc(1.5) || t.dodging) { r.lastX = t.x; r.lastY = t.y; r.idle = 0; t.pitFails = 0; }
+    // (his escape count clears only on HEADWAY - nearer his goal than he has been - not on any stir: a man re-trying a jump he cannot
+    // make, back where he jumped from each time, moves every 2 s and was never counted held up - 56 of s7's right army at a stripped
+    // shaft by their base, b620375 minute 20, WGM's trace)
+    const toGoal = Math.abs(t.x - r.goal.x) + Math.abs(t.y - r.goal.y);
+    if (t.bestToGoal === undefined || toGoal < t.bestToGoal - sc(4)) { t.bestToGoal = toGoal; t.pitFails = 0; }
+    if (Math.abs(t.x - r.lastX) + Math.abs(t.y - r.lastY) > sc(1.5) || t.dodging) { r.lastX = t.x; r.lastY = t.y; r.idle = 0; }
     else if ((r.idle += dt) > REPLAN_IDLE) {
       const tries = r.tries + 1;
       // (held up for good on a way he was given - wedged in a heap's crack his way-finding reads as a walk, s7's
