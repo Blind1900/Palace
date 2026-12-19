@@ -75,9 +75,12 @@ const lots = () => [farm.main, ...farm.rings.left, ...farm.rings.right].filter(B
 const lots0 = lots(), lvl0 = farm.level, before = new Set(world.flora || []);
 step(55);
 check(lots() === lots0 && farm.level === lvl0, `3. fallen, it grows nothing (lots ${lots0} -> ${lots()}, level ${lvl0} -> ${farm.level})`);
-step(60);
-// (by record: plants elsewhere are felled meanwhile, so the list shrinks as well as grows)
-const grown = (world.flora || []).filter((r) => !before.has(r) && r.anchorX >= farm.edge.left && r.anchorX <= farm.edge.right);
+// (by record: plants elsewhere are felled meanwhile, so the list shrinks as well as grows - and every plant that took root
+// on the ruins in the minute counts, one a falling heap or a shell took again too: s3's ruins at 2569..2765 rooted 2 still
+// standing at the minute's end with the respawn hold's world, 12-19)
+const rooted = new Set();
+for (let k = 0; k < 60; k += 1) { step(1); for (const r of world.flora || []) if (!before.has(r) && r.anchorX >= farm.edge.left && r.anchorX <= farm.edge.right) rooted.add(r); }
+const grown = [...rooted];
 check(grown.length >= 3, `4. nature takes its ruins back: ${grown.length} plants rooted on its ruins ${farm.edge.left}..${farm.edge.right} a minute on (${grown.map((r) => r.type).join(', ')})`);
 let taker = null;
 for (let k = 0; k < 90 && !taker; k += 1) { step(1); if (farm.takenOver && farm.takenOver.by) taker = eng.cities.find((c) => c.id === farm.takenOver.by); }

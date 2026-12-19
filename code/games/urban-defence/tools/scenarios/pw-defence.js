@@ -13,6 +13,9 @@ const view = async (name, x, y, zoomIndex) => { pwApp.focus(x, y, zoomIndex); fo
 const load = (src) => new Promise((resolve, reject) => { const s = document.createElement('script'); s.src = src; s.onload = resolve; s.onerror = () => reject(new Error(`${src} did not load`)); document.head.appendChild(s); });
 for (const [name, src] of [['troops', 'pw-troops'], ['jets', 'pw-jets'], ['defence', 'pw-defence']]) if (!PW[name]) await load(`scripts/pw/${src}.js`);
 pwApp.setPaused(true);
+// (the defences' own rules, not the 12-19 respawn hold: on s11 a core the scenes before laid open stood held out
+// over the town, and the Dome scene's lobbed shell came down on it at 2632,534 before the Dome ever fired - WGM)
+PW.RESPAWN_DELAY = false;
 const D = PW.defence, S = PW.shots;
 const fresh = () => { world.defence = []; world.jets = []; world.tanks = []; world.troops = []; };
 const steps = (secs, each) => { for (let k = 0; k < Math.round(secs * 60); k += 1) { pwApp.stepWorld(1); if (each) each(k); } };
