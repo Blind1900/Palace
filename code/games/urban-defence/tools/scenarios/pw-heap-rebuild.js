@@ -13,6 +13,9 @@ const info = (t) => checks.push(`INFO ${t}`);
 const shots = [];
 const view = async (name, x, y, z) => { pwApp.focus(x, y, z); for (let t = 0; t < 6; t += 1) await sleep(100); shots.push(await shot(name)); };
 pwApp.setPaused(true);
+// (the rebuild's own rules, not the 12-19 respawn hold - its balls held out 60 s, the window below ran out
+// before they came home on s3/s11; pw-core-respawn tests the hold)
+PW.RESPAWN_DELAY = false;
 const id = (x, y) => PW.get(world, x, y) & 63;
 const repair = world.repair;
 // (the rescale: today's lengths over k and today's cell counts over k^2, whole cells)

@@ -5000,10 +5000,36 @@
       }
       if ((st.tries += 1) >= TAKEOVER_TRIES) st.gaveUp = st.why || 'no ground took the seed';
     }
+    // THE RESPAWN DELAY (the user's 12-19, Checklist turn 300 (4); the numbers WGM's, PS's yes): a building
+    // whose cores are laid open - shot open, wrecked or ruined - or one of whose cores is destroyed, has
+    // none go home to its vault, nor its bed re-founded, for RESPAWN_RING s (RESPAWN_MAIN s for a city's
+    // main or a main bunker core): they stay out to be shot. pw-cores holds them on b.coresBackAt, the
+    // world tick before which none goes back (PS's hook). PW.RESPAWN_DELAY = false: no hold.
+    const RESPAWN_RING = 60, RESPAWN_MAIN = 120;
+    function respawnHold() {
+      if (PW.RESPAWN_DELAY === false || PW.RESPAWN_DELAY === 0) return;
+      const t = world.tick || 0;
+      let mains = null;
+      for (const b of world.buildings || []) {
+        if (!b || !b.cores || !b.cores.length) continue;
+        const dead = b.cores.filter((q) => q.dead && !q.standing).length;
+        const key = `${b.coresOpen || 0}|${dead}`;
+        if (b.respawnKey === undefined) { b.respawnKey = key; continue; }   // (as it stood when first seen: no hold)
+        if (key === b.respawnKey) continue;
+        const opened = b.coresOpen && !String(b.respawnKey).startsWith(`${b.coresOpen}|`);
+        const died = dead > Number(String(b.respawnKey).split('|')[1] || 0);
+        b.respawnKey = key;
+        if (!opened && !died) continue;
+        if (!mains) { mains = new Set(); for (const c of cities) if (c.main && c.main.owner) mains.add(c.main.owner); }
+        const main = mains.has(b.id) || b.cores.some((q) => q.orb && q.kind === 'main');
+        b.coresBackAt = Math.max(b.coresBackAt || 0, t + (main ? RESPAWN_MAIN : RESPAWN_RING) * 60);
+      }
+    }
     function step(dt) {
       // Idle engine, idle cost: with no city grown (the live world before any seed lands)
       // nothing is scanned - the storm check alone walked the falling-pieces list every
       // tick and that garbage showed in pw-collapse's at-the-line budget.
+      if ((world.tick || 0) % 15 === 4) respawnHold();   // the user's 12-19 (4) - every building's, a seed city or none
       if (!cities.length && !flashes.length) return;
       economy(dt);   // N4: census, consumption, workers
       stepTick += 1;
