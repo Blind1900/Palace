@@ -29,6 +29,7 @@
   const RICH_EVERY = 1;         // s between deployments while it is rich, with PW.ARMY_LEVY (see arm)
   const BOMBARD_EVERY = [18, 30]; // s between its launchers' and jets' strikes
   const SALVO_SAFE = PW.sc(240);       // cells round its mark a salvo is held off for its own men there
+  const MUSTER_N = 12, MUSTER_WAIT = 60;   // the muster's wave and its longest wait, s (PW.MUSTER)
   const WAVE = 6;               // gathered units that make a wave
   const HACK_EVERY = [70, 110]; // s between hack attempts
   const GUARD_EVERY = [20, 35]; // s between looks at its towers' guard posts
@@ -294,10 +295,27 @@
     // just come out, never back behind where it came out - a base on a mountain between its town and
     // the front sent its men back down the far side, over a crest no man walks up again (N124), and
     // they stood at its foot all match: s3, s11)
+    // (THE MUSTER - PW.MUSTER, a trial behind a flag, PS with WGM 12-19: the rally moved forward to the side's own ground just short of the
+    // neutral town in its gap, out of its guns' reach (MUSTER_OFF short of its near edge) - its waves walked there from home a few at a
+    // time and died in the gap before they got anywhere: 327 of the right's ~400 men by minute 30 on s7, PS's death bins)
+    const MUSTER_OFF = PW.sc(700);
+    function musterX(gate) {
+      const eng = world.capitalGrowth; if (!eng) return null;
+      let best = null;
+      for (const c of eng.cities) {
+        if ((c.faction && c.faction !== 'neutral') || c.fallen) continue;
+        const near = dir() > 0 ? (c.edge ? c.edge.left : c.x) : (c.edge ? c.edge.right : c.x);
+        if ((near - gate) * dir() <= 0) continue;
+        if (best === null || (near - gate) * dir() < (best - gate) * dir()) best = near;
+      }
+      return best === null ? null : Math.round(best - dir() * MUSTER_OFF);
+    }
     const rally = (u) => {
       const home = (world.settlements || []).find((s) => s.side === side);
       const gate = home ? (dir() > 0 ? home.streetRight : home.streetLeft) : match.sides[side].home;
-      const x = Math.round(gate + dir() * PW.sc(260));
+      let x = Math.round(gate + dir() * PW.sc(260));
+      const mx = PW.MUSTER ? musterX(gate) : null;
+      if (mx !== null && (mx - x) * dir() > 0) x = mx;
       return dry(u ? (dir() > 0 ? Math.max(x, Math.round(u.x + PW.sc(260))) : Math.min(x, Math.round(u.x - PW.sc(260)))) : x, u ? u.x : gate);
     };
     // (and on dry ground: a point on a lake back to its near shore, not behind `least` - where the unit
@@ -318,7 +336,19 @@
     function attack() {
       const gathered = G.unitsOf(match, side).filter((u) => u.game && u.game.order.type === 'gather');
       // (rushing: small waves early and often; building: one that grows with each it has sent)
-      if (gathered.length < (brain.posture === 'rush' ? WAVE_RUSH : WAVE + Math.min(6, brain.waves))) return false;
+      // (PW.WAVE_MIN, a trial behind a flag - PS, 12-19: no wave under it, whatever the posture: the rush's waves of 4 died in the
+      // gaps before they got anywhere, a trickle that never arrived in strength to siege)
+      let want = Math.max(brain.posture === 'rush' ? WAVE_RUSH : WAVE + Math.min(6, brain.waves), PW.WAVE_MIN | 0);
+      // (the muster: it goes when MUSTER_N are there, or MUSTER_WAIT s after the first came - no trickle holds the match; a side that
+      // has lost a capital at half that, not holding its men back)
+      if (PW.MUSTER) {
+        const lost = (world.capitalGrowth ? world.capitalGrowth.cities : []).some((c) => c.kind === 'capital' && c.faction === side && c.fallen);
+        want = lost ? Math.ceil(MUSTER_N / 2) : MUSTER_N;
+        if (!gathered.length) brain.musterSince = null; else if (brain.musterSince == null) brain.musterSince = match.clock;
+        if (gathered.length && match.clock - brain.musterSince >= MUSTER_WAIT) want = 1;
+      }
+      if (gathered.length < want) return false;
+      brain.musterSince = null;
       G.order(match, gathered, { type: 'auto' });
       brain.waves += 1;
       brain.last = `wave ${brain.waves}: ${gathered.length} units`;
