@@ -132,7 +132,8 @@
     padding: 4px 6px; cursor: pointer; box-shadow: none; }
   #gm-menu button:before { content: '[ '; color: var(--ph-dim); }
   #gm-menu button:after { content: ' ]'; color: var(--ph-dim); }
-  #gm-menu button:hover, #gm-menu button:focus-visible { color: #d8ffe0; outline: none; }
+  #gm-menu button:hover, #gm-menu button:focus-visible { color: #d8ffe0; }
+  #gm-menu button:focus-visible, #gm-menu .ph-opt:focus-visible, #gm-menu .ph-style:focus-visible { outline: 2px solid #d8ffe0; outline-offset: 2px; }
   #gm-menu button:hover:before, #gm-menu button:hover:after, #gm-menu button:focus-visible:before, #gm-menu button:focus-visible:after { color: var(--ph); }
   #gm-menu button.start { font-size: 44px; animation: ph-pulse 1.6s steps(2) infinite; }
   @keyframes ph-pulse { 50% { color: var(--ph-dim); } }
@@ -230,7 +231,7 @@
       document.head.appendChild(el);
     }
     const root = make('div', { id: 'gm-menu' });
-    const opt = (attr, value, label, small = '', extra = '') => `<div class="ph-opt" data-${attr}="${value}" role="radio" tabindex="0">${extra}<span>${label}</span>${small ? `<small>${small}</small>` : ''}</div>`;
+    const opt = (attr, value, label, small = '', extra = '') => `<div class="ph-opt" data-${attr}="${value}" role="radio" aria-checked="false" tabindex="-1">${extra}<span>${label}</span>${small ? `<small>${small}</small>` : ''}</div>`;
     root.innerHTML = `${FRAME}
       <section class="ph-screen ph-title on" data-screen="title">
         <h1>URBAN DEFENCE</h1>
@@ -240,21 +241,21 @@
         <div class="ph-mode">
           <h2>SELECT MODE</h2>
           <div class="ph-col">
-            <div class="ph-group"><span>MATCH</span><div class="ph-opts">
+            <div class="ph-group"><span id="ph-lbl-mode">MATCH</span><div class="ph-opts" role="radiogroup" aria-labelledby="ph-lbl-mode">
               ${opt('mode', 'versus', 'YOU VS COMPUTER', 'Destroy the enemy, raise your capital over its ruins')}
               ${opt('mode', 'watch', 'COMPUTER VS COMPUTER', 'Watch - take either side when you like')}
               ${opt('mode', 'test', 'GAMEPLAY TEST', 'You against the computer, everything built 4x as fast')}
             </div></div>
-            <div class="ph-group"><span>MAP SIZE</span><div class="ph-opts">
+            <div class="ph-group"><span id="ph-lbl-map">MAP SIZE</span><div class="ph-opts" role="radiogroup" aria-labelledby="ph-lbl-map">
               ${Object.keys(MAPS).map((k) => opt('map', k, k.toUpperCase(), MAP_TIME[k], '')).join('')}
             </div></div>
           </div>
           <div class="ph-col">
-            <div class="ph-group" data-for="side"><span>SIDE</span><div class="ph-opts row">
+            <div class="ph-group" data-for="side"><span id="ph-lbl-side">SIDE</span><div class="ph-opts row" role="radiogroup" aria-labelledby="ph-lbl-side">
               ${opt('side', 'left', 'LEFT')}${opt('side', 'right', 'RIGHT')}
             </div></div>
-            <div class="ph-group" data-for="style"><span>AESTHETIC</span><div class="ph-styles">
-              ${['R', 'B', 'P'].map((L) => `<div class="ph-style" data-style="${STYLE_OF[L]}" role="radio" tabindex="0"><canvas></canvas><b>${L}</b></div>`).join('')}
+            <div class="ph-group" data-for="style"><span id="ph-lbl-style">AESTHETIC</span><div class="ph-styles" role="radiogroup" aria-labelledby="ph-lbl-style">
+              ${['R', 'B', 'P'].map((L) => `<div class="ph-style" data-style="${STYLE_OF[L]}" role="radio" aria-checked="false" aria-label="Aesthetic ${L}" tabindex="-1"><canvas aria-hidden="true"></canvas><b aria-hidden="true">${L}</b></div>`).join('')}
             </div></div>
           </div>
           <div class="ph-foot"><button data-act="back">BACK</button><button class="go" data-act="start">START</button></div>
@@ -269,6 +270,11 @@
       root.querySelectorAll('[data-mode]').forEach((e) => e.classList.toggle('on', e.dataset.mode === (choice.test ? 'test' : choice.mode)));
       root.querySelectorAll('[data-map]').forEach((e) => e.classList.toggle('on', e.dataset.map === choice.map));
       root.querySelectorAll('[data-side]').forEach((e) => e.classList.toggle('on', e.dataset.side === choice.human));
+      // (each radio tells its state; the checked one - or the first, none checked - is its group's one Tab stop)
+      for (const g of root.querySelectorAll('[role="radiogroup"]')) {
+        const radios = [...g.querySelectorAll('[role="radio"]')], on = radios.find((r) => r.classList.contains('on')) || radios[0];
+        radios.forEach((r) => { r.setAttribute('aria-checked', String(r.classList.contains('on'))); r.setAttribute('tabindex', r === on ? '0' : '-1'); });
+      }
       root.querySelectorAll('[data-style]').forEach((e) => e.classList.toggle('on', e.dataset.style === choice.style));
       // (watching, no side is the person's - nor an aesthetic)
       for (const g of root.querySelectorAll('[data-for]')) g.classList.toggle('ph-hidden', choice.mode === 'watch');
@@ -304,6 +310,15 @@
         act(onTitle ? root.querySelector('[data-act="enter"]') : f || root.querySelector('[data-act="start"]'));
         event.preventDefault();
       } else if (event.key === 'Escape' && !onTitle) show('title');
+      else if (!onTitle && /^Arrow(Left|Right|Up|Down)$/.test(event.key)) {
+        // (the arrows move within a radiogroup and pick as they go, as native radios do)
+        const f = document.activeElement, g = f && root.contains(f) && f.getAttribute('role') === 'radio' ? f.closest('[role="radiogroup"]') : null;
+        if (!g) return;
+        const radios = [...g.querySelectorAll('[role="radio"]')], i = radios.indexOf(f), d = /Right|Down/.test(event.key) ? 1 : -1;
+        const next = radios[(i + d + radios.length) % radios.length];
+        act(next); next.focus();
+        event.preventDefault();
+      }
     };
     document.addEventListener('keydown', onKey);
     pickAll();
@@ -350,7 +365,7 @@
     { id: 'rush', label: 'RUSH 50', tip: 'Click one of your tunnels: its next 4 minutes of growth in 1 (50 HM)' },
   ];
 
-  let cmd = null, attachedAt = 0, slowTold = false, fpsSum = 0, fpsN = 0;
+  let cmd = null, attachedAt = 0, slowTold = false, fpsSum = 0, fpsN = 0, alertSaid = null, alertSaidAt = 0, quitFocus = null;
   function attach(m, a) {
     style();
     match = m; app = a;
@@ -358,9 +373,10 @@
     cmd = PW.command.create({ world: m.world, side: () => match.human, order: (units, ord) => PW.game.order(match, units, ord) });
     selEl = make('aside', { id: 'gm-sel', class: 'gm' });
     selEl.addEventListener('click', onSelClick);
-    mapEl = make('canvas', { id: 'gm-map', width: MAP_W, height: MAP_H, title: 'Click to look there' });
+    mapEl = make('canvas', { id: 'gm-map', width: MAP_W, height: MAP_H, title: 'Click to look there', tabindex: '0', role: 'button', 'aria-label': 'Map overview: click, or press the arrows to look along the map and Home to look at your capital' });
     mapCtx = mapEl.getContext('2d');
     mapEl.addEventListener('click', onMapClick);
+    mapEl.addEventListener('keydown', onMapKey);
     document.body.append(selEl, mapEl);
     top = make('div', { id: 'gm-top', class: 'gm' },
       '<span data-info style="display:flex;gap:14px"></span><span class="gap"></span><span class="clock"></span><span class="gap"></span><span data-ctl style="display:flex;gap:4px"></span>');
@@ -425,6 +441,9 @@
     // The alert list: the last few lines for this side (or everyone), fading after a while.
     const lines = match.log.filter((l) => (l.side === null || l.side === side || match.view === 'both') && match.clock - l.t < 14).slice(-5);
     alerts.innerHTML = lines.map((l) => `<div class="${l.tone}">${l.text}</div>`).join('');
+    // (a NEW line is said once, the newest of a burst, no more than one a second - the review's LIVE rule for the log)
+    const newest = lines[lines.length - 1];
+    if (newest && newest !== alertSaid && PW.notify && PW.notify.announce && now - alertSaidAt > 1000) { alertSaid = newest; alertSaidAt = now; PW.notify.announce(newest.text); }
     if (match.over && !endEl) showEnd();
     // (a slow machine - a laptop on the full map - is told once what to do about it)
     if (!slowTold && now - attachedAt > 12000 && app.fps() > 0) {
@@ -691,10 +710,13 @@
   function showEnd() {
     const won = match.human ? match.winner === match.human : null;
     const title = match.winner ? (won === null ? `${match.winner.toUpperCase()} WINS` : won ? 'VICTORY' : 'DEFEAT') : 'MATCH OVER';
-    endEl = make('div', { id: 'gm-end', class: 'gm' }, `<div class="card"><h1>${title}</h1><div class="sub">${match.reason || ''}</div>
+    endEl = make('div', { id: 'gm-end', class: 'gm' }, `<div class="card" role="dialog" aria-modal="true" aria-labelledby="gm-end-h" aria-describedby="gm-end-sub"><h1 id="gm-end-h">${title}</h1><div class="sub" id="gm-end-sub">${match.reason || ''}</div>
       <button class="go" data-act="again">NEW MATCH</button></div>`);
     endEl.addEventListener('click', (event) => { if (event.target.closest('[data-act="again"]')) window.location.reload(); });
     document.body.appendChild(endEl);
+    const again = endEl.querySelector('[data-act="again"]');
+    if (again) again.focus({ preventScroll: true });
+    if (PW.notify && PW.notify.announce) PW.notify.announce(`${title}. ${match.reason || ''}`);
   }
 
   // ---- The hand: selection, orders, the tools in hand ----------------------------------------------
@@ -842,7 +864,8 @@
     if (quitEl) return;
     quitWasPaused = app.paused();
     app.setPaused(true);
-    quitEl = make('div', { id: 'gm-quit', class: 'gm' }, '<div class="card"><h2>QUIT THE MATCH?</h2><button data-q="yes">YES</button> <button data-q="no">NO</button></div>');
+    quitFocus = document.activeElement;
+    quitEl = make('div', { id: 'gm-quit', class: 'gm' }, '<div class="card" role="dialog" aria-modal="true" aria-labelledby="gm-quit-h"><h2 id="gm-quit-h">QUIT THE MATCH?</h2><button data-q="yes">YES</button> <button data-q="no">NO</button></div>');
     quitEl.addEventListener('click', (event) => {
       const b = event.target.closest('button[data-q]');
       if (!b) return;
@@ -856,6 +879,9 @@
     if (!quitEl) return;
     quitEl.remove(); quitEl = null;
     app.setPaused(quitWasPaused);
+    // (the focus goes back where it was - the review's dialog rule)
+    if (quitFocus && quitFocus.isConnected && quitFocus.focus) quitFocus.focus({ preventScroll: true });
+    quitFocus = null;
   }
   function key(event) {
     if (!match) return false;
@@ -863,6 +889,9 @@
     if (quitEl) {
       if (event.code === 'Escape' || event.code === 'KeyN') closeQuit();
       else if (event.code === 'KeyY' || event.code === 'Enter') quitEl.querySelector(`[data-q="${event.code === 'KeyY' ? 'yes' : document.activeElement && document.activeElement.dataset.q || 'no'}"]`).click();
+      // (Tab stays inside the dialog: two buttons, round and round)
+      else if (event.code === 'Tab') { const bs = [...quitEl.querySelectorAll('button')], i = bs.indexOf(document.activeElement); bs[(i + (event.shiftKey ? -1 : 1) + bs.length) % bs.length].focus(); }
+      else return false;
       return true;
     }
     if (event.code === 'Escape') {
@@ -975,6 +1004,19 @@
     const cam = app.renderer.camera, view = app.renderer.view;
     ctx.strokeStyle = '#c8dcb0'; ctx.lineWidth = 1;
     ctx.strokeRect(cam.x / k + 0.5, 1.5, view.width / cam.zoom / k, MAP_H - 3);
+  }
+  // (the keyboard's look: a screen's width along the map each arrow, Home to the side's capital - or the map's middle)
+  function onMapKey(event) {
+    if (!match) return;
+    const world = match.world, view = app.renderer && app.renderer.view, cam = app.renderer && app.renderer.camera;
+    const d = event.code === 'ArrowLeft' ? -1 : event.code === 'ArrowRight' ? 1 : 0;
+    let x = null;
+    if (d && cam && view) { const vw = view.width / (cam.zoom || 1); x = Math.round(cam.x + vw / 2 + d * vw * 0.8); }   // (cam.x the view's left edge, as the map draws it)
+    else if (event.code === 'Home' || event.code === 'Enter' || event.code === 'Space') { const st = match.human && match.sides[match.human]; x = st && Number.isFinite(st.home) ? st.home : Math.round(world.width / 2); }
+    if (x === null) return;
+    x = Math.max(0, Math.min(world.width - 1, x));
+    app.focus(x, (world.groundTop[x] || 1600) - 150);
+    event.preventDefault();
   }
   function onMapClick(event) {
     const r = mapEl.getBoundingClientRect(), world = match.world;

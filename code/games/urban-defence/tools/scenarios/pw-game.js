@@ -27,6 +27,15 @@ if (viaMenu) {
   check(!!document.getElementById('gm-menu'), 'the game page opens on the match menu');
   // (N118: the start screen's START first, then the mode menu)
   await press('#gm-menu [data-act="enter"]');
+  // (the accessibility pass, 12-19: the options are radios in labelled groups - the picked one the group's Tab stop, aria-checked
+  // telling its state - and the arrows move the pick within a group)
+  const groups = [...document.querySelectorAll('#gm-menu [role="radiogroup"]')];
+  check(groups.length >= 4 && groups.every((g) => g.getAttribute('aria-labelledby') && document.getElementById(g.getAttribute('aria-labelledby'))), `the menu's options are ${groups.length} labelled radiogroups`);
+  const modeOn = document.querySelector('#gm-menu [data-mode].on');
+  check(!!modeOn && modeOn.getAttribute('aria-checked') === 'true' && modeOn.getAttribute('tabindex') === '0' && [...document.querySelectorAll('#gm-menu [data-mode]:not(.on)')].every((r) => r.getAttribute('aria-checked') === 'false' && r.getAttribute('tabindex') === '-1'), `the picked mode (${modeOn && modeOn.dataset.mode}) is aria-checked and its group's one Tab stop`);
+  if (modeOn) { modeOn.focus(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true, cancelable: true })); await sleep(40); }
+  const modeNow = document.querySelector('#gm-menu [data-mode].on');
+  check(!!modeNow && modeNow !== modeOn && document.activeElement === modeNow && modeNow.getAttribute('aria-checked') === 'true', `ArrowDown moves the pick to the next mode (${modeNow && modeNow.dataset.mode}) and the focus with it`);
   await press('#gm-menu [data-mode="watch"]');
   await press('#gm-menu [data-act="start"]');
   for (let t = 0; t < 600 && !(window.pwApp && window.pwApp.ready); t += 1) await sleep(100);
