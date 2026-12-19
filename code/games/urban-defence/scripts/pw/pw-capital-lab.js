@@ -236,6 +236,9 @@
       if (cores) cores.step();
       // (repair and the pipeline ride the lab's speed, in step with the growth clock)
       if (repair) repair.step(DT * speed);
+      // (the plates' housekeeping, as the game's loop runs it - a growing plate, PW.PLATE_GROW, finishes only in
+      // its growStep: without it the lab's plates never finished and no building on one ever stood, pw-roots)
+      if (PW.PLATES && PW.plates && PW.plates.housekeep && (world.tick % 60) === 30) PW.plates.housekeep(world);
       // (the growers' driver - PS's pw-grower: the tendrils and the trunks, at the lab's speed, before the pipes)
       if (world.growers) world.growers.step(DT * speed);
       if (pipes) pipes.step(DT * speed);

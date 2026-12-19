@@ -84,6 +84,9 @@
       purse.hm -= cost;
       return true;
     }
+    // (a paid lot that then takes no seat - placeLot refused it - gives its price back: each try cost the lot's HM
+    // for nothing, and a town whose lots wait on a root, PW.PLATE_GROW, paid 48 HM a look - pw-game-test's free first seed)
+    function refund(city, kind) { const purse = purseOf(city); if (purse) purse.hm = (purse.hm || 0) + (COST_HM[kind] || 0); }
     const supplied = (city) => { const p = purseOf(city); return !p || ((p.water || 0) >= 20 && (p.sm || 0) >= 20); };
 
     // ---- N4: the people. Standing towers house population; the people drink and eat from
@@ -2544,6 +2547,7 @@
       const center = cursor + dir * (w / 2 + Li(2));
       if (!placeLot(city, lot, center)) {
         world.buildings.pop();
+        refund(city, 'lot');
         // too steep for a lot right here: step past the rough patch next attempt
         city.edge[side] += dir * Li(12);
         return false;
@@ -2555,7 +2559,7 @@
           const c2 = center + dir * (lot.gapWant - got);
           eraseLot(lot);
           if (!placeLot(city, lot, c2)) placeLot(city, lot, center);
-          if (!lot.placed) { world.buildings.pop(); return false; }
+          if (!lot.placed) { world.buildings.pop(); refund(city, 'lot'); return false; }
         }
       }
       city.rings[side].push(lot);
@@ -2614,7 +2618,7 @@
         lot.massEdge = best.i === 0 ? null : lots[best.i - 1].massEdge;
         if (!pay(city, 'lot')) return false;   // N4
         lot.owner = allotOwner();
-        if (!placeLot(city, lot, center)) { world.buildings.pop(); continue; }
+        if (!placeLot(city, lot, center)) { world.buildings.pop(); refund(city, 'lot'); continue; }
         lots.splice(best.i, 0, lot);
         lots.forEach((l, k) => { l.ring = k; });
         note(city, 'a gap fills in');
@@ -3130,7 +3134,7 @@
       if (!pay(city, 'lot')) { city.blocked[side] = 'upkeep'; return false; }   // N4
       lot.canvas = canvas;
       lot.owner = allotOwner();
-      if (!placeLot(city, lot, cursor + dir * (w / 2 + Li(2)))) { world.buildings.pop(); return false; }
+      if (!placeLot(city, lot, cursor + dir * (w / 2 + Li(2)))) { world.buildings.pop(); refund(city, 'lot'); return false; }
       city.rings[side].push(lot);
       city.fieldEdge[side] = dir > 0 ? lot.placed.worksR + Li(4) : lot.placed.worksL - Li(4);
       city.edge[side] = dir > 0 ? Math.max(city.edge[side], lot.placed.worksR) : Math.min(city.edge[side], lot.placed.worksL);
@@ -3655,7 +3659,7 @@
       if (!pay(city, 'lot')) { city.blocked[side] = 'upkeep'; return false; }   // N4
       lot.canvas = canvas;
       lot.owner = allotOwner();
-      if (!placeLot(city, lot, cursor + dir * (w / 2 + Li(2)))) { world.buildings.pop(); return false; }
+      if (!placeLot(city, lot, cursor + dir * (w / 2 + Li(2)))) { world.buildings.pop(); refund(city, 'lot'); return false; }
       city.rings[side].push(lot);
       city.edge[side] = dir > 0 ? lot.placed.worksR + Li(2) : lot.placed.worksL - Li(2);
       if (!PW.NO_LANE_GRADING) gradeLane(city.capEdge[side], dir > 0 ? lot.placed.worksL : lot.placed.worksR);   // N3 vehicle rule
