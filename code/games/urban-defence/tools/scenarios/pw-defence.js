@@ -347,7 +347,13 @@ const clearTrees = (x, r = sc(120), always = false) => {
     const i0 = S.stats.intercepted || 0;
     // (the lob: the high angle that carries an 'he' shell at v from 1200 cells out onto the town's
     // middle, drag and all - found as pw-defence's laying finds a salvo's)
-    const fx = mid + dir * sci(1200), fy = g(fx) - sc(200), v = sc(700), Gv = PW.GRAVITY || sc(260), HE = S.KINDS.he;
+    // (its launch point in the OPEN - nothing that stops a shell, in the street or behind it (the back grid's buildings), within a
+    // few cells: s11 and, with the portal slots, s3 put it inside a town tower's steel in the back grid at 2631,545 - the shell
+    // struck it on its first step, done at its launch point, and the Dome never saw it in the air (0 fired). Raised till clear)
+    const solidNear = (x, y) => { for (let dy = -sci(6); dy <= sci(6); dy += 1) for (let dx = -sci(6); dx <= sci(6); dx += 1) { const xx = Math.round(x + dx), yy = Math.round(y + dy); if (PW.mat.stopsShots[PW.get(world, xx, yy) & PW.ID_MASK] || (world.backGrid && PW.mat.stopsShots[PW.get(world.backGrid, xx, yy) & PW.ID_MASK])) return true; } return false; };
+    let fy0 = g(mid + dir * sci(1200)) - sc(200);
+    for (let k = 0; k < 60 && solidNear(mid + dir * sci(1200), fy0); k += 1) fy0 -= sci(4);
+    const fx = mid + dir * sci(1200), fy = fy0, v = sc(700), Gv = PW.GRAVITY || sc(260), HE = S.KINDS.he;
     const landAt = (a) => { let px = fx, py = fy, vx = -dir * Math.cos(a) * v, vy = -Math.sin(a) * v; for (let t = 0; t < 30; t += 1 / 60) { vy += Gv / 60; const kp = 1 - HE.drag / 60; vx *= kp; vy *= kp; px += vx / 60; py += vy / 60; if (vy > 0 && py >= g(mid)) return px; } return px; };
     let lo = 46 * Math.PI / 180, hi = 85 * Math.PI / 180;
     for (let k = 0; k < 30; k += 1) { const m = (lo + hi) / 2; if ((landAt(m) - mid) * -dir > 0) lo = m; else hi = m; }
