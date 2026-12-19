@@ -29,6 +29,9 @@
   const RICH_EVERY = 1;         // s between deployments while it is rich, with PW.ARMY_LEVY (see arm)
   const BOMBARD_EVERY = [18, 30]; // s between its launchers' and jets' strikes
   const SALVO_SAFE = PW.sc(240);       // cells round its mark a salvo is held off for its own men there
+  // (THE MUSTER on by default - PS with WGM 12-19, after its flagged round: s3's left sieged 65 and 21 times where it had 0 and 1, and it
+  // hurt no run. PW.MUSTER = false: the old rally at the home gate and waves of 4-12)
+  if (PW.MUSTER === undefined) PW.MUSTER = true;
   const MUSTER_N = 12, MUSTER_WAIT = 60;   // the muster's wave and its longest wait, s (PW.MUSTER)
   const WAVE = 6;               // gathered units that make a wave
   const HACK_EVERY = [70, 110]; // s between hack attempts
@@ -807,6 +810,10 @@
       // (each side in turn - at its building nearest the town; a side with none standing, the other)
       const near = (side) => (world.buildings || []).filter((b) => b && b.body && !b.ruined && !b.plate && (b.faction ?? b.side) === side)
         .reduce((best, b) => (!best || Math.abs(b.x - c.x) < Math.abs(best.x - c.x) ? b : best), null);
+      // (its first man against the side nearer it - the town in a side's gap faces that side's army first - then each in turn: every
+      // town starting on the left, two towns' first men went both at the left, and with the muster's later war none had turned to the
+      // right by minute 5 - pw-neutral-men s7)
+      if (c.menTurn === undefined) { const nl = near('left'), nr = near('right'); c.menTurn = nl && nr && Math.abs(nl.x - c.x) <= Math.abs(nr.x - c.x) ? 'right' : 'left'; }
       let side = c.menTurn === 'left' ? 'right' : 'left', goal = near(side);
       if (!goal) { side = side === 'left' ? 'right' : 'left'; goal = near(side); }
       if (!goal) continue;
