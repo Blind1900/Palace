@@ -64,14 +64,15 @@
         // world's rubble - the user's risen-core rule. At expose the ball's cells MIGRATE
         // into the middle (unowned, as own() wants them) and the vault floor stays behind
         // in the ruin; rise, exposed and gapBelow then work the middle unchanged.
-        // (a core BREACHED before its building fell - a shell's burst at its vault - has its cells unowned
-        // in the building's grid already (breachCore): they go too. Only the building's own were taken,
-        // and the breached ball stayed in the back grid, under the ruin for good - rise found nothing in
-        // the middle ('gone'), the ball freed where it lay and settled home at once: PS's corehits probe
-        // 12-19, a farm shelled down in 2 shells, its core never out)
-        const gb = GB(b), breached = gb !== world && !!core.breach;
+        // (a ball already let go in the building's grid - BREACHED before its building fell, a shell's burst
+        // at its vault (breachCore), or given up by its vault when the ground went from under it (the
+        // bears look) - has its cells unowned there: they go too. Only the building's own were taken, and
+        // such a ball stayed in the back grid, under the ruin for good - rise found nothing in the middle
+        // ('gone'), the ball freed where it lay and settled home at once: PS's corehits probe 12-19, a farm
+        // shelled down in 2 shells, its core never out; pw-refound's crater tower, laid open as a wreck)
+        const gb = GB(b), loose = gb !== world;
         for (let y = c.top; y <= c.bottom; y += 1) for (let x = c.x0; x <= c.x1; x += 1) {
-          if ((PW.get(gb, x, y) & ID_MASK) === M.CORE && (PW.getOwner(gb, x, y) === b.id || (breached && !PW.getOwner(gb, x, y)))) {
+          if ((PW.get(gb, x, y) & ID_MASK) === M.CORE && (PW.getOwner(gb, x, y) === b.id || (loose && !PW.getOwner(gb, x, y)))) {
             if (gb !== world) {
               // (a SWAP, never a delete: a sunk vault's ball sits below the middle's ground -
               // the displaced middle cell takes the ball's old back-grid place, so no matter
@@ -725,7 +726,11 @@
         // 300 (6): cores out more often; a building stands till its whole frame is gone, and an ap's 725
         // cells broken out of a farm left it standing, its core sealed - PS's corehits probe). Mended past
         // WRECK_MENDED, it can be laid open again)
-        if (b.wreckOpen && !b.ruined && (b.health ?? 1) > WRECK_MENDED) b.wreckOpen = false;
+        // (a RUIN counts as laid open already: raised again from it, low as its health still is, its cores
+        // home, it is not laid open again till mended past WRECK_MENDED - pw-refound's crater tower, its
+        // balls home in their beds and then up out of them again as the crews began)
+        if (b.ruined) b.wreckOpen = true;
+        else if (b.wreckOpen && (b.health ?? 1) > WRECK_MENDED) b.wreckOpen = false;
         if (!b.ruined && !b.coresOpen && !b.wreckOpen && !b.underConstruction && !b.accrete && !b.plate && b.health !== undefined && b.health <= WRECK_HEALTH) { b.wreckOpen = true; expose(b); }
         // N18O support checks. A settled unit whose vault floor is gone from under it is given
         // up by the vault: its ball is freed and managed again (and falls whole just below).

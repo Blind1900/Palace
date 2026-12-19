@@ -32,10 +32,15 @@ const raze = (b) => {
   }
   b.ruined = true;
 };
-raze(theirs[0]);
+// (the user's 12-19, turn 307: the capital's MAIN core - the orb in its seat's core bunker - destroyed is its fall,
+// whatever else lives - pw-game's mainDown. So the first razed is a building that is not the seat)
+const isSeat = (b) => (b.cores || []).some((c) => c.orb && c.kind === 'main' && !c.small);
+const first = theirs.find((b) => !isSeat(b)) || theirs[0], theirSeat = theirs.find(isSeat);
+raze(first);
 step(2);
-check(!capital.fallen, 'one building razed: the capital still stands on its other cores');
-for (const b of theirs.slice(1)) raze(b);
+check(!capital.fallen, 'one building razed (not its seat): the capital still stands on its other cores');
+if (theirSeat) { raze(theirSeat); step(2); check(capital.fallen === true, 'its seat razed - the MAIN core gone, the rest still standing: the capital falls'); }
+for (const b of theirs) if (b !== first && b !== theirSeat) raze(b);
 step(2);
 if (!capital.fallen) checks.push(`INFO still alive: ${theirs.filter((b) => G.livingCore(b, world)).map((b) => `${b.type}#${b.id} cores ${b.cores.map((c) => `${c.x},${Math.round(c.y)}${c.dead ? 'D' : ''}${c.lost ? 'L' : ''}`).join(' ')}`).join(' | ')}`);
 check(capital.fallen === true, 'every core destroyed: the right capital falls');
