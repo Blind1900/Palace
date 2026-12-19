@@ -1947,6 +1947,22 @@
       for (let y = Y + 1; y <= (link ? link.floor : shaftBottom - Li(2)); y += 1) {
         for (let dx = -SW; dx <= SW; dx += 1) if (!(PW.get(world, shaftX + dx, y) & 63)) { PW.setFlag(world, shaftX + dx, y, FLAG.LADDER); PW.setOwner(world, shaftX + dx, y, 0); }
       }
+      // (a LANDING where each gallery meets the shaft: a platform row across it at the gallery's floor, its
+      // ladder flag kept - PS's plan() steps off a ladder mid-height only at one; with none a man in a gallery
+      // had no way to the shaft, nor one on the ladder into the gallery: s11's right outer base, 12-19)
+      // (and one at the MOUTH, the bench's deck row: the hole in the summit's walk decked over - a hull drives across
+      // it, a man stands on it or climbs down through it. With the galleries' landings under an open mouth, the
+      // hulls' look-ahead read the shaft as a tunnel's way down and stopped at it - pw-passes s3/s7/s11)
+      for (const g of [{ x0: shaftX - SW, x1: shaftX + SW, y1: Y, mouth: true }, g1, g2]) {
+        if (!g || g.x0 > shaftX + SW + 1 || g.x1 < shaftX - SW - 1) continue;
+        const fy = g.y1 + 1;
+        if ((!g.mouth && fy <= Y + 1) || fy >= (link ? link.floor : shaftBottom - Li(2))) continue;
+        for (let dx = -SW; dx <= SW; dx += 1) {
+          PW.set(world, shaftX + dx, fy, M.PLATFORM, { quiet: true });
+          PW.setOwner(world, shaftX + dx, fy, 0);
+          PW.setFlag(world, shaftX + dx, fy, FLAG.LADDER, true);
+        }
+      }
     }
     if (!link) {
       carveBox(world, shaftX - Li(16), shaftBottom + Li(2), shaftX + Li(16), shaftBottom + Li(24), id, Li(4));
