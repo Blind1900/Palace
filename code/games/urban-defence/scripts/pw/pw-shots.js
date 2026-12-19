@@ -64,6 +64,10 @@
     // it 4 and 6)
     // (and bigger again - the user's 12-19, turn 301: radius 44 -> 56, power 1.2 -> 1.35)
     rocket: { speed: sc(1100), launch: sc(1100), thrust: 0, burn: 0.8, turn: 0, drag: 0.004, blast: [sc(56), 1.35], ignite: 0.4, damage: 40, len: sc(6), life: 30, missile: true },
+    // THE LONG-RANGE MISSILE (the user's 12-19 prompted options: an offer, fired only from a missile launcher - PW.defence.lrm): a launcher's
+    // rocket's high arc, slower and further, a blast about twice a tank shell's that opens every sealed core in its reach (the one core
+    // rule) - and tough: it takes HITS interceptor bursts to bring down. All along its path an ORANGE trail of light and smoke, both sides see
+    lrm: { speed: sc(1300), launch: sc(1300), thrust: 0, burn: 1.2, turn: 0, drag: 0.003, blast: [sc(52), 1.6], ignite: 0.6, damage: 120, len: sc(10), life: 60, missile: true, hits: 2, orange: true, pierce: true },
     // interceptors (N90, the user's Iron Dome and Patriot): fast, turning hard for the threat they
     // were launched at - led, where it will be - and bursting beside it on their proximity fuse,
     // destroying it more often than not (kill: the share of their bursts that do). Each climbs off its
@@ -163,6 +167,8 @@
     s.age += dt;
     if (s.age > k.life) { s.done = true; stats.gone += 1; if (k.blast && k.missile) burst(world, s, s.x, s.y); return; }
     if (k.missile) steer(world, s, dt);
+    // (the long-range missile's trail all its way, its motor long out: the orange light and smoke both sides see)
+    if (k.orange && s.fuel <= 0) trail(world, s, dt);
     s.vy += G() * dt;
     const keep = 1 - k.drag * dt;
     s.vx *= keep; s.vy *= keep;
@@ -181,7 +187,7 @@
       const u = Math.max(0, Math.min(1, ((rx - dx) * -dx + (ry - dy) * -dy) / (dx * dx + dy * dy || 1)));
       if (Math.hypot(rx - dx + dx * u, ry - dy + dy * u) < k.prox) {
         burst(world, s, s.x, s.y);
-        if (t.k && (PW.hash3(s.n, 0x1e, 0x77) & 1023) / 1023 < k.kill) intercepted(world, t);
+        if (t.k && (PW.hash3(s.n, 0x1e, 0x77) & 1023) / 1023 < k.kill) { t.hitsTaken = (t.hitsTaken || 0) + 1; if (t.hitsTaken >= (t.k.hits || 1)) intercepted(world, t); else stats.lrmHit = (stats.lrmHit || 0) + 1; }
       }
     }
     // (what it was launched at gone - destroyed by another - it destroys itself up in the sky: at
@@ -278,6 +284,7 @@
   // (the smoke it leaves all along the way it flew this tick - a ribbon of smoke pixels, rising and
   // drifting on the wind, thinning - and the flame at its tail)
   const TRAIL_TONES = [[200, 197, 192], [176, 172, 167], [150, 146, 141]];
+  const TRAIL_ORANGE = [[255, 150, 60], [236, 118, 46], [190, 110, 70]];   // (the long-range missile's - see KINDS.lrm)
   // (kept at k: one smoke pixel - a cell - to so many cells of its path, the ribbon as dense in cells)
   const TRAIL_EVERY = 1.6;      // cells of its path to each pixel of its smoke
   const MISSILE_LEN = sci(6), FLAME_LEN = sci(2);   // cells: a missile's body drawn, and its flame behind it
@@ -286,8 +293,9 @@
     if (!particles) return;
     const sp = Math.hypot(s.vx, s.vy) || 1, ux = s.vx / sp, uy = s.vy / sp, fl = F();
     const run = sp * dt, n = Math.min(40, Math.ceil(run / TRAIL_EVERY));
+    const tones = s.k.orange ? TRAIL_ORANGE : TRAIL_TONES;
     for (let q = 0; q < n; q += 1) {
-      const back = MISSILE_LEN + run * q / n, t = TRAIL_TONES[Math.floor(rnd() * 3)], w = (rnd() - 0.5) * sc(2.2);
+      const back = MISSILE_LEN + run * q / n, t = tones[Math.floor(rnd() * 3)], w = (rnd() - 0.5) * sc(2.2);
       particles.spawn(s.x - ux * back - uy * w, s.y - uy * back + ux * w, (rnd() - 0.5) * sc(10), -sc(3) - rnd() * sc(6), 0,
         PW.abgr(t[0], t[1], t[2], 200), fl.SMOKE | fl.THIN, 2.5 + rnd() * 3);
     }
@@ -362,6 +370,7 @@
       // its own side's; its own side's ruin stops it: PW.rubbleSide)
       if (s.side && PW.RUBBLE_OF && PW.RUBBLE_OF[id]) { const rs = PW.rubbleSide(world, cx, cy); if (rs && rs !== s.side) { lx = cx; ly = cy; continue; } }
       if (!PW.mat.stopsShots[id]) { lx = cx; ly = cy; continue; }
+      if (s.k.pierce) { const o2 = PW.getOwner(world, cx, cy), b2 = o2 > 0 && o2 < 50000 && world.buildings ? world.buildings[o2 - 1] : null; if (b2 && !b2.plate) { lx = cx; ly = cy; continue; } }
       stats.struck += 1;
       if (s.k.blast) { burst(world, s, lx + 0.5, ly + 0.5); return false; }
       const how = bore(world, s, cx, cy, id);
@@ -387,6 +396,9 @@
     if (open[id] || id === M.WATER) return 'on';
     const owner = PW.getOwner(back, x, y);
     if (!(owner > 0 && owner < 50000) || owner === s.pass) return 'on';
+    // (a PIERCING warhead - the long-range missile's - goes down through a building to burst on what it stands on, by its core: burst
+    // on the roof, a tower's vault lay out of its blast's reach, and the missile the user asked to break stalemates opened none)
+    if (s.k.pierce && !(world.buildings && world.buildings[owner - 1] && world.buildings[owner - 1].plate)) return 'on';
     if (PW.game && PW.game.cover && PW.game.cover(s, owner, x, y) === true) { stats.covered = (stats.covered || 0) + 1; return 'on'; }
     if (id === M.GLASS) { shatter(back, s, x, y); return 'on'; }
     if (id === M.STEEL && FENCE && (PW.getFlags(back, x, y) & FENCE)) return 'on';
@@ -757,6 +769,8 @@
   function brush(world, s, x, y, lx, ly) {
     const f = PW.getFlags(world, x, y), fl = PW.FLAG, owner = PW.getOwner(world, x, y);
     let stop = false, burstNow = false;
+    // (a piercing warhead comes down through leaves, branches and ornaments to its mark: a tree over the target burst it 12 rows up)
+    if (s.k.pierce) return false;
     // (a plant's cell: flagged one and nobody's - a building's ornament stamped where a plant once
     // stood is the building's)
     if ((f & fl.FLORA) && !(owner > 0 && owner < 50000)) {

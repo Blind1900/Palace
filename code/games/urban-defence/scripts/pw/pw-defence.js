@@ -51,7 +51,7 @@
   const COVER = sc(70);         // cells: a threat coming down this near its side's building or unit is a threat to it
   // (what a battery takes for a threat: rockets and missiles; a Dome - the user's, 12-17, "like the Iron
   // Dome: incoming missiles AND SHELLS" - a tank's high-explosive shell too, coming down on its ground)
-  const THREATS = { rocket: true, missile: true }, THREATS_DOME = { rocket: true, missile: true, he: true };
+  const THREATS = { rocket: true, missile: true, lrm: true }, THREATS_DOME = { rocket: true, missile: true, he: true, lrm: true };
   // (each side's paint - N128: dulled to the war photos' olive and grey)
   const STYLES = {
     modern: { body: [100, 101, 87], dark: [71, 72, 62], light: [127, 128, 111] },
@@ -140,8 +140,8 @@
   const HIGH_LO = 46 * Math.PI / 180, HIGH_HI = 84 * Math.PI / 180;
   const LONG_A = 50 * Math.PI / 180, LONG_V = 8;   // (its angle past the high arc's reach, and its speed at most, rocket speeds)
   const SHORT_A = 60 * Math.PI / 180, SHORT_V = 0.02;   // (its angle short of the high arc's floor, and its speed at least)
-  function laying(world, x0, y0, x1, y1) {
-    const K = PW.shots.KINDS.rocket, g = G(), dir = Math.sign(x1 - x0) || 1;
+  function laying(world, x0, y0, x1, y1, kind = 'rocket') {
+    const K = PW.shots.KINDS[kind], g = G(), dir = Math.sign(x1 - x0) || 1;
     const landAt = (a, v = K.speed) => {
       let x = x0, y = y0, vx = Math.cos(a) * dir * v, vy = -Math.sin(a) * v;
       const dt = 1 / 30;
@@ -186,6 +186,26 @@
   // A salvo: as many rockets as it has - and as its side can pay for (N114: each costs PRICE.rocket
   // HM of the side's stock, where one is kept) - its pod turned to the mark's side and raised to the
   // high arc's angle first, then rippled off.
+  // THE LONG-RANGE MISSILE (the user's 12-19 prompted options, PS's half): one off a missile launcher at (x, y) - laid on the high arc as
+  // its rockets are, fired at once. The offer's price and cooldown are the game's (WGM's offers): this checks the launcher and the reach.
+  function canLrm(world, u) {
+    if (!u || u.type !== 'launcher') return { ok: false, note: 'no launcher' };
+    if (u.dead) return { ok: false, note: 'launcher destroyed' };
+    if (u.off) return { ok: false, note: 'launcher disabled' };
+    if (u.launching) return { ok: false, note: 'launcher busy' };
+    return { ok: true };
+  }
+  function lrm(world, u, x, y) {
+    const can = canLrm(world, u);
+    if (!can.ok) return can;
+    const dir = Math.sign(x - u.x) || u.facing || 1, t = tubeOf(u, dir), L = laying(world, t.x, t.y, x, y, 'lrm');
+    const shot = PW.shots.fire(world, { kind: 'lrm', x: t.x, y: t.y, dx: Math.cos(L.a) * dir, dy: -Math.sin(L.a), side: u.side, from: u, speed: L.v });
+    if (!shot) return { ok: false, note: 'no shot' };
+    shot.lrmAim = { x, y };
+    if (PW.shots.report) PW.shots.report(world, t.x, t.y, -Math.cos(L.a) * dir, Math.sin(L.a), 4);
+    stats.lrm = (stats.lrm || 0) + 1;
+    return { ok: true, shot };
+  }
   function fire(world, u) {
     if (!u || u.dead || u.type !== 'launcher' || u.salvo > 0 || !u.aim || u.ammo <= 0 || u.launching) return false;
     const can = affordable(world, u.side, 'rocket');
@@ -390,7 +410,7 @@
   }
 
   // ---- Struck ---------------------------------------------------------------------------------------------
-  const DAMAGE = { bullet: 2, cannon: 12, he: 70, ap: 70, missile: 100, rocket: 60, interceptor: 30, patriot: 100 };
+  const DAMAGE = { bullet: 2, cannon: 12, he: 70, ap: 70, missile: 100, rocket: 60, interceptor: 30, patriot: 100, lrm: 160 };
   function hurt(world, u, amount, cause) {
     if (u.dead || !(amount > 0)) return;
     u.hp -= amount; u.hurtBy = cause;
@@ -941,7 +961,7 @@
 
   // (silenced a while - a hack on its base: see PW.units.disable)
   const disable = (u, seconds) => (PW.units ? PW.units.disable(u, seconds) : false);
-  PW.defence = { create, step, draw, fire, hurt, blast, target, tool, hold, held: () => held, key, click, disable, laying, impactOf, impactAt, ownGround, skyClear, stats, TYPES,
+  PW.defence = { create, step, draw, fire, lrm, canLrm, hurt, blast, target, tool, hold, held: () => held, key, click, disable, laying, impactOf, impactAt, ownGround, skyClear, stats, TYPES,
     pixel: turretPixel, aimable, MOUNTS, BARREL, TURN_HEAD,
     // (N114: the artillery's build - its base's width WGM lays: BUILD[type].ring[0] at least - what a
     // round costs its side, and whether it can pay for one)
