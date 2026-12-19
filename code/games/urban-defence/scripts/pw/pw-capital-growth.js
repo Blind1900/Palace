@@ -649,7 +649,9 @@
       const w = bodyWidth(canvas);
       const worldX = Math.round(centerX - canvas.body.left - w / 2);
       // (turn 275: never on a side range's slope - its plate's margin too)
-      if (onSideSlope(worldX + canvas.body.left - Li(30), worldX + canvas.body.right + Li(30))) return false;
+      // (a MILITARY base is the one thing that digs into a mountain - N130's shafts, adits and spawn cores, the
+      // only work the side ranges took before turn 270; its own side passes its works, the enemy breaks them)
+      if (city.kind !== 'military' && onSideSlope(worldX + canvas.body.left - Li(30), worldX + canvas.body.right + Li(30))) return false;
       // N3: no lot seats over a mountain drive - its terracing and aprons reach ~30 cells
       // past the body and would chew the road's earthworks (the seatChain's transient
       // re-seats did exactly that). The drive is the road's ground, kept clear like a
@@ -1911,7 +1913,7 @@
       if (x < Li(120) || x > world.width - Li(120)) return { ok: false, note: 'off the map' };
       const b = barrierIn(x - Li(40), x + Li(40));
       if (b && (b.kind === 'water' || kind !== 'military')) return { ok: false, note: b.kind === 'water' ? 'open water' : 'mountain: only military digs in here' };
-      if (onSideSlope(x - Li(60), x + Li(60))) return { ok: false, note: 'a side mountain: its slopes are the way over the top, kept as the land lies' };
+      if (kind !== 'military' && onSideSlope(x - Li(60), x + Li(60))) return { ok: false, note: 'a side mountain: its slopes are the way over the top, kept as the land lies - only a military base digs in there' };
       // The CENTRE mountains are the neutral middle faction's alone (the user, 2026-12-07):
       // no side's seed takes root on the middle massif - not even a military one. (A summit is
       // LAND between its flank barriers, so this is the massif's own footprint by the layout's
@@ -1965,7 +1967,7 @@
       if (x < Li(120) || x > world.width - Li(120)) return { ok: false, note: 'off the map' };
       const b = barrierIn(x - Li(40), x + Li(40));
       if (b && (b.kind === 'water' || kind !== 'military')) return { ok: false, note: b.kind === 'water' ? 'open water' : 'mountain: only military digs in here' };
-      if (onSideSlope(x - Li(60), x + Li(60))) return { ok: false, note: 'a side mountain: its slopes are the way over the top, kept as the land lies' };
+      if (kind !== 'military' && onSideSlope(x - Li(60), x + Li(60))) return { ok: false, note: 'a side mountain: its slopes are the way over the top, kept as the land lies - only a military base digs in there' };
       // The CENTRE mountains are the neutral middle faction's alone (the user, 2026-12-07):
       // no side's seed takes root on the middle massif - not even a military one. (A summit is
       // LAND between its flank barriers, so this is the massif's own footprint by the layout's
