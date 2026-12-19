@@ -70,7 +70,9 @@ if (canT.ok) {
 } else info(`the tank cannot go here (${canT.note}) - the press not tried`);
 // (an aria-disabled card pressed does nothing but say why)
 const poorKey = Object.keys(G.OFFERS).find((k) => dis(k) && !G.OFFERS[k].missile);
-if (poorKey) { const hm1 = G.purse(m, 'left').hm; await press(card(poorKey)); check(G.purse(m, 'left').hm === hm1, `an aria-disabled card pressed (${poorKey}) spends nothing`); }
+// (the world paused round the press: a frame stepped during the await moves the purse by income or the builder brain's spend -
+// PS's gate run on s11 under load, 12-19)
+if (poorKey) { pwApp.setPaused(true); const hm1 = G.purse(m, 'left').hm; await press(card(poorKey)); check(G.purse(m, 'left').hm === hm1, `an aria-disabled card pressed (${poorKey}) spends nothing`); pwApp.setPaused(false); }
 
 // 3. The PIN: pressed, the side saves for that offer - aria-pressed, SAVING in its text, the reserve shown and kept by the
 //    builders (reserveOf >= its price); pressed again, released.
