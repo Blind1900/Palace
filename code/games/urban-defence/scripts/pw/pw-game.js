@@ -759,6 +759,15 @@
     const end = r.legs[r.legs.length - 1];
     return !!end && relief(world, end.x) <= OFF_MOUNTAIN && Math.abs(end.y - world.groundTop[Math.round(end.x)]) < Li(20);
   }
+  // (the way-finding alone: reached, or ended on open ground off the mountain - see walkable)
+  function planned(world, p, goal) {
+    if (!PW.troops || !PW.troops.plan || Math.abs(goal.x - p.x) > Li(1600)) return false;
+    const r = PW.troops.plan(world, { x: p.x, y: p.y }, goal);
+    if (!r) return false;
+    if (r.reached) return true;
+    const end = r.legs[r.legs.length - 1];
+    return !!end && relief(world, end.x) <= OFF_MOUNTAIN && Math.abs(end.y - world.groundTop[Math.round(end.x)]) < Li(20);
+  }
   function waysSig(match) {
     const world = match.world, T = PW.tunnels ? PW.tunnels.state(world) : null;
     return `${T ? T.segments.length : 0}|${(world.roadTunnels || []).filter((t) => t.done).length}|${Math.floor((world.tick || 0) / 1800)}`;
@@ -810,7 +819,10 @@
         const p = PW.units && PW.units.spawnPoint ? PW.units.spawnPoint(world, kind, e.x, e.y) : { x: e.x, y: e.y - 1 };
         if (!p) continue;
         driveable.stop = null;
-        const reached = kind === 'trooper' ? walkable(world, p, egoal) : driveable(world, kind, p.x, p.y + 1, dir, egoal);
+        // (a TUNNEL spawn core's way is the man's own way-finding's, not the floor-walk's: the floor-walk passed
+        // along the drifts where his plan had none, and every man the base sent up there stood in one cell 211
+        // rows under the mountain - s7's left outer base at 4288,788, 23 men by minute 25, PS's trace 12-19)
+        const reached = kind === 'trooper' ? (e.tunnel ? planned(world, p, egoal) : walkable(world, p, egoal)) : driveable(world, kind, p.x, p.y + 1, dir, egoal);
         if (reached) { r = { ok: true, from: e, goal: egoal }; break; }
         (r.tried = r.tried || []).push({ from: { x: p.x, y: p.y }, stop: driveable.stop });   // (where each try stopped: for the suites)
       }
@@ -1471,7 +1483,9 @@
         // (N111: one up on a town base's pad makes for the town's gate first - there, or given
         // time, it goes its own way)
         if (g.via !== undefined) {
-          if (Math.abs(u.x - g.via) < Li(40) || match.clock - g.born > (g.viaFor || 45)) delete g.via;
+          // (and one with no route to it at all, 10 s on, is the advance's from here: held on a way he cannot
+          // walk, he stood till viaFor ran out - PS's s7 trace, stalls 0, no route, via the gate 4709)
+          if (Math.abs(u.x - g.via) < Li(40) || match.clock - g.born > (g.viaFor || 45) || (!u.route && match.clock - g.born > 10)) delete g.via;
           else continue;
         }
         // (a tank stopped by ground no tank takes - too steep, a drop, deep water - holds there and
