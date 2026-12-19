@@ -62,7 +62,12 @@
   // (its first launcher early: N114's artillery is placed on its bases, a work of the defence)
   const MIX = ['trooper', 'trooper', 'launcher', 'trooper', 'tank', 'trooper', 'trooper', 'trooper', 'tank', 'dome', 'trooper', 'mech', 'jet', 'patriot'];
 
-  function create(match, side) {
+  // (opts.builder - the user's 12-19 prompted options, WGM's auto-builder for the PERSON's side: a brain that only builds - seeds,
+  // the capital over enemy ruins, turrets and artillery - and nothing else: no fight, attack, arm, siege, guard, hack, bombard or
+  // upgrade (the person's). opts.reserve() - HM never spent below it, by either brain: the person's saving for an offer)
+  function create(match, side, opts = {}) {
+    const reserve = typeof opts.reserve === 'function' ? opts.reserve : () => 0;
+    const afford = (hm) => G.purse(match, side).hm - hm >= reserve();
     const G = PW.game, world = match.world;
     // (its own dice, from the match's seed and its side: the same match plays the same way)
     const random = PW.createRandom((match.seed || 1) * 7 + (side === 'left' ? 11 : 23));
@@ -76,7 +81,7 @@
     function grow() {
       if (match.clock < brain.seedAt) return false;
       const purse = G.purse(match, side);
-      if (purse.hm < KEEP_HM) { brain.seedAt = match.clock + 6; return false; }
+      if (purse.hm < KEEP_HM || !afford(KEEP_HM)) { brain.seedAt = match.clock + 6; return false; }
       // (out from its towns' front - a military seed may go on to the posts' ground, the others not)
       const kind = SEED_ORDER[brain.seedN % SEED_ORDER.length];
       const front = G.frontOf(match, side, kind !== 'military');
@@ -145,6 +150,7 @@
 
     // Rebuild over the ruins: an enemy capital fallen within sight - its own capital goes there.
     function rebuild() {
+      if (!afford(KEEP_HM)) return false;
       const eng = world.capitalGrowth;
       const fallen = eng.cities.filter((c) => c.fallen && c.kind === 'capital' && c.faction === G.other(side));
       for (const f of fallen) {
@@ -188,7 +194,7 @@
         const c = pick(kind);
         if (!c) continue;
         const can = G.canUpgrade(match, side, c);
-        if (!can.ok || p.hm < can.cost + KEEP_HM) continue;
+        if (!can.ok || p.hm < can.cost + KEEP_HM || !afford(can.cost)) continue;
         const r = G.upgrade(match, side, c);
         if (r.ok) { brain.upgrades = (brain.upgrades || 0) + 1; brain.last = `${c.kind} ${c.id} to level ${c.level}`; return true; }
         brain.last = `upgrade ${c.kind} ${c.id}: ${r.note}`;
@@ -206,7 +212,7 @@
       brain.deployAt = match.clock + (PW.ARMY_LEVY && G.purse(match, side).hm >= LEVY_RICH ? RICH_EVERY : between(DEPLOY_EVERY));
       // (a small army is built whatever it costs; past that it keeps HM back for its growth)
       const army = G.unitsOf(match, side).filter((u) => !u.building && !u.mount).length;
-      const keep = army < 6 ? 20 : ARM_KEEP;
+      const keep = Math.max(army < 6 ? 20 : ARM_KEEP, reserve());
       // (but its dear kit - a drone, a mech, its artillery: DEAR HM or more - keeps back what a seed costs,
       // KEEP_HM, but fortifying. A side whose men could not get out of their base set a launcher and sent
       // drone after drone off it at 140 HM, its purse under KEEP_HM all match: it never seeded - WGM's
@@ -270,6 +276,26 @@
           r.unit.game.order = { type: 'gather' };
         }
         return true;
+      }
+      return false;
+    }
+    // The builder's defences (opts.builder): a turret at its front now and then, and its artillery - the rockets and the interceptors -
+    // set on its bases, as the full brain's arm sets them, over the reserve
+    function fortifyBuild() {
+      if (match.clock < (brain.buildAt || 0)) return false;
+      brain.buildAt = match.clock + 8 + random() * 6;
+      if (match.clock >= (brain.turretAt || 0) && G.canTurret && G.canTurret(match, side).ok && afford(G.TURRET.hm)) {
+        brain.turretAt = match.clock + 50 + random() * 40;
+        const front = G.frontOf(match, side, true);
+        for (let k = 0; k < 5; k += 1) {
+          const r = G.placeTurret(match, side, front + dir() * PW.sc(40 + k * 70 + random() * 30));
+          if (r.ok) { brain.turrets = (brain.turrets || 0) + 1; brain.last = `turret at ${r.mount.x}`; return true; }
+        }
+      }
+      for (const kind of Object.keys(G.ARTILLERY || {})) {
+        const A = G.ARTILLERY[kind];
+        if (!afford(A.hm) || !G.canArtillery(match, side, kind).ok) continue;
+        if (placeArtillery(kind)) return true;
       }
       return false;
     }
@@ -783,6 +809,7 @@
       if (brain.think > 0) return;
       brain.think = between(THINK);
       if (!world.capitalGrowth) return;
+      if (opts.builder) { for (const act of [rebuild, grow, fortifyBuild]) if (act()) { brain.doing = act.name; break; } return; }
       posture();
       fight();   // (its hands in the fight - every look, beside the one thing it does)
       // (one thing a look, the most pressing first - in the order its posture puts them)
