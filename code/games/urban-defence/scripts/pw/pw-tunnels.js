@@ -571,6 +571,12 @@
         }
         const id = mat[i] & ID_MASK;
         if (id === M.BEDROCK || (options.keepOre && id === M.ORE)) continue;
+        // (the SKY is no tunnel's - the user's 12-19, Checklist turn 302: 'the entrances to mountain tunnels
+        // are sticking out of the side'. A box whose last step reaches out of a flank claimed the open air over
+        // the slope as its own, its back wall painted there and the crews lining it: a tiled box standing in
+        // the air. Open air over the land's surface that no one owns is left the sky - the bore ends at the
+        // slope, its mouth open, and pw-tunnels' portal frames it. PW.SKY_BOXES: as before)
+        if (id === M.AIR && y < world.groundTop[x] && !PW.getOwner(world, x, y) && !PW.SKY_BOXES) continue;
         // N37: a bore the dig crosses is not cut - its casing becomes the wall's own conduit
         // (the pipe layer), the cell opens for the troopers, and the flow never notices:
         // the break watch reads the layer as intact and the cargo rides the same rows.

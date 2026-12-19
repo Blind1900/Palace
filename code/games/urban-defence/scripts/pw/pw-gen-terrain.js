@@ -1936,7 +1936,7 @@
   // a sheer face - s7's summit base at 7553 had no way down to its front, the cut at 7817 a 120-row
   // wall. At each end's cut a ladder joins the rim to the trench floor: troops climb it, hulls cannot
   // (N104 by nature). Returns the ladders laid.
-  function roadLadders(world, t, Li, wide = false) {
+  function roadLadders(world, t, Li, wide = false, approach = wide) {
     const ladders = [];
     for (const end of ['a', 'b']) {
       const dirIn = end === 'a' ? 1 : -1, px = end === 'a' ? t.a : t.b;
@@ -1969,7 +1969,7 @@
       // down the flank at a run left the lip in the air, flew past the ladder and fell to the road; a
       // notch cut level there only made the lip a drop. On a gentle grade he reaches the head on his
       // feet and takes the ladder.)
-      if (wide) {
+      if (approach) {
         const RUNIN = Li(6), SPAN = Li(40);
         for (let k = 1; k <= SPAN; k += 1) {
           const x = Math.max(8, Math.min(world.width - 9, last + dirIn * k));
@@ -2309,7 +2309,10 @@
     // runs in its open cut, the flank over it is an island - the maze's west approach ended on
     // a 113-row overlook of the trench. At each cut-to-bore transition a ladder joins the rim
     // to the trench floor: troops climb it, hulls cannot (N104 by nature).
-    const ladders = t2 ? roadLadders(world, t2, Li) : [];
+    // (two columns wide, as the side roads' are: at a west-facing wall a man on a one-column ladder spans the
+    // rock beside it and the ladder holds no one - s3's east maze adit sat over the highway's portal with its
+    // only way down there, turn 302's test; no approach cut - it would bite the portal's face)
+    const ladders = t2 ? roadLadders(world, t2, Li, true, false) : [];
     return (layout.labyrinth = { net: net.id, road, galleries, halls, ladderways, lifts, ramps, adits, stubs, ladders });
   }
 

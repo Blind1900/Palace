@@ -149,8 +149,11 @@
     // crosses it as pw-tunnels' digBox crosses any line, its casing kept as the wall's own conduit in
     // a sleeve; the world's own passes re-lay as before)
     if (world.pipes && world.pipes.relayAlong && (opts.instant || PW.OPEN_CUTS)) world.pipes.relayAlong(p.a, p.b, (x) => p.floorAt(x) + PIPE_UNDER);
-    portal(world, t, from);
-    if (opts.instant) { while (!t.done) advance(world, t, STEP); }
+    // (an instant bore - the world's own, the centre's highway - lays its FIRST portal once it is dug: laid
+    // before, its concrete face was the first box's rock and the bore cut it away - s7's west mouth stood
+    // a bare tube under an earth face, the user's 12-19 turn 302 'entrances sticking out of the side')
+    if (!opts.instant) portal(world, t, from);
+    if (opts.instant) { while (!t.done) advance(world, t, STEP); portal(world, t, from); }
     return t;
   }
   const netOf = (world, t) => PW.tunnels.state(world).networks[t.net - 1];
