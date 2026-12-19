@@ -292,10 +292,12 @@
     const particles = world.particles;
     if (!particles) return;
     const sp = Math.hypot(s.vx, s.vy) || 1, ux = s.vx / sp, uy = s.vy / sp, fl = F();
-    const run = sp * dt, n = Math.min(40, Math.ceil(run / TRAIL_EVERY));
+    const big = s.k.orange ? 2 : 1;   // (the long-range missile's trail twice as dense and wide, and lit - seen across the map; three times cost the frame rate)
+    const run = sp * dt, n = Math.min(40 * big, Math.ceil(run * big / TRAIL_EVERY));
     const tones = s.k.orange ? TRAIL_ORANGE : TRAIL_TONES;
+    if (s.k.orange) for (let q = 0; q < 2; q += 1) particles.spawn(s.x - ux * (MISSILE_LEN + run * q / 2), s.y - uy * (MISSILE_LEN + run * q / 2), (rnd() - 0.5) * sc(6), -sc(2), 0, PW.abgr(255, 160, 70), fl.GLOW, 0.9 + rnd() * 0.6, 0, 900);
     for (let q = 0; q < n; q += 1) {
-      const back = MISSILE_LEN + run * q / n, t = tones[Math.floor(rnd() * 3)], w = (rnd() - 0.5) * sc(2.2);
+      const back = MISSILE_LEN + run * q / n, t = tones[Math.floor(rnd() * 3)], w = (rnd() - 0.5) * sc(2.2) * big;
       particles.spawn(s.x - ux * back - uy * w, s.y - uy * back + ux * w, (rnd() - 0.5) * sc(10), -sc(3) - rnd() * sc(6), 0,
         PW.abgr(t[0], t[1], t[2], 200), fl.SMOKE | fl.THIN, 2.5 + rnd() * 3);
     }
