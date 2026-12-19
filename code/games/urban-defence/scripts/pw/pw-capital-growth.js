@@ -651,7 +651,7 @@
       // (a FARM'S FIELD is no lot's ground - fields and roads never share it, and a town's building is no
       // different: s3's capitals #33 and #46 seated on farms #2's and #9's fields, their plates over the crops,
       // the farms left fieldless by minute 6, 12-19. A farm's own works keep their ground by it.)
-      if (city.kind !== 'farm') {
+      if (city.kind !== 'farm' && city.kind !== 'military') {
         const a0 = worldX + canvas.body.left - Li(10), a1 = worldX + canvas.body.right + Li(10);
         if ((world.buildings || []).some((b) => b && b.field && !b.ruined && !b.dismantled && !b.takenUp && b.field.x1 >= a0 && b.field.x0 <= a1)) return false;
       }
@@ -788,7 +788,7 @@
         }
         // (THE PLATE GROWS, behind PW.PLATE_GROW: built as a blueprint, laid by the crews out of the core of
         // the building seated on it - see pw-plates seedAround/growStep; its ramps, saddles and bridges then)
-        const recs = ps.length ? PW.plates.build(world, ps, { grow }) || [] : [];
+        const recs = ps.length ? PW.plates.build(world, ps, { grow, overFields: city.kind === 'military' }) || [] : [];
         const host = recs.find((r) => PW.plates.levelUnder(r, bL, bR));
         const seated = host ? PW.plates.seat(world, host, canvas, worldX, { id: lot.owner, grow }) : null;
         if (seated && seated.record) {

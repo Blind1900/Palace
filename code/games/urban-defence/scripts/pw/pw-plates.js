@@ -445,7 +445,10 @@
   // plate's banks are the same made ground: s3's right capital's plates #42/#43 banked 14 rows of soil over
   // farm #24's crops, and two farms of every world stood buried by minute 6, 12-19. Its tilled rows and the
   // crop rows over them carry FIELD)
-  const fieldAt = (world, x) => { const g = world.groundTop[x]; for (let y = Math.max(2, g - Li(30)); y <= Math.min(world.height - 2, g + Li(3)); y += 1) if (PW.getFlags(world, x, y) & PW.FLAG.FIELD) return true; return false; };
+  // (a MILITARY city's plates bank over a field all the same - military before population, the user's 12-17 overlap
+  // ruling: refused there, a base's mast lot met an unbanked face by its farm and edgeTrouble refused it, the
+  // base left towerless, s7's pw-mil-base)
+  const fieldAt = (world, x, rec) => { if (PW.BANK_OVER_FIELDS || (rec && rec.overFields)) return false; const g = world.groundTop[x]; for (let y = Math.max(2, g - Li(30)); y <= Math.min(world.height - 2, g + Li(3)); y += 1) if (PW.getFlags(world, x, y) & PW.FLAG.FIELD) return true; return false; };
   function build(world, platesIn, opts = {}) {
     let plates = Array.isArray(platesIn) ? platesIn : [platesIn];
     if (!plates.length) return null;
@@ -491,7 +494,7 @@
       : PW.stampBuilding(world, c, worldX, groundY, { owner: id, grid: world, ignoreDoors: true });
     const record = PW.buildingRecord(world, stamp, {
       id, type: 'plate', plate: true, level: 1,
-      plates: c.meta.plates, joints: c.joints, natural, naturalX: worldX,
+      plates: c.meta.plates, joints: c.joints, natural, naturalX: worldX, overFields: !!opts.overFields,
       works: [first.x0 - P.EDGE_T, last.x1 + P.EDGE_T],
       // (no side, no faction: gatesOf skips it, vision takes no eye, hulls never ghost or ram)
     });
@@ -559,7 +562,7 @@
           if (x < 3 || x > world.width - 4) { why = `g${tryGrade}:world-edge@${x}`; break; }
           const g = world.groundTop[x], want = Math.round(level - 1 + k * tryGrade);
           if ((PW.get(world, x, g) & 63) === M.WATER) { why = `g${tryGrade}:water@${x}`; break; }
-          if (fieldAt(world, x)) { why = `g${tryGrade}:field@${x}`; break; }
+          if (fieldAt(world, x, record)) { why = `g${tryGrade}:field@${x}`; break; }
           if (works(x, g)) { why = `g${tryGrade}:works@${x}(o${PW.getOwner(world, x, g)})`; break; }
           if (g <= want + 1) { grade = tryGrade; break; }
           if (k === Li(200) - 1) why = `g${tryGrade}:no-land-in-${Li(200)}`;
@@ -694,7 +697,7 @@
         const g = world.groundTop[x];
         if (g <= want + 1) continue;      // nature (or the other end's ramp) already carries it
         for (let y = want; y < g; y += 1) {
-          if ((PW.get(world, x, y) & 63) === M.WATER || fieldAt(world, x)) break;   // never bank into water, nor over a farm's field
+          if ((PW.get(world, x, y) & 63) === M.WATER || fieldAt(world, x, record)) break;   // never bank into water, nor over a farm's field
           if (foreign(x, y) || (PW.getFlags(world, x, y) & PW.FLAG.TUNNEL)) break;   // (the comb banks over carved surface trenches too - flag-on only code)
           if (PW.getOwner(world, x, y)) continue;   // (own and neighbour cells stay as laid)
           PW.set(world, x, y, (y - want < Li(2) ? M.GRASS : M.SOIL) | ((PW.hash2(x, y) & 3) << 6), Q);
@@ -826,7 +829,7 @@
           for (let y = top; y <= Math.min(low.level + P.DECK_T, world.height - 3); y += 1) {
             const cid = PW.get(world, col, y) & 63;
             const o = PW.getOwner(world, col, y);
-            if (cid === M.WATER || fieldAt(world, col) || (PW.getFlags(world, col, y) & (PW.FLAG.TUNNEL | PW.FLAG.CARVED))) { blocked = true; break; }
+            if (cid === M.WATER || fieldAt(world, col, lowRec) || (PW.getFlags(world, col, y) & (PW.FLAG.TUNNEL | PW.FLAG.CARVED))) { blocked = true; break; }
             if (o && o !== lowRec.id && o !== record.id && o !== other.id) { blocked = true; break; }
           }
           if (blocked) break;
@@ -913,7 +916,7 @@
         if (k > 0 && works(x, g)) break;
         let filled = false, stop = false;
         for (let y = want; y < g; y += 1) {
-          if ((PW.get(world, x, y) & 63) === M.WATER || fieldAt(world, x)) { stop = true; break; }
+          if ((PW.get(world, x, y) & 63) === M.WATER || fieldAt(world, x, record)) { stop = true; break; }
           if ((PW.getFlags(world, x, y) & PW.FLAG.TUNNEL)) { stop = true; break; }
           // (a base's PERIMETER - its T-wall or fence, N89, sited at the first open stretch past its edge - is
           // passed as a line's column is, the bank filled round it: its own side's men pass it by its gate
