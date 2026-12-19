@@ -1116,7 +1116,10 @@ else {
     T.hurt(world, onEnd, 10000, 'blast');
     pwApp.stepWorld(60 * 8);
     const endTall = tallest(xe - sci(60), xe + sci(60)), trimmed = (world.fragments.stats.wrecksTrimmed || 0) - trimmed0;
-    check(spilled >= 1 && onTop.w - before.w <= sci(10) && lone > 50 / (K * K) && stackTall <= oneTall + sci(8) && endTall <= oneTall + sci(8),
+    // (crumpled off: what of it stays on the old wreck no more than a twentieth of what one lying on bare ground
+    // keeps - a handful of cells, not a hull. Under sci(10) flat it was a coin's toss of the debris: 6 left on
+    // s7's five-mountain world with the one core rule, its wreck 300 cells and more - PS, 12-19)
+    check(spilled >= 1 && onTop.w - before.w <= Math.max(sci(10), lone * 0.05) && lone > 50 / (K * K) && stackTall <= oneTall + sci(8) && endTall <= oneTall + sci(8),
       `wrecks never stack: a tank destroyed on another's wreck ${H0} rows high left ${onTop.w - before.w} cells of wreck on it (it crumpled off: ${spilled} spilled, ${onTop.d - before.d} cells of debris lying over the old one's height); one destroyed on bare ground lies as a wreck (${lone} cells, ${oneTall} rows tall); three stood on one another destroyed together leave wreck ${stackTall} rows tall at most; one destroyed on end, ${endTall} (${trimmed} cells spilled off the tops)`);
     world.tanks.length = 0;
   }

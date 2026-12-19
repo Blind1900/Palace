@@ -35,6 +35,7 @@
                             // rows above the rubble over it (the user's 50 px at the default zoom,
                             // 1.0: one cell per pixel) - before it frees to float
   const BLOCKED_HOLD = 180; // N86: ticks a rising ball presses against what bars its way before it frees there (3 s)
+  const SHED_FOR = 300;     // ticks an opened vault sheds what lies loose in it (5 s) - see breachWatch
   const SWEEP_EVERY = 6;    // ticks between sweeps once a core stands in the open
   const PER_SWEEP = Math.max(1, Math.round(80 / (SCALE_K * SCALE_K)));     // cells a core throws off per sweep (a heap can rain down on it)
   const REACH = Li(13);         // the core unit with its connector sockets: 13 cells either side of its axis
@@ -70,7 +71,10 @@
         // such a ball stayed in the back grid, under the ruin for good - rise found nothing in the middle
         // ('gone'), the ball freed where it lay and settled home at once: PS's corehits probe 12-19, a farm
         // shelled down in 2 shells, its core never out; pw-refound's crater tower, laid open as a wreck)
-        const gb = GB(b), loose = gb !== world;
+        // (not a JOINT's - N70's block tying two towers: on pw-growth-churn s7, towns growing in peace, joint #40
+        // fell at 5.3 min (health 0.03), its ball already let go, and the ball up through the town's plate was
+        // churn, 281 plate cells - WGM's to say why a joint falls in peace; till then its ball stays as before)
+        const gb = GB(b), loose = gb !== world && b.type !== 'joint';
         for (let y = c.top; y <= c.bottom; y += 1) for (let x = c.x0; x <= c.x1; x += 1) {
           if ((PW.get(gb, x, y) & ID_MASK) === M.CORE && (PW.getOwner(gb, x, y) === b.id || (loose && !PW.getOwner(gb, x, y)))) {
             if (gb !== world) {
@@ -983,6 +987,10 @@
         }
       }
       if (v) shedLoose(g, v);
+      // (the loss it opened at, its grating gone - the mark a mend must come under to seal it again: read
+      // only from the next look on, a vault mended within the half second missed its worst and stood open
+      // for good - pw-growth-churn's level-ups and pw-tank's wreck scene on the five-mountain world, 12-19)
+      if (v) core.breachLoss = Math.max(core.breachLoss || 0, vaultLoss(g, b, core));
       if (world.onDamage) world.onDamage(b.id);
       return true;
     }
@@ -1020,7 +1028,10 @@
             // open core never there to hit: PS's pw-core-rule, 12-19)
             core.breachLoss = Math.max(core.breachLoss || 0, loss);
             if (loss < BREACH / 2 && loss < core.breachLoss - 1e-9) reseal(b, core);
-            else if (core.vault) shedLoose(GB(b), core.vault);
+            // (it sheds what lies loose in it for SHED_FOR after it opened - the chips of the rounds that opened
+            // it and of those just after - not for as long as it stands open: open longer now, it took the
+            // wreck of a tank killed by it out of the world at every look - pw-tank's wreck scene, s7)
+            else if (core.vault && tick - core.breach < SHED_FOR) shedLoose(GB(b), core.vault);
           }
         }
       }
