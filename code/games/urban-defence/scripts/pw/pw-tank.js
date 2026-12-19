@@ -1959,6 +1959,13 @@
       const off = Math.abs((o.x - m.x) * m.dy - (o.y - bc(6) - m.y) * m.dx);
       if (off <= sc(6)) return 'friend';
     }
+    // (and its OWN MEN round where the shell will burst - its target: the bigger shell of turn 301 burst among them. s7 flags-on,
+    // the right's gap to minute 20: 79 of its own men killed by blasts, 42 of them its tanks' he bursts (r13) among men fighting at
+    // the neutral town #8 - PS's shooter attribution, 12-19. There it fires a dart, its burst a few cells)
+    if (K && K.blast && t.target) for (const o of world.troops || []) {
+      if (o.dead || o.side !== t.side) continue;
+      if (Math.hypot(o.x - t.target.x, o.y - bc(6) - t.target.y) <= R) return 'solid';
+    }
     if (!K || !K.blast) return null;
     for (let d = 1; d <= R; d += 1) {
       const x = Math.round(m.x + m.dx * d), y = Math.round(m.y + m.dy * d);
