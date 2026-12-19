@@ -1936,7 +1936,10 @@
       // crossing the bench stands across the mouth on its top rung, and climbs it down or out. Open, the mouth
       // was a 5-column hole 115 rows deep in the summit's walk - PS's s3 run, 285 men in one cell at a base's
       // lift, 12-19; every outer-mountain base on s7/s3/s11)
-      for (let y = Y - DH + Li(4); y <= (link ? link.floor : shaftBottom - Li(2)); y += 1) {
+      // (from the bench's deck down - its top rung flush with the floor men stand on: the door's height over
+      // the bench, and the row they stand in, are inside the outpost's body, and the 12-12 rule allows no
+      // ladder cell there - pw-no-stairs s7, 80 cells)
+      for (let y = Y + 1; y <= (link ? link.floor : shaftBottom - Li(2)); y += 1) {
         for (let dx = -SW; dx <= SW; dx += 1) if (!(PW.get(world, shaftX + dx, y) & 63)) PW.setFlag(world, shaftX + dx, y, FLAG.LADDER);
       }
     }
