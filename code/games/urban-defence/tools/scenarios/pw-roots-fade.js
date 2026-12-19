@@ -47,6 +47,10 @@ const way = (t) => { const out = new Set(); let i = t.y * W + t.x; while (i !== 
 // dry and finds nothing more. What of the tendril is not B's way, nor by B's body, is then unused)
 const nB = B.grip, NEARB = PW.sci ? PW.sci(16) : 16;
 for (const n of (world.layout && world.layout.nodes) || []) if (n !== nB) n.rootLeft = 0;
+// (what the driver FADES, cell by cell - its unstamp, why 'faded' - told from what other works take: a
+// building's pipe laid again over the node cell is no decay)
+const fadedSet = new Set();
+for (const g of (world.growers && world.growers.list) || []) { const un = g.unstamp; if (typeof un === 'function') g.unstamp = (i, why) => { if (why === 'faded') fadedSet.add(i); return un(i, why); }; }
 // (what was in use till now - the ways of its live tips: none of it fades before FADE_IDLE from now; a
 // branch left unused before, by a tip done earlier, may fade sooner)
 const used0 = new Set(); for (const t of sys.tips) if (!t.done) for (const i of way(t)) used0.add(i);
@@ -61,7 +65,14 @@ const t0 = world.tick, faded0 = world.growers.stats.faded;
 // (what carries B's ore home is in use whatever the tree from the node says - the conductor's way and
 // the tree's may be two of the same length: a cell cargo passed through is not a spent branch's)
 const carried = new Set();
-const stepCarrying = (n) => { for (let t = 0; t < n; t += 30) { pwApp.stepWorld(Math.min(30, n - t)); const occ = world.conduct && world.conduct.occ; if (occ) for (const i of occ.keys()) if (sys.cells.has(i)) carried.add(i); } };
+// (B's tip ended - cut off from its node - looked at the moment it is seen: was the cut the fading's? Its
+// tip reached from the cells by the core now, and with the faded cells given back. Cut only without them:
+// the decay cut it. The five mountains' towns lay their pipes and conduit runs anew over a tendril's trunk
+// by its core - s7/s3/s11, a run's bore and the core building's pipe through the node cell - which cuts it
+// too: no decay)
+const reachB = (useF) => { const ti = B.y * W + B.x, seen = new Set([ti]), q = [ti]; while (q.length) { const c = q.pop(); if (sys.cells.has(c) && byCore(c)) return true; for (const [dx, dy] of [[0, 1], [1, 1], [-1, 1], [1, 0], [-1, 0], [0, -1], [1, -1], [-1, -1]]) { const j = c + dy * W + dx; if (!seen.has(j) && (sys.cells.has(j) || (useF && fadedSet.has(j)))) { seen.add(j); q.push(j); } } } return false; };
+let cutB = null;
+const stepCarrying = (n) => { for (let t = 0; t < n; t += 30) { pwApp.stepWorld(Math.min(30, n - t)); if (B.done && !cutB) cutB = { at: world.tick - t0, now: reachB(false), back: reachB(true), faded: [...wayB].filter((i) => fadedSet.has(i)).length, root: fadedSet.has(root) }; const occ = world.conduct && world.conduct.occ; if (occ) for (const i of occ.keys()) if (sys.cells.has(i)) carried.add(i); } };
 stepCarrying(FADE_IDLE - 60 * 5);
 const inUse = only.filter((i) => used0.has(i)), early = inUse.filter((i) => !sys.cells.has(i)).length, earlyOld = only.length - inUse.length;
 // 1. (then FADE_IDLE, and the branch's length at FADE_RATE, and a margin)
@@ -70,12 +81,23 @@ stepCarrying(60 * 5 + need);
 const spent = only.filter((i) => !carried.has(i));
 const spentA = onlyA.filter((i) => !carried.has(i));
 const gone = spent.filter((i) => !sys.cells.has(i)).length, goneA = spentA.filter((i) => !sys.cells.has(i)).length;
-const standB = [...wayB].filter((i) => sys.cells.has(i)).length;
+// (what faded of it while B was live: once B's tip is ended its way is a spent branch, and fades as one)
+const standB = [...wayB].filter((i) => sys.cells.has(i)).length, fadedB = cutB ? cutB.faded : [...wayB].filter((i) => fadedSet.has(i)).length, rootFaded = cutB ? cutB.root : fadedSet.has(root);
+const takenB = [...wayB].filter((i) => !sys.cells.has(i) && !fadedSet.has(i));
+// (B's tip gripping on - or let go of a body with no ore left in it: the five mountains' towns hold smaller
+// bodies, and some 7 minutes of B's tip and the new ones its city sprouts can mine one out - s11's, s3's. A tip
+// that let go of a body with ore still in it, or was ended, fails)
+let oreB = 0;
+if (nB.box) for (let y = nB.box.y0; y <= nB.box.y1; y += 1) for (let x = nB.box.x0; x <= nB.box.x1; x += 1) if ((PW.get(world, x, y) & 63) === PW.M.ORE) oreB += 1;
+const byDecay = !!cutB && !cutB.now && cutB.back;
+const holds = (!B.done && (!!B.grip || oreB === 0)) || (B.done && !!cutB && !byDecay);
+const what = (i) => `${i % W},${(i / W) | 0} ${PW.mat.names[PW.get(world, i % W, (i / W) | 0) & 63]}/o${PW.getOwner(world, i % W, (i / W) | 0)}`;
 check(inUse.length > 0 && early === 0, `3. nothing of what was in use faded before FADE_IDLE (${FADE_IDLE / 60} s): ${early} of the ${inUse.length} cells on the ways of its tips gone at ${((FADE_IDLE - 300) / 60).toFixed(0)} s (of its ${earlyOld} cells unused already, by tips done before, some went sooner)`);
 check(gone >= spent.length * 0.9 && goneA === spentA.length,
   `1. the spent branches faded back to the way to the body still mined: ${gone} of their ${spent.length} cells gone (${only.length - spent.length} more carried B's ore home) ${((world.tick - t0) / 60).toFixed(0)} s after the rest ran dry - all ${goneA} of the ${spentA.length} of the branch to A's body (FADE_RATE ${FADE_RATE} cells/s; the driver faded ${world.growers.stats.faded - faded0} cells in the world)`);
-check(standB === wayB.size && sys.cells.has(root) && B.grip && !B.done,
-  `2. the way to the body still mined stands - ${standB} of its ${wayB.size} cells - its tip gripping on (${!!B.grip && !B.done}), the node cell too (${sys.cells.has(root)})`);
+if (takenB.length) checks.push(`INFO 2. of the way to B's body ${takenB.length} cells were taken by other works, not faded: ${takenB.slice(0, 6).map(what).join('; ')}${takenB.length > 6 ? ' ...' : ''}`);
+check(fadedB === 0 && !rootFaded && holds,
+  `2. the way to the body still mined stands - none of its ${wayB.size} cells faded while it was mined (${fadedB}; ${standB} stand), its tip gripping on (${!!B.grip && !B.done}${B.grip ? '' : `; let go of its body with ${oreB} ore cells left in it, done ${!!B.done}`}${cutB ? `; cut off at ${(cutB.at / 60).toFixed(0)} s - reached from its core then ${cutB.now}, with the faded cells back ${cutB.back}: ${byDecay ? 'the DECAY cut it' : 'not the decay'}` : ''}), the node cell not faded (${!rootFaded}; standing ${sys.cells.has(root)})`);
 PW.ROOT_DECAY = was;
 if (sys.shotFocus) { pwApp.focus(sys.shotFocus[0], sys.shotFocus[1], 4); for (let q = 0; q < 8; q += 1) await sleep(100); shots.push(await shot('root-fade-after')); }
 return { checks, shots };

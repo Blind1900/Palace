@@ -10,7 +10,11 @@ const { world, layout } = pwApp, M = PW.M;
 const sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
 pwApp.setPaused(true);
 pwApp.stepWorld(120);
-const clearOf = (x0, x1) => !layout.sites.some((s) => x1 > s.x0 - sci(200) && x0 < s.x1 + sci(200)) && !layout.lakes.some((l) => x1 > (l.left ?? l.x - l.half) - sci(100) && x0 < (l.right ?? l.x + l.half) + sci(100));
+// (its span - twice its height either way - clear of every site by SITE_GAP and of the lakes: the five mountains'
+// world (WGM's batch 16) packs the towns into the gaps between each side's two mountains, and s11 kept one big tree
+// on open, flat ground with sci(200) to every site; its span itself clear of them, sci(60) keeps their works off it)
+const SITE_GAP = sci(60);
+const clearOf = (x0, x1) => !layout.sites.some((s) => x1 > s.x0 - SITE_GAP && x0 < s.x1 + SITE_GAP) && !layout.lakes.some((l) => x1 > (l.left ?? l.x - l.half) - sci(100) && x0 < (l.right ?? l.x + l.half) + sci(100));
 const flat = (x0, x1) => { let lo = Infinity, hi = -Infinity; for (let x = x0; x <= x1; x += 1) { lo = Math.min(lo, world.groundTop[x]); hi = Math.max(hi, world.groundTop[x]); } return hi - lo <= sci(12); };
 const trees = (world.flora || []).filter((t) => t.kind === 'tree' && !t.fallen && !t.felled && t.height >= sci(60) && clearOf(t.x - t.height * 2, t.x + t.width + t.height * 2) && flat(t.anchorX - t.height * 2, t.anchorX + t.height * 2))
   .sort((a, b) => b.height - a.height);

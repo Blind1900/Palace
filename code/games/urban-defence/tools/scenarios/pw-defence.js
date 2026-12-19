@@ -233,6 +233,10 @@ const clearTrees = (x, r = sc(120), always = false) => {
   const firedPaid = D.stats.launched - l1, paidDome = 400 - world.stock[A].hm;
   world.shots = [];
   if (!B || B.dead) B = placeClear({ type: 'dome', side: A, facing: 1 }, along(x + sci(160), sci(40), 20));
+  // (the Dome reloaded too, as the launcher is: a Dome that lived through the salvo with HM may have spent all
+  // its 20 on it - s11 on the five mountains' world, 20 fired - and with none left it never looks, never tries
+  // to pay: the rule under test is the HM, not the magazine)
+  if (B && !B.dead) { B.ammo = D.TYPES && D.TYPES.dome ? D.TYPES.dome.ammo : 20; B.reloadT = 0; }
   R.ammo = 12; R.reloadT = 0; world.stock[A].hm = 0;
   R.aim = { x: B ? B.x : x, y: g };
   const l0 = D.stats.launched, n0 = D.stats.noHm || 0;
