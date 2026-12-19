@@ -743,6 +743,12 @@
               eraseLot(l);
               for (const side of ['left', 'right']) { c.rings[side] = c.rings[side].filter((q) => q !== l); c.rings[side].forEach((q, i) => { q.ring = i; }); }
               note(c, 'a population building gave way to the base');
+            } else if (meMil && !lMil) {
+              // (a lot that does NOT yield - a capital's own main, another side's, a farm - is not built over either:
+              // s11's base mast #35 was seated across capital 8's main #28, its core cells never stamped in the
+              // other's grid, so it had no living core and its plate no crew - plate #36 at 21 of 435 cells for the
+              // whole match, pw-plate-grow 12-19. Refused, the mast is tried elsewhere.)
+              return false;
             }
           }
         }
