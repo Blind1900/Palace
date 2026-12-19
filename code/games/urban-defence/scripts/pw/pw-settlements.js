@@ -1985,6 +1985,32 @@
         }
       }
       footprints.push([Math.min(mouth, px) - Li(4), Math.max(mouth, px) + Li(4)]);
+      // (the portal opens UP through a notch where the cover thins, its floor still under the slope: a LADDER up
+      // its last columns from the floor to the open face, so a man walks out of it - and in. Without one the
+      // portal was a dead end 16 rows under the flank: s7's right outer base at 15174,636, PS's down-exits
+      // planned men over the summit, down the shaft and out by it, and they stood at its end - pw-passes s7)
+      // (its last columns opened to the sky as a slot - the notch through the lining was plugged with the slope's
+      // soil over it, s7 at 15169-15174 row 618 - the cut's own lining and the rock over them taken out up to the
+      // face, then laddered floor to face; the portal's end is the slot, the cut runs the other way: inward is
+      // the way the portal came, +facing)
+      const floor = g1.y1 - Li(16) + Li(15);
+      for (let d = 0; d <= Li(3); d += 1) {
+        const x = mouth + facing * d;
+        const top = Math.min(world.groundTop[x], world.groundTop[x - facing] ?? world.groundTop[x]) - 1;
+        let high = -1;
+        for (let y = floor; y > Math.max(top, floor - Li(60)); y -= 1) {
+          const m = PW.get(world, x, y) & 63;
+          if (m && !(PW.mat.terrain[m] || ((m === M.REINFORCED || m === M.CONCRETE) && PW.getOwner(world, x, y) === id))) break;
+          if (m) PW.set(world, x, y, M.AIR, { quiet: true });
+          PW.setOwner(world, x, y, 0);
+          PW.setFlag(world, x, y, FLAG.LADDER, true);
+          high = y;
+        }
+        // (decked at the face - a landing, the shaft mouth's way: the slope's walk goes on over it, a man climbs
+        // down through it; open, the slot was a drop in the flank's walk - pw-traverse s3 at 4006 and 14510)
+        if (high > 0 && high < floor) { PW.set(world, x, high, M.PLATFORM, { quiet: true }); PW.setOwner(world, x, high, 0); PW.setFlag(world, x, high, FLAG.LADDER, true); }
+        PW.refreshGroundTop(world, x);
+      }
     }
     // (N32 REMOVED by the user: the embrasure slits that climbed from the command
     // gallery to the face are gone - no shoot-out openings on mountain bases. The
