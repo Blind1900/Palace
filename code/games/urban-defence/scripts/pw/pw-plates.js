@@ -1513,6 +1513,15 @@
   function edgeTrouble(world, ps, keep) {
     if (!ps || !ps.length || PW.LADDER_EDGES) return null;
     const LEDGE = Li(21), ET = P.EDGE_T, share = (p) => (p.x1 - p.x0) / 3;
+    // (a run reaching INTO a standing plate's works, a deck of one a face above or below the other over
+    // the same columns: the higher hung over the lower, no bank between - s3's base mains #81 and #77 on
+    // the right outer mountain, 100 rows apart over 16 columns, every man's way over the top ending there,
+    // pw-passes 12-19. The neighbour look below only sees a plate beyond the edge.)
+    for (const p of ps) {
+      const over = (world.buildings || []).find((r2) => r2 && r2.plate && r2.plates && r2.plates.length && r2.works && !r2.takenUp && !r2.dismantled
+        && r2.works[0] <= p.x1 && r2.works[1] >= p.x0 && r2.plates.some((d) => d.x1 + ET >= p.x0 && d.x0 - ET <= p.x1 && Math.abs(d.level - p.level) > LEDGE));
+      if (over) return { side: 0, why: `into #${over.id}'s works, its deck a face from this one` };
+    }
     for (const [p, dir, edgeX] of [[ps[0], -1, ps[0].x0], [ps[ps.length - 1], 1, ps[ps.length - 1].x1]]) {
       let out = Infinity;
       for (let k = 2; k <= Li(8); k += 1) { const gx = edgeX + dir * (ET + k); if (gx > 2 && gx < world.width - 3) out = Math.min(out, world.groundTop[gx]); }
