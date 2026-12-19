@@ -1,6 +1,6 @@
 // Debris falling into water displaces it (the user's 12-18, Checklist turn 273): rubble and earth coming down
 // into a lake push its water aside and up - none of it overwritten, none lost - and the lake's level rises by
-// what went in. The widest lake: its water counted (cells and in the air) and its open surface's level
+// what went in. The widest ordinary lake: its water counted (cells and in the air) and its open surface's level
 // across it, away from where the debris goes in; then (1) a shower of debris thrown into it (as a blast throws
 // it - particles), (2) a block of loose stone and rubble let fall into it (the cell sim); each time the water
 // is all there and the level elsewhere on the lake has risen.
@@ -11,7 +11,12 @@ const { world } = pwApp, M = PW.M, F = PW.PARTICLE;
 const sci = PW.sci || ((n) => n);
 pwApp.setPaused(true);
 const span = (l) => [Math.round(l.left ?? l.x - l.half), Math.round(l.right ?? l.x + l.half)];
-const lake = (world.layout.lakes || []).filter((l) => span(l)[1] - span(l)[0] > sci(200)).sort((a, b) => (span(b)[1] - span(b)[0]) - (span(a)[1] - span(a)[0]))[0];
+// (the widest lake of the ordinary kind - not one of the five mountains' WIDE lakes either side of the centre (l.wide,
+// WGM's batch 16: 650-1240 cells across): the shower is sized for a lake of a few hundred columns, and spread over
+// a thousand its rise is a fraction of a row the far quarters' whole-cell surfaces cannot show (WGM's s7/s3: 0.02 rows). A
+// pump's pond only if no other lake will do)
+const fit = (world.layout.lakes || []).filter((l) => !l.wide && span(l)[1] - span(l)[0] > sci(200)), byWidth = (a, b) => (span(b)[1] - span(b)[0]) - (span(a)[1] - span(a)[0]);
+const lake = fit.filter((l) => !l.pond).sort(byWidth)[0] || fit.sort(byWidth)[0];
 if (!lake) check(false, 'a lake wide enough to drop debris into');
 else {
   const [a, b] = span(lake), mid = (a + b) >> 1;

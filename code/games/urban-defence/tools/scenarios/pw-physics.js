@@ -450,10 +450,18 @@ for (let s = 0; s < 75 && stability.busy(); s += 1) pwApp.stepWorld(60);
     }
   }
   // (two flat stretches of open ground, away from the stand, for the burning heap and the litter)
+  // (OPEN ground of the plains: off any mountain - its relief low across the stretch laid bare round it - no
+  // water on it or by it, and no one's works on it. Since the five mountains, 12-19, the first flats the
+  // wilds gave were a lake's shore - the bared stretch let the lake in over the heap: 43 of 120 burnt - and
+  // a summit base's foundation on the centre massif, relief 0.96, where the litter never rotted)
+  const relief = (x) => (layout.relief ? layout.relief[Math.max(0, Math.min(world.width - 1, x))] || 0 : 0);
+  const wetOrBuilt = (x) => { const g = world.groundTop[x]; for (let y = g - sci(4); y <= g + 1; y += 1) if (id(x, y) === M.WATER) return true; return PW.getOwner(world, x, g) > 0; };
+  const open = (x) => { for (let d = -sci(260); d <= sci(340); d += sci(4)) if (relief(x + d) >= 0.15 || wetOrBuilt(x + d)) return false; return true; };
   const flats = [];
   for (const z of layout.wilds) for (let x = z.x0 + sci(100); x + sci(80) < z.x1 - sci(100) && flats.length < 2; x += sci(40)) {
     if (stand && Math.abs(x - stand.x) < sci(1000)) continue;   // (out of reach of what the blast throws)
     if (flats.some((f) => Math.abs(f - x) < sci(500))) continue;
+    if (!open(x)) continue;
     let ok = true;
     for (let d = 0; d <= sci(80) && ok; d += sci(4)) ok = Math.abs(world.groundTop[x + d] - world.groundTop[x]) <= 1 && PW.mat.terrain[id(x + d, world.groundTop[x + d])];
     if (ok) flats.push(x);
@@ -795,11 +803,15 @@ putOut();
 {
   const firm = (x) => { const k = id(x, world.groundTop[x]); return PW.mat.terrain[k] && PW.mat.phase[k] === PW.PHASE.SOLID; };
   let x0 = -1;
-  for (const zone of layout.wilds) for (let x = zone.x0 + sci(100); x < zone.x1 - sci(900) && x0 < 0; x += sci(13)) {
+  // (firm ground the strip's length, within sci(30) rows - or, where the wilds have none so even, sci(60): the
+  // floor is laid level at its highest either way. Since the five mountains, 12-19, seed 11's wilds had no
+  // stretch within sci(30), and this check was passed over without a word - 30 checks to 29)
+  for (const tol of [sci(30), sci(60)]) for (const zone of layout.wilds) for (let x = zone.x0 + sci(100); x < zone.x1 - sci(900) && x0 < 0; x += sci(13)) {
     let flat = true;
-    for (let d = 0; d <= sci(820) && flat; d += sci(3)) flat = firm(x + d) && Math.abs(world.groundTop[x + d] - world.groundTop[x]) <= sci(30);
+    for (let d = 0; d <= sci(820) && flat; d += sci(3)) flat = firm(x + d) && Math.abs(world.groundTop[x + d] - world.groundTop[x]) <= tol;
     if (flat) x0 = x;
   }
+  if (x0 < 0) check(false, 'loose ground shivers from a distant shock: a stretch of firm ground for the two strips of sand');
   if (x0 > 0) {
     const tops = Array.from({ length: sci(820) + 1 }, (_, d) => world.groundTop[x0 + d]), g = Math.min(...tops);
     const fill = (a, b, c, d, m) => { for (let y = b; y <= d; y += 1) for (let x = a; x <= c; x += 1) { PW.set(world, x, y, m, { quiet: true }); if (m === M.AIR) PW.setLayer(world, 'deco', x, y, 0); } };

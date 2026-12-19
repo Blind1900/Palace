@@ -52,7 +52,15 @@ else {
   // from a whole cell: at the game's scale the wilds' bounds may fall between cells)
   let x0 = -1;
   const LEN = sci(700);
-  for (const z of layout.wilds) for (let x = Math.ceil(z.x0) + sci(100); x0 < 0 && x + sci(800) < z.x1; x += sci(50)) if (Math.abs(x + sci(350) - base.x) > sc(2500)) x0 = x;
+  // (on the plains, off any mountain - its relief low the stretch's length - and no higher than the base's
+  // grade: a barrier standing over its building's grade is the THREE LAYERS' (R2a: every tank drives
+  // through every built thing in the middle, any side's), and the N89 rule tried here is the one for the
+  // base's barriers at and under it. Since the five mountains, 12-19, the first stretch the wilds gave was
+  // on the side mountain at 4508, 130 rows over the base's grade: the enemy's hull drove through the wall
+  // untouched, 0 of 21 crushed)
+  const relief = (x) => (layout.relief ? layout.relief[Math.max(0, Math.min(world.width - 1, x))] || 0 : 0);
+  const plain = (x) => { for (let d = 0; d <= sci(700); d += sci(10)) if (relief(x + d) >= 0.15 || world.groundTop[x + d] < rec.ground) return false; return true; };
+  for (const z of layout.wilds) for (let x = Math.ceil(z.x0) + sci(100); x0 < 0 && x + sci(800) < z.x1; x += sci(50)) if (Math.abs(x + sci(350) - base.x) > sc(2500) && plain(x)) x0 = x;
   if (x0 < 0) check(false, 'a stretch of the wilds for the barriers');
   else {
     let g = Infinity;
@@ -65,6 +73,7 @@ else {
     for (let k = (world.flora || []).length - 1; k >= 0; k -= 1) if (world.flora[k].anchorX >= x0 - sci(10) && world.flora[k].anchorX <= x0 + LEN + sci(10)) world.flora.splice(k, 1);
     PW.rebuildGroundTop(world);
     const bx = x0 + sci(350);
+    info(`the stretch at ${x0}..${x0 + LEN}, ground ${g}; the base's main #${rec.id} grade ${rec.ground}, relief at the base ${layout.relief ? (layout.relief[Math.round(base.x)] || 0).toFixed(2) : '-'}`);
     // (the base's barrier across it, at bx: a T-wall block or a run of chain-link - laid afresh)
     let laid = [];
     const lay = (wall) => {

@@ -6,7 +6,15 @@ const out = [];
 pwApp.stepWorld(120);
 const C = PW.gameUI && PW.gameUI.command ? PW.gameUI.command() : null;
 if (!C) return { checks: ['FAIL no command module'] };
-const x = Math.round(world.width * 0.2), g = world.groundTop[x];
+// (on open plain - no mountain within the lift's reach either way: the mech carries the tank over the highest
+// ground between it and where it sets it down, and over a mountain that is more than its jets hold. Since the
+// five mountains, 12-19, a fifth of the way across is a side mountain's foot: the lift was taken and given up
+// at once as too far (pw-mechs' liftsTooFar), the ground to set it on over the mountain)
+const relief = (x) => (world.layout && world.layout.relief ? world.layout.relief[Math.max(0, Math.min(world.width - 1, x))] || 0 : 0);
+const plain = (x) => { for (let d = -PW.sci(1000); d <= PW.sci(1000); d += PW.sci(10)) if (relief(x + d) >= 0.15) return false; return true; };
+let x = Math.round(world.width * 0.2);
+for (let k = 0; k < 400 && !plain(x); k += 1) x += PW.sci(20);
+const g = world.groundTop[x];
 const mech = PW.mechs.create(world, { x: x - 60, y: g - 1, side: 'left', style: 'modern', facing: 1 });
 const tank = PW.tanks.create(world, { x: x + 40, y: g, side: 'left', style: 'modern', facing: 1 });
 if (!mech.kind) mech.kind = 'mech';

@@ -18,7 +18,11 @@ const run = (ticks) => pwApp.stepWorld(ticks);
 
 // 1. Tunnel under a lake, breached: floods quickly and conserves water.
 // (N133: a map's lakes are its ends' and, some maps, the centre's - the widest there is)
-const lake = layout.lakes.filter((l) => l.left !== undefined).sort((a, b) => (b.right - b.left) - (a.right - a.left))[0];
+// (of the ordinary kind: not one of the five mountains' WIDE lakes by the centre (l.wide, WGM's batch 16) - there
+// the want is the full 50% of the tunnel, but what reaches it in 5 s is the breach's throughput, not the lake's
+// water: 26%/22% on s7/s11 through the same shaft. The scene is the breach of an ordinary lake, as before)
+const lake = layout.lakes.filter((l) => l.left !== undefined && !l.wide).sort((a, b) => (b.right - b.left) - (a.right - a.left))[0]
+  || layout.lakes.filter((l) => l.left !== undefined).sort((a, b) => (b.right - b.left) - (a.right - a.left))[0];
 // (its level and shores cells: the map's layout at the scale may give them in parts of one)
 const level = Math.round(lake.level), shoreL = Math.round(lake.left), shoreR = Math.round(lake.right);
 let deepest = level;
