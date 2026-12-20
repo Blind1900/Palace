@@ -131,6 +131,7 @@
       syncFarms();
       syncHomes();
       syncMines();
+      syncIntakes();
       for (const faction of Object.keys(census)) {
         const purse = world.stock[faction] || (world.stock[faction] = { sm: 0, hm: 0, water: 0 });
         purse.pop = census[faction];
@@ -926,7 +927,9 @@
           // (the bunker's STORES INTAKE - PS's pipes.attachIntake, the pit riser worldgen's build() lays for a settlement's
           // bunker: from the side's line up into the pit floor beside the pedestal, main: true, every lane delivering at the
           // intake weight. Without the API, or with no pit, the orb threads as a line core at its pit floor's row)
-          if (core.orb) { if (world.pipes.attachIntake && rec.pit) world.pipes.attachIntake(rec); else world.pipes.connectCore(core.x, orbBedRow(core), lot.pipeSide, world.pipes.TAPS[lot.type], lot.owner); continue; }
+          // (and when no line of the side stands near yet - the STARTING capital is its side's first seed, the line is founded
+          // by its core (connectCore, N75) - the orb threads as a core now and syncIntakes lays the riser once the line stands)
+          if (core.orb) { if (!(world.pipes.attachIntake && rec.pit && world.pipes.attachIntake(rec))) world.pipes.connectCore(core.x, orbBedRow(core), lot.pipeSide, world.pipes.TAPS[lot.type], lot.owner); continue; }
           // (a SEAT's vault stands on its column over the slope: the line meets it at the column's foot, in the
           // land - fed up to the vault in the air, its riser stood in the walk, a 17-row post under s11's #89)
           const foot = lot.seatLine ? lot.seatLine.ys[Math.max(0, Math.min(lot.seatLine.ys.length - 1, core.x - lot.seatLine.x0))] + Li(6) : -Infinity;
@@ -4129,7 +4132,7 @@
           if (city.faction && world.pipes && world.pipes.connectCore) {
             for (const k of rec.cores) {
               if (k.standing || (!k.vault && !k.orb)) continue;
-              if (k.orb && world.pipes.attachIntake && rec.pit) { world.pipes.attachIntake(rec); continue; }
+              if (k.orb && world.pipes.attachIntake && rec.pit && world.pipes.attachIntake(rec)) continue;
               world.pipes.connectCore(k.x, k.orb ? orbBedRow(k) : k.y, city.faction, world.pipes.TAPS.population, owner);
             }
           }
@@ -4386,6 +4389,20 @@
     }
     // THE MINES' RECORDS (the plan's §3, for PS's miners): world.mines - one a mine city whose headframe stands, with its shaft, its
     // drifts and their faces, and the MACHINE at the shaft's foot that lifts the ore to the pipeline (a conduit node by the core)
+    // (the capital bunkers' STORES INTAKES, laid once their side's line stands near: the starting capital is placed before any
+    // line of its side exists - its core founds the line - so attachIntake at the placing lays nothing; asked again each
+    // economy tick it returns the riser it has, or lays it when the line has come. PS's pipes.attachIntake, 12-20)
+    function syncIntakes() {
+      if (!world.pipes || !world.pipes.attachIntake) return;
+      for (const city of cities) {
+        if (!city.faction || city.fallen || !city.main || !city.main.placed) continue;
+        const b = world.buildings[city.main.owner - 1];
+        if (!b || b.ruined || b.underConstruction || !b.pit || !(b.cores || []).some((c) => c.orb)) continue;
+        if (b.intakeAt !== undefined && world.tick - b.intakeAt < 300) continue;   // (asked every 5 s until it stands)
+        const r = world.pipes.attachIntake(b);
+        b.intakeAt = r ? Infinity : (world.tick || 0);
+      }
+    }
     function syncMines() {
       if (PW.MINESHAFTS === false) return;
       const out = [];
