@@ -717,6 +717,23 @@
         free.splice(free.indexOf(u), 1);
         sent += 1; brain.hunts = (brain.hunts || 0) + 1;
       }
+      // (and its free MEN and MECHS by a territory of the foe's with a living core - a farm town, a military one, a plant, a mine - are
+      // sent at its nearest core too, SIEGE_MAX to a core, as the siege sends them at a capital's: the user's 12-19 turn 300, item 30,
+      // 'core hunting - units focus on enemy building cores until none is left that can rebuild'. Only within SIEGE_NEAR: those further
+      // off keep the strike at the capital, so the push for the win is not drawn off)
+      if (hunt.length) for (const u of free.filter((q) => (q.kind === 'trooper' || q.kind === 'mech') && !q.game.order.core)) {
+        let t = null, td = Infinity;
+        for (const q of hunt) {
+          const d = Math.abs(q.k.x - u.x);
+          if (d > SIEGE_NEAR || d >= td || (u.game.coreBar && u.game.coreBar.building === q.b.id && match.clock < u.game.coreBar.until)) continue;
+          if (army.filter((o) => o.game.order.core && o.game.order.core.building === q.b.id && Math.abs(o.game.order.core.x - q.k.x) < 2).length >= SIEGE_MAX) continue;
+          t = q; td = d;
+        }
+        if (!t) continue;
+        G.order(match, [u], { type: 'attack', core: { building: t.b.id, x: t.k.x, y: t.k.y } });
+        free.splice(free.indexOf(u), 1);
+        sent += 1; brain.manHunts = (brain.manHunts || 0) + 1;
+      }
       // (the rest of its free men, beyond SIEGE_NEAR of every core it knows, go on a STRIKE at the nearest
       // building of a capital it knows with a core alive - pw-game's advance makes for it by stage legs
       // and the maze crossing, as for the front; within SIEGE_NEAR the siege above sends them at its cores.
