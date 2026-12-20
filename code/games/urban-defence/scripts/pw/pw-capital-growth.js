@@ -133,6 +133,9 @@
       for (const faction of Object.keys(census)) {
         const purse = world.stock[faction] || (world.stock[faction] = { sm: 0, hm: 0, water: 0 });
         purse.pop = census[faction];
+        // (the HOME SLOTS - today's 6 a level - kept beside the living for the ARMY CAP: the plan's first cut keeps the army on the
+        // slots, and the civilians come in only as the farms deliver - early in a match the cap sat at its floor of 8, PS's chain gate 12-20)
+        purse.slots = census[faction];
         // (stage 4: the people are PS's civilians once they walk - POP the ones alive, WORKERS the ones at work)
         // (PS's count(world, side, {}) is the object form; WORKERS = the EMPLOYED - civilians with a post - not the ones inside it this
         // moment (the shift cycle keeps 40% of them walking or home, which would pin the feed near its floor: PS's 12-20 review)

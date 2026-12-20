@@ -542,7 +542,7 @@
   // ---- What a side has -----------------------------------------------------------------------------
   function purse(match, side) {
     const st = match.world.stock && match.world.stock[side];
-    return { hm: st ? st.hm || 0 : 0, sm: st ? st.sm || 0 : 0, water: st ? st.water || 0 : 0, energy: st ? st.energy || 0 : 0,
+    return { hm: st ? st.hm || 0 : 0, sm: st ? st.sm || 0 : 0, water: st ? st.water || 0 : 0, energy: st ? st.energy || 0 : 0, slots: st ? st.slots : undefined,
       pop: st ? st.pop || 0 : 0, workers: st ? st.workers || 0 : 0 };
   }
   // How far a side's own ground runs towards the enemy: the front edge of its cities and buildings
@@ -700,8 +700,10 @@
   // most it has had, so a growing city does not ground its army.
   function armyCap(match, side) {
     const p = purse(match, side), st = match.sides[side];
-    st.popPeak = Math.max(st.popPeak || 0, p.pop);
-    return Math.max(8, p.pop, Math.round(st.popPeak * 0.8)) + (PW.ARMY_LEVY ? (st.levied || 0) : 0);
+    // (the army on the HOME SLOTS - the plan's first cut; the living civilians feed POP for food and water, not the army, until PMS measures)
+    const base = Number.isFinite(p.slots) ? p.slots : p.pop;
+    st.popPeak = Math.max(st.popPeak || 0, base);
+    return Math.max(8, base, Math.round(st.popPeak * 0.8)) + (PW.ARMY_LEVY ? (st.levied || 0) : 0);
   }
   // ---- B, the army LEVY (the 12-16 balance question, PS's split; behind PW.ARMY_LEVY till the user's go) ----
   // Surplus HM raises the army past the population: each raise costs ARMY_RAISE.hm and adds
