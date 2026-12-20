@@ -547,6 +547,8 @@
       t.noWay.for += dt;
       if (t.noWay.for >= PIT_WAIT && PW.PIT_DIG !== false && t.onGround && !t.swim && !t.inside && !t.riding && !t.drilling && !t.scramble) startPitDig(world, t);
     }
+    // (a way asked for while the tick's planning was spent: looked for now - see PLAN_TICK_CELLS)
+    if (t.planWant && !t.route) { const w = t.planWant; t.planWant = null; goTo(world, t, w.x, w.y); if (t.route && w.tries) t.route.tries = w.tries; }
     if (t.route) follow(world, t, dt);
     dodgeFall(world, t);
     if (t.working) workStep(world, t, dt);
@@ -1054,6 +1056,12 @@
   // the way, a leg at a time - a walk, a climb - and if it is held up, looks for the way again.
   const PLAN_MARGIN = sci(160); // cells round both ends of the way the search looks over
   const PLAN_NODES = Math.round(300000 / (K * K));   // places it looks at, at most (an area: over k squared)
+  const PLAN_SEG = 64;          // rows of a column the planner reads at a time, as its search comes near them (see plan)
+  // (the cells all the ways planned in one tick read, at most, before the next asked waits for a tick with room - see goTo; the first
+  // of a tick is planned whatever it costs. A plan reads about 17 ns a cell: some 6 ms a tick)
+  const PLAN_TICK_CELLS = 350000;
+  const PLAN_PENDING = Object.freeze({ pending: true });
+  let planCells = 0, planTickAt = -1, planTickCells = 0;
   const SAFE_DROP = sci(40);    // cells it drops off a ledge unhurt (see FALL_SAFE)
   const FREE_CAP = sci(40);
   const SWIM_COST = 4;          // a cell's going in water deeper than its chest, against a walked one's 1
@@ -1113,10 +1121,17 @@
     // match suite's time (pw-mil-exits' profile). Each column's open run, its spans and whether its
     // side goes through anything there kept a column each; the ladder flags read a chunk at a time.
     // The same box, cell for cell)
-    if (PLAN.cols < bw) { PLAN.cols = bw; PLAN.run = new Uint8Array(bw); PLAN.own = new Uint8Array(bw); PLAN.spans = new Array(bw); }
-    const { run, own, spans } = PLAN;
-    for (let c = 0; c < bw; c += 1) { const s = spansAt(world, x0 + c); spans[c] = s; own[c] = passing && (s || barricades) ? 1 : 0; }
-    run.fill(0, 0, bw);
+    // (#8, PS's 12-20 trace: the box read whole was the plan's cost - 22 ns a cell, a box up to 1.2 million cells for a search of 2300
+    // places, 35-90 ms, the match step's spikes. Now a box is read in SEGMENTS - PLAN_SEG rows of one column - the first time the search
+    // comes within reach of one: within PLAN_REACH columns of a place it looks from, PLAN_UP rows over it and PLAN_DOWN under. Each cell
+    // as before, the same values cell for cell - a segment's open run read from FREE_CAP rows over it, as far as the run is counted - only
+    // the segments it never comes near left unread)
+    const SEGS = Math.ceil(bh / PLAN_SEG);
+    if (PLAN.cols < bw) { PLAN.cols = bw; PLAN.span = new Array(bw); PLAN.spanAt = new Uint8Array(bw); }
+    if ((PLAN.segN || 0) < bw * SEGS) { PLAN.segN = bw * SEGS; PLAN.segReady = new Uint8Array(bw * SEGS); }
+    if ((PLAN.rowsN || 0) < SEGS) { PLAN.rowsN = SEGS; PLAN.segLo = new Int32Array(SEGS); PLAN.segHi = new Int32Array(SEGS); }
+    const { span: colSpan, spanAt: colSpanAt, segReady, segLo, segHi } = PLAN;
+    colSpanAt.fill(0, 0, bw); segReady.fill(0, 0, bw * SEGS); segLo.fill(1, 0, SEGS); segHi.fill(0, 0, SEGS);
     const flagChunks = world.flags, chunksX = world.chunksX, SH = PW.CHUNK_SHIFT, MASK = PW.CHUNK_MASK;
     // (and what it passes in the street as it walks - a built thing left in the middle, no wall to it and
     // no floor, a base's T-wall or fence not: see blocks. Planned as solid, a way could land on a built
@@ -1127,29 +1142,54 @@
     // and bears. Planned as open, his way led west through a riser's bore he could not enter: 68 of
     // the right army stood at one riser all match, round 2 s3 at 1fd9dc1, 13668,899)
     const bores = world.boreBits || null;
-    for (let y = y0 - FREE_CAP; y <= y1; y += 1) {
-      const row = y * W, kept = y >= y0, chunkRow = (y >> SH) * chunksX, ly = (y & MASK) << SH;
-      let ck = -1, chunk = null;
-      for (let x = x0, c = 0, i = (y - y0) * bw; x <= x1; x += 1, c += 1, i += 1) {
-        const m = mat[row + x], id = m & ID_MASK;
-        const k = chunkRow + (x >> SH);
+    // (one segment of a column: its rows' open run - counted from FREE_CAP rows over it, the most a run is counted - and what each is underfoot)
+    const readSeg = (c, s) => {
+      const x = x0 + c;
+      if (!colSpanAt[c]) { colSpanAt[c] = 1; colSpan[c] = spansAt(world, x); }
+      const span = colSpan[c], mine = passing && (span || barricades);
+      const ya = y0 + s * PLAN_SEG, yb = Math.min(y1, ya + PLAN_SEG - 1);
+      let run = 0, ck = -1, chunk = null;
+      for (let y = Math.max(y0 - FREE_CAP, ya - FREE_CAP); y <= yb; y += 1) {
+        const row = y * W, m = mat[row + x], id = m & ID_MASK;
+        const k = (y >> SH) * chunksX + (x >> SH);
         if (k !== ck) { ck = k; chunk = flagChunks[k]; }
-        const fl = chunk ? chunk[ly | x & MASK] : 0;
+        const fl = chunk ? chunk[((y & MASK) << SH) | x & MASK] : 0;
         const hard = phase[id] >= POWDER && !passable[id] && id !== M.PLATFORM;
-        const solid = hard ? !(id === M.WRECK && passWreck) && !(own[c] && ownWay(world, x, y, m, spans[c]))
+        const solid = hard ? !(id === M.WRECK && passWreck) && !(mine && ownWay(world, x, y, m, span))
           && !(built && terrain[id] !== 1 && !(fl & FENCE) && PW.builtPass(world, x, y, m))
           // (the enemy's or a neutral town's ruin he walks through, as blocks() lets him: read as ground here,
           // his way led over its rubble, he sank into it and stood in its hollows for good - s7's 100 right men
           // 'route, not moving' and 59 'no route' in a neutral town's fallen block at 14101,887, ps-pt18)
           && !(passing && RUBBLE_OF && RUBBLE_OF[id] && rubbleNot(world, x, y))
           : bores !== null && (bores[(row + x) >> 3] >> ((row + x) & 7) & 1) === 1;
-        run[c] = solid ? 0 : Math.min(FREE_CAP, run[c] + 1);
-        if (!kept) continue;
-        free[i] = run[c];
+        run = solid ? 0 : Math.min(FREE_CAP, run + 1);
+        if (y < ya) continue;
+        const i = (y - y0) * bw + c;
+        free[i] = run;
         foot[i] = (solid || id === M.PLATFORM ? 1 : 0) | (fl & LADDER ? 2 : 0) | (id === M.WATER ? 4 : 0);
       }
-    }
-    spans.fill(null, 0, bw);
+      segReady[s * bw + c] = 1;
+      stats.planSegs = (stats.planSegs || 0) + 1; planCells += yb - Math.max(y0 - FREE_CAP, ya - FREE_CAP) + 1;
+    };
+    // (what a place's look reaches: its body, its room to lie, a scramble's top over it, the furthest jump and its landing, a drop
+    // under it. Per segment row the stretch of columns read about the start is kept, so most looks cost a compare a row)
+    const g = G(), jumpMost = Math.ceil(WALK * (JUMP + Math.sqrt(JUMP * JUMP + 2 * g * (SAFE_DROP + STEP_DOWN))) / g) + 2;
+    const PLAN_REACH = Math.max(PRONE_HALF, 2 * HALF) + jumpMost + 3 * HALF + 4;
+    const PLAN_UP = HEIGHT + SCRAMBLE_HELP + 4, PLAN_DOWN = 2 * SAFE_DROP + 2 * STEP_DOWN + 4;
+    const readArea = (x, ya, yb) => {
+      const lo = Math.max(0, x - PLAN_REACH - x0), hi = Math.min(bw - 1, x + PLAN_REACH - x0);
+      const sa = Math.max(0, Math.floor((ya - y0) / PLAN_SEG)), sb = Math.min(SEGS - 1, Math.floor((yb - y0) / PLAN_SEG));
+      for (let s = sa; s <= sb; s += 1) {
+        if (lo >= segLo[s] && hi <= segHi[s]) continue;
+        const base = s * bw;
+        for (let c = lo; c <= hi; c += 1) if (!segReady[base + c]) readSeg(c, s);
+        if (segLo[s] > segHi[s]) { segLo[s] = lo; segHi[s] = hi; } else if (lo <= segHi[s] + 1 && hi >= segLo[s] - 1) { segLo[s] = Math.min(segLo[s], lo); segHi[s] = Math.max(segHi[s], hi); }
+      }
+    };
+    const readNear = (x, y) => readArea(x, y - PLAN_UP, y + PLAN_DOWN);
+    readNear(sx, sy);
+    // (about where it was told, the whole height: the goal looked for down from there, and under a crest to the box's floor)
+    readArea(gx, y0, y1);
     const at = (x, y) => (y - y0) * bw + (x - x0);
     const inBox = (x, y) => x - HALF >= x0 && x + HALF - 1 <= x1 && y - HEIGHT >= y0 && y + 1 <= y1;
     const room = (x, y) => { let m = FREE_CAP; for (let xx = x - HALF, i = at(x - HALF, y); xx < x + HALF; xx += 1, i += 1) if (free[i] < m) m = free[i]; return m; };
@@ -1327,6 +1367,7 @@
       if (c0 > cost[i]) continue;
       seen += 1;
       if (i === goal) { best = i; break; }
+      readNear(x0 + i % bw, y0 + ((i / bw) | 0));
       const x = x0 + i % bw, y = y0 + ((i / bw) | 0);
       const d = Math.hypot(x - gx, y - gy), tier = tierOf(x, y);
       if (tier < 2 && (tier < bestT || (tier === bestT && d < bestD))) { bestD = d; bestT = tier; best = i; }
@@ -1378,7 +1419,7 @@
         if (land > y && standH(x, land)) relax(i, at(x, land), c0 + (land - y) * 1.6, HOW.DOWN);
       }
     }
-    if (best === start) return { legs: [], reached: goal === start, seen };
+    if (best === start) return { legs: [], reached: goal === start, seen, area: n };
     // The way back from where it gets to, then forward as legs: each run of walking one way (standing
     // or crouched) one leg, each climb one.
     const steps = [];
@@ -1397,7 +1438,7 @@
       }
       px = x;
     }
-    return { legs, reached: best === goal, seen };
+    return { legs, reached: best === goal, seen, area: n };
   }
   // (sent on its way: the way found, or null when there is none)
   function goTo(world, t, x, y) {
@@ -1407,9 +1448,19 @@
     // (inside a building - up a storey of it, the back grid's - the street's way-finding does not see
     // where he stands: sent anywhere off his storey, he goes out by its lift - see outByLift)
     if (t.inside && PW.BACK_GRID) { outByLift(world, t, x, y); return null; }
+    // (the tick's planning spent: this man's way waits for a tick with room, his order kept - a pending answer, not 'no way'; he looks
+    // for it himself in his step. A match's look re-ordering its army planned some 50 ways in one tick, 160-250 ms - the step's spikes,
+    // #8, PS's 12-20 trace. Counted in cells read, not milliseconds: every run of a seed the same)
+    const tick = world.tick || 0;
+    if (planTickAt !== tick) { planTickAt = tick; planTickCells = 0; }
+    if (planTickCells >= PLAN_TICK_CELLS) { t.planWant = { x, y }; t.route = null; stats.planDeferred = (stats.planDeferred || 0) + 1; return PLAN_PENDING; }
+    t.planWant = null;
+    planCells = 0;
     passing = t.side || null;
     const p = plan(world, t, { x, y });
     passing = null;
+    planTickCells += planCells;
+    if (p) { stats.planArea = (stats.planArea || 0) + (p.area || 0); stats.planSeen = (stats.planSeen || 0) + (p.seen || 0); stats.plans = (stats.plans || 0) + 1; }
     // (no way there - none at all, or none past a step from where he stands: kept, for PIT_DIG)
     const none = !p || (!p.reached && (!p.legs.length || Math.abs(p.legs[p.legs.length - 1].x - t.x) < HALF * 3));
     if (none) { if (!t.noWay) t.noWay = { for: 0 }; t.noWay.goalX = x; } else t.noWay = null;
@@ -1449,7 +1500,7 @@
       // 43 right men at 14352,924 on wgm-b17 at minute 44, every one pressing on a walk leg, not moving: twice so,
       // he works himself out as from a pocket - see pocketed)
       if (tries > REPLAN_TRIES || !goTo(world, t, r.goal.x, r.goal.y)) { t.route = null; t.walk = 0; t.lost = true; pocketed(world, t); return; }
-      t.route.tries = tries;
+      if (t.route) t.route.tries = tries; else if (t.planWant) t.planWant.tries = tries;   // (a deferred way keeps its count - see PLAN_TICK_CELLS)
       return;
     }
     const cx = Math.floor(t.x);
