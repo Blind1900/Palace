@@ -129,13 +129,20 @@
       }
       syncPlants();
       syncFarms();
+      syncHomes();
       for (const faction of Object.keys(census)) {
         const purse = world.stock[faction] || (world.stock[faction] = { sm: 0, hm: 0, water: 0 });
         purse.pop = census[faction];
+        // (stage 4: the people are PS's civilians once they walk - POP the ones alive, WORKERS the ones at work)
+        if (civiliansOn() && PW.civilians && PW.civilians.count) {
+          const c = PW.civilians.count(world, faction) || {};
+          if (Number.isFinite(c.total)) purse.pop = c.total;
+          purse.civiliansAtWork = Number.isFinite(c.work) ? c.work : undefined;
+        }
         purse.water = Math.max(0, (purse.water || 0) - purse.pop * DRINK * dtE);
         purse.sm = Math.max(0, (purse.sm || 0) - purse.pop * EAT * dtE);
         const fed = (purse.water || 0) >= 20 && (purse.sm || 0) >= 20;
-        purse.workers = Math.round(purse.pop * (fed ? 1 : 0.25));
+        purse.workers = purse.civiliansAtWork !== undefined ? purse.civiliansAtWork : Math.round(purse.pop * (fed ? 1 : 0.25));
       }
     }
 
@@ -4362,6 +4369,65 @@
           b.field = { composite: true, x0: Math.min(...strips.map((f) => f.x0)), x1: Math.max(...strips.map((f) => f.x1)), columns, alive, growth, strips: strips.length };
         }
       }
+    }
+    // ECONOMY stage 4, the WGM half (the plan's §2.4, the user's population rule; behind PW.CIVILIANS on by default): the records
+    // carry what PS's civilians need - HOME SLOTS on a population building (H = 6 a level, today's POP a tower), WORK POSTS on a
+    // plant and a farm (2 + level/2), each slot a standing cell with the DOOR the walker comes to (never into the body: the
+    // three layers' rule), and a CHIMNEY on a population building's roof for PS's smoke while anyone is home. The windows are lit
+    // by who is home (PW.civilians.inside), repainted no more than once in 5 s a building. The census reads PS's counts when
+    // they exist: POP = the civilians alive, WORKERS = those at work; the army cap stays on the home slots (the plan's first cut).
+    const HOMES_PER_LEVEL = 6, POSTS = (level) => 2 + Math.floor((level || 1) / 2);
+    const civiliansOn = () => PW.CIVILIANS !== false;
+    const doorOf = (b) => { const d = (b.doors || [])[0]; return d ? { x: d.x, y: d.bottom } : { x: Math.round((b.body.left + b.body.right) / 2), y: b.ground - 1 }; };
+    function slotsAlong(b, n, rows) {
+      // (n standing cells spread along the given floor rows, inside the walls, round-robin over the rows)
+      const out = [], door = doorOf(b);
+      const floors = rows.length ? rows : [{ y: b.ground, left: b.body.left + Li(6), right: b.body.right - Li(6) }];
+      for (let k = 0; k < n; k += 1) {
+        const f = floors[k % floors.length], per = Math.ceil(n / floors.length), j = Math.floor(k / floors.length);
+        const span = Math.max(1, f.right - f.left), x = Math.round(f.left + span * ((j + 0.5) / per));
+        out.push({ x, y: f.y - 1, door, taken: false });
+      }
+      return out;
+    }
+    function syncHomes() {
+      if (!civiliansOn()) return;
+      for (const city of cities) {
+        if (city.fallen || !city.faction) continue;
+        for (const lot of [city.main, ...city.rings.left, ...city.rings.right]) {
+          if (!lot || !lot.placed) continue;
+          const b = world.buildings[lot.owner - 1];
+          if (!b || !b.canvas || !b.body || b.ruined || b.dismantled) continue;
+          if (b.type === 'population' && !lot.mil) {
+            const n = Math.max(1, lot.level || 1) * HOMES_PER_LEVEL;
+            if (!b.homes || b.homes.length !== n || b.homes.ox !== b.ox) { const h = slotsAlong(b, n, (b.floors || []).filter((f) => f.storey > 0)); h.ox = b.ox; b.homes = h; }
+            if (!b.chimney || b.chimney.ox !== b.ox) b.chimney = { x: Math.round((b.body.left + b.body.right) / 2), y: b.body.top, ox: b.ox };
+          } else if (b.type === 'plant' || b.type === 'farm') {
+            const n = POSTS(city.level);
+            if (!b.posts || b.posts.length !== n || b.posts.ox !== b.ox) { const p = slotsAlong(b, n, []); p.ox = b.ox; b.posts = p; }
+          }
+          // (the windows lit by who is home: PS's count, this side's repaint)
+          if (PW.CIVILIAN_LIGHTS !== false && b.type === 'population' && PW.civilians && PW.civilians.inside) {
+            const t = world.tick || 0;
+            if (t - (b.litAt || -1e9) >= 300) {
+              const home = (PW.civilians.inside(world, b.id) || {}).home || 0, lit = home > 0;
+              if (b.lit !== lit) { lightWindows(b, lit); b.lit = lit; }
+              b.litAt = t;
+            }
+          }
+        }
+      }
+    }
+    // (the windows' glass repainted lit or dark - the cells round each window point in the building's own grid)
+    const LIT = [255, 214, 140], DARK = [54, 82, 100];
+    function lightWindows(b, lit) {
+      const g = PW.gridOf ? PW.gridOf(world, b) : world, GLASS = PW.M.GLASS;
+      const col = (x, y) => PW.abgr(lit ? LIT[0] - ((x * 3 + y) % 5) * 6 : DARK[0], lit ? LIT[1] : DARK[1], lit ? LIT[2] : DARK[2]);
+      // (the GLASS of its facade and walls, found once a body: b.windows are the back wall's painted panes, not glass)
+      if (!b.glassCells || b.glassCells.ox !== b.ox) { const cells = []; for (let y = b.body.top; y < b.ground; y += 1) for (let x = b.body.left; x <= b.body.right; x += 1) if ((PW.get(g, x, y) & 63) === GLASS && PW.getOwner(g, x, y) === b.id) cells.push(x, y); cells.ox = b.ox; b.glassCells = cells; }
+      let n = 0;
+      for (let i = 0; i < b.glassCells.length; i += 2) { const x = b.glassCells[i], y = b.glassCells[i + 1]; if ((PW.get(g, x, y) & 63) !== GLASS) continue; PW.setLayer(g, 'paint', x, y, col(x, y)); n += 1; }
+      return n;
     }
     // N116 (the user's): in a match no city levels by itself - its side chooses which to raise and
     // pays for it (PW.game.upgrade); the spread and the towers coming of age follow on their own up
