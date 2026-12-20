@@ -53,6 +53,9 @@ else {
     const gx = Math.round((P.c.edge.left + P.c.edge.right) / 2);
     const gun = PW.defence.create(world, { type: 'turret', x: gx, y: world.groundTop[gx] - 1, side: 'right', facing: -1, normal: [0, -1] });
     gun.hold = true;
+    // (and standing all the while - the rule asked is 'no charge while a gun stands': on the stage-1 world s3 the second territory is the
+    // right's small plant city, the gun by its core, and the man shot it down first - then rightly planted)
+    gun.hp = 1e6; if (gun.hpMax !== undefined) gun.hpMax = 1e6;
     const s0 = PW.units.stats.charges || 0;
     send(P);
     for (let s = 0; s < 30; s += 1) pwApp.stepWorld(60);
