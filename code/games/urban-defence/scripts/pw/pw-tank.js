@@ -755,6 +755,18 @@
       // steep way down - a 2-a-column bank or ramp off a plate, well inside MAX_DESCENT - a whole stretch fell
       // past that depth and the probe said 'no ground' where a tank drives on down, a cell a tick. The stretch
       // shortened till its end's ground is in reach - WGM's slope-site probe, 12-19: s3 3106,665, s11 3010,655)
+      // (a FINISHED BRIDGE whose near end - its approach ramp's foot - the look just passed: crossed as the road its builders laid,
+      // the probe set down past its far end and ramp. WGM keeps br.built and br.broken true to the deck, column by column, every
+      // step. A hull drives it - seed 2's main bridge in 8 s - but this probe's stretches set it down level under the deck's rising
+      // plank, its front wheels on the lake bed: 'deep water', and the AI's way out routed armies off a bridge they could cross.
+      // WGM's bridge audit, 12-20)
+      const pad = (w) => (w.ramp || 0) + sci(8);
+      const span = (world.bridgeWorks || []).find((w) => w && w.built && !w.broken
+        && (d > 0 ? w.x0 - pad(w) >= t.x - 1 && w.x0 - pad(w) <= t.x + LOOK : w.x1 + pad(w) <= t.x + 1 && w.x1 + pad(w) >= t.x - LOOK));
+      if (span) {
+        const fx = Math.round(d > 0 ? span.x1 + pad(span) : span.x0 - pad(span)), fy = fx > 1 && fx < world.width - 2 ? surface(world, fx, (span.y ?? t.y) - STEP, t, true) : -1;
+        if (fy >= 0) { t.x = fx; t.y = fy; t.angle = 0; settle(world, t, 0); continue; }
+      }
       let nx = t.x + d * step, ny = -1;
       for (let s = step; s >= 1; s = Math.floor(s / 2)) {
         nx = t.x + d * s;
