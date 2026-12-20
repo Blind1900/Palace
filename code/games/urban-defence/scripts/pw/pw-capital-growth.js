@@ -128,6 +128,7 @@
         census[city.faction] = (census[city.faction] || 0) + pop;
       }
       syncPlants();
+      syncFarms();
       for (const faction of Object.keys(census)) {
         const purse = world.stock[faction] || (world.stock[faction] = { sm: 0, hm: 0, water: 0 });
         purse.pop = census[faction];
@@ -4337,6 +4338,30 @@
       // (entries the engine did not make - a suite's or a lab's, with no city - are kept: pw-energy-lane's own plant record was swept
       // away every 2 s and its conversion fell to the default, 12-19)
       world.plants = [...out, ...(world.plants || []).filter((p) => p && p.city === undefined && !out.some((o) => o.building === p.building))];
+    }
+    // ECONOMY stage 3, the WGM half (the plan's §2.3; behind PW.FARM_STORE on by default): the farm's main building keeps an SM
+    // STORE - b.store = { sm, cap }, cap the farmhouse's storage capacity (80 + 20 a level to 4) - that PS's farmers unload into and
+    // the pipes drain on demand; and a GROWN farm's strips reach its record: b.fields (the city's live list) and b.field, one
+    // composite reading (columns, alive, growth over all its strips; x0..x1 their span) for pw-pipes' farmYield, which reads only
+    // b.field / b.lotField and gave a grown farm a flat 0.5. A worldgen farm's own b.field stands as it is.
+    function syncFarms() {
+      if (PW.FARM_STORE === false) return;
+      for (const city of cities) {
+        if (city.kind !== 'farm' || city.fallen || !city.main || !city.main.placed) continue;
+        const b = world.buildings[city.main.owner - 1];
+        if (!b || !b.canvas || b.ruined || b.dismantled) continue;
+        const cap = (b.storage && b.storage[0] && b.storage[0].capacity) || (80 + 20 * Math.min(4, Math.max(0, (city.level || 1) - 1)));
+        if (!b.store) b.store = { sm: 0, cap };
+        else b.store.cap = cap;
+        if (b.store.sm > cap) b.store.sm = cap;
+        const strips = (city.fields || []).filter((f) => f && f.columns > 0);
+        b.fields = strips;
+        if (strips.length && (!b.field || b.field.composite)) {
+          const columns = strips.reduce((s, f) => s + f.columns, 0), alive = strips.reduce((s, f) => s + (f.alive || 0), 0);
+          const growth = columns ? strips.reduce((s, f) => s + Math.min(1, f.growth) * f.columns, 0) / columns : 0;
+          b.field = { composite: true, x0: Math.min(...strips.map((f) => f.x0)), x1: Math.max(...strips.map((f) => f.x1)), columns, alive, growth, strips: strips.length };
+        }
+      }
     }
     // N116 (the user's): in a match no city levels by itself - its side chooses which to raise and
     // pays for it (PW.game.upgrade); the spread and the towers coming of age follow on their own up
