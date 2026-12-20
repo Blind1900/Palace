@@ -74,7 +74,10 @@ const reachB = (useF) => { const ti = B.y * W + B.x, seen = new Set([ti]), q = [
 let cutB = null;
 const stepCarrying = (n) => { for (let t = 0; t < n; t += 30) { pwApp.stepWorld(Math.min(30, n - t)); if (B.done && !cutB) cutB = { at: world.tick - t0, now: reachB(false), back: reachB(true), faded: [...wayB].filter((i) => fadedSet.has(i)).length, root: fadedSet.has(root) }; const occ = world.conduct && world.conduct.occ; if (occ) for (const i of occ.keys()) if (sys.cells.has(i)) carried.add(i); } };
 stepCarrying(FADE_IDLE - 60 * 5);
-const inUse = only.filter((i) => used0.has(i)), early = inUse.filter((i) => !sys.cells.has(i)).length, earlyOld = only.length - inUse.length;
+// (gone by FADING - the decay's own unstamp: a cell another system took over is 'lost', not faded - on the side-bunkers-off
+// world 48 cells of s7's live trunk went under gravel laid over it at 5188-5195, 960-967, none of them faded, 12-19)
+const inUse = only.filter((i) => used0.has(i)), early = inUse.filter((i) => !sys.cells.has(i) && fadedSet.has(i)).length, earlyOld = only.length - inUse.length;
+const earlyLost = inUse.filter((i) => !sys.cells.has(i) && !fadedSet.has(i)).length;
 // 1. (then FADE_IDLE, and the branch's length at FADE_RATE, and a margin)
 const need = Math.ceil(only.length / FADE_RATE * 60) + 60 * 20;
 stepCarrying(60 * 5 + need);
@@ -92,7 +95,7 @@ if (nB.box) for (let y = nB.box.y0; y <= nB.box.y1; y += 1) for (let x = nB.box.
 const byDecay = !!cutB && !cutB.now && cutB.back;
 const holds = (!B.done && (!!B.grip || oreB === 0)) || (B.done && !!cutB && !byDecay);
 const what = (i) => `${i % W},${(i / W) | 0} ${PW.mat.names[PW.get(world, i % W, (i / W) | 0) & 63]}/o${PW.getOwner(world, i % W, (i / W) | 0)}`;
-check(inUse.length > 0 && early === 0, `3. nothing of what was in use faded before FADE_IDLE (${FADE_IDLE / 60} s): ${early} of the ${inUse.length} cells on the ways of its tips gone at ${((FADE_IDLE - 300) / 60).toFixed(0)} s (of its ${earlyOld} cells unused already, by tips done before, some went sooner)`);
+check(inUse.length > 0 && early === 0, `3. nothing of what was in use faded before FADE_IDLE (${FADE_IDLE / 60} s): ${early} of the ${inUse.length} cells on the ways of its tips faded at ${((FADE_IDLE - 300) / 60).toFixed(0)} s (${earlyLost} taken over by other works meanwhile) (of its ${earlyOld} cells unused already, by tips done before, some went sooner)`);
 check(gone >= spent.length * 0.9 && goneA === spentA.length,
   `1. the spent branches faded back to the way to the body still mined: ${gone} of their ${spent.length} cells gone (${only.length - spent.length} more carried B's ore home) ${((world.tick - t0) / 60).toFixed(0)} s after the rest ran dry - all ${goneA} of the ${spentA.length} of the branch to A's body (FADE_RATE ${FADE_RATE} cells/s; the driver faded ${world.growers.stats.faded - faded0} cells in the world)`);
 if (takenB.length) checks.push(`INFO 2. of the way to B's body ${takenB.length} cells were taken by other works, not faded: ${takenB.slice(0, 6).map(what).join('; ')}${takenB.length > 6 ? ' ...' : ''}`);

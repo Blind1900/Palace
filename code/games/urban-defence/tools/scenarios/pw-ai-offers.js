@@ -42,23 +42,23 @@ else {
     world.stock[side].hm = 200; world.stock[side].sm = 1000;
     // (forced: its body's mark far past anywhere it can reach, 200 s ago)
     ai.brain.staleMark = { x: st.dir > 0 ? world.width * 2 : -world.width, at: m.clock - 200 };
-    const strikes0 = ai.brain.strikes || 0;
+    const strikes0 = ai.brain.missilesFired || 0;
     let pinned = false, least = Infinity, reserve = 0;
     for (let s = 0; s < 12; s += 1) {
       pwApp.stepWorld(60);
       world.stock[side].hm = Math.min(world.stock[side].hm, 200);   // (short all the while)
       if (st.saveFor === 'lrm') { pinned = true; reserve = Math.max(reserve, G.reserveOf(m, side)); }
     }
-    check(!!G.launcherOf(m, side) && pinned && reserve >= G.offerPrice(m, side, 'lrm').hm && (ai.brain.strikes || 0) === strikes0,
+    check(!!G.launcherOf(m, side) && pinned && reserve >= G.offerPrice(m, side, 'lrm').hm && (ai.brain.missilesFired || 0) === strikes0,
       `stalled and short, it pins the MISSILE: its reserve ${reserve} (the price ${G.offerPrice(m, side, 'lrm').hm}), none fired (launcher ${!!G.launcherOf(m, side)}, stale ${ai.brain.stale}, ${ai.brain.last})`);
     // 3. it can pay: it fires at the enemy's nearest seen standing core, a main bunker's first, and lets the pin go
     const mainSeen = (world.buildings || []).some((b) => b && b.body && G.ownerOf(b) === foe && (b.cores || []).some((k) => !k.dead && !k.lost && PW.shots.isMain(k) && PW.vision.sees(world, side, k.x)));
     world.stock[side].hm = 2000; world.stock[side].sm = 1000;
-    for (let s = 0; s < 20 && (ai.brain.strikes || 0) === strikes0; s += 1) pwApp.stepWorld(60);
+    for (let s = 0; s < 20 && (ai.brain.missilesFired || 0) === strikes0; s += 1) pwApp.stepWorld(60);
     const hit = ai.brain.struck || {}, tb = (world.buildings || []).find((b) => b && b.id === hit.building);
     const wait = ((st.offers && st.offers.cooldown && st.offers.cooldown.lrm) || 0) - m.clock;
-    check((ai.brain.strikes || 0) > strikes0 && wait > 0 && st.saveFor !== 'lrm',
-      `it can pay: the missile fired (${(ai.brain.strikes || 0) - strikes0}), its cooldown running (${Math.round(wait)} s), the pin let go (${st.saveFor || 'none'})`);
+    check((ai.brain.missilesFired || 0) > strikes0 && wait > 0 && st.saveFor !== 'lrm',
+      `it can pay: the missile fired (${(ai.brain.missilesFired || 0) - strikes0}), its cooldown running (${Math.round(wait)} s), the pin let go (${st.saveFor || 'none'})`);
     check(!!tb && G.ownerOf(tb) === foe && (!mainSeen || hit.main),
       `at a standing core of the enemy's (#${hit.building} ${tb ? G.ownerOf(tb) : '?'} at ${hit.x}), its main bunker's when in sight (main seen ${mainSeen}, aimed at a main ${!!hit.main})`);
   }

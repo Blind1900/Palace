@@ -279,7 +279,8 @@
       const r = G.buyOffer(match, side, 'lrm', { x: mark.x, y: mark.y });
       if (!r.ok) { brain.last = `missile: ${r.note}`; return false; }
       pin(false);
-      brain.strikes = (brain.strikes || 0) + 1;
+      // (its own count - brain.strikes is the siege's men sent on a strike)
+      brain.missilesFired = (brain.missilesFired || 0) + 1;
       brain.struck = { x: mark.x, building: mark.b.id, main: PW.shots.isMain(mark.k), at: match.clock };
       // (the clock on the stalemate started again: the missile has its time to tell)
       brain.staleMark = { x: body() ?? (brain.staleMark ? brain.staleMark.x : mark.x), at: match.clock };
