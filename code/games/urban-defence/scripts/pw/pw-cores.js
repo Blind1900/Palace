@@ -18,6 +18,9 @@
   // today's metres a second - a row k times taller takes k ticks; a sweep throws k x k fewer cells)
   const SCALE_K = (PW.SCALE && PW.SCALE.k) || 1;
   const Li = (n) => (SCALE_K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / SCALE_K)));
+  // (the row a core is threaded on: a vault's at its home; the capital bunker's ORB at its bed under the pit - home + its radius +
+  // Li(4), the row pw-pipes' layTapFor and WGM's placement thread it on (12-20: the orb was skipped, the capitals on no line))
+  const threadY = (core) => (core.orb ? Math.round(core.homeY + Math.max(3, Math.round(core.radius || Li(10))) + Li(4)) : core.homeY);
   const L = (n) => n / SCALE_K;
   const SETTLE = 60;        // ticks after the gratings blow before the cores start to rise (1 s)
   const FLOAT_HOLD = 120;   // D15: a risen ball floats this long before it will descend (2 s)
@@ -307,7 +310,7 @@
       if (P2 && P2.connectCore && P2.lines && P2.TAPS && P2.TAPS[b.type]) {
         for (const l of P2.lines) {
           if (!(l.settlement && l.settlement.buildings && l.settlement.buildings.includes(b))) continue;
-          if (!l.cores.some((q) => q.x === core.x)) P2.connectCore(core.x, core.homeY, l.side, P2.TAPS[b.type], b.id);
+          if (!l.cores.some((q) => q.x === core.x)) P2.connectCore(core.x, threadY(core), l.side, P2.TAPS[b.type], b.id);
           break;
         }
       }
@@ -584,8 +587,8 @@
         P.releaseBuilding(side, b.id);
         const taps = P.TAPS && P.TAPS[b.type];
         for (const core of b.cores) {
-          if (core.orb || core.standing || !core.vault) continue;
-          P.connectCore(core.x, core.homeY, side, taps, b.id);
+          if (core.standing || !(core.vault || core.orb)) continue;
+          P.connectCore(core.x, threadY(core), side, taps, b.id);
         }
       }
       // 6. The crews start over from the new placement; the judges look again.
