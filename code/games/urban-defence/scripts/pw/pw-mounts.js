@@ -35,7 +35,13 @@
   // killed every man on the approach before he reached the bore - the user's 12-21: the highway is PASSABLE WITH RISK, so the
   // guns fire inside the tunnel, never out of its mouth)
   const HIGHWAY_EVERY = Li(500), HIGHWAY_END = Li(200);
-  const highwayEnd = () => Math.max(HIGHWAY_END, Math.round(((PW.units && PW.units.SIGHT && PW.units.SIGHT.turret && PW.units.SIGHT.turret.reach) || Li(720)) + Li(40)));
+  const turretReach = () => (PW.units && PW.units.SIGHT && PW.units.SIGHT.turret && PW.units.SIGHT.turret.reach) || Li(720);
+  const highwayEnd = () => Math.max(HIGHWAY_END, Math.round(turretReach() + Li(40)));
+  // (the user's 12-21: the highway is PASSABLE WITH RISK. Eight guns every Li(500) at reach 360 (k2) left no metre of road
+  // outside a gun, so no squad ever regrouped - PS's coverage read. The guns stand reach x 3 apart, so about a third of the
+  // road between two of them lies outside either reach: men take fire crossing a gun's stretch, then regroup in the gap. With
+  // PS's half-reach-for-men and lower cannon damage, a share comes through.)
+  const highwayEvery = () => Math.max(HIGHWAY_EVERY, Math.round(turretReach() * 3));
   const CLEAR = Li(40);                // open rows a base wants over the floor it stands on: plate, head, a margin
   // N114 (the user's): the missile launchers and interceptors follow the turret - stationary artillery
   // on a planted base - but only under the open sky: never in a tunnel's room, never under a roof.
@@ -355,7 +361,7 @@
       if (!t.floorAt || t.plain || !t.done) continue;
       const span = t.main || [t.a, t.b];   // (the covered bore, [x0, x1])
       const x0 = Math.max(t.a, span[0]) + highwayEnd(), x1 = Math.min(t.b, span[1]) - highwayEnd();
-      for (let x = x0; x <= x1; x += HIGHWAY_EVERY) {
+      for (let x = x0; x <= x1; x += highwayEvery()) {
         const f = t.floorAt(x);
         if (place(world, x - Li(40), x + Li(40), { room: true, top: f - Li(20), bottom: f + Li(2), near: x, side: 'neutral', style: 'modern', facing: x < mid ? 1 : -1, at: 'highway', road: true })) n += 1;
       }
