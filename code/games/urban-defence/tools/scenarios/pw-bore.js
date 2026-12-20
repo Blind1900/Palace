@@ -195,6 +195,44 @@ else {
       `a well's or a riser's bore breached from its side is open air all through (${side} of ${whole} cells still shut); its flange broken over it, the break opens it there only (${SW * SH - top} of ${SW * SH} opened)`);
   }
 }
+// 8. A salvo on a buried line (s7's left road, 12-19: a launcher's rockets stacked on it dug a crater through it, and its
+// blown cells hung over the crater as the line's own air for the rest of the match, every crew and fill leaving them be):
+// the blasts let go of every cell of the line they open - none of it the line's air after - and sand poured into the
+// crater falls on past where the line ran.
+{
+  // (out in the wilds, clear of every building and every line)
+  let x0 = null;
+  const clearAt = (x) => !(world.buildings || []).some((b) => b && b.body && x > b.body.left - sci(150) && x < b.body.right + sci(150))
+    && ![...Array(41).keys()].some((q) => { const xx = x - sci(80) + Math.round(q * sci(160) / 40), g = world.groundTop[xx]; for (let y = g - sci(10); y < g + sci(80); y += 1) if (PW.getOwner(world, xx, y) >= 60000) return true; return false; });
+  for (const z of pwApp.layout.wilds || []) { for (let x = Math.ceil(z.x0) + sci(200); x < z.x1 - sci(200) && x0 === null; x += sci(40)) if (clearAt(x)) x0 = x; if (x0 !== null) break; }
+  if (x0 === null) checks.push('INFO no stretch of the wilds clear of buildings and lines for the salvo on a line');
+  else {
+  const LO = 60099, BW = 30, g0 = world.groundTop[x0], by = g0 + sci(24);
+  for (let x = x0 - BW; x <= x0 + BW; x += 1) for (let r = 0; r < 5; r += 1) {
+    const y = by + r;
+    if (r === 0 || r === 4) PW.set(world, x, y, M.PIPE); else { PW.set(world, x, y, M.AIR, { lay: true }); PW.setFlag(world, x, y, FLAG.HOLLOW, true); }
+    PW.setOwner(world, x, y, LO);
+  }
+  const R0 = (PW.sc || ((n) => n))(56);   // (a launcher's rocket's blast, PW.shots' rocket)
+  // (each rocket into the crater the last one left, on its floor - as a salvo stacks them)
+  for (let k = 0; k < 4; k += 1) PW.explode(world, world.particles, { x: x0 + 0.5, y: world.groundTop[x0], radius: R0, power: 1.35 });
+  let ghost = 0, kept = 0;
+  for (let x = x0 - Math.round(R0 * 0.4); x <= x0 + Math.round(R0 * 0.4); x += 1) for (let y = by; y < by + 5; y += 1) {
+    if (PW.getOwner(world, x, y) !== LO) continue;
+    if ((PW.get(world, x, y) & 63) === M.AIR) ghost += 1; else kept += 1;
+  }
+  // (sand poured over its middle, the world stepped: on down past the line's rows)
+  const sy = by - sci(6);   // (over the line's rows, in the crater - open to the sky from there down)
+  let poured = 0;
+  for (let y = sy - 4; y <= sy; y += 1) for (let x = x0 - 2; x <= x0 + 2; x += 1) if ((PW.get(world, x, y) & 63) === M.AIR) { PW.set(world, x, y, M.SAND); poured += 1; }
+  for (let k = 0; k < 240; k += 1) pwApp.stepWorld(1);
+  let below = 0;
+  for (let x = x0 - sci(30); x <= x0 + sci(30); x += 1) for (let y = by + 5; y < by + sci(160); y += 1) if ((PW.get(world, x, y) & 63) === M.SAND) below += 1;
+  const floor = world.groundTop[x0];
+  check(ghost === 0 && (floor > by + 4 ? below > 0 : true),
+    `a salvo on a buried line lets go of the cells it opens: ${ghost} of the line's cells left as its air in the crater (${kept} of its cells whole there); the crater's floor ${floor - by} rows under where it ran - sand poured in over its rows (${poured} cells) lies ${below} cells past them`);
+  }
+}
 pipes.step = pipesStep;
 pwApp.setPaused(false);
 return { checks, shots: shots.length };

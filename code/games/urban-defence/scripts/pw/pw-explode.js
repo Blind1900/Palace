@@ -134,6 +134,29 @@
     }
   }
 
+  // A supply line's or a run's cells a blast opens are the line's still - its own carved channel, which it re-lays in place
+  // as it mends a cut (pw-pipes' layCell). But where the blast has dug the ground out from under them - more open air under
+  // its bore than a bore and HANG_UNDER more - they hang over a crater: no one's then, plain air to everything (no owner,
+  // not its bore, not its lane), and the line mends round the break by its own regrowth, which never lays across open sky.
+  // Kept its own, a blown line hung over its crater as owned air every crew and fill leaves be - s7's left road under a
+  // launcher's salvo at 9.6 min, its dead cells still the line's at minute 20 (PS's probe 12-19, for WGM's stalled tanks)
+  const LINE_OWNER = 60000;   // (pw-pipes' OWNER_BASE: the supply lines; pw-conduit's runs from 63000)
+  const HANG_UNDER = sc(8) + 5;   // rows of open air under a line's opened cell, past which it hangs (a bore is 5 rows at the scale)
+  function hanging(list) {
+    let any = false;
+    for (let q = 0; q < list.length; q += 3) {
+      const g = list[q], x = list[q + 1], y = list[q + 2], gm = g.mat, gw = g.width, gh = g.height;
+      if (PW.getOwner(g, x, y) < LINE_OWNER || (gm[y * gw + x] & ID_MASK) === M.PIPE) continue;
+      let n = 0;
+      for (let yy = y + 1; yy < gh - 1 && n <= HANG_UNDER && PW.mat.open[gm[yy * gw + x] & ID_MASK]; yy += 1) n += 1;
+      if (n <= HANG_UNDER) continue;
+      PW.setOwner(g, x, y, 0);
+      PW.setFlag(g, x, y, PW.FLAG.HOLLOW, false);
+      if (PW.setLane) PW.setLane(g, x, y, 0);
+      any = true;
+    }
+    return any;
+  }
   function explode(world, particles, spec) {
     const { x: cx, y: cy, radius: r, power = 1, owner = 0 } = spec;
     const random = world.random || PW.createRandom(PW.hash2(cx | 0, cy | 0));
@@ -150,6 +173,7 @@
     // thrown back again and torn apart)
     if (world.fragments && world.fragments.blast) world.fragments.blast(cx, cy, r, power);
     const below = r * 0.55;        // craters are wider than deep
+    const lineOpen = [];   // (a line's cells it opened: grid, x, y - see hanging, after it)
     // (and the cells round it looked at, out to `pad` beyond it: a big blast's scorched rim runs past
     // that - as far, in metres, at every scale)
     const pad = sc(2);
@@ -292,6 +316,7 @@
               particles.spawn(x + 0.5, y + 0.5, vx, vy, M.DEBRIS | PW.DEBRIS_KIND.METAL << 6, wallPipe, F.LAND, 6, 0, hotAt(x, y));
             }
           }
+          if (strength > 0.3 && backOwner >= LINE_OWNER && id === M.AIR) lineOpen.push(g, x, y);
           if (id === M.AIR) continue;
           // (a cell k times thicker breaks where its middle would: half of the rest of it stands in
           // front of that)
@@ -301,6 +326,7 @@
           const ownerId = backOwner;
           PW.set(g, x, y, M.AIR);
           removed += 1;
+          if (ownerId >= LINE_OWNER) lineOpen.push(g, x, y);
           if (id === M.WATER) {
             const [vx, vy] = fling(x, y, sc(220) * power, sc(160) * power);
             particles.spawn(x + 0.5, y + 0.5, vx, vy, m, 0, F.WATER, 6, 0, hotAt(x, y));
@@ -324,6 +350,7 @@
       if (torn.length) tear(g, particles, torn, layer, fling, power, cx);
     }
     carveGrid(world);
+    if (hanging(lineOpen) && world.pipes && world.pipes.notifyDamage) world.pipes.notifyDamage(x0, x1);
     if (world.backGrid) carveGrid(world.backGrid);
     scorchBuildings(world, cx, cy, r, power);
     if (world.backGrid) scorchBuildings(world.backGrid, cx, cy, r, power);
