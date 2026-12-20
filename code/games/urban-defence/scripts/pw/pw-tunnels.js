@@ -133,7 +133,9 @@
     const T = state(world);
     const id = T.networks.length + 1;
     const style = info.style || (world.styles && world.styles[info.side]) || 'modern';
-    const net = { id, side: info.side, style, use: info.use || 'military', building: info.building || 0,
+    // (crude: a player's MINE from its headframe - raw rock, no lining (12-19). Keyed on its own flag, not on use 'mine':
+    // the worldgen's neutral mountain mines carry use 'mine' too and must keep their modern lining - pw-styles s7, 12-20)
+    const net = { id, side: info.side, style, use: info.use || 'military', crude: !!info.crude, building: info.building || 0,
       root: { x: Math.round(info.x), y: Math.round(info.y) },
       rate: info.rate || RATE, owner: OWNER_BASE + id, cells: 0, developed: 0, lined: 0 };
     T.networks.push(net);
@@ -788,7 +790,7 @@
       PW.setLayer(world, 'pipe', x, y, 0);
       if (pipe) PW.setFlag(world, x, y, FLAG.FIXTURE);   // (the pipe goes on in its sleeve)
       if (PW.mat.open[mat[i] & ID_MASK]) {
-        if (net.use === 'mine' && PW.MINE_CRUDE !== false) {
+        if (net.crude && PW.MINE_CRUDE !== false) {
           // (a mine's overbreak closes with ROCK, no one's - crude workings have no cast concrete)
           PW.set(world, x, y, M.STONE, { quiet: true }); PW.setLayer(world, 'paint', x, y, 0); PW.setOwner(world, x, y, 0);
         } else {
@@ -804,7 +806,7 @@
     // (CRUDE WORKINGS - the user's 12-19: a mine's shaft and drifts are not as developed as the military tunnels. A MINE network's
     // cells leave the pass raw rock: no back wall worked in, no reinforced lining round them (the overbreak above still closes); the
     // miners' hoses and timber are the dressing it gets. PW.MINE_CRUDE = false develops them as every network)
-    if (net.use === 'mine' && PW.MINE_CRUDE !== false) { PW.setFlag(world, x, y, FLAG.RAW, false); net.developed += 1; return true; }
+    if (net.crude && PW.MINE_CRUDE !== false) { PW.setFlag(world, x, y, FLAG.RAW, false); net.developed += 1; return true; }
     PW.setFlag(world, x, y, FLAG.RAW | FLAG.FITTING, false);
     PW.setFlag(world, x, y, FLAG.DEVELOPED);
     // (N88: a hall's or room's type worked into the faction's back wall)

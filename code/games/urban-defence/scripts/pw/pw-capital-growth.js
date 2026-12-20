@@ -4787,7 +4787,7 @@
         // (deep enough for the deepest ore it is bound for, its floor a little under the body's middle)
         s.bottom = Math.min(world.height - Li(140), Math.max(top + Li(160), g + Li(240), ...first.map((n) => n.y + Li(8))));
         s.targets = first;
-        s.net = PW.tunnels.createNetwork(world, { side: city.faction || 'neutral', x, y: top, building: city.main.owner, use: isMine ? 'mine' : undefined }).id;
+        s.net = PW.tunnels.createNetwork(world, { side: city.faction || 'neutral', x, y: top, building: city.main.owner, use: isMine ? 'mine' : undefined, crude: isMine }).id;
         // N130: a base up on a mountain digs its way out - an adit from its shaft at the level of the
         // mountain's foot on its front, out to the daylight there (the shaft goes at least that deep)
         if (mountainBase(city)) {
