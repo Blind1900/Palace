@@ -20,6 +20,29 @@ checks.push('INFO ' + lab.galleries.length + ' galleries ' + lab.galleries.map((
 // The road: bored through and done, portals outside the feet.
 const road = (world.roadTunnels || []).find((t) => lab.road && t.id === lab.road.id);
 checks.push(lab.road && lab.road.id && road && road.done ? 'PASS the road is through (' + road.a + '..' + road.b + ')' : 'FAIL the road: ' + JSON.stringify(lab.road));
+// (12-19, the user's item 37 - tunnel entrances: a FRAMED FLUSH portal, nothing of it standing proud of the face. For each
+// portal: the columns outside the face, from the crown band down to the road, hold no tunnel-owned concrete and no back-layer
+// fixture paint (the old arch hood and the stepped wing walls stood there in open air); a covered way joined to a doorway is let be)
+{
+  const Li = (n) => Math.max(1, Math.round(n / ((PW.SCALE && PW.SCALE.k) || 1)));
+  const T = PW.tunnels && PW.tunnels.state ? PW.tunnels.state(world) : null;
+  let proud = 0, where = [];
+  for (const t of world.roadTunnels || []) {
+    if (t.joined) continue;
+    const net = T ? T.networks.find((n) => n.building === t.building || (n.root && n.root.x >= t.a && n.root.x <= t.b)) : null, owner = net ? net.owner : -1;
+    for (const p of t.portals || []) {
+      const out = p.end === 'a' ? -1 : 1;
+      for (let k = 1; k <= Li(40); k += 1) for (let y = p.top - Li(24); y < p.floor; y += 1) {
+        const x = p.x + out * k; if (x < 2 || x >= world.width - 2) continue;
+        const id = PW.get(world, x, y) & 63, o = PW.getOwner(world, x, y), fl = PW.getFlags(world, x, y);
+        const concrete = id === PW.M.REINFORCED && (o === owner || o >= 60000) && y < world.groundTop[x];
+        const fixture = PW.mat.open[id] && (fl & PW.FLAG.FIXTURE) && PW.getLayer(world, 'back', x, y) && y < world.groundTop[x];
+        if (concrete || fixture) { proud += 1; if (where.length < 3) where.push(`${x},${y} ${concrete ? 'concrete' : 'fixture'}`); }
+      }
+    }
+  }
+  checks.push(((world.roadTunnels || []).length === 0 || proud === 0 ? 'PASS' : 'FAIL') + ' nothing of a portal stands proud of its face (' + proud + ' cells out in the open' + (where.length ? ': ' + where.join(', ') : '') + ')');
+}
 // Adits: both flanks pierced.
 checks.push(lab.adits.length >= 2 ? 'PASS adits out of both flanks (' + lab.adits.map((q) => q.mouth).join(', ') + ')' : 'FAIL adits: ' + JSON.stringify(lab.adits));
 // The through-route, on the same graph the AI walks (needs a match for mazeGraph's cache).

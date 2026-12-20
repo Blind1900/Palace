@@ -378,74 +378,52 @@
   // with a cornice and a crenellated parapet over it, stepped wing walls running down to the
   // road's shoulders, a signal gantry hung inside the mouth (red and green lane lights, an amber
   // sign) and lamps on the face. Everything of it is the tunnel's own concrete (REINFORCED).
-  const HOOD = Li(14);        // how far the arch ring stands out from the face
+  // (12-19, the user's item 37 - "protruding stubs": the ring stood out HOOD cells over the road and the stepped wing walls
+  // five blocks out past it on the back layer with nothing behind them - at a cliff face a floating staircase stub and a stone
+  // stub over the crown. The entrance is FLUSH now: the arch ring and keystone are painted on the headwall's own cells round
+  // the opening, the wing walls are a stone facing on the hillside's own solid cells beside the mouth where a slope stands,
+  // and nothing of the portal stands out of the face plane. The gantry and lane lights hang inside the mouth as before.)
+  const HOOD = Li(2);         // the frame's reach out of the face (the covered way to a doorway starts here)
   const STONE = [132, 128, 120], STONE_LIT = [164, 160, 150], STONE_DARK = [92, 88, 82], MORTAR = [70, 68, 64];
   function entrance(world, t, px, dir, top, owner) {
-    const out = -dir;   // (the mouth opens towards the flats: away from the hill)
-    const put = (x, y, c) => {
-      if (x < 2 || x > world.width - 3 || y < 2 || y > world.height - 3) return;
-      const id = idAt(world, x, y);
-      if (id === M.BEDROCK || bundle(world, x, y) || works(world, x, y)) return;
-      PW.set(world, x, y, M.REINFORCED, { quiet: true });
-      PW.setLayer(world, 'paint', x, y, rgb(c));
-      PW.setLayer(world, 'deco', x, y, 0);
-      PW.setOwner(world, x, y, owner);
-    };
-    // the arch ring: a hood over the road, its underside rising from the crown as it stands out -
-    // its first cells solid on the headwall, the rest of it standing over the road in the front
-    // of the face's plane, drawn on the back layer (a cantilever of masonry over open air is no
-    // ground the physics would hold up)
-    for (let k = 0; k <= HOOD; k += 1) {
-      const x = px + out * k, u = k / HOOD;
-      const soffit = top - 1 - Math.round(Li(10) * (1 - Math.sqrt(Math.max(0, 1 - u * u))));
-      const crown = soffit - Li(9);
-      const lay = k <= Li(2) ? put : (xx, yy, c) => { if (xx >= 2 && xx <= world.width - 3 && PW.mat.open[idAt(world, xx, yy)]) { PW.setLayer(world, 'back', xx, yy, rgb(c)); PW.setFlag(world, xx, yy, PW.FLAG.FIXTURE); } };
-      for (let y = crown; y <= soffit; y += 1) {
-        const v = (x * 5 + Math.floor((y - crown) / Li(3))) % 7;   // voussoir joints, radial-ish
-        const joint = v === 0 || y === crown;
-        lay(x, y, joint ? MORTAR : y === soffit ? STONE_DARK : (k & 3) === 0 ? STONE_LIT : STONE);
+    const out = -dir, floor = t.floorAt(px);
+    // the arch ring and keystone, IN the face: the headwall's band over the opening (PORTAL_THICK columns into the hill)
+    // repainted as dressed voussoirs, radial joints, a keystone on the mouth's column
+    for (let k = 0; k < PORTAL_THICK; k += 1) {
+      const x = px + dir * k;
+      for (let y = top - Li(9); y < top; y += 1) {
+        if ((PW.get(world, x, y) & ID_MASK) !== M.REINFORCED) continue;
+        const v = (k * 3 + Math.floor((top - 1 - y) / Li(3))) % 5, joint = v === 0 || y === top - Li(9);
+        const key = k <= Li(2) && y < top - Li(5);
+        PW.setLayer(world, 'paint', x, y, rgb(key ? STONE_LIT : joint ? MORTAR : y === top - 1 ? STONE_DARK : (k & 3) === 0 ? STONE_LIT : STONE));
       }
-      // the keystone over the middle of the ring
-      if (k === Math.round(HOOD / 2)) for (let y = crown - Li(3); y < crown; y += 1) lay(x, y, STONE_LIT);
     }
-    // the portal face over the ring and the wing walls beside the road stand BEHIND it (the back
-    // layer, where the cells are open): coursed stone up to a cornice and a crenellated parapet,
-    // and the wing walls stepping down from the face to the road's shoulder out past the ring -
-    // the entrance's look, with nothing over the road for the physics to hold up but the ring
-    const wall = (x, y, c) => {
-      if (x < 2 || x > world.width - 3 || y < 2 || y > world.height - 3) return;
-      if (!PW.mat.open[idAt(world, x, y)]) return;
-      PW.setLayer(world, 'back', x, y, rgb(c));
-      PW.setFlag(world, x, y, PW.FLAG.FIXTURE);
-    };
-    // (the face rises only as far as the hill itself stands over the mouth - it was forced 34 rows over
-    // the crown, and at a low foot its coursed stone, cornice and crenels stood free in the sky: the
-    // user's 'floating watchtower', 12-17 4b. Where the hill does not cover the crown, no face at all.)
-    const hill = world.groundTop[px];
-    const faceTop = hill <= top - Li(12) ? hill + 1 : null;
+    // the wing walls: a coursed stone FACING on the hill's own solid cells beside the mouth, stepping down from the crown
+    // to the road's shoulder - only where a slope stands over the road there (a cliff face or flat ground gets none)
     const stoneAt = (x, y, y0) => {
       const course = Math.floor((y - y0) / Li(5)), stagger = (course & 1) * Li(4);
       const joint = (y - y0) % Li(5) === 0 || ((x + stagger) % Li(9)) === 0;
       return joint ? MORTAR : ((x * 13 + course * 7) % 5 === 0 ? STONE_DARK : STONE);
     };
-    if (faceTop !== null) for (let k = -Li(2); k <= HOOD + Li(2); k += 1) {
-      const x = px + out * k;
-      for (let y = faceTop; y < top - Li(10); y += 1) wall(x, y, stoneAt(x, y, faceTop));
-    }
     for (let s = 0; s < 5; s += 1) {
+      const stepTop = top - Li(12) + Math.round((s + 1) * (CLEAR - Li(4)) / 6);
       for (let k = 0; k < Li(9); k += 1) {
-        const x = px + out * (HOOD + Li(3) + s * Li(9) + k), floor = t.floorAt(Math.max(t.a, Math.min(t.b, x)));
-        const stepTop = top - Li(12) + Math.round((s + 1) * (CLEAR - Li(4)) / 6);
-        for (let y = stepTop; y < floor; y += 1) wall(x, y, y === stepTop ? STONE_LIT : stoneAt(x, y, stepTop));
+        const x = px + out * (Li(1) + s * Li(9) + k);
+        if (x < 2 || x > world.width - 3) continue;
+        if (world.groundTop[x] >= floor - Li(2)) continue;   // (no slope over the road here: nothing to retain)
+        for (let y = Math.max(stepTop, world.groundTop[x]); y < floor; y += 1) {
+          const id = idAt(world, x, y);
+          if (PW.mat.open[id] || !PW.mat.terrain[id] || bundle(world, x, y) || works(world, x, y)) continue;
+          PW.setLayer(world, 'paint', x, y, rgb(y === stepTop ? STONE_LIT : stoneAt(x, y, stepTop)));
+        }
       }
     }
     // the signal gantry inside the mouth: a steel beam under the crown, red and green lane lights,
-    // an amber sign between them; lamps on the face either side of the ring
+    // an amber sign between them; a lamp on the headwall either side of the ring
     const gx = px + dir * Li(10);
     for (let k = -Li(8); k <= Li(8); k += 1) { const x = gx + k; if ((PW.get(world, x, top + Li(3)) & ID_MASK) === M.AIR) PW.setLayer(world, 'deco', x, top + Li(3), rgb(STEEL_DARK)); }
     for (const [k, c] of [[-Li(6), [60, 220, 110]], [Li(6), [230, 60, 50]]]) PW.setLayer(world, 'deco', gx + k, top + Li(4), rgb(c));
     for (let k = -Li(2); k <= Li(2); k += 1) PW.setLayer(world, 'deco', gx + k, top + Li(4), rgb(k & 1 ? [255, 168, 60] : [40, 30, 20]));
-    if (faceTop !== null) for (const lx of [px + out * (HOOD + Li(2))]) PW.setLayer(world, 'deco', lx, top - Li(20), rgb([255, 236, 170]));
   }
   // ...and where a base building's doorway stands by the mouth (its gate hall or hangar door at the
   // road's level, a short way out), the ring carries on to it as a covered way: a roof slab from the
