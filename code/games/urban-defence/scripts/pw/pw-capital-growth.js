@@ -4411,7 +4411,7 @@
             if (!b.posts || b.posts.length !== n || b.posts.ox !== b.ox) { const p = slotsAlong(b, n, []); p.ox = b.ox; b.posts = p; }
           }
           // (the windows lit by who is home: PS's count, this side's repaint)
-          if (PW.CIVILIAN_LIGHTS !== false && b.type === 'population' && PW.civilians && PW.civilians.inside) {
+          if (PW.CIVILIAN_LIGHTS !== false && b.type === 'population' && !b.underConstruction && PW.civilians && PW.civilians.inside) {
             const t = world.tick || 0;
             if (t - (b.litAt || -1e9) >= 300) {
               const home = (PW.civilians.inside(world, b.id) || {}).home || 0, lit = home > 0;
@@ -4428,7 +4428,10 @@
       const g = PW.gridOf ? PW.gridOf(world, b) : world, GLASS = PW.M.GLASS;
       const col = (x, y) => PW.abgr(lit ? LIT[0] - ((x * 3 + y) % 5) * 6 : DARK[0], lit ? LIT[1] : DARK[1], lit ? LIT[2] : DARK[2]);
       // (the GLASS of its facade and walls, found once a body: b.windows are the back wall's painted panes, not glass)
-      if (!b.glassCells || b.glassCells.ox !== b.ox) { const cells = []; for (let y = b.body.top; y < b.ground; y += 1) for (let x = b.body.left; x <= b.body.right; x += 1) if ((PW.get(g, x, y) & 63) === GLASS && PW.getOwner(g, x, y) === b.id) cells.push(x, y); cells.ox = b.ox; b.glassCells = cells; }
+      // (the glass found again whenever the body changes - its origin, its level, its building - and never kept as an EMPTY list: a
+      // home first looked at while it was still a site cached no glass and never lit, PS's review of 12-20)
+      const key = `${b.ox}:${b.level}:${b.underConstruction ? 1 : 0}`;
+      if (!b.glassCells || b.glassCells.key !== key || !b.glassCells.length) { const cells = []; for (let y = b.body.top; y < b.ground; y += 1) for (let x = b.body.left; x <= b.body.right; x += 1) if ((PW.get(g, x, y) & 63) === GLASS && PW.getOwner(g, x, y) === b.id) cells.push(x, y); cells.key = key; b.glassCells = cells; }
       let n = 0;
       for (let i = 0; i < b.glassCells.length; i += 2) { const x = b.glassCells[i], y = b.glassCells[i + 1]; if ((PW.get(g, x, y) & 63) !== GLASS) continue; PW.setLayer(g, 'paint', x, y, col(x, y)); n += 1; }
       return n;
