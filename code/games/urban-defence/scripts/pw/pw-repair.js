@@ -473,8 +473,10 @@
           // (an ORB - the capital bunker's - threads at its pit floor's row, as at its placing: pw-capital-growth's orbBedRow)
           // (a bunker re-found: its STORES INTAKE riser laid again by PS's attachIntake where the API stands; else the orb threads as a core)
           if (core.orb && P.attachIntake && b.pit && P.attachIntake(b)) continue;   // (no line near: the core threads below and syncIntakes lays the riser later)
-          const y = core.orb ? Math.round((core.homeY ?? core.y) + Math.max(3, Math.round(core.radius || Li(10))) + Li(4)) : core.homeY;
-          P.connectCore(core.x, y, side, taps, b.id);
+          // (an orb threads at the trunk's own row where a line of the side passes under the pit - no step under the core, 12-21)
+          let y = core.orb ? Math.round((core.homeY ?? core.y) + Math.max(3, Math.round(core.radius || Li(10))) + Li(4)) : core.homeY;
+          if (core.orb && P.lines) { const line = P.lines.find((l) => l.side === side && l.ys && l.x0 <= core.x && l.x1 >= core.x); if (line) { const row = line.ys[core.x - line.x0] + ((P.BORE || 5) >> 1); if (Math.abs(row - y) <= Li(16)) y = row; } }
+          P.connectCore(core.x, y, side, taps, b.id, core.orb && b.pit ? { span: Math.max(Li(20), Math.round((b.pit.right - b.pit.left) / 2)) } : undefined);
         }
       }
       // (the work looked over afresh from the new place - its pool and its heap credit kept; the

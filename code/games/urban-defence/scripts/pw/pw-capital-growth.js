@@ -929,7 +929,7 @@
           // intake weight. Without the API, or with no pit, the orb threads as a line core at its pit floor's row)
           // (and when no line of the side stands near yet - the STARTING capital is its side's first seed, the line is founded
           // by its core (connectCore, N75) - the orb threads as a core now and syncIntakes lays the riser once the line stands)
-          if (core.orb) { if (!(world.pipes.attachIntake && rec.pit && world.pipes.attachIntake(rec))) world.pipes.connectCore(core.x, orbBedRow(core), lot.pipeSide, world.pipes.TAPS[lot.type], lot.owner); continue; }
+          if (core.orb) { if (!(world.pipes.attachIntake && rec.pit && world.pipes.attachIntake(rec))) world.pipes.connectCore(core.x, threadRowForOrb(core, lot.pipeSide), lot.pipeSide, world.pipes.TAPS[lot.type], lot.owner, { span: orbSpan(rec) }); continue; }
           // (a SEAT's vault stands on its column over the slope: the line meets it at the column's foot, in the
           // land - fed up to the vault in the air, its riser stood in the walk, a 17-row post under s11's #89)
           const foot = lot.seatLine ? lot.seatLine.ys[Math.max(0, Math.min(lot.seatLine.ys.length - 1, core.x - lot.seatLine.x0))] + Li(6) : -Infinity;
@@ -1586,6 +1586,22 @@
     const bridgeAt = (b) => bridgeWorks().find((br) => Math.abs(br.x0 - (b.x0 - Li(2))) < Li(8) && Math.abs(br.x1 - (b.x1 + Li(2))) < Li(8)) || null;
     // (an ORB core's crossing row - under the orb, its pit's floor - as layTapFor reads it for the tap)
     const orbBedRow = (core) => Math.round(core.y + Math.max(3, Math.round(core.radius || Li(10))) + Li(4));
+    // (the user's 12-21, report 1 - a visual disconnect UNDER the main bunker core: the orb threaded at its pit floor's row
+    // while the trunk already ran a few rows deeper, so snapToCores stepped the line up to a short plateau under the orb with
+    // a 45-degree ramp either side - a staircase of lanes that read as a second line split off the main pipe, the intake
+    // riser landing on the west ramp. Where a line of the side already passes under the pit within reach, the orb threads at
+    // THAT row: no step, the black bore runs straight through under the core)
+    // (an orb's plateau on the line spans its PIT, so the line's ramps fall at the pit walls, not under the bunker's open floor;
+    // read by pw-pipes' snapToCores as core.span - PS's two lines, 12-21)
+    const orbSpan = (rec) => (rec && rec.pit ? Math.max(Li(20), Math.round((rec.pit.right - rec.pit.left) / 2)) : undefined);
+    const threadRowForOrb = (core, side) => {
+      const bed = orbBedRow(core), P = world.pipes;
+      const line = P && P.lines ? P.lines.find((l) => l.side === side && l.ys && l.x0 <= core.x && l.x1 >= core.x) : null;
+      if (!line) return bed;
+      const half = ((P.BORE || 5) >> 1);
+      const row = line.ys[core.x - line.x0] + half;
+      return Math.abs(row - bed) <= Li(16) ? row : bed;
+    };
     function bridge(city, b, strong) {
       const have = bridgeAt(b);
       if (have) { if (!city.bridges.includes(have)) city.bridges.push(have); return have; }
@@ -4133,7 +4149,7 @@
             for (const k of rec.cores) {
               if (k.standing || (!k.vault && !k.orb)) continue;
               if (k.orb && world.pipes.attachIntake && rec.pit && world.pipes.attachIntake(rec)) continue;
-              world.pipes.connectCore(k.x, k.orb ? orbBedRow(k) : k.y, city.faction, world.pipes.TAPS.population, owner);
+              world.pipes.connectCore(k.x, k.orb ? threadRowForOrb(k, city.faction) : k.y, city.faction, world.pipes.TAPS.population, owner, k.orb ? { span: orbSpan(rec) } : undefined);
             }
           }
           if (res.grown) {
