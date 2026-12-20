@@ -1641,7 +1641,11 @@
     // The two mini cores on the banks: a steel cradle with the core's glow, on the ground at each end.
     function plantMiniCores(br) {
       br.cores = [];
-      for (const [x, dir] of [[br.x0 - Li(12), -1], [br.x1 + Li(12), 1]]) {
+      // (set back past the approach ramp's foot where a deck end will stand over its bank - the ramp comes down at
+      // DECK_GRADE, one column a row - so the cradle never stands in the hulls' way up: seed 2's west cradle sat exactly
+      // where the ramp landed, 12-20)
+      const setBack = (xe, out) => { const top = bankTop(xe, out), row = deckRowAt(br, xe); return Math.max(0, top - row) + Li(2); };
+      for (const [x, dir] of [[br.x0 - Li(12) - setBack(br.x0, -1), -1], [br.x1 + Li(12) + setBack(br.x1, 1), 1]]) {
         const g = world.groundTop[Math.max(0, Math.min(world.width - 1, x))];
         const cells = [];
         for (let h = 1; h <= MINI_H; h += 1) for (let dx = -Li(3); dx <= Li(3); dx += 1) {
@@ -1748,10 +1752,50 @@
               }
               br.ladder = (br.ladder || 0) + dy;
             } else if (dy < -Li(6)) {
+              // (12-20, the user's "bridges block tanks": a deck end held up over the water's clearance stood 8 rows over
+              // a low shore and 5 columns out over the water (seed 2's west end at 3480), a ladder its only way up - men
+              // climbed, the hulls wading at the shore drove on into the lake under it. An APPROACH RAMP instead: the
+              // deck carried on landward - level over the water to the shore, then down at DECK_GRADE to the bank's own
+              // ground, solid fill beneath it on land - an abutment a hull drives up. Never into anyone's body; where the
+              // ramp cannot be laid the ladder stands as before)
+              let ramp = 0;
+              {
+                const plank = [[126, 96, 58], [110, 84, 50], [96, 72, 44]], steel = [[96, 100, 106], [84, 88, 94], [70, 74, 80]];
+                let y = row, onLand = false, blocked = false, x0r = xe, x1r = xe;
+                for (let k = 1; k <= Li(160); k += 1) {
+                  const x = xe + out * k;
+                  if (x < 2 || x >= world.width - 2) break;
+                  const g = world.groundTop[x];
+                  // (the shore: the top is land - or SHALLOW water, a sheet a few rows deep over the beach (seed 2's west
+                  // shore lay under one row of the lake): the ramp lands one row over that surface, where a hull wades)
+                  let land = (PW.get(world, x, g) & 63) !== M.WATER;
+                  if (!land) { let bed = g; while (bed < g + Li(6) && (PW.get(world, x, bed) & 63) === M.WATER) bed += 1; land = bed - g <= Li(3) && (PW.get(world, x, bed) & 63) !== M.AIR; }
+                  if (land) onLand = true;
+                  else if (!onLand && k > Li(16)) { blocked = true; break; }   // (no shore within reach: no deck strung out over deep water)
+                  if (onLand) y = Math.min(y + DECK_GRADE, g - 1);
+                  if (onLand && y >= g - 1) break;   // (flush with the ground: the ramp has landed)
+                  if (inAnyBody(x, y) || inAnyBody(x, y + br.rows - 1)) { blocked = true; break; }
+                  for (let r = 0; r < br.rows; r += 1) {
+                    const yy = y + r, id = PW.get(world, x, yy) & 63;
+                    if (id !== M.AIR) continue;   // (the water is never written over: the deck here runs in the air above it)
+                    PW.set(world, x, yy, (br.strong ? M.BRIDGE : M.WOOD) | ((PW.hash2(x, yy) & 3) << 6), { quiet: true });
+                    const c = br.strong ? steel[Math.min(2, r + 1)] : plank[PW.hash2(x, r) % 3];
+                    PW.setLayer(world, 'paint', x, yy, PW.abgr ? PW.abgr(c[0], c[1], c[2], 255) : 0);
+                    PW.setFlag(world, x, yy, FLAG.BRIDGE);
+                    ramp += 1;
+                  }
+                  if (onLand) for (let yy = y + br.rows; yy < g; yy += 1) if ((PW.get(world, x, yy) & 63) === M.AIR && !inAnyBody(x, yy)) PW.set(world, x, yy, M.FOUNDATION, { quiet: true });
+                  x0r = Math.min(x0r, x); x1r = Math.max(x1r, x);
+                  PW.refreshGroundTop(world, x);
+                }
+                if (blocked) { ramp = 0; }
+                else if (ramp && PW.plates && PW.plates.liftMen) PW.plates.liftMen(world, x0r, x1r);
+                if (ramp) br.ramp = (br.ramp || 0) + ramp;
+              }
               // (two columns, the deck's next and the one beyond: a man on a ladder spans his column and
               // the one west of it, and at an EAST end the column west of the first is the deck's own end
               // and its pier - s3's east end at 3832, 50 rows over the bank, held no one, 12-16)
-              for (const lx of [xe + out, xe + 2 * out]) {
+              if (!ramp) for (const lx of [xe + out, xe + 2 * out]) {
                 for (let y = row - Li(6); y < world.groundTop[lx]; y += 1) if ((PW.get(world, lx, y) & 63) === M.AIR && !inAnyBody(lx, y)) PW.setFlag(world, lx, y, FLAG.LADDER);
               }
               br.ladder = (br.ladder || 0) - dy;

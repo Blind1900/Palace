@@ -104,6 +104,16 @@ if (lake) {
       city.fallen = true;
       secs(5);
       check(br.built && !br.broken, 'its town fallen, the bridge still stands');
+      // (12-20, the user's "bridges block tanks": a standing bridge is a HULL's way too - PS's drivable crosses it from
+      // either bank, through the cradles and up the approach ramps; seed 2's west end stood 8 rows over its shore)
+      if (PW.tanks && PW.tanks.drivable) {
+        const gt = (x) => world.groundTop[Math.max(0, Math.min(world.width - 1, x))];
+        const span = br.x1 - br.x0;
+        const west = PW.tanks.drivable(world, br.x0 - sci(80), gt(br.x0 - sci(80)) - 1, 1, span + sci(160), { side: 'left' });
+        const east = PW.tanks.drivable(world, br.x1 + sci(80), gt(br.x1 + sci(80)) - 1, -1, span + sci(160), { side: 'right' });
+        const why = (r) => r.ok ? 'crosses' : `stops at ${r.stop && r.stop.x},${r.stop && r.stop.y} (${r.stop && r.stop.why})`;
+        check(west.ok && east.ok, `a tank crosses the standing bridge from either bank (west ${why(west)}; east ${why(east)})`);
+      }
       // blown: broken - and a new seed beside it mends it without the level a bridge asks
       const mid = Math.round((br.x0 + br.x1) / 2);
       // (the deck's row over its middle: a deck between banks of different heights climbs - br.ys, 12-14)
