@@ -93,7 +93,10 @@
   const PRONE_THROW = 0.6;      // of its throw's reach, lying
   const GRENADES = 3, FUSE = 2.6, THROW = sc(150);  // grenades, s on the fuse, cells/s thrown
   const CORPSE = 15;            // s a dead trooper lies there before it is gone
-  const DAMAGE = { bullet: 34, ap: 200, he: 160, cannon: 90, missile: 200 };   // of its 100, by what strikes it
+  // (a CANNON round - a turret's, a mech's - striking a man: 45, its burst on him adding up to about 50 (140 k², k ≤ 0.6), so one hit
+  // leaves him at 5-20 and a second kills: the user's 12-20 decision, men pass the highway with real risk - two bursts, not one, kill a
+  // man in the open. Was 90: one hit always killed)
+  const DAMAGE = { bullet: 34, ap: 200, he: 160, cannon: 45, missile: 200 };   // of its 100, by what strikes it
 
   const G = () => PW.GRAVITY || sc(260);
   const stats = { created: 0, killed: 0, buried: 0, dugOut: 0, thrown: 0, fired: 0, hurtFalling: 0, steppedOut: 0 };
