@@ -134,15 +134,17 @@
         const purse = world.stock[faction] || (world.stock[faction] = { sm: 0, hm: 0, water: 0 });
         purse.pop = census[faction];
         // (stage 4: the people are PS's civilians once they walk - POP the ones alive, WORKERS the ones at work)
+        // (PS's count(world, side, {}) is the object form; WORKERS = the EMPLOYED - civilians with a post - not the ones inside it this
+        // moment (the shift cycle keeps 40% of them walking or home, which would pin the feed near its floor: PS's 12-20 review)
         if (civiliansOn() && PW.civilians && PW.civilians.count) {
-          const c = PW.civilians.count(world, faction) || {};
-          if (Number.isFinite(c.total)) purse.pop = c.total;
-          purse.civiliansAtWork = Number.isFinite(c.work) ? c.work : undefined;
+          const c = PW.civilians.count(world, faction, {}) || {};
+          if (Number.isFinite(c.total)) purse.pop = c.total; else if (Number.isFinite(c.alive)) purse.pop = c.alive;
+          purse.civiliansEmployed = Number.isFinite(c.employed) ? c.employed : undefined;
         }
         purse.water = Math.max(0, (purse.water || 0) - purse.pop * DRINK * dtE);
         purse.sm = Math.max(0, (purse.sm || 0) - purse.pop * EAT * dtE);
         const fed = (purse.water || 0) >= 20 && (purse.sm || 0) >= 20;
-        purse.workers = purse.civiliansAtWork !== undefined ? purse.civiliansAtWork : Math.round(purse.pop * (fed ? 1 : 0.25));
+        purse.workers = Math.round((purse.civiliansEmployed !== undefined ? purse.civiliansEmployed : purse.pop) * (fed ? 1 : 0.25));
       }
     }
 

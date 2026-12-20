@@ -35,7 +35,7 @@ check(!!farmB && farmB.posts.length >= 2, `the farm's work posts (${farmB ? farm
 // 3. the windows lit by who is home - PS's PW.civilians.inside stood in for here; the census from its counts
 const hadCiv = PW.civilians;
 let home = 0;
-PW.civilians = { inside: (w, id) => ({ home: id === tower.id ? home : 0, work: 0 }), count: (w, side) => ({ total: side === 'left' ? 42 : 0, work: side === 'left' ? 17 : 0, home: 25, walking: 0 }) };
+PW.civilians = { inside: (w, id) => ({ home: id === tower.id ? home : 0, work: 0 }), count: (w, side, form) => (form ? { total: side === 'left' ? 42 : 0, alive: side === 'left' ? 42 : 0, employed: side === 'left' ? 30 : 0, work: side === 'left' ? 17 : 0, home: 25, walking: 0 } : (side === 'left' ? 42 : 0)) };
 const g = PW.gridOf ? PW.gridOf(world, tower) : world;
 const glass = []; for (let y = tower.body.top; y < tower.ground; y += 1) for (let x = tower.body.left; x <= tower.body.right; x += 1) if ((PW.get(g, x, y) & 63) === PW.M.GLASS && PW.getOwner(g, x, y) === tower.id) glass.push([x, y]);
 const paint = () => glass.map(([x, y]) => PW.getLayer ? PW.getLayer(g, 'paint', x, y) : 0);
@@ -47,6 +47,6 @@ const changed = litPaint.filter((v, i) => v !== darkPaint[i]).length;
 check(glass.length > 0 && changed >= glass.length * 0.5, `3. the windows are repainted by who is home (${changed} of ${glass.length} glass cells change between lit and dark)`);
 check(tower.lit === false, `the record remembers its state (lit ${tower.lit})`);
 step(2.2);
-check(G.purse(m, 'left').pop === 42 && G.purse(m, 'left').workers === 17, `4. the census reads PS's counts: POP ${G.purse(m, 'left').pop} (42), WORKERS ${G.purse(m, 'left').workers} (17)`);
+check(G.purse(m, 'left').pop === 42 && G.purse(m, 'left').workers === 30, `4. the census reads PS's counts: POP ${G.purse(m, 'left').pop} (42 alive), WORKERS ${G.purse(m, 'left').workers} (30 employed, fed)`);
 PW.civilians = hadCiv;
 return { checks };
