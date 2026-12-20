@@ -678,8 +678,14 @@
           if (cellSys.get(i) === sys) cellSys.delete(i);
           const gone = unlay(sys, i);
           // (faded - unused, the user's 12-12: its cells given back to the ground as the ground round them
-          // is, no scar - WGM's natural fill, PW.conduit.naturalFill, where it is in)
-          if (why === 'faded' && gone.length && PW.conduit.naturalFill) PW.conduit.naturalFill(world, gone);
+          // is, no scar - WGM's natural fill, PW.conduit.naturalFill, where it is in. And DIED - its node gone,
+          // its town fallen: as unused as a faded one, given back the same way. Left as unlay leaves it, a dead
+          // root's casing came down as loose stone with its bore's air in it: s7's neutral town's ore root,
+          // 642 cells in a 170-wide band through the inner right mountain's east flank, went loose at minute
+          // 10.75, slid into its own bore, broke into the water pocket 40 rows under it and drained it - the
+          // flank sank 35 rows across the armies' crossing (WGM's reach census, 12-20). Lost - a blast's, a
+          // work's - stays as it is: something else took it)
+          if ((why === 'faded' || why === 'died') && gone.length && PW.conduit.naturalFill) PW.conduit.naturalFill(world, gone);
           stats[why === 'died' ? 'died' : why === 'faded' ? 'faded' : 'lost'] += 1;
         },
         kept: () => keptOf(sys),
