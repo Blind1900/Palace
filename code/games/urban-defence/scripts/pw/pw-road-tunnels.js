@@ -364,7 +364,9 @@
       }
     }
     // (a lamp either side of the mouth, on the face)
-    if (!t.plain) for (const ly of [top - Li(4)]) for (const lx of [px - dir * Li(2)]) { PW.setLayer(world, 'deco', lx, ly, rgb([255, 236, 170])); }
+    // (the lamp ON the headwall's own concrete, a cell in from the face - the hood that carried it a cell OUT is gone (item 37, flush
+    // portals), and a deco pixel there lay on the hillside's soil: pw-grounding s7 "no deco cell lies on terrain", 12-21)
+    if (!t.plain) for (const ly of [top - Li(4)]) for (const lx of [px + dir * Li(2)]) { if ((PW.get(world, lx, ly) & ID_MASK) === M.REINFORCED) PW.setLayer(world, 'deco', lx, ly, rgb([255, 236, 170])); }
     if (!PW.NO_PORTAL_DETAIL && !t.plain) entrance(world, t, px, dir, top, owner);
     t.portals.push({ x: px, top, floor: t.floorAt(px), end });
     if (!PW.NO_PORTAL_DETAIL && !t.plain) joinDoorway(world, t, px, dir, top, owner);
