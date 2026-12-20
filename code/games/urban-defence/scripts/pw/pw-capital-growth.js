@@ -77,7 +77,7 @@
     // set by it (pw-repair), not by its cores
     // (N139, the user's, 2026-11-25: no building takes more than 11 seconds to build - the seed
     // buildings' N122 minutes with them; the upgrade stays on offer while one grows)
-    const GROW_SECS = PW.SLOW_SEEDS ? { capital: 180, military: 120, farm: 90, plant: 120 } : { capital: 11, military: 11, farm: 11, plant: 11 };
+    const GROW_SECS = PW.SLOW_SEEDS ? { capital: 180, military: 120, farm: 90, plant: 120, mine: 120 } : { capital: 11, military: 11, farm: 11, plant: 11, mine: 11 };
     // (a neutral town in a match has no side to pay its way - N130: it grows on the match's own
     // clock, free; outside a match the world's own stock keeps it, as ever)
     const purseOf = (city) => (city && city.faction && !(city.faction === 'neutral' && city.neutralGrows) && world.stock && world.stock[city.faction]) || null;
@@ -130,6 +130,7 @@
       syncPlants();
       syncFarms();
       syncHomes();
+      syncMines();
       for (const faction of Object.keys(census)) {
         const purse = world.stock[faction] || (world.stock[faction] = { sm: 0, hm: 0, water: 0 });
         purse.pop = census[faction];
@@ -2032,7 +2033,7 @@
       let canvas = previewCanvas.get(key);
       if (!canvas) {
         const stub = { kind, style, faction: faction || null, level: 1, setting: null };
-        canvas = canvasFor(stub, { type, level: 1, ring: -1, side: 'right', variant: start ? 'core' : kind === 'capital' ? 'offset' : kind === 'farm' ? 'farmhouse' : kind === 'plant' ? 'works' : 'compound', seedN: 17 });
+        canvas = canvasFor(stub, { type, level: 1, ring: -1, side: 'right', variant: start ? 'core' : kind === 'capital' ? 'offset' : kind === 'farm' ? 'farmhouse' : kind === 'plant' ? 'works' : kind === 'mine' ? 'headframe' : 'compound', seedN: 17 });
         previewCanvas.set(key, canvas);
       }
       if (other) return { ok: true, note: `joins capital ${other.id}`, canvas: null };   // (a military seed merging into a capital)
@@ -2124,7 +2125,7 @@
       const start = kind === 'capital' && !!opts.start;
       const main = { type: start ? 'core' : kind === 'capital' ? 'population' : kind, level: 1, ring: -1, side: 'right',
         // (N95: a farm's first and main building is its storage silos)
-        bornLevel: 1, variant: start ? 'core' : kind === 'capital' ? 'offset' : kind === 'farm' ? 'farmhouse' : kind === 'plant' ? 'works' : 'compound',
+        bornLevel: 1, variant: start ? 'core' : kind === 'capital' ? 'offset' : kind === 'farm' ? 'farmhouse' : kind === 'plant' ? 'works' : kind === 'mine' ? 'headframe' : 'compound',
         seedN: seedN += 17, owner: allotOwner(), x };
       if (!placeLot(city, main, x)) {
         world.buildings.pop();
@@ -4313,6 +4314,39 @@
       note(city, `the plant grows: level ${city.level}`);
       return true;
     }
+    // (ECONOMY stage 5: the mine's one building - the headframe - at every level; levels buy drifts, see branchesDue)
+    function mineLevelUp(city) {
+      if (PW.GROWTH) {
+        if (!regrowInPlace(city, city.main, (l) => { l.level = Math.min(5, city.level + 1); l.variant = 'headframe'; })) return false;
+      } else {
+        const r = regrowMain(city, Math.min(5, city.level + 1), 'headframe');
+        if (r === 'none' || r === 'lost') return false;
+      }
+      city.level += 1;
+      city.capEdge = { left: city.main.placed.worksL - Li(2), right: city.main.placed.worksR + Li(2) };
+      note(city, `the mine grows: level ${city.level}`);
+      return true;
+    }
+    // THE MINES' RECORDS (the plan's §3, for PS's miners): world.mines - one a mine city whose headframe stands, with its shaft, its
+    // drifts and their faces, and the MACHINE at the shaft's foot that lifts the ore to the pipeline (a conduit node by the core)
+    function syncMines() {
+      if (PW.MINESHAFTS === false) return;
+      const out = [];
+      for (const city of cities) {
+        if (city.kind !== 'mine' || city.fallen || !city.main || !city.main.placed || !city.faction) continue;
+        const b = world.buildings[city.main.owner - 1];
+        if (!b || !b.canvas || b.ruined || b.dismantled) continue;
+        const s = city.shaft, core = (b.cores || []).find((k) => !k.dead) || null;
+        out.push({ id: city.id, city: city.id, side: city.faction, building: b.id, core, level: city.level,
+          head: { x: s ? s.x : (b.canvas.shaft ? b.ox + b.canvas.shaft.x : Math.round((b.body.left + b.body.right) / 2)), y: b.ground },
+          shaft: s ? { x: s.x, top: s.top, bottom: s.bottom, y: s.y, sunk: !!s.sunk, lift: !!s.lift, done: !!s.done, why: s.why || null } : null,
+          drifts: s ? s.branches.map((d) => ({ x0: Math.min(d.from.x, d.x), x1: Math.max(d.from.x, d.x), y: d.y, node: d.node, end: d.end, face: d.face || null })) : [],
+          machine: s && s.sunk ? { x: s.x, y: s.bottom } : null,
+          nodes: s ? s.branches.map((d) => d.node) : [], posts: b.posts || [] });
+      }
+      // (the key appears only with a mine in the world until pw-core declares it - the collapse check's rule)
+      if (out.length || world.mines) world.mines = out;
+    }
     // (the starting capital's opening plant: behind the town, away from the middle of the map - as its starter farms)
     function starterPlant(city) {
       if (!city.plantDue || city.fallen) return false;
@@ -4409,7 +4443,7 @@
             const n = Math.max(1, lot.level || 1) * HOMES_PER_LEVEL;
             if (!b.homes || b.homes.length !== n || b.homes.ox !== b.ox) { const h = slotsAlong(b, n, (b.floors || []).filter((f) => f.storey > 0)); h.ox = b.ox; b.homes = h; }
             if (!b.chimney || b.chimney.ox !== b.ox) b.chimney = { x: Math.round((b.body.left + b.body.right) / 2), y: b.body.top, ox: b.ox };
-          } else if (b.type === 'plant' || b.type === 'farm') {
+          } else if (b.type === 'plant' || b.type === 'farm' || b.type === 'mine') {
             const n = POSTS(city.level);
             if (!b.posts || b.posts.length !== n || b.posts.ox !== b.ox) { const p = slotsAlong(b, n, []); p.ox = b.ox; b.posts = p; }
           }
@@ -4443,14 +4477,14 @@
     // pays for it (PW.game.upgrade); the spread and the towers coming of age follow on their own up
     // to the level it has (the towers' ages then free: the upgrade paid for them). (`manual` is
     // declared with the purse rules, above.)
-    const topLevel = (city) => (city.kind === 'military' ? MIL_TOP : city.kind === 'farm' || city.kind === 'plant' ? 7 : (city.levelCap || MAX_LEVEL));
+    const topLevel = (city) => (city.kind === 'military' ? MIL_TOP : city.kind === 'farm' || city.kind === 'plant' ? 7 : city.kind === 'mine' ? 5 : (city.levelCap || MAX_LEVEL));
     function upgrade(city) {
       if (!city || city.fallen) return { ok: false, note: 'no such city' };
       if (city.level >= topLevel(city)) return { ok: false, note: `level ${city.level} is its top` };
       if (!city.main || !city.main.placed) return { ok: false, note: 'still building its main' };
       const span = city.kind === 'capital' ? city.edge : city.capEdge || city.edge;
       if (nearBlast(span.left, span.right)) return { ok: false, note: 'too near a fresh blast' };
-      const ok = city.kind === 'capital' ? levelUp(city) : city.kind === 'farm' ? farmLevelUp(city) : city.kind === 'plant' ? plantLevelUp(city) : militaryLevelUp(city);
+      const ok = city.kind === 'capital' ? levelUp(city) : city.kind === 'farm' ? farmLevelUp(city) : city.kind === 'plant' ? plantLevelUp(city) : city.kind === 'mine' ? mineLevelUp(city) : militaryLevelUp(city);
       return ok ? { ok: true, level: city.level } : { ok: false, note: 'no room to grow' };
     }
     // N120 (the user's): from the first seed, the core, growth spreads outward - its towers, and its
@@ -4503,6 +4537,11 @@
       if (city.kind === 'plant') {
         // (ECONOMY stage 1: the plant is its one building - levelled by hand in a match, by itself in the lab; no outbuildings)
         if (!manual && city.level < 7 && city.actions % 10 === 9 && pay(city, 'level')) return plantLevelUp(city);
+        return false;
+      }
+      if (city.kind === 'mine') {
+        // (ECONOMY stage 5: the mine is its headframe; its shaft and drifts are coreShaft's work)
+        if (!manual && city.level < 5 && city.actions % 10 === 9 && pay(city, 'level')) return mineLevelUp(city);
         return false;
       }
       if (city.kind === 'farm') {
@@ -4649,10 +4688,13 @@
     function coreShaft(city) {
       // (a side's city, or a neutral town growing through a match - N130; the world's standing towns
       // otherwise keep their starter mines)
-      if (!PW.tunnels || !PW.mining || city.kind === 'farm' || !city.main || !city.main.placed) return false;
+      if (!PW.tunnels || !PW.mining || city.kind === 'farm' || city.kind === 'plant' || !city.main || !city.main.placed) return false;
       if (!(city.neutralGrows || (city.faction && !city.adopted))) return false;
-      // (the retirement: only a mountain base still digs - its shaft and its way out, nothing more)
-      if (PW.RETIRED && !mountainBase(city)) return false;
+      // (the retirement: only a mountain base still digs - its shaft and its way out, nothing more - and, stage 5, a MINE: its
+      // shaft from the headframe's mouth and its drifts to the ore, behind PW.MINESHAFTS)
+      const isMine = city.kind === 'mine' && PW.MINESHAFTS !== false;
+      if (PW.RETIRED && !mountainBase(city) && !isMine) return false;
+      if (city.kind === 'mine' && !isMine) return false;
       const T = PW.tunnels.state(world);
       let s = city.shaft;
       if (!s) {
@@ -4668,17 +4710,19 @@
         const mast = [...city.rings.left, ...city.rings.right].find((l) => l.variant === 'mast' && l.placed);
         const towerRec = mast ? world.buildings[mast.owner - 1] : recNow;
         const watch = towerRec && towerRec.canvas && towerRec.canvas.watch && towerRec.canvas.watch.shaft && !mountainBase(city) ? towerRec.canvas.watch : null;
-        if (city.level < TUNNEL_LEVEL && !mountainBase(city) && !city.start && !watch) return false;
+        if (city.level < TUNNEL_LEVEL && !mountainBase(city) && !city.start && !watch && !isMine) return false;
         const rec = recNow;
         if (!rec || rec.underConstruction || !rec.cores || !rec.cores.length) return false;
         const core = rec.cores.find((k) => k.vault) || rec.cores[0];
         // (N155, the user's: each base builds its own tunnel system from the foot of its tower - the
         // shaft goes down from under the tower's stair, not the spawn core's vault)
         // (its ladder going on down the tower's own: the shaft's ladder is laid 2 left of its middle)
-        const x = watch ? Math.round(towerRec.ox + (watch.ladderX ?? (watch.shaft[0] + watch.shaft[1]) / 2) + Li(2))
+        // (a MINE's shaft goes down from the headframe's mouth, the cage's place under the sheaves)
+        const mouth = isMine && rec.canvas.shaft ? { x: Math.round(rec.ox + rec.canvas.shaft.x), top: rec.ground } : null;
+        const x = mouth ? mouth.x : watch ? Math.round(towerRec.ox + (watch.ladderX ?? (watch.shaft[0] + watch.shaft[1]) / 2) + Li(2))
           : Math.round(core.vault ? (core.vault.x0 + core.vault.x1) / 2 : core.x);
         // (the hatch: the first row under the core's own casing - its steel and plate are left whole)
-        let top = watch ? towerRec.ground : Math.round(core.vault ? core.vault.bottom : core.y + Li(6));
+        let top = mouth ? mouth.top : watch ? towerRec.ground : Math.round(core.vault ? core.vault.bottom : core.y + Li(6));
         const shaftOwner = watch ? towerRec.id : city.main.owner;
         const casing = (id) => id !== M.AIR && id !== M.FOUNDATION;
         while (top < world.height - Li(200) && PW.getOwner(world, x, top) === shaftOwner && casing(PW.get(world, x, top) & 63)) top += 1;
@@ -4686,11 +4730,11 @@
         s = { x, top, y: top, bottom: 0, net: 0, at: T.time + SHAFT_EVERY, tried, branches: [], born: T.time, level: city.level, owner: shaftOwner,
           slow: mountainBase(city) ? 3 : 1, done: false, sunk: false };
         const first = [];
-        if (!PW.RETIRED) for (let k = 0; k < branchesDue(city, s, T.time); k += 1) { const n = nextOre(s); if (n) first.push(n); }
+        if (!PW.RETIRED || isMine) for (let k = 0; k < branchesDue(city, s, T.time); k += 1) { const n = nextOre(s); if (n) first.push(n); }   // (a mine sinks to its ore's depth)
         // (deep enough for the deepest ore it is bound for, its floor a little under the body's middle)
         s.bottom = Math.min(world.height - Li(140), Math.max(top + Li(160), g + Li(240), ...first.map((n) => n.y + Li(8))));
         s.targets = first;
-        s.net = PW.tunnels.createNetwork(world, { side: city.faction || 'neutral', x, y: top, building: city.main.owner }).id;
+        s.net = PW.tunnels.createNetwork(world, { side: city.faction || 'neutral', x, y: top, building: city.main.owner, use: isMine ? 'mine' : undefined }).id;
         // N130: a base up on a mountain digs its way out - an adit from its shaft at the level of the
         // mountain's foot on its front, out to the daylight there (the shaft goes at least that deep)
         if (mountainBase(city)) {
@@ -4751,13 +4795,18 @@
           // the shaft's foot: a landing, and the branches set out from the shaft
           PW.tunnels.digBox(world, net, s.x - Li(34), s.bottom - Li(30), s.x + Li(34), s.bottom + Li(2), { kind: 'room', keepOre: true });
           s.sunk = true; s.sunkAt = T.time;
+          // (a MINE: the elevator down the shaft - the building lifts' own duct - and the MACHINE at the foot)
+          if (isMine) {
+            if (PW.foundations && PW.foundations.siteColumn && !s.lift) { PW.foundations.siteColumn(world, s.x, s.top - Li(10), s.bottom, mainRec ? mainRec.id : city.main.owner); s.lift = true; }
+            city.machine = { x: s.x, y: s.bottom };
+          }
         }
         // (the way out leaves as soon as the shaft has passed its level)
         if (s.exit && s.y >= s.exit.row) stepExit(city, s, net, T);
         return true;
       }
       if (s.exit) stepExit(city, s, net, T);
-      if (PW.RETIRED) return true;   // (the way out alone: no link to the capital, no ore branches)
+      if (PW.RETIRED && !isMine) return true;   // (the way out alone: no link to the capital, no ore branches - a mine drives its drifts)
       if (mountainBase(city)) stepLink(city, s, net, T);
       // ---- out sideways: each branch a step ----
       const live = s.branches.filter((b) => !b.end);

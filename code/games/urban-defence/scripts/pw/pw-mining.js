@@ -27,8 +27,8 @@
 
   // ---- Finding veins ------------------------------------------------------------------------------
   // The nearest ore cell of any vein within `reach` of the box; { node, x, y, dist } or null.
-  function veinNear(world, box, reach = REACH) {
-    if (PW.RETIRED) return null;   // (the retirement: no mining from a dig)
+  function veinNear(world, box, reach = REACH, force = false) {
+    if (PW.RETIRED && !force) return null;   // (the retirement: no mining from a dig - a MINE's own drift excepted, stage 5)
     const nodes = (world.layout && world.layout.nodes) || [];
     const ex0 = box.x0 - reach, ey0 = box.y0 - reach, ex1 = box.x1 + reach, ey1 = box.y1 + reach;
     let best = null;
@@ -441,7 +441,13 @@
   // where it comes within REACH of ore it opens a mine there ('done'). Shared by the prospectors and
   // the branches out of a core's shaft (N129).
   function driveStep(world, net, p) {
-    if (PW.RETIRED) return 'stop';
+    // (ECONOMY stage 5: a MINE city's network - use 'mine' - drives its drifts under the retirement; at the vein the FACE is left for
+    // PS's miners and their drill, no operation of the old kind is opened)
+    const mine = !!(net && net.use === 'mine');
+    if (PW.RETIRED && !mine) return 'stop';
+    // (the cover a drift keeps under the surface: today's 140 rows for the old workings; a MINE's in today's cells over k - its
+    // shaft foot lies Li(240) down, and 140 whole rows at k2 stopped every drift at the first step)
+    const COVER = mine ? Math.max(1, Math.round(140 / ((PW.SCALE && PW.SCALE.k) || 1))) : 140;
     {
       // (the next step's reach, before anything is dug: a road tunnel in it stops the drift there)
       const dir0 = Math.sign(p.node.x - p.x) || p.dir;
@@ -456,7 +462,7 @@
       // stairs: two rows down (or up) per three along, the roof clear over the treads
       const s = Math.sign(dy) * 2;
       box = { x0: Math.min(p.x, p.x + dir * 4), y0: Math.min(p.y, p.y + s) - 22, x1: Math.max(p.x, p.x + dir * 4), y1: Math.max(p.y, p.y + s) };
-      if (box.y0 < coverAt(world, p, p.x) + 140) return 'stop';
+      if (box.y0 < coverAt(world, p, p.x) + COVER) return 'stop';
       if (!PW.tunnels.digBox(world, net, box.x0, box.y0, box.x1, box.y1, { kind: 'incline', keepOre: true, through: !!p.through }).ok) return 'stop';
       for (let d = 0; d <= 3; d += 1) { PW.setFlag(world, p.x + dir * d, p.y + s, FLAG.LADDER); }
       p.x += dir * 3; p.y += s;
@@ -470,14 +476,19 @@
         box = { x0: Math.min(p.x, p.x - dir * run), y0: p.y - DRIFT_H, x1: Math.max(p.x, p.x - dir * run), y1: p.y };
       } else {
         box = { x0: Math.min(p.x, ahead), y0: p.y - DRIFT_H + 1, x1: Math.max(p.x, ahead), y1: p.y };
-        if (box.y0 < coverAt(world, p, ahead) + 140) return 'stop';
+        if (box.y0 < coverAt(world, p, ahead) + COVER) return 'stop';
         if (!PW.tunnels.digBox(world, net, box.x0, box.y0, box.x1, box.y1, { kind: 'drift', keepOre: true, through: !!p.through }).ok) return 'stop';
         p.x = ahead - dir * 2;
       }
     }
     p.path.push(p.x, p.y);
     p.steps += 1;
-    const hit = veinNear(world, box, REACH);
+    const hit = veinNear(world, box, REACH, mine);
+    if (hit && mine) {
+      p.face = { x: hit.x, y: hit.y, node: hit.node, floor: box.y1, at: Math.round((box.x0 + box.x1) / 2) };
+      hit.node.faces = (hit.node.faces || 0) + 1;
+      return 'done';
+    }
     if (hit) {
       const made = open(world, net, hit.node, { contact: { x: Math.round((box.x0 + box.x1) / 2), floor: box.y1, oreX: hit.x } });
       if (made && !made.blocked) {

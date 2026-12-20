@@ -91,6 +91,10 @@
       { name: 'labyrinth', label: 'Boring the labyrinth', when: () => wild() && !gallery && PW.RETIRED && PW.carveLabyrinth, run() {
         PW.carveLabyrinth(world, layout, seed);
       } },
+      // (ECONOMY stage 5: sealed water pockets in the side mountains' rock, on the final world - WGM's pw-gen-terrain)
+      { name: 'pockets', label: 'Sealing the mountain water', when: () => wild() && !gallery && PW.WATER_POCKETS !== false && PW.carvePockets, run() {
+        layout.pockets = PW.carvePockets(world, layout, seed);
+      } },
       // Settlements first (pads, buildings, mines), then wild growth on the final ground, then cave
       // formations.
       { name: 'settlements', label: 'Founding the towns', when: () => wild() && PW.generateSettlements, run() {

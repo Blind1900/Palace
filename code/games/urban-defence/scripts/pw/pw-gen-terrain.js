@@ -1558,6 +1558,47 @@
     return chambers;
   }
 
+  // WATER POCKETS (the user's 12-19 economy order, stage 5; behind PW.WATER_POCKETS on by default): the SIDE mountains hold sealed
+  // (carved on the FINAL world, after the reduce - a gen stage of pw-app's, as the labyrinth: a gen-grid carve lost its cells and its
+  // coordinates to the reduce)
+  // pockets of water in their rock - an ellipse of WATER deep in the massif, rock all round it, clear of every lake by the plan's
+  // sci(30) and of anything already hollow - that a tunnel, a drift or a shaft breaking into one lets loose (the water sim does the
+  // rest). The centre mountain holds the labyrinth and gets none.
+  function carvePockets(world, layout, top, random) {
+    const out = [], W = world.width, H = world.height;
+    const Li = (n) => Math.max(1, Math.round(n / ((PW.SCALE && PW.SCALE.k) || 1)));   // (lengths in today's cells over k, as the plan writes them)
+    const solid = (x, y) => { if (x < 2 || y < 2 || x >= W - 2 || y >= H - 2) return false; const id = PW.get(world, x, y) & 63; return PW.mat.terrain[id] && id !== M.ORE && id !== M.BEDROCK && id !== M.WATER && !(PW.getFlags(world, x, y) & (PW.FLAG.TUNNEL | PW.FLAG.HOLLOW)); };
+    const nearLake = (x0, x1) => (layout.lakes || []).some((l) => x1 + Li(30) >= l.x - l.half && x0 - Li(30) <= l.x + l.half);
+    for (const m of layout.mountains || []) {
+      if (m.centre || !(m.height >= Li(300))) continue;
+      const want = m.half > Li(700) ? 2 : 1;
+      let made = 0;
+      for (let tries = 0; tries < 10 && made < want; tries += 1) {
+        const cx = Math.round(m.x + random.range(-0.45, 0.45) * m.half), rx = Math.round(random.range(Li(50), Li(120))), ry = Math.round(random.range(Li(24), Li(50)));
+        if (cx - rx < Li(60) || cx + rx > W - Li(60)) continue;
+        const cy = Math.round(top[cx] + random.range(Li(150), Li(380)));
+        if (cy + ry + Li(14) >= H - Li(120) || nearLake(cx - rx, cx + rx)) continue;
+        // (rock all round the ellipse and its margin; no other pocket overlapping)
+        const margin = Li(12);
+        let ok = !out.some((p) => Math.abs(p.x - cx) < p.rx + rx + Li(40));
+        for (let y = cy - ry - margin; ok && y <= cy + ry + margin; y += 1) for (let x = cx - rx - margin; x <= cx + rx + margin; x += 1) {
+          if (!solid(x, y)) { ok = false; break; }
+        }
+        if (!ok) continue;
+        let cells = 0;
+        for (let y = cy - ry; y <= cy + ry; y += 1) for (let x = cx - rx; x <= cx + rx; x += 1) {
+          const u = (x - cx) / rx, v = (y - cy) / ry;
+          if (u * u + v * v > 1) continue;
+          PW.set(world, x, y, M.WATER, { quiet: true });
+          PW.setLayer(world, 'paint', x, y, 0);
+          cells += 1;
+        }
+        out.push({ x: cx, y: cy, rx, ry, cells, mountain: m.x });
+        made += 1;
+      }
+    }
+    return out;
+  }
   function fillLakes(world, layout, surface) {
     const { mat, width: W } = world;
     for (const lake of layout.lakes) {
@@ -2478,6 +2519,7 @@
   }
 
   PW.generateTerrain = generateTerrain;
+  PW.carvePockets = (world, layout, seed) => carvePockets(world, layout, world.groundTop, PW.createRandom(seed + 9191));
   PW.reduceTerrain = reduceTerrain;
   // (the passes ride the labyrinth's stage: the same world, the same moment - pw-app's call)
   PW.carveLabyrinth = (world, layout, seed) => {

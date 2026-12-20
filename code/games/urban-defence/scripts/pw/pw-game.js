@@ -16,7 +16,7 @@
   const SIDES = ['left', 'right'];
   const other = (side) => (side === 'left' ? 'right' : 'left');
   // (ECONOMY stage 1, the user's 12-19: the PROCESSING PLANT - HM and water in, ENERGY out - behind PW.ENERGY, on by default)
-  const KINDS = { capital: 'capital', farm: 'farm', military: 'military', plant: 'plant' };
+  const KINDS = { capital: 'capital', farm: 'farm', military: 'military', plant: 'plant', mine: 'mine' };   // (stage 5: the mine)
   const energyOn = () => PW.ENERGY !== false;
   const START = { hm: 500, sm: 300, pop: 10, energy: 500 };   // each side's purse at the start (the user's design doc; the ENERGY float = the HM opening, the plan's §0)
 
@@ -1129,7 +1129,7 @@
   // it, by the city's kind and the level it rises from; its spread and its towers coming of age then
   // follow on their own up to that level. HM also rushes one of the side's tunnel networks: its
   // next four minutes of growth in one (PW.tunnels.rush).
-  const UPGRADE = { capital: 120, military: 80, farm: 60, plant: 90 };
+  const UPGRADE = { capital: 120, military: 80, farm: 60, plant: 90, mine: 80 };
   const RUSH = { hm: 50 };
   const upgradeCost = (city) => (UPGRADE[city.kind] || 100) * city.level;
   // (the side's city whose ground x is in - or any side's, with side null)
