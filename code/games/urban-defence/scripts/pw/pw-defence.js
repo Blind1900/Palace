@@ -625,6 +625,14 @@
   const SLEW = 2.2;             // rad/s its gun swings at
   const TURN_HEAD = 0.5;        // s its head turns round to the other side (a floor's, a ceiling's)
   const LAID = 0.035;           // rad: laid on its mark - it fires
+  // (its rounds spread more the further out its mark: SPREAD a cell of range on top of SPREAD_0 - close in it is as deadly as
+  // ever, at a road's length a man on it has a real chance (the user's 12-20: the highway passable for men with real risk; a
+  // turret 340 cells off hit with every round of its burst, every hit a kill - WGM's highway census)
+  const SPREAD_0 = 0.015, SPREAD = 0.00006;
+  const MAN_REACH = 0.5;        // of its reach, the most a NEUTRAL gun lays on a man from (see pickFoe)
+  // (PW.HIGHWAY_RISK, on - the user's yes 12-24 to the held 12-20 change: the spread by range and MAN_REACH; flags=HIGHWAY_RISK:0 - a
+  // flat 0.015 spread and a neutral gun on a man anywhere in its reach, as before)
+  if (PW.HIGHWAY_RISK === undefined) PW.HIGHWAY_RISK = true;
   const BARREL = sc(18);        // cells of autocannon barrel from its trunnion
   const REACH_HEAD = sci(36);   // cells round its mount the head and gun can reach
   // (cells: its barrel's half-width and its muzzle brake's, never under half a cell - at the game's
@@ -775,6 +783,9 @@
       if (!b.side || b.side === u.side || b === u) continue;
       const p = PW.units.body(b), d = Math.hypot(p.x - u.pivot.x, p.y - u.pivot.y);
       if (d > reach) continue;
+      // (a NEUTRAL gun - the highway's, a neutral town's - lays on a MAN only within MAN_REACH of its reach: an autocannon against
+      // vehicles first; a man on the road is in its fire only near it. The user's 12-20: the highway passable for men with real risk)
+      if (PW.HIGHWAY_RISK !== false && u.side === 'neutral' && b.kind === 'trooper' && d > reach * MAN_REACH) continue;
       const score = d * (WEIGHT[b.kind] || 1.5);
       if (score >= bs || !aimable(u, Math.atan2(-(p.y - u.pivot.y), p.x - u.pivot.x)) || !PW.units.sees(world, u, b)) continue;
       bs = score; best = b;
@@ -815,6 +826,7 @@
       const tau = Math.hypot(p.x - u.pivot.x, p.y - u.pivot.y) / sp;
       const vx = f.vx ?? (f.kind === 'tank' ? (f.v || 0) * Math.cos(f.angle || 0) : 0), vy = f.vy || 0;
       mark = { x: p.x + vx * tau, y: p.y + vy * tau };
+      u.markD = Math.hypot(mark.x - u.pivot.x, mark.y - u.pivot.y);
       const want = aimable(u, Math.atan2(-(mark.y - u.pivot.y), mark.x - u.pivot.x));
       if (!want) u.foe = null;
       else if (want.f !== u.headF) { if (!u.turnT && MOUNTS[u.face].turns) u.turnT = TURN_HEAD; }
@@ -831,7 +843,7 @@
       while (u.burst > 0 && u.burstT <= 0) {
         if (u.ammo <= 0 || u.turnT) { u.burst = 0; break; }
         const m = u.muzzle;
-        PW.shots.fire(world, { kind: T.kind, x: m.x, y: m.y, dx: m.dx, dy: m.dy, side: u.side, from: u, spread: 0.015 });
+        PW.shots.fire(world, { kind: T.kind, x: m.x, y: m.y, dx: m.dx, dy: m.dy, side: u.side, from: u, spread: PW.HIGHWAY_RISK !== false ? SPREAD_0 + SPREAD * (u.markD || 0) : SPREAD_0 });
         if (PW.shots.report) PW.shots.report(world, m.x, m.y, m.dx, m.dy, 1);
         u.burst -= 1; u.ammo -= 1; u.burstT += T.rof;
         stats.turretRounds = (stats.turretRounds || 0) + 1;
