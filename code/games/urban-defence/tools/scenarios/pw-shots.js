@@ -204,6 +204,9 @@ let duel = null;
     const holes = b.holes ? b.holes.hull.reduce((n, v) => n + v, 0) + b.holes.turret.reduce((n, v) => n + v, 0) : 0;
     await view('tank-chipped', b.x, b.y - sc(20), 8);
     const early = T.fire(world, a);   // (still loading: no round)
+    // (its second laid on the hull under the other's gun - turned on it, its barrel lay across the first's line on the side-bunkers-off
+    // world, s3: the dart struck the gun, a quarter of its damage)
+    T.aimAt(a, b.x, b.y - sc(10));
     run(3.2);
     // (the ground round it, as it is before it goes up)
     const ground = () => count(Math.round(b.x) - sci(90), Math.round(b.y) - sci(4), Math.round(b.x) + sci(90), Math.round(b.y) + sci(30), (x, y) => PW.mat.terrain[idAt(x, y)] && idAt(x, y) !== M.WRECK);

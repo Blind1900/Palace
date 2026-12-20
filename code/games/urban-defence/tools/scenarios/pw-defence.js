@@ -235,7 +235,11 @@ const clearTrees = (x, r = sc(120), always = false) => {
   steps(14);
   const firedPaid = D.stats.launched - l1, paidDome = 400 - world.stock[A].hm;
   world.shots = [];
-  if (!B || B.dead) B = placeClear({ type: 'dome', side: A, facing: 1 }, along(x + sci(160), sci(40), 20));
+  // (one set down again clear of the first's crater - the salvo with HM brought it down, and on the side-bunkers-off world s3 a Dome
+  // set down on the same spot stood over the crater and came off its base as the next salvo began: further on each try)
+  // (always a fresh one: the first may stand still over a crater the salvo dug under it, and come off its base a moment later)
+  if (B) { const at = world.defence.indexOf(B); if (at >= 0) world.defence.splice(at, 1); B = null; }
+  for (let t = 0; t < 4 && (!B || B.dead); t += 1) { B = placeClear({ type: 'dome', side: A, facing: 1 }, along(x + sci(160) + (t + 1) * sci(300), sci(40), 20)); steps(3); }
   // (the Dome reloaded too, as the launcher is: a Dome that lived through the salvo with HM may have spent all
   // its 20 on it - s11 on the five mountains' world, 20 fired - and with none left it never looks, never tries
   // to pay: the rule under test is the HM, not the magazine)
@@ -351,16 +355,23 @@ const clearTrees = (x, r = sc(120), always = false) => {
     // few cells: s11 and, with the portal slots, s3 put it inside a town tower's steel in the back grid at 2631,545 - the shell
     // struck it on its first step, done at its launch point, and the Dome never saw it in the air (0 fired). Raised till clear)
     const solidNear = (x, y) => { for (let dy = -sci(6); dy <= sci(6); dy += 1) for (let dx = -sci(6); dx <= sci(6); dx += 1) { const xx = Math.round(x + dx), yy = Math.round(y + dy); if (PW.mat.stopsShots[PW.get(world, xx, yy) & PW.ID_MASK] || (world.backGrid && PW.mat.stopsShots[PW.get(world.backGrid, xx, yy) & PW.ID_MASK])) return true; } return false; };
-    let fy0 = g(mid + dir * sci(1200)) - sc(200);
-    for (let k = 0; k < 60 && solidNear(mid + dir * sci(1200), fy0); k += 1) fy0 -= sci(4);
-    const fx = mid + dir * sci(1200), fy = fy0, v = sc(700), Gv = PW.GRAVITY || sc(260), HE = S.KINDS.he;
-    const landAt = (a) => { let px = fx, py = fy, vx = -dir * Math.cos(a) * v, vy = -Math.sin(a) * v; for (let t = 0; t < 30; t += 1 / 60) { vy += Gv / 60; const kp = 1 - HE.drag / 60; vx *= kp; vy *= kp; px += vx / 60; py += vy / 60; if (vy > 0 && py >= g(mid)) return px; } return px; };
-    let lo = 46 * Math.PI / 180, hi = 85 * Math.PI / 180;
-    for (let k = 0; k < 30; k += 1) { const m = (lo + hi) / 2; if ((landAt(m) - mid) * -dir > 0) lo = m; else hi = m; }
-    const up = (lo + hi) / 2;
-    const l0 = D.stats.launched;
-    const lob = S.fire(world, { kind: 'he', x: fx, y: fy, dx: -dir * Math.cos(up), dy: -Math.sin(up), side: 'raiders', speed: v });
-    steps(12);
+    // (from 1200 cells out - or, its first steps there striking something over the hill (a crown, a ledge: s11 on the side-bunkers-off
+    // world, down at its launch point), 1100, 1300, 1000, 1400 - the first whose shell gets a second into the air)
+    let lob = null, l0 = D.stats.launched;
+    for (const out of [1200, 1100, 1300, 1000, 1400]) {
+      let fy0 = g(mid + dir * sci(out)) - sc(200);
+      for (let k = 0; k < 60 && solidNear(mid + dir * sci(out), fy0); k += 1) fy0 -= sci(4);
+      const fx = mid + dir * sci(out), fy = fy0, v = sc(700), Gv = PW.GRAVITY || sc(260), HE = S.KINDS.he;
+      const landAt = (a) => { let px = fx, py = fy, vx = -dir * Math.cos(a) * v, vy = -Math.sin(a) * v; for (let t = 0; t < 30; t += 1 / 60) { vy += Gv / 60; const kp = 1 - HE.drag / 60; vx *= kp; vy *= kp; px += vx / 60; py += vy / 60; if (vy > 0 && py >= g(mid)) return px; } return px; };
+      let lo = 46 * Math.PI / 180, hi = 85 * Math.PI / 180;
+      for (let k = 0; k < 30; k += 1) { const m = (lo + hi) / 2; if ((landAt(m) - mid) * -dir > 0) lo = m; else hi = m; }
+      const up = (lo + hi) / 2;
+      l0 = D.stats.launched;
+      lob = S.fire(world, { kind: 'he', x: fx, y: fy, dx: -dir * Math.cos(up), dy: -Math.sin(up), side: 'raiders', speed: v });
+      steps(1);
+      if (!(lob.done && !lob.intercepted)) break;
+    }
+    steps(11);
     const lobWas = `lob ${lob.intercepted ? 'intercepted' : lob.done ? 'down' : 'flying'} at ${Math.round(lob.x)},${Math.round(lob.y)}, ${D.stats.launched - l0} fired`;
     const took = (S.stats.intercepted || 0) - i0;
     world.shots = [];

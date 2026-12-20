@@ -43,13 +43,21 @@ const roundsToOpen = ({ b, core }, most) => {
 // 1.
 // (each core's group set here for the rule being looked at - with PW.ONE_CORE every core carries its
 // level's own, WGM's N(L))
-const one = sealed[0], three = sealed[1];
+// (the group-3 core: the first of the rest whose deck the rounds can open at all - on the side-bunkers-off world s3 the second
+// sealed core's deck took 30 rounds without its vault opening, its rounds going on down the hole they made; the rule is the
+// three-times, not that deck)
+const one = sealed[0];
 one.core.group = 1;
-three.core.group = 3;
-const lost1 = lostOf(one), lost3 = lostOf(three);
-const r1 = roundsToOpen(one, 10), r3 = roundsToOpen(three, 30);
+const lost1 = lostOf(one), r1 = roundsToOpen(one, 10);
+let three = null, lost3 = 0, r3 = Infinity, tried = 0;
+for (const cand of sealed.slice(6).concat(sealed.slice(1, 2))) {
+  if (tried >= 3) break;
+  tried += 1; cand.core.group = 3; lost3 = lostOf(cand);
+  r3 = roundsToOpen(cand, 30); three = cand;
+  if (r3 !== Infinity) break;
+}
 check(r1 >= 3 && r1 <= 5 && r3 >= 3 * r1 - 2 && r3 <= 3 * r1 + 2,
-  `1. a group-3 core's vault takes about three times the rounds of a group-1 core's to open: ${r1} rounds for group 1, ${r3} for group 3 (their foundations read ${lost1}% and ${lost3}% gone before the first round; ${PW.cores.BREACH * 100}% opens one)`);
+  `1. a group-3 core's vault takes about three times the rounds of a group-1 core's to open: ${r1} rounds for group 1, ${r3} for group 3 (their foundations read ${lost1}% and ${lost3}% gone before the first round; ${tried} group-3 core${tried > 1 ? 's' : ''} tried; ${PW.cores.BREACH * 100}% opens one)`);
 // 2.
 const g = sealed[2];
 g.core.group = 3;

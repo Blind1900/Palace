@@ -17,7 +17,7 @@ const jobs = Number(args.jobs || 2), seed = String(args.seed || 7), limit = Numb
 const SUITES = [
   { name: 'pw-grounding', params: 'det=1' }, { name: 'pw-settlements' }, { name: 'pw-tunnels' }, { name: 'pw-mining', params: 'det=1' },
   { name: 'pw-pipes' }, { name: 'pw-made-ground' }, { name: 'pw-physics', params: 'det=1&flags=BUNKERS:1', limit: 420 }, { name: 'pw-limbs', params: 'det=1' }, { name: 'pw-piers', params: 'det=1' }, { name: 'pw-fences', params: 'det=1' }, { name: 'pw-ore' }, { name: 'pw-fields' }, { name: 'pw-styles' }, { name: 'pw-palette', params: 'det=1' }, { name: 'pw-sandbox' }, { name: 'pw-views' }, { name: 'pw-repair', params: 'det=1' },
-  { name: 'pw-slopes', params: 'gallery=slopes' }, { name: 'pw-mirror', params: 'gallery=mirror' }, { name: 'pw-pipe-cavity', params: 'det=1' }, { name: 'pw-tank', params: 'det=1' }, { name: 'pw-bore', params: 'det=1' }, { name: 'pw-core-life', params: 'det=1' }, { name: 'pw-shots', params: 'det=1&flags=BUNKERS:1' }, { name: 'pw-troops', params: 'det=1' }, { name: 'pw-jets', params: 'det=1' }, { name: 'pw-defence', params: 'det=1&flags=BUNKERS:1' }, { name: 'pw-mechs', params: 'det=1' },
+  { name: 'pw-slopes', params: 'gallery=slopes' }, { name: 'pw-mirror', params: 'gallery=mirror' }, { name: 'pw-pipe-cavity', params: 'det=1' }, { name: 'pw-tank', params: 'det=1' }, { name: 'pw-bore', params: 'det=1' }, { name: 'pw-core-life', params: 'det=1' }, { name: 'pw-shots', params: 'det=1' }, { name: 'pw-troops', params: 'det=1' }, { name: 'pw-jets', params: 'det=1' }, { name: 'pw-defence', params: 'det=1' }, { name: 'pw-mechs', params: 'det=1' },
   // pw-core-attached (N80) joins once the underbody-ownership slice closes its six catalogued cuts
   { name: 'pw-pipe-flow', params: 'det=1' },       // N81: bends swept, no level change blocks the flow
   { name: 'pw-pipe-shares', params: 'det=1' },     // item 22: every taker takes its share, the rest runs on; a cut costs income
@@ -68,12 +68,12 @@ const SUITES = [
   { name: 'pw-plant', params: 'mode=game&start=test&side=left&det=1' },   // the user's 12-19 economy, stage 1: the processing plant kind, its water, world.plants, the ENERGY float (WGM; PS's conversion rides its half)   // the user's 12-19 prompted options, stage 2: the OFFERS cards, the pin, the MISSILE's aim by pointer and keyboard (WGM; to the a11y review's requirements)   // the user's 12-19 prompted options: the builder brain - seeds and defences, no units, never under its reserve (PS)
   { name: 'pw-core-respawn', params: 'mode=game&start=watch&det=1' },   // the user's 12-19 turn 300 (4): laid open, a building's cores stay out 60 s (a city's main 120 s) - WGM's   // the user's 12-19 turn 300 (3)/(6): one core rule - sealed opens to rounds/a blast, open dies to any hit; a shelled-down core rises; the respawn hold (PS)
   { name: 'pw-neutral-men', params: 'mode=game&start=watch&det=1', limit: 420 },   // the user's 12-19 turn 300 (7): the neutral towns send men against both sides (PS)
-  { name: 'pw-cores-group', params: 'det=1&flags=BUNKERS:1' },   // one core per building (PS): a core as tough as its old group - scaled rounds/grenades, noBreach death blasts
+  { name: 'pw-cores-group', params: 'det=1' },   // one core per building (PS): a core as tough as its old group - scaled rounds/grenades, noBreach death blasts
   { name: 'pw-roots-tap', params: 'det=1' },   // the user's 12-12 item 1 (PS half): with b.rootPort the root's origin meets the tap's foot and the junction hop is dropped
   { name: 'pw-tap', params: 'det=1' },   // the user's 12-12 item 1 (WGM half): the TAP laid through the bed's sockets - P a live lane cell, 4-connected to the line, the root's casing meeting it
   // (pw-collapse studies the wreck itself: its beds stay where they were - N87's re-founding
   // packs the heap into the new footing, and pw-refound tests that)
-  { name: 'pw-fire', alone: true, params: 'det=1' }, { name: 'pw-collapse', alone: true, params: 'det=1&flags=REFOUND_BEDS:0&flags=BUNKERS:1' },
+  { name: 'pw-fire', alone: true, params: 'det=1' }, { name: 'pw-collapse', alone: true, params: 'det=1&flags=REFOUND_BEDS:0' },
   { name: 'pw-conduct', alone: true, params: 'det=1' },   // item 15: PS's conductor substrate - stream, wave, junction, cut, spill, its cost
 
   // the first capital-lab suite: the vehicle rule end to end (N3) - heavy, so it runs alone
@@ -129,7 +129,7 @@ const SUITES = [
   // N118: the start screen and the game-mode menu, by real clicks and keys
   { name: 'pw-start-menu', ready: "!!document.getElementById('gm-menu')", params: 'mode=game&det=1' },
   // the user's: the computer player is all three - builds, fortifies, rushes - and fights hands-on
-  { name: 'pw-ai-adaptive', params: 'mode=game&start=versus&side=left&det=1&towns=1&flags=BUNKERS:1' },
+  { name: 'pw-ai-adaptive', params: 'mode=game&start=versus&side=left&det=1&towns=1' },
   // N123: black where never seen, grey and held where seen before, circles cut only by mountains; the view on the unit
   { name: 'pw-vision', params: 'mode=game&start=versus&side=left&det=1&towns=1' },
   // N129: a city's tunnel - a shaft down from under its core at level 3, then out sideways to the ore

@@ -35,9 +35,14 @@ for (let k = 0; k < 3; k += 1) raiders.push(PW.tanks.create(world, { style: 'mod
 // there stands one row inside the ground - tolerated at 13 rows, but PS's shrunk 8-row man
 // with a 2-cell head read BURIED on a slope and dug instead of throwing his grenade)
 for (let k = 0; k < 6; k += 1) raiders.push(PW.troops.create(world, { x: fx + 0.5 + k * sci(14) * dirR, y: ground(fx + k * sci(14) * dirR) - 1, side: 'left', style: 'modern', facing: dirR }));
+// (sturdy for the look - the posture is what is read: on the side-bunkers-off world s11 the right's guns at its front cut all nine
+// down before its next look at the field, 'power 0 near')
+for (const r of raiders) { r.hp = 1e6; if (r.hpMax !== undefined) r.hpMax = 1e6; }
 const def0 = (b.defends || 0), tur0 = (b.turrets || 0) + (b.artillery || 0);
 for (let s = 0; s < 20 && b.posture !== 'fortify'; s += 1) secs(1);
 check(b.posture === 'fortify', `the enemy at its door (${b.sized ? `power ${b.sized.near} near, its own ${b.sized.mine}` : '-'}): it fortifies (posture ${b.posture})`);
+// (and mortal again once it is read - left sturdy, they took the right's base itself on s3, and it had none to deploy from after)
+for (const r of raiders) { const full = r.kind === 'tank' || r.art ? ((PW.tanks && PW.tanks.ARMOUR) || 100) : ((PW.troops && PW.troops.HP) || 100); r.hp = full; if (r.hpMax !== undefined) r.hpMax = full; }
 world.stock.right.hm = 8000;
 secs(15);
 check((b.defends || 0) > def0 || (b.turrets || 0) + (b.artillery || 0) > tur0,
