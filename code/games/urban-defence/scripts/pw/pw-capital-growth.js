@@ -4323,7 +4323,9 @@
           out.push({ id: -city.id, city: city.id, side: city.faction, building: b.id, core, out: null, tap: 'none', dry: false, rate: PLANT_RATE() / 2, level: city.level, main: true, posts: [] });
         }
       }
-      world.plants = out;
+      // (entries the engine did not make - a suite's or a lab's, with no city - are kept: pw-energy-lane's own plant record was swept
+      // away every 2 s and its conversion fell to the default, 12-19)
+      world.plants = [...out, ...(world.plants || []).filter((p) => p && p.city === undefined && !out.some((o) => o.building === p.building))];
     }
     // N116 (the user's): in a match no city levels by itself - its side chooses which to raise and
     // pays for it (PW.game.upgrade); the spread and the towers coming of age follow on their own up
