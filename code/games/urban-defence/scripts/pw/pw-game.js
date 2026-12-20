@@ -15,8 +15,10 @@
   const Li = (n) => (SCALE_K === 1 ? n : Math.sign(n) * Math.max(1, Math.round(Math.abs(n) / SCALE_K)));
   const SIDES = ['left', 'right'];
   const other = (side) => (side === 'left' ? 'right' : 'left');
-  const KINDS = { capital: 'capital', farm: 'farm', military: 'military' };
-  const START = { hm: 500, sm: 300, pop: 10 };   // each side's purse at the start (the user's design doc)
+  // (ECONOMY stage 1, the user's 12-19: the PROCESSING PLANT - HM and water in, ENERGY out - behind PW.ENERGY, on by default)
+  const KINDS = { capital: 'capital', farm: 'farm', military: 'military', plant: 'plant' };
+  const energyOn = () => PW.ENERGY !== false;
+  const START = { hm: 500, sm: 300, pop: 10, energy: 500 };   // each side's purse at the start (the user's design doc; the ENERGY float = the HM opening, the plan's §0)
 
   // Whose a building is: worldgen's records carry the side, the growth engine's the faction.
   const ownerOf = (b) => (b && (b.faction ?? b.side)) || null;
@@ -50,6 +52,7 @@
       const purse = stock[side] || (stock[side] = { sm: 0, hm: 0, water: 0 });
       purse.hm = (purse.hm || 0) + START.hm;
       purse.sm = (purse.sm || 0) + START.sm;
+      if (energyOn()) purse.energy = (purse.energy || 0) + START.energy;
       // (the towns' first count comes a little into the match: till then, the design doc's POP)
       if (!purse.pop) { purse.pop = START.pop; purse.workers = START.pop; }
     }
@@ -539,7 +542,7 @@
   // ---- What a side has -----------------------------------------------------------------------------
   function purse(match, side) {
     const st = match.world.stock && match.world.stock[side];
-    return { hm: st ? st.hm || 0 : 0, sm: st ? st.sm || 0 : 0, water: st ? st.water || 0 : 0,
+    return { hm: st ? st.hm || 0 : 0, sm: st ? st.sm || 0 : 0, water: st ? st.water || 0 : 0, energy: st ? st.energy || 0 : 0,
       pop: st ? st.pop || 0 : 0, workers: st ? st.workers || 0 : 0 };
   }
   // How far a side's own ground runs towards the enemy: the front edge of its cities and buildings
@@ -1124,7 +1127,7 @@
   // it, by the city's kind and the level it rises from; its spread and its towers coming of age then
   // follow on their own up to that level. HM also rushes one of the side's tunnel networks: its
   // next four minutes of growth in one (PW.tunnels.rush).
-  const UPGRADE = { capital: 120, military: 80, farm: 60 };
+  const UPGRADE = { capital: 120, military: 80, farm: 60, plant: 90 };
   const RUSH = { hm: 50 };
   const upgradeCost = (city) => (UPGRADE[city.kind] || 100) * city.level;
   // (the side's city whose ground x is in - or any side's, with side null)

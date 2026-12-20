@@ -415,13 +415,13 @@
     if (match.clock - rates.at >= 5 || !rates.last) {
       if (rates.last && match.clock > rates.at) {
         const k = 60 / (match.clock - rates.at);
-        for (const r of ['hm', 'sm', 'water']) rates.perMin[r] = (p[r] - rates.last[r]) * k;
+        for (const r of ['hm', 'sm', 'water', 'energy']) rates.perMin[r] = (p[r] - rates.last[r]) * k;
       }
       rates.at = match.clock; rates.last = p;
     }
     const rate = (r) => (rates.perMin[r] === undefined ? '' : ` <i>${rates.perMin[r] >= 0 ? '+' : ''}${fmt(rates.perMin[r])}/m</i>`);
     top.querySelector('[data-info]').innerHTML = `<span class="side">${side.toUpperCase()} · ${STYLE_LETTER[st.style] || st.style.toUpperCase()}${match.human === side ? ' (YOU)' : ' (COMPUTER)'}</span>` +
-      `<span class="res">HM <b>${fmt(p.hm)}</b>${rate('hm')}</span><span class="res">SM <b>${fmt(p.sm)}</b>${rate('sm')}</span>` +
+      `<span class="res">HM <b>${fmt(p.hm)}</b>${rate('hm')}</span>${PW.ENERGY !== false ? `<span class="res">ENERGY <b>${fmt(p.energy)}</b>${rate('energy')}</span>` : ''}<span class="res">SM <b>${fmt(p.sm)}</b>${rate('sm')}</span>` +
       `<span class="res">WATER <b>${fmt(p.water)}</b>${rate('water')}</span><span class="res">POP <b>${fmt(p.pop)}</b></span>` +
       `<span class="res">WORKERS <b>${fmt(p.workers)}</b></span>`;
     top.querySelector('.clock').textContent = clock(match.clock);
@@ -914,7 +914,7 @@
 
   // ---- The selection panel: a group, or a building (a base of one's own deploys from it) ----------
   let selEl = null, selKey = '';
-  const BUILDING_NAMES = { population: 'TOWER', military: 'MILITARY', farm: 'FARM', core: 'BASE CORE', mine: 'MINE', joint: 'JOINT' };
+  const BUILDING_NAMES = { population: 'TOWER', military: 'MILITARY', farm: 'FARM', plant: 'PLANT', core: 'BASE CORE', mine: 'MINE', joint: 'JOINT' };
   function renderSel() {
     if (!selEl) return;
     const own = cmd.sel.filter(cmd.mine);

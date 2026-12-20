@@ -66,7 +66,7 @@
     // set by it (pw-repair), not by its cores
     // (N139, the user's, 2026-11-25: no building takes more than 11 seconds to build - the seed
     // buildings' N122 minutes with them; the upgrade stays on offer while one grows)
-    const GROW_SECS = PW.SLOW_SEEDS ? { capital: 180, military: 120, farm: 90 } : { capital: 11, military: 11, farm: 11 };
+    const GROW_SECS = PW.SLOW_SEEDS ? { capital: 180, military: 120, farm: 90, plant: 120 } : { capital: 11, military: 11, farm: 11, plant: 11 };
     // (a neutral town in a match has no side to pay its way - N130: it grows on the match's own
     // clock, free; outside a match the world's own stock keeps it, as ever)
     const purseOf = (city) => (city && city.faction && !(city.faction === 'neutral' && city.neutralGrows) && world.stock && world.stock[city.faction]) || null;
@@ -116,6 +116,7 @@
         }
         census[city.faction] = (census[city.faction] || 0) + pop;
       }
+      syncPlants();
       for (const faction of Object.keys(census)) {
         const purse = world.stock[faction] || (world.stock[faction] = { sm: 0, hm: 0, water: 0 });
         purse.pop = census[faction];
@@ -2007,7 +2008,7 @@
       let canvas = previewCanvas.get(key);
       if (!canvas) {
         const stub = { kind, style, faction: faction || null, level: 1, setting: null };
-        canvas = canvasFor(stub, { type, level: 1, ring: -1, side: 'right', variant: start ? 'core' : kind === 'capital' ? 'offset' : kind === 'farm' ? 'farmhouse' : 'compound', seedN: 17 });
+        canvas = canvasFor(stub, { type, level: 1, ring: -1, side: 'right', variant: start ? 'core' : kind === 'capital' ? 'offset' : kind === 'farm' ? 'farmhouse' : kind === 'plant' ? 'works' : 'compound', seedN: 17 });
         previewCanvas.set(key, canvas);
       }
       if (other) return { ok: true, note: `joins capital ${other.id}`, canvas: null };   // (a military seed merging into a capital)
@@ -2099,7 +2100,7 @@
       const start = kind === 'capital' && !!opts.start;
       const main = { type: start ? 'core' : kind === 'capital' ? 'population' : kind, level: 1, ring: -1, side: 'right',
         // (N95: a farm's first and main building is its storage silos)
-        bornLevel: 1, variant: start ? 'core' : kind === 'capital' ? 'offset' : kind === 'farm' ? 'farmhouse' : 'compound',
+        bornLevel: 1, variant: start ? 'core' : kind === 'capital' ? 'offset' : kind === 'farm' ? 'farmhouse' : kind === 'plant' ? 'works' : 'compound',
         seedN: seedN += 17, owner: allotOwner(), x };
       if (!placeLot(city, main, x)) {
         world.buildings.pop();
@@ -2114,6 +2115,9 @@
       cities.push(city);
       if (kind === 'military') layRunway(city);   // N57: the base's runway from the first day
       if (kind === 'military') layMast(city);
+      // (ECONOMY stage 1: a side's STARTING capital opens with one processing plant behind it - the plan's §0 - so the first
+      // minutes play as now)
+      if (start && PW.ENERGY !== false) city.plantDue = true;
       note(city, `${kind} seed takes root`);
       return { ok: true, city };
     }
@@ -4109,7 +4113,8 @@
       const P = world.pipes, aquifers = (world.layout && world.layout.aquifers) || [], lakes = (world.layout && world.layout.lakes) || [];
       const now = PW.tunnels ? PW.tunnels.state(world).time : (world.tick || 0) / 60;
       for (const b of world.buildings || []) {
-        if (!b || b.type !== 'farm' || !b.body || b.dismantled || b.ruined) continue;
+        // (ECONOMY stage 1: a PLANT needs water as a farm does - the same lake, well and water-root path)
+        if (!b || (b.type !== 'farm' && b.type !== 'plant') || !b.body || b.dismantled || b.ruined) continue;
         let w = wells.get(b.id);
         const bx = Math.round((b.body.left + b.body.right) / 2), side = b.faction ?? b.side ?? 'neutral';
         if (!w) {
@@ -4271,18 +4276,67 @@
       note(city, `the farm grows: level ${city.level}`);
       return true;
     }
+    // (ECONOMY stage 1: the plant's one building - the works - at every level, as the farm's; more cylinders with the level)
+    function plantLevelUp(city) {
+      if (PW.GROWTH) {
+        if (!regrowInPlace(city, city.main, (l) => { l.level = Math.min(7, city.level + 2); l.variant = 'works'; })) return false;
+      } else {
+        const r = regrowMain(city, Math.min(7, city.level + 2), 'works');
+        if (r === 'none' || r === 'lost') return false;
+      }
+      city.level += 1;
+      city.capEdge = { left: city.main.placed.worksL - Li(2), right: city.main.placed.worksR + Li(2) };
+      note(city, `the plant grows: level ${city.level}`);
+      return true;
+    }
+    // (the starting capital's opening plant: behind the town, away from the middle of the map - as its starter farms)
+    function starterPlant(city) {
+      if (!city.plantDue || city.fallen) return false;
+      const away = city.x < world.width / 2 ? 'left' : 'right', dir = away === 'left' ? -1 : 1;
+      for (const side of [away, away === 'left' ? 'right' : 'left']) {
+        const d0 = side === away ? dir : -dir;
+        for (let d = Li(160); d <= Li(700); d += Li(90)) {
+          const r = drop(city.edge[side] + d0 * d, 'plant', city.style, city.faction, { onRoot: (p) => { p.fromStart = city.id; } });
+          if (r.ok) { city.plantDue = false; if (r.city) r.city.fromStart = city.id; note(city, r.city ? 'a processing plant takes root beside it' : 'a plant waits for the dust to settle'); return true; }
+        }
+      }
+      if ((city.plantTries = (city.plantTries || 0) + 1) > 20) city.plantDue = false;   // (no ground for one: the builder brain plants one later)
+      return false;
+    }
+    // THE PLANTS' RECORDS (the plan's §3, for PS's flow sim): world.plants - one a plant city with its main standing, and one
+    // a starting capital's MAIN core converting at half a plant's rate (§0's floor: a lost plant never halts all growth)
+    const PLANT_RATE = () => PW.PLANT_RATE ?? 1.5;   // HM a second into ENERGY at level 1, scaled by the level
+    function syncPlants() {
+      if (PW.ENERGY === false) { world.plants = []; return; }
+      const out = [];
+      for (const city of cities) {
+        if (city.fallen || !city.main || !city.main.placed || !city.faction) continue;
+        const b = world.buildings[city.main.owner - 1];
+        if (!b || !b.canvas || b.ruined || b.dismantled) continue;
+        const core = (b.cores || []).find((k) => !k.dead) || null;
+        if (city.kind === 'plant') {
+          const w = world.wells && world.wells.get(b.id);
+          const slot = (b.slots || []).find((q) => q.kind === 'energy-out') || null;
+          out.push({ id: city.id, city: city.id, side: city.faction, building: b.id, core, out: slot ? { x: slot.x, y: slot.y } : null,
+            tap: w ? w.by : 'none', dry: !!b.dry, rate: b.underConstruction || b.dry ? 0 : PLANT_RATE() * Math.max(1, city.level), level: city.level, main: false, posts: [] });   // (dry, it idles: rate 0 - one source of truth for PS's produce)
+        } else if (city.kind === 'capital' && city.start) {
+          out.push({ id: -city.id, city: city.id, side: city.faction, building: b.id, core, out: null, tap: 'none', dry: false, rate: PLANT_RATE() / 2, level: city.level, main: true, posts: [] });
+        }
+      }
+      world.plants = out;
+    }
     // N116 (the user's): in a match no city levels by itself - its side chooses which to raise and
     // pays for it (PW.game.upgrade); the spread and the towers coming of age follow on their own up
     // to the level it has (the towers' ages then free: the upgrade paid for them). (`manual` is
     // declared with the purse rules, above.)
-    const topLevel = (city) => (city.kind === 'military' ? MIL_TOP : city.kind === 'farm' ? 7 : (city.levelCap || MAX_LEVEL));
+    const topLevel = (city) => (city.kind === 'military' ? MIL_TOP : city.kind === 'farm' || city.kind === 'plant' ? 7 : (city.levelCap || MAX_LEVEL));
     function upgrade(city) {
       if (!city || city.fallen) return { ok: false, note: 'no such city' };
       if (city.level >= topLevel(city)) return { ok: false, note: `level ${city.level} is its top` };
       if (!city.main || !city.main.placed) return { ok: false, note: 'still building its main' };
       const span = city.kind === 'capital' ? city.edge : city.capEdge || city.edge;
       if (nearBlast(span.left, span.right)) return { ok: false, note: 'too near a fresh blast' };
-      const ok = city.kind === 'capital' ? levelUp(city) : city.kind === 'farm' ? farmLevelUp(city) : militaryLevelUp(city);
+      const ok = city.kind === 'capital' ? levelUp(city) : city.kind === 'farm' ? farmLevelUp(city) : city.kind === 'plant' ? plantLevelUp(city) : militaryLevelUp(city);
       return ok ? { ok: true, level: city.level } : { ok: false, note: 'no room to grow' };
     }
     // N120 (the user's): from the first seed, the core, growth spreads outward - its towers, and its
@@ -4309,6 +4363,7 @@
     function act(city) {
       city.actions += 1;
       if (city.kind === 'capital' && starterFarm(city)) return true;
+      if (city.kind === 'capital' && starterPlant(city)) return true;
       if (city.kind === 'capital') {
         const lots = city.rings.left.length + city.rings.right.length;
         if (!manual && lots >= city.level * 2 && city.level < (city.levelCap || MAX_LEVEL)
@@ -4331,6 +4386,11 @@
         return false;
       }
       if (city.kind !== 'capital' && !calmCity(city)) return false;
+      if (city.kind === 'plant') {
+        // (ECONOMY stage 1: the plant is its one building - levelled by hand in a match, by itself in the lab; no outbuildings)
+        if (!manual && city.level < 7 && city.actions % 10 === 9 && pay(city, 'level')) return plantLevelUp(city);
+        return false;
+      }
       if (city.kind === 'farm') {
         if (city.actions % 5 === 4) {
           if (!manual && city.level < 7 && city.actions % 10 === 9 && pay(city, 'level')) return farmLevelUp(city);   // N69 cap; N4 paid; N116 by hand in a match
