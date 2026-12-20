@@ -28,7 +28,7 @@ check(!!tower.chimney && tower.chimney.y === tower.body.top && tower.chimney.x >
 // 2. a plant's and a farm's work posts
 const plantB = world.buildings.find((b) => b && b.canvas && b.type === 'plant' && (b.faction ?? b.side) === 'left' && b.posts && b.posts.length);
 const plantC = plantB && eng.cities.find((c) => c.kind === 'plant' && c.main && c.main.owner === plantB.id);
-check(!!plantB && !!plantC && plantB.posts.length === 2 + Math.floor(plantC.level / 2) && plantB.posts.every((p) => p.door && p.y === plantB.ground - 1), `2. the plant's work posts (${plantB ? `${plantB.posts.length} at level ${plantC && plantC.level}` : 'no plant with posts'})`);
+check(!!plantB && !!plantC && plantB.posts.length === 6 * Math.max(1, plantC.level) && plantB.posts.every((p) => p.door && p.y === plantB.ground - 1), `2. the plant's work posts, as many as a tower's homes a level (${plantB ? `${plantB.posts.length} at level ${plantC && plantC.level}` : 'no plant with posts'})`);
 let farmB = null;
 for (let s = 0; s < 120 && !farmB; s += 1) { step(1); farmB = world.buildings.find((b) => b && b.canvas && b.type === 'farm' && (b.faction ?? b.side) === 'left' && b.posts && b.posts.length); }
 check(!!farmB && farmB.posts.length >= 2, `the farm's work posts (${farmB ? farmB.posts.length : 'no farm with posts in 120 s'})`);

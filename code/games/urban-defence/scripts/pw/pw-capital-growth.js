@@ -4376,7 +4376,9 @@
     // three layers' rule), and a CHIMNEY on a population building's roof for PS's smoke while anyone is home. The windows are lit
     // by who is home (PW.civilians.inside), repainted no more than once in 5 s a building. The census reads PS's counts when
     // they exist: POP = the civilians alive, WORKERS = those at work; the army cap stays on the home slots (the plan's first cut).
-    const HOMES_PER_LEVEL = 6, POSTS = (level) => 2 + Math.floor((level || 1) / 2);
+    // (posts sized to the homes - PS's 12-20 probe: at 2 + level/2 a post, 30 of 36 civilians a side had nowhere to go and the
+    // streets were empty; the user's item 6 is every civilian visible going to work)
+    const HOMES_PER_LEVEL = 6, POSTS = (level) => HOMES_PER_LEVEL * Math.max(1, level || 1);
     const civiliansOn = () => PW.CIVILIANS !== false;
     const doorOf = (b) => { const d = (b.doors || [])[0]; return d ? { x: d.x, y: d.bottom } : { x: Math.round((b.body.left + b.body.right) / 2), y: b.ground - 1 }; };
     function slotsAlong(b, n, rows) {
