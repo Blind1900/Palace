@@ -59,6 +59,7 @@ const SUITES = [
   { name: 'pw-turret-sweep', params: 'det=1' },   // the user's 12-19 turn 307: a turret turning round sweeps its gun through the turn, as a tank's (PS)
   { name: 'pw-core-rule', params: 'det=1&flags=BUNKERS:1' },   // (its check 5 wants a side-mountain base cut into the rock: the step-C bunkers, off by default since 12-19)
   { name: 'pw-energy-lane', params: 'det=1' },   // (its floor check reads what the converter MADE, PS's c9c3067 - the prices pin is gone)   // the user's 12-19 economy plan, stage 1 (PS): ENERGY on the HM lane - ore and energy pass head on; a plant turns what arrives into energy, into the stock
+  { name: 'pw-farmers', params: 'mode=game&start=watch&det=1' },   // the user's 12-19 economy plan, stage 3 (PS): farmers cut and carry the farm's SM in - all of it accounted for; a blast kills one, another comes; the stalks regrow   // the user's 12-19 economy plan, stage 1 (PS): ENERGY on the HM lane - ore and energy pass head on; a plant turns what arrives into energy, into the stock
   { name: 'pw-tank-dust', params: 'det=1' },   // the user's 12-19, item 50: its tracks at work - dust trail, debris flung back, rubble ground finer, the blade's berm; muzzle blast and dodge wash wind (PS)
   { name: 'pw-demolition', params: 'mode=game&start=watch&det=1' },   // the user's 12-19 order 4: charges on a defenceless territory's cores (PS)
   { name: 'pw-missile', params: 'det=1' },   // the user's 12-19 prompted options: the long-range missile off a launcher - lands on its mark, opens a core, two hits to bring down (PS)

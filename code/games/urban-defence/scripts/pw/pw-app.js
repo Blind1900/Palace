@@ -738,6 +738,7 @@
       if (fragments) fragments.step(DT);
       charge('fragments');
       if (PW.tanks) PW.tanks.step(world, DT);
+      if (PW.farmers) PW.farmers.step(world, DT);   // (the farms' people - PS's, the economy's stage 3)
       charge('units');
       // (N77 rounds step inside PW.tanks.step - the suites' scenarios manual-step it, so
       // the loop does not claim them with the looped flag; PS's default stands)
@@ -831,6 +832,7 @@
     // (the user's 12-12 item 3: the crops draw in the MIDDLE - over the back grid, under the units)
     if (PW.BACK_GRID && renderer.drawDecoMid) renderer.drawDecoMid();
     if (PW.defence && PW.defence.pointer) PW.defence.pointer(world, cursorWorld ? cursorWorld.x : null, cursorWorld ? cursorWorld.y : null);
+    if (PW.farmers) PW.farmers.draw(renderer, world);   // (the farms' people, behind the units, over the crops)
     if (PW.drawUnitsHook) {
       // N123: the other side's units are drawn only where the watching side sees them
       const fog = world.fogSide && PW.vision ? world.fogSide : null, kept = [];

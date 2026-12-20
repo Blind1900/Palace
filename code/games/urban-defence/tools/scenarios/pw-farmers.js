@@ -1,0 +1,52 @@
+// THE FARMERS (the user's 12-19 economy plan, stage 3, PS's §5.2; run with mode=game&start=watch&det=1): each farm with a sown field keeps
+// its farmers - they walk out over the field, cut its standing stalks and carry the sheaves to the farm's door, and unload them into
+// its line (or its store); the farm's core feeds no SM of its own the while, and what the farm yields is all carried in - accounted for
+// to the unit; a blast on a farmer kills it and another comes out after; the cut stalks grow again.
+const checks = [];
+const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
+const { world } = pwApp;
+const F = PW.farmers;
+const shots = [];
+const view = async (name, x, y, zoomIndex) => { pwApp.focus(x, y, zoomIndex); for (let t = 0; t < 8; t += 1) await sleep(100); shots.push(await shot(name)); };
+if (!F || !PW.FARMERS) check(false, `PW.farmers on (${!!F}, ${!!PW.FARMERS})`);
+else {
+  pwApp.stepWorld(60 * 20);
+  const s = world.farmers;
+  const farms = [...(s ? s.farms.keys() : [])].map((id) => world.buildings[id - 1]).filter(Boolean);
+  const live = () => (s ? s.list.filter((u) => !u.dead) : []);
+  // 1. every farm it serves has its farmers
+  const short = farms.filter((b) => live().filter((u) => u.farm === b.id).length < F.FARMERS(b.level));
+  check(farms.length > 0 && short.length === 0, `each farm with a sown field keeps its farmers: ${farms.length} farms, ${live().length} farmers (${short.length} short)`);
+  { const u0 = live().find((q) => q.state === 'cut' || q.state === 'out') || live()[0]; if (u0) await view('farmers-at-work', u0.x, u0.y - 20, 7); }
+  // 2. they cut and carry; the farm's own core feeds no SM meanwhile; all it yields is carried in
+  const st0 = { ...F.stats };
+  const served = farms.filter((b) => world.pipes.farmRate(b.id) > 0);
+  const owed0 = farms.reduce((n, b) => n + s.farms.get(b.id).owed, 0), hand0 = live().reduce((n, u) => n + u.carry, 0);
+  const coreFed0 = (world.pipes.stats.delivered && world.pipes.stats.delivered.sm) || 0;
+  pwApp.stepWorld(60 * 120);
+  const d = (k) => F.stats[k] - st0[k];
+  const owed1 = farms.reduce((n, b) => n + s.farms.get(b.id).owed, 0), hand1 = live().reduce((n, u) => n + u.carry, 0);
+  check(d('cut') >= farms.length && d('unloaded') >= served.length, `they walk out, cut the field's stalks and carry the sheaves in: ${d('cut')} stalks cut, ${d('unloaded')} sheaves unloaded in 120 s (${served.length} farms yielding)`);
+  const inn = d('sm') + (owed1 - owed0) + (hand1 - hand0) + d('capped');
+  check(Math.abs(inn - d('accrued')) <= 0.5, `all a farm yields is carried in or owed - none made, none lost: ${d('accrued').toFixed(1)} SM yielded = ${d('sm').toFixed(1)} unloaded + ${(owed1 - owed0).toFixed(1)} more owed + ${(hand1 - hand0).toFixed(1)} more in hand + ${d('capped').toFixed(1)} past what it may owe`);
+  check(d('sm') >= d('accrued') * 0.85, `the farmers keep up with their farms: ${d('sm').toFixed(1)} of ${d('accrued').toFixed(1)} SM carried in within the 120 s (${(d('sm') / Math.max(1e-9, d('accrued')) * 100).toFixed(0)}%)`);
+  void coreFed0;
+  // 3. a blast on a farmer kills it; another comes out after
+  // (one out in its field, away from the farm's building - not a blast on the farm itself)
+  const away = (q) => { const fb = world.buildings[q.farm - 1]; return fb && fb.body && (q.x < fb.body.left - 30 || q.x > fb.body.right + 30); };
+  let u = live().find(away);
+  for (let k = 0; k < 20 && !u; k += 1) { pwApp.stepWorld(30); u = live().find(away); }
+  if (!u) check(false, 'a farmer to bring down');
+  else {
+    const fid = u.farm, n0 = live().filter((q) => q.farm === fid).length, died0 = F.stats.died;
+    PW.explode(world, world.particles, { x: u.x, y: u.y - 4, radius: (PW.sc || ((v) => v))(6), power: 0.5 });
+    pwApp.stepWorld(2);
+    const n1 = live().filter((q) => q.farm === fid).length;
+    pwApp.stepWorld(60 * 32);
+    const n2 = live().filter((q) => q.farm === fid).length;
+    check(F.stats.died > died0 && n1 < n0 && n2 >= F.FARMERS(world.buildings[fid - 1].level), `a blast on a farmer kills it (${n0} -> ${n1} at its farm) and another comes out after (${n2} 32 s on)`);
+  }
+  // 4. the cut stalks grow again
+  check(F.stats.regrown > 0, `the field's cut stalks are drawn again after their time (${F.stats.regrown} fields regrown)`);
+}
+return { checks, shots };

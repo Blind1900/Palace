@@ -3181,6 +3181,8 @@
             if (flow !== 'out' || !LANES[LANE_OF[resource]].every) continue;
             // (item 22, the user's choice 3: under the share rule a farm yields more - its sharing costs a
             // long line's SM while the near takers wait for the far ones; PW.SHARE.farm makes it good)
+            // (a farm whose farmers carry its SM in - PW.farmers, the economy's stage 3 - feeds none of its own: see farmRate)
+            if (core.type === 'farm' && resource === 'sm' && PW.farmers && PW.farmers.serves(world, core.building)) continue;
             const rate = core.type === 'farm' && resource === 'sm' ? farmYield(core.building) * (wave() ? PW.SHARE.farm : 1) : 1;
             if (rate <= 0) continue;
             core.timer += dt * rate;
@@ -3236,6 +3238,15 @@
       const own = stock[side] || (stock[side] = { sm: 0, hm: 0, water: 0 });
       own[resource] = (own[resource] || 0) + value;
       return false;
+    }
+    // (how much of `resource` a building's core will take in now - its backlog's room - Infinity with no line threaded: the stock takes it
+    // whole; PW.farmers' unloads, which keep what does not go in)
+    function room(building, resource) {
+      for (const line of lines) {
+        const core = line.cores.find((c) => c.building === building);
+        if (core) return Math.max(0, PW.SHARE.backlog - ((core.pending && core.pending[resource]) || 0));
+      }
+      return Infinity;
     }
     // A mining operation loads `value` HM into its hopper riser.
     function carry(op, value) {
@@ -3618,7 +3629,9 @@
       }
     }
 
-    const api = { build, step, draw, attach, attachWell, carry, receive, connectCore, releaseBuilding, releaseSeedCore, notifyDamage, heal, openEnds, unite, lines, stats, tapWhy, retap: (id) => clearTap(id), flowing, lineFor, lineNear, contour, relayAlong, BORE, BED, LANES, TAPS, portOf, portsOf, tee, teeNode };
+    // (what a farm yields, SM a second - what its core fed in at its ripeness, PW.farmers' to carry in)
+    const farmRate = (id) => farmYield(id) * (wave() ? PW.SHARE.farm : 1) / LANES[LANE_OF.sm].every;
+    const api = { farmRate, room, build, step, draw, attach, attachWell, carry, receive, connectCore, releaseBuilding, releaseSeedCore, notifyDamage, heal, openEnds, unite, lines, stats, tapWhy, retap: (id) => clearTap(id), flowing, lineFor, lineNear, contour, relayAlong, BORE, BED, LANES, TAPS, portOf, portsOf, tee, teeNode };
     return api;
   }
 
