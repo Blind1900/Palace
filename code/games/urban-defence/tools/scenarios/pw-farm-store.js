@@ -35,19 +35,24 @@ step(3);
 b = world.buildings[farm.main.owner - 1];
 const strips = (farm.fields || []).filter((f) => f.columns > 0);
 const cols = strips.reduce((s, f) => s + f.columns, 0);
-check(strips.length > 0 && Array.isArray(b.fields) && b.fields.length === strips.length, `2. the farm's ${strips.length} strips are on its record (b.fields ${Array.isArray(b.fields) ? b.fields.length : '-'})`);
-check(!!b.field && b.field.composite && b.field.columns === cols && b.field.alive <= cols && b.field.growth > 0 && b.field.growth <= 1, `the composite b.field reads them (columns ${b.field && b.field.columns} of ${cols}, alive ${b.field && b.field.alive}, growth ${b.field && b.field.growth && b.field.growth.toFixed(2)})`);
+check(strips.length > 0 && b.fields === farm.fields, `2. the farm's ${strips.length} strips are on its record - the city's live list itself (b.fields ${Array.isArray(b.fields) ? b.fields.length : '-'})`);
+// (the composite is re-read every 2 s: a strip sown since - a whole new strip of 28 columns on s7 - may put it up to a fifth behind the live sum)
+check(!!b.field && b.field.composite && b.field.columns >= cols * 0.8 && b.field.columns <= cols && b.field.alive <= cols && b.field.growth > 0 && b.field.growth <= 1, `the composite b.field reads them (columns ${b.field && b.field.columns} of ${cols}, alive ${b.field && b.field.alive}, growth ${b.field && b.field.growth && b.field.growth.toFixed(2)})`);
 // 3. farmYield reads it now (no flat 0.5): through the pipes' farmRate if PS exposes it, else by the same formula
 const yieldOf = (world.pipes && world.pipes.farmRate) ? world.pipes.farmRate(b.id) : null;
 if (yieldOf !== null) info(`pipes.farmRate(${b.id}) = ${yieldOf}`); else info('pipes.farmRate not exposed on this head (PS\'s farmers add it); the composite is what farmYield reads');
 // 4. the store survives a level-up (the record is re-targeted): sm kept, cap raised
 b.store.sm = 37;
+// (PS's drain feeds the line from the store meanwhile and its farmers unload into it: the store object keeps a ledger - in, out -
+// so the same object across the level-up, and sm = 37 + in - out, is what survival means)
+const st0 = b.store, in0 = st0.in || 0, out0 = st0.out || 0;
 const lv0 = farm.level;
 const up = G.upgrade(m, 'left', farm);
 for (let s = 0; s < 90 && up.ok; s += 1) { step(1); const bb = world.buildings[farm.main.owner - 1]; if (bb && !bb.underConstruction && !bb.accrete) break; }
 step(3);
 b = world.buildings[farm.main.owner - 1];
-check(up.ok && farm.level === lv0 + 1 && !!b.store && b.store.sm === 37 && b.store.cap === drawnCap(b) && b.store.cap > cap0, `4. the store survives a level-up (${up.ok ? `level ${lv0} -> ${farm.level}` : up.note}; sm ${b.store && b.store.sm}, cap ${cap0} -> ${b.store && b.store.cap}, the farmhouse's ${drawnCap(b)})`);
+const expect = 37 + ((b.store && b.store.in) || 0) - in0 - (((b.store && b.store.out) || 0) - out0);
+check(up.ok && farm.level === lv0 + 1 && b.store === st0 && Math.abs(b.store.sm - expect) <= 0.01 && b.store.cap === drawnCap(b) && b.store.cap > cap0, `4. the store survives a level-up as the same object (${up.ok ? `level ${lv0} -> ${farm.level}` : up.note}; sm ${b.store && b.store.sm.toFixed(2)} = 37 + ${(((b.store && b.store.in) || 0) - in0).toFixed(2)} in - ${(((b.store && b.store.out) || 0) - out0).toFixed(2)} out; cap ${cap0} -> ${b.store && b.store.cap}, the farmhouse's ${drawnCap(b)})`);
 // 5. a worldgen farm's own field stands untouched (towns=0 here: none to test unless adopted)
 const wg = world.buildings.find((q) => q && q.type === 'farm' && q.field && !q.field.composite);
 info(`worldgen farms with their own field: ${wg ? 'present, untouched' : 'none in this world (start=test)'}`);

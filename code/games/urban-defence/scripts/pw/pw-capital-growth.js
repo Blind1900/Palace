@@ -4355,7 +4355,7 @@
         else b.store.cap = cap;
         if (b.store.sm > cap) b.store.sm = cap;
         const strips = (city.fields || []).filter((f) => f && f.columns > 0);
-        b.fields = strips;
+        b.fields = city.fields || [];   // (the city's LIVE list, not a copy: a strip sown between two syncs is on the record at once - s7's farm read 8 of 9, 12-20)
         if (strips.length && (!b.field || b.field.composite)) {
           const columns = strips.reduce((s, f) => s + f.columns, 0), alive = strips.reduce((s, f) => s + (f.alive || 0), 0);
           const growth = columns ? strips.reduce((s, f) => s + Math.min(1, f.growth) * f.columns, 0) / columns : 0;
