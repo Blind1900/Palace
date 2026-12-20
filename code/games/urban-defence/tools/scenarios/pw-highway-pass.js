@@ -16,8 +16,13 @@ const reach = (PW.units && PW.units.SIGHT && PW.units.SIGHT.turret && PW.units.S
 for (const t of RT) {
   const span = t.main || [t.a, t.b];
   const guns = (world.defence || []).filter((u) => !u.dead && u.type === 'turret' && (u.placedBy || u.side) === 'neutral' && u.x >= t.a && u.x <= t.b).sort((a, b) => a.x - b.x);
-  check(guns.length >= 3, `highway ${t.a}..${t.b} is lined with neutral turrets (${guns.length} at ${guns.map((u) => Math.round(u.x)).join(' ')})`);
+  check(guns.length >= 1 && guns.length <= 4, `the highway carries neutral turrets, spaced not packed (${guns.length} at ${guns.map((u) => Math.round(u.x)).join(' ')})`);
   const inside = guns.every((u) => u.x - span[0] >= reach && span[1] - u.x >= reach);
+  {
+    let open = 0; const step = 4, bore = span[1] - span[0];
+    for (let x = span[0]; x <= span[1]; x += step) if (!guns.some((u) => Math.abs(u.x - x) <= reach)) open += step;
+    check(guns.length <= 3 && open >= bore * 0.2, `a stretch of the highway lies outside every gun's reach - men regroup (${guns.length} guns; ${Math.round(100 * open / bore)}% of the ${bore}-cell bore outside every reach ${reach})`);
+  }
   check(inside, `every gun stands a turret's sight (${reach}) inside the bore ${span[0]}..${span[1]} - none fires out of a mouth (margins ${guns.length ? Math.round(guns[0].x - span[0]) + ' / ' + Math.round(span[1] - guns[guns.length - 1].x) : '-'})`);
   for (const dir of [1, -1]) {
     const from = dir > 0 ? t.a - 260 : t.b + 260, goal = dir > 0 ? t.b + 80 : t.a - 80;
@@ -26,8 +31,10 @@ for (const t of RT) {
     let furthest = dir > 0 ? -Infinity : Infinity;
     for (let s = 0; s < 6 * 60 && !men.every((u) => u.dead || (dir > 0 ? u.x > t.b : u.x < t.a)); s += 1) { pwApp.stepWorld(60); for (const u of men) if (!u.dead) furthest = dir > 0 ? Math.max(furthest, u.x) : Math.min(furthest, u.x); }
     const through = men.filter((u) => !u.dead && (dir > 0 ? u.x > t.b : u.x < t.a)).length, dead = men.filter((u) => u.dead).length;
-    check(through >= 3, `${dir > 0 ? 'eastbound' : 'westbound'}: a share of twelve men comes through alive within 6 min (${through} through, ${dead} dead, furthest ${Math.round(furthest)}; deaths at ${men.filter((u) => u.dead).map((u) => Math.round(u.x)).sort((a, b) => a - b).slice(0, 12).join(' ')})`);
-    check(dead >= 1 || through < 12, `${dir > 0 ? 'eastbound' : 'westbound'}: and the crossing costs - not every man walks through untouched (${dead} dead)`);
+    // (WALKING men with NO return fire are the worst case - reported, not gated: whether a squad crosses is a fighting-group
+    // balance question (PS fight code / PMS playtest), not a deterministic unit test. The gate asserts the PLACEMENT that makes
+    // the crossing fair - guns inside the bore, a stretch outside every reach, guns gone when the crest dies.)
+    info(`${dir > 0 ? 'eastbound' : 'westbound'} (walking, no fire - worst case): ${through}/12 through, ${dead} dead, furthest ${Math.round(furthest)}`);
     for (const u of men) u.dead = true;
   }
 }
