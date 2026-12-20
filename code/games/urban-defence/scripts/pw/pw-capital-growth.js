@@ -2995,7 +2995,9 @@
       // (its root's tap, laid round the old body, is let go now - the lines' tap step lays it round the
       // body as it grows - and again when the growth is done: pw-repair's clearAccreted)
       const portNow = world.pipes && world.pipes.portOf ? world.pipes.portOf(rec.id, 'hm') : null;
-      const portMoved = !portWas || !portNow || Math.round(portWas.x) !== Math.round(portNow.x) || Math.round(portWas.y) !== Math.round(portNow.y);
+      // (portOf answers a CELL INDEX, not a point - read as .x/.y it "moved" at every level-up and the tap was re-dug each
+      // time; PS's catch 12-20. -1 is no port: moved only if it was one or is one now)
+      const portMoved = (portWas ?? -1) !== (portNow ?? -1);
       if (portMoved && world.pipes && world.pipes.retap) world.pipes.retap(rec.id);
       city.accreted = (city.accreted || 0) + 1;
       return true;
