@@ -44,6 +44,7 @@
     const F = PW.PARTICLE;
     const stats = { scanned: 0, restored: 0, backRestored: 0, recycled: 0, hmFromDebris: 0, hmFromStock: 0, waiting: 0 };
     const jobs = new Map();       // building id -> { scanCol, queue, pool, backCredit }
+    let fcSweep = 0;              // (the forecourt sweep's place in the buildings' list)
     const notify = (id) => {
       const b = (world.buildings || [])[id - 1];
       if (!b || !b.canvas) return;
@@ -870,6 +871,39 @@
         }
       }
     }
+    // THE FORECOURT (PS's 12-19 finding, s7's base #91: rebuilt whole, its own grid clear, and 969 cells of its own collapse's
+    // rubble lying across its front in the STREET grid - the middle layer is no building's, so nobody cleared it and its door and
+    // pad stayed buried; behind PW.CLEAR_FORECOURT on by default): a building held in its own grid has its crews take the loose
+    // stuff - debris, rubble, loose soil and stone, no one's - lying in the world grid over its footprint and FORECOURT either
+    // side, from its ground row up, as heap credit, at the recycler's pace and under the same calm. The war's rubble beyond the
+    // forecourt stays for the tanks' blades and the mechs; the plate's own deck and anything owned is never touched.
+    const FORECOURT = Li(24), FORECOURT_UP = Li(60), FORECOURT_MIN = Li(40), FORECOURT_LOOK = 300;
+    // (how much loose, no one's, lies in the world grid over the footprint and forecourt - counted to limit)
+    function forecourtHeap(b, limit = 1e9) {
+      if (!b.body || !b.ground) return 0;
+      let n = 0;
+      const left = Math.max(1, b.body.left - FORECOURT), right = Math.min(world.width - 2, b.body.right + FORECOURT), top = Math.max(1, b.ground - FORECOURT_UP);
+      for (let x = left; x <= right; x += 1) for (let y = b.ground - 1; y >= top; y -= 1) { const id = PW.get(world, x, y) & ID_MASK; if (LOOSE[id] && !PW.getOwner(world, x, y) && (n += 1) >= limit) return n; }
+      return n;
+    }
+    function clearForecourt(b, job, cells) {
+      if (PW.CLEAR_FORECOURT === false || G(b) === world || !b.body || !b.ground) return;
+      const left = Math.max(1, b.body.left - FORECOURT), right = Math.min(world.width - 2, b.body.right + FORECOURT);
+      const top = Math.max(1, b.ground - FORECOURT_UP), bottom = b.ground - 1;
+      for (let n = 0; n < cells * 8 && n < (right - left + 1); n += 1) {
+        const x = left + ((job.fcCol = ((job.fcCol || 0) + 1)) % (right - left + 1));
+        for (let y = bottom; y >= top; y -= 1) {
+          const id = PW.get(world, x, y) & ID_MASK;
+          if (!LOOSE[id] || PW.getOwner(world, x, y)) continue;
+          PW.set(world, x, y, M.AIR, { quiet: true });
+          job.pool += HM_PER_DEBRIS;
+          job.passProgress = (job.passProgress || 0) + 1;
+          stats.recycled += 1; stats.forecourt = (stats.forecourt || 0) + 1;
+          stats.hmFromDebris += HM_PER_DEBRIS;
+          if ((cells -= 1) <= 0) return;
+        }
+      }
+    }
     // (a rebuilt building's footing is bedded on the ground under it: a column whose lowest cell stands
     // over a seam of air a few rows deep has its own footing carried down to the ground - the building's
     // own cells, in its own grid; the land is not touched. Uncoated by the town's skin, the loose stuff
@@ -934,6 +968,20 @@
       return laid;
     }
     function step(dt = 1 / 60) {
+      // (THE FORECOURT SWEEP: a standing building with no job, held in its own grid, whose forecourt lies under a heap of the
+      // war's rubble gets its crews called out - a few buildings a look, every FORECOURT_LOOK ticks)
+      if (PW.CLEAR_FORECOURT !== false && world.backGrid && world.backGrid.held) {
+        const t = world.tick || 0, list = world.buildings || [];
+        if (list.length && t % FORECOURT_LOOK === 7) {
+          const from = (fcSweep = (fcSweep || 0) % list.length);
+          for (let k = 0; k < 12 && k < list.length; k += 1) {
+            const b = list[(from + k) % list.length];
+            fcSweep = (from + k + 1) % list.length;
+            if (!b || !b.canvas || b.plate || b.ruined || b.dismantled || b.takenUp || b.underConstruction || jobs.has(b.id) || !world.backGrid.held.has(b.id)) continue;
+            if (forecourtHeap(b, FORECOURT_MIN) >= FORECOURT_MIN) { notify(b.id); stats.forecourtCalls = (stats.forecourtCalls || 0) + 1; }
+          }
+        }
+      }
       for (const [id, job] of jobs) {
         const b = (world.buildings || [])[id - 1];
         // (a re-seated lot leaves an empty record behind: no canvas, nothing to build)
@@ -1032,6 +1080,8 @@
               // then read as a storey with half its supports lost, and the tower pancaked in peace 30 s after its
               // level-up - s7's #4 on pw-growth-churn, 12-19. Judged afresh, as it stands now, from here on)
               if (b.accrete) { clearAccreted(b, job); b.siteWanted = true; b.asBuilt = null; b.mostSupport = null; b.grownAnchored = undefined; b.grownFrame = undefined; b.struckAt = undefined; }
+              // (whole, but its forecourt under a heap - the street-grid rubble no one else clears: the job stays open for it)
+              if (PW.CLEAR_FORECOURT !== false && G(b) !== world && forecourtHeap(b, 1) > 0) { clearForecourt(b, job, 6); continue; }
               bedFooting(b);
               const stock = stockOf(b);
               if (stock && job.heapCredit) { stock.hm += job.heapCredit * HM_PER_DEBRIS; stats.hmFromDebris += job.heapCredit * HM_PER_DEBRIS; }
@@ -1074,7 +1124,7 @@
         const rate = risen || b.coresHome ? alive * CELLS_PER_HM / RATE : (job.pool < 2 ? 5 / (SCALE_K * SCALE_K) : 0);
         if (rate > 0) {
           job.recycleBudget = (job.recycleBudget || 0) + rdt * rate;
-          if (job.recycleBudget >= 1) { recycle(b, job, Math.floor(job.recycleBudget)); job.recycleBudget %= 1; }
+          if (job.recycleBudget >= 1) { const take = Math.floor(job.recycleBudget); recycle(b, job, take); clearForecourt(b, job, take); job.recycleBudget %= 1; }
         }
         // N122: a match's seed building on its first build grows at the pace that makes it whole in
         // its kind's time (b.paceSecs, set by the growth), whatever its cores
