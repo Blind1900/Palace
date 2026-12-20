@@ -1571,12 +1571,22 @@
     const nearLake = (x0, x1) => (layout.lakes || []).some((l) => x1 + Li(30) >= l.x - l.half && x0 - Li(30) <= l.x + l.half);
     for (const m of layout.mountains || []) {
       if (m.centre || !(m.height >= Li(300))) continue;
-      const want = m.half > Li(700) ? 2 : 1;
+      // (12-21, the user's REACH item 1 - seed 7's right army stuck for the match: a pocket of 3033 cells sat in the flank mass
+      // 40 rows ABOVE the east foot, under the over-the-top way; a root bore drained it, the emptied cavity's roof fell in and the
+      // flank above turned loose and sank 35 rows in five seconds - a 27-row stone step across the crossing. An over-the-top
+      // mountain carries the armies' way on its whole back, so its pockets are SMALL (about 660 cells at most: a breach sinks the
+      // way by a dip a tank climbs, not a cliff), ONE a mountain, under a flank's foot BELOW the lower foot's level - never in
+      // the mass that carries the crest band)
+      const over = !!m.over;
+      const want = over ? 1 : m.half > Li(700) ? 2 : 1;
+      const footL = top[Math.max(2, Math.round(m.x - m.half))], footR = top[Math.min(W - 3, Math.round(m.x + m.half))], footLevel = Math.max(footL, footR);
       let made = 0;
       for (let tries = 0; tries < 10 && made < want; tries += 1) {
-        const cx = Math.round(m.x + random.range(-0.45, 0.45) * m.half), rx = Math.round(random.range(Li(50), Li(120))), ry = Math.round(random.range(Li(24), Li(50)));
+        const side = random.range(0, 1) < 0.5 ? -1 : 1;
+        const cx = Math.round(over ? m.x + side * random.range(0.35, 0.6) * m.half : m.x + random.range(-0.45, 0.45) * m.half);
+        const rx = Math.round(over ? random.range(Li(36), Li(60)) : random.range(Li(50), Li(120))), ry = Math.round(over ? random.range(Li(8), Li(14)) : random.range(Li(24), Li(50)));
         if (cx - rx < Li(60) || cx + rx > W - Li(60)) continue;
-        const cy = Math.round(top[cx] + random.range(Li(150), Li(380)));
+        const cy = Math.round(over ? Math.max(top[cx] + Li(150), footLevel + Li(20) + ry) + random.range(0, Li(60)) : top[cx] + random.range(Li(150), Li(380)));
         if (cy + ry + Li(14) >= H - Li(120) || nearLake(cx - rx, cx + rx)) continue;
         // (rock all round the ellipse and its margin; no other pocket overlapping)
         const margin = Li(12);
