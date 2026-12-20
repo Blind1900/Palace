@@ -788,14 +788,23 @@
       PW.setLayer(world, 'pipe', x, y, 0);
       if (pipe) PW.setFlag(world, x, y, FLAG.FIXTURE);   // (the pipe goes on in its sleeve)
       if (PW.mat.open[mat[i] & ID_MASK]) {
-        const facing = y < topAt(seg, x) ? 'ceiling' : y > seg.y1 ? 'floor' : 'wall';
-        PW.set(world, x, y, M.REINFORCED, { quiet: true });
-        PW.setLayer(world, 'paint', x, y, fitting || rgb(liningColor(net, x, y, 1, facing, seg.y1 - y)));
-        PW.setOwner(world, x, y, net.owner);
+        if (net.use === 'mine' && PW.MINE_CRUDE !== false) {
+          // (a mine's overbreak closes with ROCK, no one's - crude workings have no cast concrete)
+          PW.set(world, x, y, M.STONE, { quiet: true }); PW.setLayer(world, 'paint', x, y, 0); PW.setOwner(world, x, y, 0);
+        } else {
+          const facing = y < topAt(seg, x) ? 'ceiling' : y > seg.y1 ? 'floor' : 'wall';
+          PW.set(world, x, y, M.REINFORCED, { quiet: true });
+          PW.setLayer(world, 'paint', x, y, fitting || rgb(liningColor(net, x, y, 1, facing, seg.y1 - y)));
+          PW.setOwner(world, x, y, net.owner);
+        }
       }
       net.developed += 1;
       return true;
     }
+    // (CRUDE WORKINGS - the user's 12-19: a mine's shaft and drifts are not as developed as the military tunnels. A MINE network's
+    // cells leave the pass raw rock: no back wall worked in, no reinforced lining round them (the overbreak above still closes); the
+    // miners' hoses and timber are the dressing it gets. PW.MINE_CRUDE = false develops them as every network)
+    if (net.use === 'mine' && PW.MINE_CRUDE !== false) { PW.setFlag(world, x, y, FLAG.RAW, false); net.developed += 1; return true; }
     PW.setFlag(world, x, y, FLAG.RAW | FLAG.FITTING, false);
     PW.setFlag(world, x, y, FLAG.DEVELOPED);
     // (N88: a hall's or room's type worked into the faction's back wall)

@@ -64,6 +64,9 @@ if (s) {
   check(faced.length >= 1, `one reaches a FACE for the miners (${faced.length}: ${faced.map((d) => `face ${d.face.x},${d.face.y} floor ${d.face.floor}`).join('; ')})`);
   if (faced[0]) { pwApp.focus(faced[0].face.at, faced[0].face.floor - Li(20), 4); await sleep(300); shots.push(await shot('mineshaft-face')); }
   pwApp.focus(s.x, s.top + Math.round((s.bottom - s.top) / 2), 2); await sleep(300); shots.push(await shot('mineshaft-shaft'));
+  // 5b. CRUDE WORKINGS: the mine's shaft and drifts are left raw rock - no reinforced lining of its network's anywhere round them
+  { let lined = 0, raw = 0; for (let y = s.top; y <= s.bottom + Li(40); y += 1) for (let x = s.x - Li(60); x <= s.x + Li(60); x += 1) { const id = PW.get(world, x, y) & 63; if (id === PW.M.REINFORCED && PW.getOwner(world, x, y) === net.owner) lined += 1; if ((PW.getFlags(world, x, y) & PW.FLAG.TUNNEL) && PW.getFlags(world, x, y) & PW.FLAG.RAW) raw += 1; }
+    check(lined === 0, `5b. crude workings: no reinforced lining of the mine's round its shaft (${lined} cells; ${raw} still raw)`); }
   // 6. the record for PS's miners
   step(3);
   const rec = (world.mines || []).find((q) => q.city === mine.id);
