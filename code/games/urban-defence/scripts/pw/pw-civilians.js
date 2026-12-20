@@ -8,7 +8,9 @@
 // yield a minute (pw-pipes' farmRate), eased - over SM a head eats a minute (EAT_HEAD) is how many it keeps: under it, one more
 // comes to a home with room every SPAWN_S; over it a while, the newest at home walk out of the door and are gone. A
 // civilian: no gun is laid on it (the user's rec 5), but a blast, fire, water or a fall of debris kills it; a fight near sends it
-// home at a run; its home gone, it finds another of its side with room, or leaves.
+// home at a run; its home gone, it finds another of its side with room, or leaves. With no post to be had, it walks to a base of its
+// side with room (PW.game's stage 6, WGM's b.troops = { n, cap }) and goes in, one of its troops: b.troops.n + 1, one less of the people
+// - the homes fill again by the rule.
 (function () {
   const PW = window.PW;
   if (PW.CIVILIANS === undefined) PW.CIVILIANS = true;
@@ -43,8 +45,8 @@
   const stats = Object.assign(function (side, world) {
     world = world || (window.pwApp && window.pwApp.world);
     const s = world && world.civilians, by = (s && s.bySide[side]) || {};
-    return { capNow: cap(world, side), smPerMin: (s && s.rates[side]) || 0, eatHead: knobs.EAT_HEAD, alive: count(world, side), spawned: by.spawned || 0, left: by.left || 0 };
-  }, { born: 0, left: 0, died: 0, stranded: 0, shifts: 0, plans: 0, unreached: 0, cut: 0, fled: 0, rehomed: 0, why: {}, ms: 0, msSum: 0, steps: 0 });
+    return { capNow: cap(world, side), smPerMin: (s && s.rates[side]) || 0, eatHead: knobs.EAT_HEAD, alive: count(world, side), spawned: by.spawned || 0, left: by.left || 0, enlisted: by.enlisted || 0 };
+  }, { born: 0, left: 0, died: 0, stranded: 0, shifts: 0, plans: 0, unreached: 0, cut: 0, fled: 0, rehomed: 0, enlisted: 0, why: {}, ms: 0, msSum: 0, steps: 0 });
 
   function state(world) {
     let s = world.civilians;
@@ -87,11 +89,12 @@
     const tick = world.tick || 0;
     if (s.seen >= 0 && tick - s.seen < 30) return;
     s.seen = tick;
-    s.homes = []; s.posts = [];
+    s.homes = []; s.posts = []; s.bases = [];
     for (const b of world.buildings || []) {
       if (!standing(b) || !sideOf(b)) continue;
       if (b.type === 'population' && !b.mil) s.homes.push(b);
       else if (b.type === 'plant' || b.type === 'farm') s.posts.push(b);
+      else if (b.type === 'military' && b.troops) s.bases.push(b);
     }
   }
   const live = (s) => s.list.filter((u) => !u.dead);
@@ -182,6 +185,31 @@
   function setOff(u, r, to) {
     u.route = { legs: r.legs, at: 0, to, start: r.from };
     u.x = r.from.x + 0.5; u.y = r.from.y; u.state = 'walk'; u.stuck = 0;
+  }
+  // (back the way it came, home: each leg begun walked back to where it began, up for down)
+  function turnBack(u) {
+    const ls = u.route.legs, back = [];
+    for (let i = Math.min(u.route.at, ls.length - 1); i >= 0; i -= 1) {
+      const to = i > 0 ? ls[i - 1] : u.route.start, m = ls[i].mode;
+      back.push({ mode: m === 'up' ? 'down' : m === 'down' ? 'up' : m === 'walk' ? 'walk' : 'jump', x: Math.floor(to.x), y: to.y });
+    }
+    u.route = { legs: back, at: 0, to: 'home', start: { x: u.x, y: u.y } };
+  }
+  // (a base of its side to join: the nearest with room for one more - its troops and those on their way to it under its cap - and a
+  // way to it not known to be shut)
+  function baseFor(world, s, u, home) {
+    const tick = world.tick || 0, hx = (home.body.left + home.body.right) / 2;
+    let best = null, bd = Infinity;
+    for (const b of s.bases) {
+      if (sideOf(b) !== u.side || !b.troops) continue;
+      const going = s.list.filter((q) => !q.dead && q.state === 'walk' && q.base === b.id && q.route && q.route.to === 'base').length;
+      if (b.troops.n + going >= b.troops.cap) continue;
+      const r = s.routes.get(`${home.id}>${b.id}`);
+      if (r && !r.reached && tick - r.tick < UNREACH_S * 60) continue;
+      const d = Math.abs((b.body.left + b.body.right) / 2 - hx);
+      if (d < bd) { bd = d; best = b; }
+    }
+    return best;
   }
   // One step along its way: walking over the ground (up a step, down one), up or down a ladder, over a gap. Done: true; its way cut: null.
   function follow(world, u, dt) {
@@ -280,7 +308,16 @@
         u.t -= dt;
         if (u.t > 0) continue;
         if (!u.post && (tick + u.id) % 600 === 0) assign(world, u);
-        if (!u.post) continue;
+        if (!u.post) {
+          // (no post to be had: to a base of its side with room, to join its troops - PW.game's stage 6, b.troops)
+          if ((tick + u.id) % 60 !== 0) continue;
+          const base = baseFor(world, s, u, home);
+          if (!base) continue;
+          const r = routeOf(world, s, home, base);
+          if (!r || !r.reached) continue;
+          setOff(u, r, 'base'); u.base = base.id;
+          continue;
+        }
         const r = routeOf(world, s, home, world.buildings[u.post - 1]);
         if (!r) continue;
         if (!r.reached) { u.post = 0; u.t = HOME_S; continue; }
@@ -297,16 +334,8 @@
       } else if (u.state === 'walk') {
         const why = killed(world, u);
         if (why) { die(s, u, why); continue; }
-        if (!u.flee && u.route.to === 'post' && fightNear(world, u)) {
-          // (a fight near: home at a run - the way back is its way out: each leg begun walked back to where it began, up for down)
-          u.flee = true; stats.fled += 1;
-          const ls = u.route.legs, back = [];
-          for (let i = Math.min(u.route.at, ls.length - 1); i >= 0; i -= 1) {
-            const to = i > 0 ? ls[i - 1] : u.route.start, m = ls[i].mode;
-            back.push({ mode: m === 'up' ? 'down' : m === 'down' ? 'up' : m === 'walk' ? 'walk' : 'jump', x: Math.floor(to.x), y: to.y });
-          }
-          u.route = { legs: back, at: 0, to: 'home', start: { x: u.x, y: u.y } };
-        }
+        // (a fight near: home at a run)
+        if (!u.flee && (u.route.to === 'post' || u.route.to === 'base') && fightNear(world, u)) { u.flee = true; stats.fled += 1; turnBack(u); }
         const r = follow(world, u, dt);
         if (r === null) {
           // (its way cut: it waits a while for it, asking for its way from where it is; long cut off, it is gone)
@@ -317,6 +346,15 @@
         }
         u.stuck = 0;
         if (r) {
+          if (u.route.to === 'base') {
+            // (at the base's door: in it goes, one of its troops - out of the people; the base full meanwhile, home the way it came)
+            const b = world.buildings[u.base - 1];
+            if (standing(b) && b.troops && b.troops.n < b.troops.cap) {
+              b.troops.n += 1; u.dead = true; u.why = 'enlisted'; stats.enlisted += 1;
+              const by = s.bySide[u.side] || (s.bySide[u.side] = {}); by.enlisted = (by.enlisted || 0) + 1;
+            } else turnBack(u);
+            continue;
+          }
           if (u.route.to === 'post' && post) { u.state = 'work'; u.t = WORK_S; }
           else { u.state = 'home'; u.t = HOME_S; u.flee = false; }
           u.route = null;
