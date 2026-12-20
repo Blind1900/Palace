@@ -2667,12 +2667,16 @@
         if (moved) line.rewireQ = true;
       }
     }
-    // (the ore's home: a standing capital's main of the line's side takes all the HM that comes to it - the decision of 12-20
+    // (the ore's home: the side's standing CAPITAL - its starting capital city (c.start; every population city is a 'capital'
+    // kind), its main and its rings' buildings, those of them on the line (the city's seed core is on none) - takes all the HM that comes to it - the decision of 12-20
     // under the standing go, the user's report: ore passes its own main's port, the main takes its share there, the rest rides
     // the line on to the capital. Its group never fills, so it never holds a round up: the pool starts again on its time)
-    function capitalMains(side) {
+    function capitalBuildings(side) {
       const eng = world.capitalGrowth, out = new Set();
-      for (const c of (eng && eng.cities) || []) if (c.kind === 'capital' && c.faction === side && !c.fallen && c.main && c.main.owner) out.add(c.main.owner);
+      for (const c of (eng && eng.cities) || []) {
+        if (c.kind !== 'capital' || !c.start || c.faction !== side || c.fallen) continue;
+        for (const lot of [c.main, ...((c.rings && c.rings.left) || []), ...((c.rings && c.rings.right) || [])]) if (lot && lot.placed && lot.owner) out.add(lot.owner);
+      }
       return out;
     }
     function shareOf(line, res, name, w, cells, building = 0) {
@@ -2681,7 +2685,7 @@
       if (!line.shareW) line.shareW = {};
       const sum = line.shareW[res] || 1;
       const round = roundOf(line, res);
-      const home = res === 'hm' && building && capitalMains(line.side).has(building);
+      const home = res === 'hm' && building && capitalBuildings(line.side).has(building);
       return { group: `${line.owner}:${name}`, pool: `${line.owner}`, share: home ? Infinity : Math.max(1, Math.round(round * w / sum)), every: PW.SHARE.every };
     }
     // (the pool's total weight, per kind, read before the takers are registered)
