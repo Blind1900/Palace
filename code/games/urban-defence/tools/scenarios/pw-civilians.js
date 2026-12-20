@@ -16,7 +16,8 @@ else {
   const s = world.civilians;
   const live = () => s.list.filter((u) => !u.dead);
   // 1. a home of its side, a post of its side (or none to be had)
-  const bad = live().filter((u) => {
+  // (one leaving - its home gone and none of its side with room - has a home no more: not counted)
+  const bad = live().filter((u) => u.state !== 'leave').filter((u) => {
     const h = world.buildings[u.home - 1], p = u.post ? world.buildings[u.post - 1] : null;
     return !h || h.type !== 'population' || sideOf(h) !== u.side || (p && (sideOf(p) !== u.side || (p.type !== 'plant' && p.type !== 'farm')));
   });
