@@ -70,9 +70,22 @@ if (canT.ok) {
 } else info(`the tank cannot go here (${canT.note}) - the press not tried`);
 // (an aria-disabled card pressed does nothing but say why)
 const poorKey = Object.keys(G.OFFERS).find((k) => dis(k) && !G.OFFERS[k].missile);
-// (the world paused round the press: a frame stepped during the await moves the purse by income or the builder brain's spend -
-// PS's gate run on s11 under load, 12-19)
-if (poorKey) { pwApp.setPaused(true); const hm1 = G.purse(m, 'left').hm; await press(card(poorKey)); check(G.purse(m, 'left').hm === hm1, `an aria-disabled card pressed (${poorKey}) spends nothing`); pwApp.setPaused(false); }
+// (the press on a side that truly cannot pay, the world paused round it: the bar's aria-disabled lags the purse by its 250 ms
+// refresh - with 3000 HM the ASSAULT card read disabled, lit between the read and the click, and the click BOUGHT it, b32 s7;
+// and a frame stepped during the await moves the purse by income or the builder brain's spend, PS's s11 run - 12-19)
+{
+  const hmKeep = world.stock.left.hm, smKeep = world.stock.left.sm;
+  world.stock.left.hm = 0; world.stock.left.sm = 0;
+  await settle();
+  const poor = Object.keys(G.OFFERS).find((k) => dis(k) && !G.OFFERS[k].missile && !G.canOffer(m, 'left', k).ok);
+  pwApp.setPaused(true);
+  const hm1 = G.purse(m, 'left').hm;
+  if (poor) await press(card(poor));
+  check(!!poor && G.purse(m, 'left').hm === hm1, `an aria-disabled card pressed (${poor || 'none poor'}) spends nothing (${hm1} -> ${G.purse(m, 'left').hm} HM)`);
+  pwApp.setPaused(false);
+  world.stock.left.hm = hmKeep; world.stock.left.sm = smKeep;
+  await settle();
+}
 
 // 3. The PIN: pressed, the side saves for that offer - aria-pressed, SAVING in its text, the reserve shown and kept by the
 //    builders (reserveOf >= its price); pressed again, released.
