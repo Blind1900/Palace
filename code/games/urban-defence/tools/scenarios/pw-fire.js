@@ -305,6 +305,12 @@ check(world.heatList.length < 6, `cold chunks drop their heat arrays (${world.he
     // it costs to step the world and to draw the fire, against the same with none alight)
     pwApp.focus(Math.round((bx0 + bx1) / 2), Math.round(A.body.top + sci(60)), 2);
     for (let k = 0; k < 4; k += 1) await sleep(80);
+    // (against the same with none alight - the scene's start: the tower this scene set burning put out and let settle first - burnt past
+    // WEAKEN_AFTER by now, on the stage-1 world s3 it came down in the measuring window (health 0.31), and what was measured was its
+    // collapse, pw-collapse's own bench, not a block's fire. What the scenes since left drifting about is counted with the block: the stricter)
+    { const fA = RO.of(A); if (fA) for (let i = 0; i < fA.st.length; i += 1) fA.st[i] = 0; }
+    const backBusy = () => { const g = world.backGrid; return !!g && ((g.particles && g.particles.count > 40) || (g.fragments && g.fragments.list && g.fragments.list.length > 0)); };
+    for (let k = 0; k < 20 && (k < 3 || backBusy()); k += 1) pwApp.stepWorld(60);
     for (const b of block) { const g = RO.of(b); for (let i = 0; i < g.st.length; i += 1) RO.light(b, i); }
     pwApp.stepWorld(60 * 7);
     const after = measure();
