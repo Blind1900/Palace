@@ -466,7 +466,7 @@
     // turn the world into a slow dictionary.)
     world.air = world.bankTakeUp = world.barricades = world.bendTick = world.bends = world.blastLog = world.boreBits = world.bores = world.boreSweep = undefined;
     world.backGrid = world.bridgeWorks = world.buildSpeed = world.buildings = world.bunkers = world.capitalGrowth = world.caveBases = undefined;
-    world.clearing = world.colorAt = world.conduct = world.cores = world.craterSize = world.craterX = world.cratersSaturated = world.decoHits = world.defence = world.farmers = undefined;
+    world.clearing = world.colorAt = world.conduct = world.civilians = world.cores = world.craterSize = world.craterX = world.cratersSaturated = world.decoHits = world.defence = world.farmers = undefined;
     world.defenceIssues = world.districts = world.effects = world.emitBubble = world.explosionPhase = world.fallZones = world.fireByOwner = undefined;
     world.flora = world.floraDirty = world.floraFooting = world.floraIndex = world.floraLost = world.floraUnveiling = undefined;
     world.floraYoung = world.fogSide = world.fragments = world.gallery = world.genTimings = world.grenades = world.growers = world.growth = undefined;
