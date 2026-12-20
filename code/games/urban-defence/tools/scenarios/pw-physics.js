@@ -688,7 +688,9 @@ putOut();
     fill(x0 + sci(420) - wall, g - sci(50), x0 + sci(420), g - 1, M.STONE);
     fill(x0, g - sci(50), x0 + wall, g - 1, M.STONE);   // (walled at its other end too: the ground past it may fall away)
     // (counted over the course and a little round it: a pond or a stream nearby is not the tank's)
-    const P = pwApp.particles, water = () => waterIn(x0 - sci(60), g - sci(310), x0 + sci(480), g + sci(2)) + P.airWater(x0 - sci(60), g - sci(310), x0 + sci(480), g + sci(2));
+    // (between its walls - x0 to x0 + 420, which it is walled at both ends: water from past them - on the side-bunkers-off world s7 a
+    // breach upstream of the course ran 29 cells in by its left wall - is not the tank's)
+    const P = pwApp.particles, water = () => waterIn(x0, g - sci(310), x0 + sci(420), g + sci(2)) + P.airWater(x0, g - sci(310), x0 + sci(420), g + sci(2));
     fill(tx0, ty0, tx1, ty1, M.WATER);
     const water0 = water();
     fill(tx1 + 1, ty0 - wall, tx1 + wall, ty1, M.AIR);
@@ -829,9 +831,11 @@ putOut();
   // (firm ground the strip's length, within sci(30) rows - or, where the wilds have none so even, sci(60): the
   // floor is laid level at its highest either way. Since the five mountains, 12-19, seed 11's wilds had no
   // stretch within sci(30), and this check was passed over without a word - 30 checks to 29)
-  for (const tol of [sci(30), sci(60)]) for (const zone of layout.wilds) for (let x = zone.x0 + sci(100); x < zone.x1 - sci(900) && x0 < 0; x += sci(13)) {
+  // (and, none so - on the side-bunkers-off world s11, with the craters of the scenes before saturated, loose debris lay over every
+  // stretch - the same without asking its top be firm: the floor is laid over it, stone, either way)
+  for (const [tol, hard] of [[sci(30), true], [sci(60), true], [sci(60), false]]) for (const zone of layout.wilds) for (let x = zone.x0 + sci(100); x < zone.x1 - sci(900) && x0 < 0; x += sci(13)) {
     let flat = true;
-    for (let d = 0; d <= sci(820) && flat; d += sci(3)) flat = firm(x + d) && Math.abs(world.groundTop[x + d] - world.groundTop[x]) <= tol;
+    for (let d = 0; d <= sci(820) && flat; d += sci(3)) flat = (!hard || firm(x + d)) && Math.abs(world.groundTop[x + d] - world.groundTop[x]) <= tol;
     if (flat) x0 = x;
   }
   if (x0 < 0) check(false, 'loose ground shivers from a distant shock: a stretch of firm ground for the two strips of sand');
