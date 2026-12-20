@@ -65,8 +65,13 @@ if (canT.ok) {
   await press(card('tank'));
   pwApp.stepWorld(5);
   const spent = hm0 - G.purse(m, 'left').hm;
-  // (the side earns meanwhile: the spend is seen less a few HM of income)
-  check(units('tank') === n0 + 1 && spent >= G.UNIT_KINDS.tank.hm * 0.8, `pressed: a tank is out (${n0} -> ${units('tank')}) and its price spent (${spent} HM of ${G.UNIT_KINDS.tank.hm}, less the income meanwhile)`);
+  // (ECONOMY stage 6: with the vehicle bays on the card ORDERS the tank - its HM now, the bay builds it over BAY_SECS; off, it is out at once)
+  const bays = PW.VEHICLE_BAYS !== false && PW.ENERGY !== false && !!G.bayOf;
+  if (bays) {
+    const building = G.bases(m, 'left').some((b) => b.bay && (b.bay.building || b.bay.queue.length));
+    for (let s = 0; s < (G.BAY_SECS.tank || 20) + 10 && units('tank') === n0; s += 1) pwApp.stepWorld(60);
+    check(building && units('tank') === n0 + 1 && spent >= G.UNIT_KINDS.tank.hm * 0.8, `pressed: the tank is ordered into a bay (${building}) and comes out built (${n0} -> ${units('tank')}), its HM spent at the order (${spent} of ${G.UNIT_KINDS.tank.hm})`);
+  } else check(units('tank') === n0 + 1 && spent >= G.UNIT_KINDS.tank.hm * 0.8, `pressed: a tank is out (${n0} -> ${units('tank')}) and its price spent (${spent} HM of ${G.UNIT_KINDS.tank.hm}, less the income meanwhile)`);   // (the side earns meanwhile)
 } else info(`the tank cannot go here (${canT.note}) - the press not tried`);
 // (an aria-disabled card pressed does nothing but say why)
 const poorKey = Object.keys(G.OFFERS).find((k) => dis(k) && !G.OFFERS[k].missile);

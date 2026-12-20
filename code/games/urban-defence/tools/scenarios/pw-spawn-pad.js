@@ -4,6 +4,8 @@
 // floor gone. Troopers, tanks and mechs deployed come up on the pad and leave by the hangar door (in a
 // town, by way of its gate); batteries are set down as before; the jets are shown as DRONES (PS's
 // N106 replaces them). The crews rebuild a broken pad like the rest of the base.
+// (ECONOMY stage 6: this suite tests the PAD - the lift, the room, the feet - not the bays; vehicles come out at once here)
+const baysWere = PW.VEHICLE_BAYS; PW.VEHICLE_BAYS = false;
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
 const info = (t) => checks.push(`INFO ${t}`);
@@ -153,4 +155,5 @@ check(cut.length > Math.round(20 / (K * K)) && back >= cut.length * 0.9, `the cr
   const moved = squad.filter((u, i) => !u.dead && Math.abs(u.x - x0[i]) > sci(3)).length;
   check(squad.length === want && moved === squad.length, `the group sets off at once (${moved} of ${squad.length} moving after 2 s)`);
 }
+PW.VEHICLE_BAYS = baysWere;
 return { checks, shots };
