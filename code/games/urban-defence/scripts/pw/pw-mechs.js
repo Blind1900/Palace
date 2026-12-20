@@ -734,16 +734,39 @@
     }
   }
   const lerp = (a, b, t) => a + (b - a) * t;
+  const POSES = new Map(), POSE_KEEP = 4000;   // (laid poses by frames, step between them and facing - see poseOf)
   function poseOf(world, m) {
     const P = m.P || { grid: new Uint8Array(RW * RW), list: [] };
-    for (const k of P.list) P.grid[k] = 0;
-    P.list.length = 0;
     const an = m.an, A = FR[an.a], B = FR[an.b], t = Math.max(0, Math.min(1, an.t)), f = m.facing;
-    if (an.a === an.b || t === 0) lay(P, f, A, null, 0);
-    else {
-      const L = linkOf(an.a, an.b);
-      if (L) { if (t < 0.5) lay(P, f, A, L.from, t); else lay(P, f, B, L.to, 1 - t); }
-      else { lay(P, f, A, null, 0, (i) => hash(i, an.a) >= t); lay(P, f, B, null, 0, (i) => hash(i, an.b) < t); }
+    // (its drawing laid about its body point depends on its frames, how far between them and which way it faces only: the same as the
+    // last tick's - standing, landing, a frame held - it is not laid again, only set where it is now. Laid afresh every tick, four mechs'
+    // poses were nearly all of their 0.4-0.6 ms a tick, pw-mechs' cost check, 12-19)
+    const same = P.ka === an.a && P.kb === an.b && P.kt === t && P.kf === f && P.rel !== undefined;
+    // (and laid once for all of them: a hop's frames and its steps between them come round again and again, for every mech alike -
+    // what one laid at (a, b, t, f) is copied in, not laid again)
+    const key = same ? null : an.a + '|' + an.b + '|' + t + '|' + f, hit = key !== null ? POSES.get(key) : undefined;
+    if (hit) {
+      for (const k of P.list) P.grid[k] = 0;
+      P.list.length = 0;
+      for (let q = 0; q < hit.list.length; q += 1) { const k = hit.list[q]; P.grid[k] = 1; P.list.push(k); }
+      if (KM !== 1) {
+        const out = P.out || (P.out = new Int32Array(OW * OW).fill(-1));
+        if (P.ob) { const [a0, b0, a1, b1] = P.ob; if (a0 <= a1) for (let rr = b0; rr <= b1; rr += 1) out.fill(-1, (rr + OR) * OW + a0 + OR, (rr + OR) * OW + a1 + OR + 1); }
+        const [a0, b0, a1, b1] = hit.ob, w = a1 - a0 + 1;
+        if (a0 <= a1) for (let rr = b0; rr <= b1; rr += 1) out.set(hit.out.subarray((rr - b0) * w, (rr - b0 + 1) * w), (rr + OR) * OW + a0 + OR);
+        P.ob = hit.ob;
+      }
+      P.rel = hit.rel; P.ka = an.a; P.kb = an.b; P.kt = t; P.kf = f;
+    } else if (!same) {
+      for (const k of P.list) P.grid[k] = 0;
+      P.list.length = 0;
+      if (an.a === an.b || t === 0) lay(P, f, A, null, 0);
+      else {
+        const L = linkOf(an.a, an.b);
+        if (L) { if (t < 0.5) lay(P, f, A, L.from, t); else lay(P, f, B, L.to, 1 - t); }
+        else { lay(P, f, A, null, 0, (i) => hash(i, an.a) >= t); lay(P, f, B, null, 0, (i) => hash(i, an.b) < t); }
+      }
+      P.ka = an.a; P.kb = an.b; P.kt = t; P.kf = f;
     }
     // (its body over its soles: on the ground as high as the drawings stand it, in the air hung from
     // its body - eased from one to the other, a few cells a tick. In the world's cells: the drawings'
@@ -758,10 +781,19 @@
     const pod = [P.hx - f * mc(A.pod[0]), P.hy + mc(A.pod[1])];
     P.jet = [pod[0] - f * mc(3), pod[1]];
     P.gun = [pod[0] + f * mc(6), pod[1] - mc(1)];
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const k of P.list) { const gx = k % RW, gy = (k / RW) | 0; if (gx < x0) x0 = gx; if (gx > x1) x1 = gx; if (gy < y0) y0 = gy; if (gy > y1) y1 = gy; }
-    if (KM !== 1) shrink(P, x0, y0, x1, y1);
-    else P.box = { x0: P.hx + x0 - R, x1: P.hx + x1 - R + 1, y0: P.hy + y0 - R, y1: P.hy + y1 - R + 1 };
+    if (!same && !hit) {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const k of P.list) { const gx = k % RW, gy = (k / RW) | 0; if (gx < x0) x0 = gx; if (gx > x1) x1 = gx; if (gy < y0) y0 = gy; if (gy > y1) y1 = gy; }
+      if (KM !== 1) shrink(P, x0, y0, x1, y1);
+      P.rel = [x0, y0, x1, y1];
+      // (kept for the next to lay it: its cells, and its shrunk cells within their bounds)
+      if (POSES.size >= POSE_KEEP) POSES.delete(POSES.keys().next().value);
+      let region = null;
+      if (KM !== 1) { const [a0, b0, a1, b1] = P.ob, w = a1 - a0 + 1; region = new Int32Array(a0 <= a1 ? w * (b1 - b0 + 1) : 0); if (a0 <= a1) for (let rr = b0; rr <= b1; rr += 1) region.set(P.out.subarray((rr + OR) * OW + a0 + OR, (rr + OR) * OW + a1 + OR + 1), (rr - b0) * w); }
+      POSES.set(key, { list: Int32Array.from(P.list), out: region, ob: P.ob, rel: P.rel });
+    }
+    if (KM !== 1) { const [a0, b0, a1, b1] = P.ob; P.box = { x0: P.hx + a0, x1: P.hx + a1 + 1, y0: P.hy + b0, y1: P.hy + b1 + 1 }; }
+    else { const [x0, y0, x1, y1] = P.rel; P.box = { x0: P.hx + x0 - R, x1: P.hx + x1 - R + 1, y0: P.hy + y0 - R, y1: P.hy + y1 - R + 1 }; }
     if (!STYLES[m.style]) m.style = 'modern';
     // (where its feet and its pod are in the drawing, for its paint - see paint)
     P.foot = lerp(fa[0][1], fb[0][1], t); P.pod = A.pod;
