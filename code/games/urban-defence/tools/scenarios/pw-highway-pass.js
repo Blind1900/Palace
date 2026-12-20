@@ -1,0 +1,34 @@
+// The underground HIGHWAYS are lined with NEUTRAL turrets - passable, but dangerous (the user's 12-19, item 45; 12-21: a
+// finding that men cannot pass is a bug, not the design). In a QUIET world (the match's armies removed, the neutral guns
+// alone) twelve men walk each highway end to end, each way; a share of them must come out alive within six minutes, and the
+// guns must stand inside the bore - none within a turret's sight of a portal, so no gun fires out of the mouth.
+// pixel-world.html?mode=game&start=watch&det=1
+const checks = []; const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`); const info = (t) => checks.push(`INFO ${t}`);
+const { world } = pwApp; const W = world.width;
+pwApp.stepWorld(60 * 60);
+const RT = (world.roadTunnels || []).filter((t) => t.done && !t.plain && t.floorAt);
+if (!RT.length) { info('no finished highway on this world'); return { checks }; }
+for (const u of world.troops || []) u.dead = true;
+for (const k of world.tanks || []) k.dead = true;
+for (const d of world.defence || []) if ((d.placedBy || d.side) !== 'neutral') d.dead = true;
+pwApp.stepWorld(60);
+const reach = (PW.units && PW.units.SIGHT && PW.units.SIGHT.turret && PW.units.SIGHT.turret.reach) || 360;
+for (const t of RT) {
+  const span = t.main || [t.a, t.b];
+  const guns = (world.defence || []).filter((u) => !u.dead && u.type === 'turret' && (u.placedBy || u.side) === 'neutral' && u.x >= t.a && u.x <= t.b).sort((a, b) => a.x - b.x);
+  check(guns.length >= 3, `highway ${t.a}..${t.b} is lined with neutral turrets (${guns.length} at ${guns.map((u) => Math.round(u.x)).join(' ')})`);
+  const inside = guns.every((u) => u.x - span[0] >= reach && span[1] - u.x >= reach);
+  check(inside, `every gun stands a turret's sight (${reach}) inside the bore ${span[0]}..${span[1]} - none fires out of a mouth (margins ${guns.length ? Math.round(guns[0].x - span[0]) + ' / ' + Math.round(span[1] - guns[guns.length - 1].x) : '-'})`);
+  for (const dir of [1, -1]) {
+    const from = dir > 0 ? t.a - 260 : t.b + 260, goal = dir > 0 ? t.b + 80 : t.a - 80;
+    const men = []; for (let i = 0; i < 12; i += 1) { const u = PW.troops.create(world, { x: from - dir * i * 30, side: 'left', facing: dir }); if (u) { if (world.troops && !world.troops.includes(u)) world.troops.push(u); men.push(u); } }
+    for (const u of men) PW.troops.goTo(world, u, goal, world.groundTop[Math.max(0, Math.min(W - 1, goal))] - 1);
+    let furthest = dir > 0 ? -Infinity : Infinity;
+    for (let s = 0; s < 6 * 60 && !men.every((u) => u.dead || (dir > 0 ? u.x > t.b : u.x < t.a)); s += 1) { pwApp.stepWorld(60); for (const u of men) if (!u.dead) furthest = dir > 0 ? Math.max(furthest, u.x) : Math.min(furthest, u.x); }
+    const through = men.filter((u) => !u.dead && (dir > 0 ? u.x > t.b : u.x < t.a)).length, dead = men.filter((u) => u.dead).length;
+    check(through >= 3, `${dir > 0 ? 'eastbound' : 'westbound'}: a share of twelve men comes through alive within 6 min (${through} through, ${dead} dead, furthest ${Math.round(furthest)}; deaths at ${men.filter((u) => u.dead).map((u) => Math.round(u.x)).sort((a, b) => a - b).slice(0, 12).join(' ')})`);
+    check(dead >= 1 || through < 12, `${dir > 0 ? 'eastbound' : 'westbound'}: and the crossing costs - not every man walks through untouched (${dead} dead)`);
+    for (const u of men) u.dead = true;
+  }
+}
+return { checks };

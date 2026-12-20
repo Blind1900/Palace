@@ -30,7 +30,12 @@
   // (the plate's height rounds down at the rescale: a trooper's step is 2 rows at k = 4, and a plate
   // a step's height or more - with its lip down to a lower floor - stopped a whole group at it, PS's find)
   const BASE_W = Li(32), BASE_H = SCALE_K === 1 ? 6 : Math.max(1, Math.floor(6 / SCALE_K));   // the plate (a trooper 12 x 27, a tank 128 x 58; plate and head ~32 x 30)
-  const HIGHWAY_EVERY = Li(500), HIGHWAY_END = Li(200);   // (the highways' neutral turrets: their spacing, and kept off the portals)
+  // (the highways' neutral turrets: their spacing, and kept off the portals. HIGHWAY_END is past a turret's SIGHT (PW.units'
+  // turret reach, 720 at k1): the first gun stood 100 cells in from the mouth and saw 360 out along the straight road, and
+  // killed every man on the approach before he reached the bore - the user's 12-21: the highway is PASSABLE WITH RISK, so the
+  // guns fire inside the tunnel, never out of its mouth)
+  const HIGHWAY_EVERY = Li(500), HIGHWAY_END = Li(200);
+  const highwayEnd = () => Math.max(HIGHWAY_END, Math.round(((PW.units && PW.units.SIGHT && PW.units.SIGHT.turret && PW.units.SIGHT.turret.reach) || Li(720)) + Li(40)));
   const CLEAR = Li(40);                // open rows a base wants over the floor it stands on: plate, head, a margin
   // N114 (the user's): the missile launchers and interceptors follow the turret - stationary artillery
   // on a planted base - but only under the open sky: never in a tunnel's room, never under a roof.
@@ -337,7 +342,7 @@
     if (PW.HIGHWAY_TURRETS !== false) for (const t of world.roadTunnels || []) {
       if (!t.floorAt || t.plain || !t.done) continue;
       const span = t.main || [t.a, t.b];   // (the covered bore, [x0, x1])
-      const x0 = Math.max(t.a, span[0]) + HIGHWAY_END, x1 = Math.min(t.b, span[1]) - HIGHWAY_END;
+      const x0 = Math.max(t.a, span[0]) + highwayEnd(), x1 = Math.min(t.b, span[1]) - highwayEnd();
       for (let x = x0; x <= x1; x += HIGHWAY_EVERY) {
         const f = t.floorAt(x);
         if (place(world, x - Li(40), x + Li(40), { room: true, top: f - Li(20), bottom: f + Li(2), near: x, side: 'neutral', style: 'modern', facing: x < mid ? 1 : -1, at: 'highway', road: true })) n += 1;
