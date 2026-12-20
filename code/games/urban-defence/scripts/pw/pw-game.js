@@ -489,6 +489,7 @@
     }
     match.autoClock = (match.autoClock || 0) - dt;
     if (match.autoClock <= 0) { match.autoClock = AUTO_EVERY; advance(match); }
+    stepBays(match, dt);   // (ECONOMY stage 6: the vehicle bays build what was ordered)
     match.ruleClock = (match.ruleClock || 0) - dt;
     if (match.ruleClock <= 0) { match.ruleClock = 1; rules(match); levy(match); neutrals(match); if (PW.ai && PW.ai.neutral) PW.ai.neutral(match); }
     if (!PW.units || !PW.units.order) {
@@ -744,9 +745,14 @@
     const able = leveled.filter((q) => wayOut(match, q, kind).ok);
     if (!able.length) return { ok: false, note: wayOut(match, leveled[0], kind).why };
     const p = purse(match, side);
-    if (p.hm < K.hm) return { ok: false, note: `needs ${K.hm} HM` };
-    if (p.sm < (K.sm || 0)) return { ok: false, note: `needs ${K.sm} SM` };
-    if (fielded(match, side) + K.pop > armyCap(match, side)) return { ok: false, note: 'the army is as big as the population' };
+    // (ECONOMY stage 6: a trooper who walked into the base - PS's civilians, b.troops - is already there and costs nothing; a
+    // VEHICLE is ordered into the base's bay: its HM at the order, its build in ENERGY, one at a time, BAY_QUEUE deep)
+    const walked = kind === 'trooper' && able.some((q) => q.troops && q.troops.n > 0);
+    const bayed = baysOn() && VEHICLE[kind];
+    if (bayed) { const free = able.filter((q) => bayDepth(q) < BAY_QUEUE); if (!free.length) return { ok: false, note: 'the bay is full: wait for a build' }; }
+    if (!walked && p.hm < K.hm) return { ok: false, note: `needs ${K.hm} HM` };
+    if (!walked && !bayed && p.sm < (K.sm || 0)) return { ok: false, note: `needs ${K.sm} SM` };
+    if (fielded(match, side) + queuedPop(match, side) + K.pop > armyCap(match, side)) return { ok: false, note: 'the army is as big as the population' };
     if (K.most && unitsOf(match, side).filter((u) => kindOf(u) === kind).length >= K.most) return { ok: false, note: `${K.most} at most` };
     // (a drone off a pad once PS's drones lift off one, else off a runway)
     // (N126, PS's: a drone goes up off the side's missile launcher where it has one - takeOff finds it)
@@ -939,15 +945,83 @@
   const perched = (world, b) => [...(world.outposts || []), ...(world.bunkers || [])].some((o) => o.building === b);
   // Deploy one unit of this kind from this base (or from the base nearest the front that can - a
   // town's before a mountain post's).
+  // ---- ECONOMY stage 6 (the user's 12-19 approval, the plan's §2.6; behind PW.VEHICLE_BAYS on by default, with PW.ENERGY) ----
+  // Every military building has ONE vehicle bay (its spawn pad, else its ground floor). A tank, a mech or a drone is ORDERED into it:
+  // the hull's HM is paid at the order, the build draws ENERGY - the kind's old SM figure, the first cut - over BAY_SECS, one vehicle
+  // at a time, BAY_QUEUE deep; starved of ENERGY the build stands still. Done, the vehicle comes out exactly as a deploy did (PS's
+  // sparks and the hull growing are drawn from b.bay.building meanwhile). TROOP SLOTS: PS's civilians who walk into a base become its
+  // troopers - b.troops = { n, cap } - and a trooper deployed from such a base costs no HM.
+  const VEHICLE = { tank: true, mech: true, jet: true };
+  const BAY_SECS = { tank: 20, mech: 30, jet: 15 }, BAY_QUEUE = 3, TROOP_SLOTS = 4;
+  const baysOn = () => PW.ENERGY !== false && PW.VEHICLE_BAYS !== false;
+  const bayEnergy = (kind) => (PW.BAY_ENERGY && PW.BAY_ENERGY[kind]) ?? (UNIT_KINDS[kind].sm || 0);
+  function bayOf(b) {
+    if (!b.bay) b.bay = { x0: b.pad ? b.pad.x0 : b.body.left + Li(6), x1: b.pad ? b.pad.x1 : b.body.right - Li(6), floor: b.pad ? b.pad.y : b.ground, queue: [], building: null, built: 0 };
+    if (!b.troops) b.troops = { n: 0, cap: TROOP_SLOTS * Math.max(1, b.level || 1) };
+    else b.troops.cap = TROOP_SLOTS * Math.max(1, b.level || 1);
+    return b.bay;
+  }
+  const bayDepth = (b) => { const bay = bayOf(b); return bay.queue.length + (bay.building ? 1 : 0); };   // (what the bay holds: the one building and the ones waiting)
+  const queuedPop = (match, side) => bases(match, side).reduce((n, b) => n + (b.bay ? (b.bay.building ? UNIT_KINDS[b.bay.building.kind].pop : 0) + b.bay.queue.reduce((m, o) => m + UNIT_KINDS[o.kind].pop, 0) : 0), 0);
+  function stepBays(match, dt) {
+    if (!baysOn()) return;
+    const world = match.world;
+    for (const side of SIDES) {
+      const stock = world.stock[side];
+      for (const b of bases(match, side)) {
+        const bay = bayOf(b);
+        if (!bay.building && bay.queue.length) { const o = bay.queue.shift(); bay.building = { kind: o.kind, progress: 0, started: match.clock, energy: { need: bayEnergy(o.kind), got: 0 }, order: o }; }
+        const w = bay.building;
+        if (!w) continue;
+        const secs = BAY_SECS[w.kind] || 20, share = w.energy.need / secs * dt;
+        if (w.energy.got < w.energy.need) {
+          if (!stock || (stock.energy || 0) < share) { w.stalled = true; continue; }   // (no ENERGY: the build stands)
+          stock.energy -= share; w.energy.got += share;
+        }
+        w.stalled = false;
+        w.progress = Math.min(1, w.progress + dt / secs);
+        if (w.progress < 1) continue;
+        // (built: out it comes, as a deploy did; no room at the core - it waits a second and tries again)
+        if (match.clock < (w.retryAt || 0)) continue;
+        const r = spawnUnit(match, side, w.kind, b, { group: w.order.group });
+        if (!r.ok) { w.retryAt = match.clock + 1; continue; }
+        bay.building = null; bay.built += 1;
+        alert(match, side, `${UNIT_KINDS[w.kind].label} built`, '', Math.round((bay.x0 + bay.x1) / 2));
+      }
+    }
+  }
+  // (an order into a base's bay: the hull's HM now; the build's ENERGY as it goes)
+  function orderVehicle(match, side, kind, base, group) {
+    const K = UNIT_KINDS[kind], bay = bayOf(base);
+    match.world.stock[side].hm -= K.hm;
+    bay.queue.push({ kind, at: match.clock, group });
+    alert(match, side, `${K.label} ordered: the bay builds it (${BAY_SECS[kind] || 20} s, ${bayEnergy(kind)} ENERGY)`, '', Math.round((bay.x0 + bay.x1) / 2));
+    return { ok: true, queued: true, bay: base.id, ahead: bay.queue.length - 1 + (bay.building ? 1 : 0), note: `${K.label.toLowerCase()} ordered: the bay builds it` };
+  }
   function deploy(match, side, kind, b = null) {
     const world = match.world, can = canDeploy(match, side, kind, b);
     if (!can.ok) return can;
-    const K = UNIT_KINDS[kind], st = match.sides[side], style = st.style, dir = st.dir;
+    const K = UNIT_KINDS[kind], st = match.sides[side], dir = st.dir;
     const low = can.from.filter((q) => !perched(world, q));
     const pool = low.length ? low : can.from;
     // (N111: a base with a spawn pad first - where there is one, every unit comes up on it)
     const padded = onPad(kind) ? pool.filter((q) => q.pad) : [];
     const base = (padded.length ? padded : pool).sort((p, q) => ((q.body.left + q.body.right) - (p.body.left + p.body.right)) * dir)[0];
+    if (baysOn() && VEHICLE[kind]) {
+      const free = (padded.length ? padded : pool).filter((q) => bayDepth(q) < BAY_QUEUE).sort((p, q) => bayDepth(p) - bayDepth(q));
+      return orderVehicle(match, side, kind, free[0] || base);
+    }
+    const r = spawnUnit(match, side, kind, base, {});
+    if (!r.ok) return r;
+    // (a walked-in trooper is already paid for; the rest pay as ever)
+    if (kind === 'trooper' && base.troops && base.troops.n > 0) base.troops.n -= 1;
+    else { world.stock[side].hm -= K.hm; world.stock[side].sm -= K.sm || 0; }
+    alert(match, side, `${K.label} deployed`, '', r.at.x);
+    return { ok: true, unit: r.unit };
+  }
+  // (the unit itself, set down at the base's way out - a deploy's body, charged by its caller)
+  function spawnUnit(match, side, kind, base, opts = {}) {
+    const world = match.world, K = UNIT_KINDS[kind], st = match.sides[side], style = st.style, dir = st.dir;
     // (N130: it comes up at the core its way out starts from - the base's own, or the spawn core in
     // its tunnel - and makes first for the open ground at the way's end)
     const way = wayOut(match, base, kind);
@@ -979,16 +1053,15 @@
         : PW.jets.takeOff(world, runwayOf(match, side), style, side);
     }
     if (!u) return { ok: false, note: `${kind}: no room to deploy` };
-    world.stock[side].hm -= K.hm;
-    world.stock[side].sm -= K.sm || 0;
+    if (opts.group) u.group = opts.group;
     // (each goes its own way at the next look - one up on a town base's pad by way of the town's gate)
     const via = placed && at.gate !== null && at.gate !== undefined && kind !== 'jet' ? at.gate : undefined;
     u.game = { side, kind, base: base.id, order: { type: 'auto' }, goal: null, born: match.clock, via, viaFor: way.goal ? 150 : 45 };
     if (via !== undefined) carry(world, u, { type: 'move', x: via });
     else match.autoClock = Math.min(match.autoClock || 0, 0.1);
     if (at.pad) padLift(match, at.pad, at.x);
-    alert(match, side, `${K.label} deployed`, '', at.x);
-    return { ok: true, unit: u };
+    void K;
+    return { ok: true, unit: u, at };
   }
   // (N111: the lift brings it up - white flecks off the core's vault below, the pad's marker
   // lights flashing down its length)
@@ -1058,7 +1131,10 @@
     const way = wayOut(match, base, lead);
     const at = way.from ? { ...way.from } : exitOf(match, base, lead);
     if (!at) return { ok: false, note: 'no living core to deploy from' };
-    const spots = PW.units && PW.units.spawnGroup ? PW.units.spawnGroup(world, side, plan.kinds, at.x, at.y) : null;
+    // (ECONOMY stage 6: the group's VEHICLES are ordered into the base's bay - the men come out now, the tanks follow built)
+    const bayed = baysOn() ? plan.kinds.filter((k) => VEHICLE[k]) : [];
+    const nowKinds = baysOn() ? plan.kinds.filter((k) => !VEHICLE[k]) : plan.kinds;
+    const spots = nowKinds.length ? (PW.units && PW.units.spawnGroup ? PW.units.spawnGroup(world, side, nowKinds, at.x, at.y) : null) : [];
     if (!spots) return { ok: false, note: 'no room at the core for the whole group' };
     // (spawnGroup's y is the spawnPoint's own: a tank's floor row, the others' feet)
     const group = `g${side === 'left' ? 'L' : 'R'}-${groupSeq += 1}-${Math.round(match.clock)}`;
@@ -1080,10 +1156,11 @@
       if (at.pad) padLift(match, at.pad, s.x);
       units.push(u);
     }
-    if (!units.length) return { ok: false, note: `${plan.label.toLowerCase()}: no room to deploy` };
-    if (via === undefined) match.autoClock = Math.min(match.autoClock || 0, 0.1);
-    alert(match, side, `${plan.label} deployed`, '', at.x);
-    return { ok: true, units, group };
+    if (!units.length && !bayed.length) return { ok: false, note: `${plan.label.toLowerCase()}: no room to deploy` };
+    for (const k of bayed) { if (bayDepth(base) < BAY_QUEUE) orderVehicle(match, side, k, base, group); }
+    if (via === undefined && units.length) match.autoClock = Math.min(match.autoClock || 0, 0.1);
+    alert(match, side, `${plan.label} deployed${bayed.length ? ` - its ${bayed.length} vehicle${bayed.length > 1 ? 's' : ''} building` : ''}`, '', at.x);
+    return { ok: true, units, group, queued: bayed.length };
   }
 
   // ---- Turrets (N103) -------------------------------------------------------------------------------
@@ -1781,7 +1858,7 @@
     return r.ok ? { ok: true, note: r.queued ? `${kind} waiting: debris` : `${kind} planted`, city: r.city, queued: !!r.queued } : { ok: false, note: r.note || 'refused' };
   }
 
-  PW.game = { create, step, alert, takeOver, handBack, purse, frontOf, seed, ownerOf, other, SIDES, mazeGraph, mazeRoute, OFFERS, offerPrice, canOffer, buyOffer, pinOffer, launcherOf, offersOn, reserveOf,
+  PW.game = { create, step, alert, takeOver, handBack, bayOf, BAY_SECS, BAY_QUEUE, spawnUnit, purse, frontOf, seed, ownerOf, other, SIDES, mazeGraph, mazeRoute, OFFERS, offerPrice, canOffer, buyOffer, pinOffer, launcherOf, offersOn, reserveOf,
     UNIT_KINDS, bases, unitsOf, kindOf, fielded, armyCap, ARMY_RAISE, canRaiseArmy, raiseArmy, canDeploy, deploy, order, standing, ruinsAt, buildingsOf, livingCore,
     GROUPS, groupPlan, canDeployGroup, deployGroup,   // N142: whole groups in one press
     HACK_TIME, HACK_REACH, rules, cover, standAt, TURRET, canTurret, placeTurret, turretCap, adopt, current: () => current,
