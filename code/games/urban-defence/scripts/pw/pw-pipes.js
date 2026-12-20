@@ -2854,7 +2854,8 @@
       // feasibility first: never through water, another building, a tunnel or a road
       for (const [x, y] of route) {
         const o = PW.getOwner(world, x, y);
-        if (o && o < 60000 && o !== b.id) { tapWhy.set(b.id, 'route crosses building #' + o + ' at ' + x + ',' + y); return false; }
+        const oRec = o && o < 60000 ? (world.buildings || [])[o - 1] : null;
+        if (o && o < 60000 && o !== b.id && !(oRec && oRec.plate)) { tapWhy.set(b.id, 'route crosses building #' + o + ' at ' + x + ',' + y); return false; }
         const id = mat[y * W + x] & ID_MASK;
         if (id === M.WATER) return false;
         // (TUNNEL only: a core port on a through line sits in the trunk's band UNDER THE

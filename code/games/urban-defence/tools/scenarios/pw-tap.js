@@ -28,6 +28,14 @@ for (const b of tapped) {
 checks.push(`${laneOk >= Math.ceil(tapped.length * 0.85) ? 'PASS' : 'FAIL'} every P is a live hm lane cell (${laneOk}/${tapped.length})`);
 checks.push(`${joined >= Math.ceil(tapped.length * 0.85) ? 'PASS' : 'FAIL'} every tap's lane runs 4-connected to its line (${joined}/${tapped.length})`);
 checks.push(`${meetOk > 0 ? 'PASS' : 'FAIL'} a root's bore meets a tap's foot - casing against casing, the gap gone (${meetOk}/${eligible} capitals by minute 8; only capitals grow ore roots until FLOW_WIDTH)`);
+// (12-20, the user's ore that vanished: a main on its PLATE had no tap - the route check refused the plate's cells as another
+// building's - and its root hopped 43 cells into a sink port. The plate is ground the tap cuts; no main may be refused for it.)
+const why = world.pipes && world.pipes.tapWhy ? [...world.pipes.tapWhy] : [];
+const plateRefusals = why.filter(([id, w]) => { const m = /crosses building #(\d+)/.exec(String(w)); const o = m && world.buildings[Number(m[1]) - 1]; return !!(o && o.plate); });
+checks.push(`${plateRefusals.length === 0 ? 'PASS' : 'FAIL'} no main is refused its tap for crossing its own plate (${plateRefusals.length} refused: ${plateRefusals.slice(0, 4).map(([id, w]) => '#' + id + ' ' + w).join('; ')})`);
+const mains = (world.buildings || []).filter((b) => b && !b.ruined && !b.underConstruction && (b.cores || []).some((c) => c.vault || c.orb) && !b.plate && (b.side === 'left' || b.side === 'right'));
+const withTap = mains.filter((b) => b.rootPort).length;
+checks.push(`${withTap >= Math.ceil(mains.length * 0.85) ? 'PASS' : 'FAIL'} every standing vaulted main of a side carries its tap (${withTap}/${mains.length}; refused: ${why.length} - ${why.slice(0, 3).map(([id, w]) => '#' + id + ' ' + String(w).slice(0, 40)).join('; ')})`);
 const hm = (world.pipes && world.pipes.stats && world.pipes.stats.delivered && world.pipes.stats.delivered.hm) || 0;
 checks.push(`${hm > 0 ? 'PASS' : 'FAIL'} HM still arrives with the hop gone (${hm} delivered)`);
 return { checks };
