@@ -471,7 +471,7 @@
     world.flora = world.floraDirty = world.floraFooting = world.floraIndex = world.floraLost = world.floraUnveiling = undefined;
     world.floraYoung = world.fogSide = world.fragments = world.gallery = world.genTimings = world.grenades = world.growers = world.growth = undefined;
     world.heatSystem = world.hits = world.hmDelivered = world.hmStores = world.isBackGrid = world.jets = world.labBlasts = world.layout = undefined;
-    world.lifeGame = world.madeGround = world.massifBottom = world.mechs = world.minePlans = world.mines = world.miningClaims = undefined;
+    world.lifeGame = world.madeGround = world.massifBottom = world.mechs = world.minePlans = world.miners = world.mines = world.miningClaims = undefined;
     world.miningOps = world.miningTrips = world.mountState = world.mountUnits = world.mounts = world.mountsAt = undefined;
     world.mountsSeeded = world.onDamage = world.outposts = world.pads = world.particles = world.pickups = world.pipes = world.plants = undefined;
     world.props = world.random = world.repair = world.roadClock = world.roadKeptAt = world.roadTunnels = world.roots = world.ruins = undefined;

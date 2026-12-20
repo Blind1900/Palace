@@ -744,6 +744,7 @@
       if (PW.tanks) PW.tanks.step(world, DT);
       if (PW.farmers) PW.farmers.step(world, DT);   // (the farms' people - PS's, the economy's stage 3)
       if (PW.civilians && PW.civilians.step) PW.civilians.step(world, DT);   // (the sides' people at home, at work, on their way - PS's, the economy's stage 4)
+      if (PW.miners && PW.miners.step) PW.miners.step(world, DT);   // (the mines' people down the shafts - PS's, the economy's stage 5)
       charge('units');
       // (N77 rounds step inside PW.tanks.step - the suites' scenarios manual-step it, so
       // the loop does not claim them with the looped flag; PS's default stands)
@@ -839,6 +840,7 @@
     if (PW.defence && PW.defence.pointer) PW.defence.pointer(world, cursorWorld ? cursorWorld.x : null, cursorWorld ? cursorWorld.y : null);
     if (PW.farmers) PW.farmers.draw(renderer, world);   // (the farms' people, behind the units, over the crops)
     if (PW.civilians && PW.civilians.draw) PW.civilians.draw(renderer, world);   // (the people out of doors, beside the farmers)
+    if (PW.miners && PW.miners.draw) PW.miners.draw(renderer, world);   // (the miners, their hoses, the machines' lifts)
     if (PW.drawUnitsHook) {
       // N123: the other side's units are drawn only where the watching side sees them
       const fog = world.fogSide && PW.vision ? world.fogSide : null, kept = [];
