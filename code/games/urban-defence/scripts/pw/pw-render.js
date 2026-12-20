@@ -563,7 +563,11 @@
             }
             // (scorched land reads BLACK - the user's 12-18 turn 274: a burnt top keeps no bright rim, only a
             // faint one, so the ground under a burnt tree is charred, not lined in yellow. PS's ask)
-            if (!OPEN[id] && !gasAlpha[id] && OPEN[up & ID_MASK] && (up & ID_MASK) !== M.WATER) {
+            // (the INSIDE OF A BORE is no top a man stands on: a pipe's carved lanes, a root's channel and a tap's join
+            // column are open air marked HOLLOW, and the rim on the solid cell under them floored every line in tan and
+            // plugged the black of a root's join to its line with one tan cell - the user's barrier, 12-20)
+            if (!OPEN[id] && !gasAlpha[id] && OPEN[up & ID_MASK] && (up & ID_MASK) !== M.WATER
+              && !(PW.getFlags(world, x, y - 1) & PW.FLAG.HOLLOW)) {
               color = mixPacked(color, RIM, (PW.getFlags(world, x, y) & PW.FLAG.SCORCH) ? 0.12 : 0.6);
             }
           }
