@@ -52,6 +52,7 @@
   if (PW.ROOT_DECAY === undefined) PW.ROOT_DECAY = true;
   const FADE_IDLE = 150 * 60;   // ticks a part stands unused before it fades (WGM's plan, the recommended answer)
   const FADE_RATE = sc(4);      // cells a second it fades back at - slow, to be seen (2 a second at the game's k2)
+  const CARGO_LOOK = 4;         // ticks between one look at where the cargo is and the next (a step it passes is in use - see fade)
   const fadeOn = () => PW.ROOT_DECAY === true;
 
   function createGrowers(world) {
@@ -144,10 +145,18 @@
       const since = g.idleSince || (g.idleSince = new Map());
       for (const i of since.keys()) if (!dist.has(i) || keep.has(i)) since.delete(i);
       const due = [];
+      const cargoAt = g.cargoAt;
+      if (cargoAt) for (const i of cargoAt.keys()) if (!dist.has(i)) cargoAt.delete(i);
       for (const i of order) {
         if (keep.has(i)) continue;
         let s = since.get(i);
         if (s === undefined) { since.set(i, tick); s = tick; }
+        // (its idle time runs from the last cargo through it: a step the ore passes is in use, whatever the way home from its tip
+        // reads - the user's rule is about use. WGM's 12-20 trace, s3 pw-roots-fade from 4806e86 on: the tap no longer re-dug at
+        // every level-up, a root's foot stretch from P stood still and its ten cells faded with B's ore passing through them,
+        // the tree's way home running to the start cells by the core another way. Sampled every CARGO_LOOK ticks in step)
+        const c = cargoAt && cargoAt.get(i);
+        if (c !== undefined && c > s) { since.set(i, c); s = c; }
         if (tick - s >= FADE_IDLE) due.push(i);
       }
       g.fading = [];
@@ -207,6 +216,10 @@
     function step(dt) {
       const tick = world.tick || 0;
       let steps = 0;
+      // (where cargo is, every CARGO_LOOK ticks: the tick each grower's step last held some - see fade)
+      if (fadeOn() && tick % CARGO_LOOK === 0 && world.conduct && world.conduct.occ && world.conduct.occ.size) {
+        for (const i of world.conduct.occ.keys()) for (const g of list) if (g.steps.has(i)) { (g.cargoAt || (g.cargoAt = new Map())).set(i, tick); break; }
+      }
       for (const g of list) {
         if (!g.alive()) {
           // (its node gone: a grower with a decay of its own - a building, today's ruin (item 13) - has

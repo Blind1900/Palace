@@ -49,8 +49,8 @@ const nB = B.grip, NEARB = PW.sci ? PW.sci(16) : 16;
 for (const n of (world.layout && world.layout.nodes) || []) if (n !== nB) n.rootLeft = 0;
 // (what the driver FADES, cell by cell - its unstamp, why 'faded' - told from what other works take: a
 // building's pipe laid again over the node cell is no decay)
-const fadedSet = new Set();
-for (const g of (world.growers && world.growers.list) || []) { const un = g.unstamp; if (typeof un === 'function') g.unstamp = (i, why) => { if (why === 'faded') fadedSet.add(i); return un(i, why); }; }
+const fadedSet = new Set(), fadedAt = new Map(), lastCarry = new Map();   // (when each cell faded; the last tick cargo was seen in it)
+for (const g of (world.growers && world.growers.list) || []) { const un = g.unstamp; if (typeof un === 'function') g.unstamp = (i, why) => { if (why === 'faded') { fadedSet.add(i); fadedAt.set(i, world.tick); } return un(i, why); }; }
 // (what was in use till now - the ways of its live tips: none of it fades before FADE_IDLE from now; a
 // branch left unused before, by a tip done earlier, may fade sooner)
 const used0 = new Set(); for (const t of sys.tips) if (!t.done) for (const i of way(t)) used0.add(i);
@@ -63,6 +63,9 @@ const onlyA = [...wayA].filter((i) => !wayB.has(i) && !byB(i) && !byCore(i));
 const t0 = world.tick, faded0 = world.growers.stats.faded;
 const gt0 = Int32Array.from(world.groundTop);   // (the ground line before any fade - check 4)
 // 3. (nothing fades before FADE_IDLE: stepped to just short of it)
+// (check 2 judges B's way by its USE - a cell of the tree's way to B that faded FADE_IDLE after the last cargo seen in it is a
+// way B's ore no longer takes, not B's way: s3 from 4806e86, nine cells at P's foot idle 154-205 s, B's ore going home by another
+// arm of the same length, its tip gripping on and reached from the core - PS, 12-20. Sampled every 10 ticks)
 // (what carries B's ore home is in use whatever the tree from the node says - the conductor's way and
 // the tree's may be two of the same length: a cell cargo passed through is not a spent branch's)
 const carried = new Set();
@@ -73,7 +76,7 @@ const carried = new Set();
 // too: no decay)
 const reachB = (useF) => { const ti = B.y * W + B.x, seen = new Set([ti]), q = [ti]; while (q.length) { const c = q.pop(); if (sys.cells.has(c) && byCore(c)) return true; for (const [dx, dy] of [[0, 1], [1, 1], [-1, 1], [1, 0], [-1, 0], [0, -1], [1, -1], [-1, -1]]) { const j = c + dy * W + dx; if (!seen.has(j) && (sys.cells.has(j) || (useF && fadedSet.has(j)))) { seen.add(j); q.push(j); } } } return false; };
 let cutB = null;
-const stepCarrying = (n) => { for (let t = 0; t < n; t += 30) { pwApp.stepWorld(Math.min(30, n - t)); if (B.done && !cutB) cutB = { at: world.tick - t0, now: reachB(false), back: reachB(true), faded: [...wayB].filter((i) => fadedSet.has(i)).length, root: fadedSet.has(root) }; const occ = world.conduct && world.conduct.occ; if (occ) for (const i of occ.keys()) if (sys.cells.has(i)) carried.add(i); } };
+const stepCarrying = (n) => { for (let t = 0; t < n; t += 10) { pwApp.stepWorld(Math.min(10, n - t)); if (B.done && !cutB) cutB = { at: world.tick - t0, now: reachB(false), back: reachB(true), faded: [...wayB].filter((i) => fadedSet.has(i)).length, root: fadedSet.has(root) }; const occ = world.conduct && world.conduct.occ; if (occ) for (const i of occ.keys()) if (sys.cells.has(i)) { carried.add(i); lastCarry.set(i, world.tick); } } };
 stepCarrying(FADE_IDLE - 60 * 5);
 // (gone by FADING - the decay's own unstamp: a cell another system took over is 'lost', not faded - on the side-bunkers-off
 // world 48 cells of s7's live trunk went under gravel laid over it at 5188-5195, 960-967, none of them faded, 12-19)
@@ -86,7 +89,7 @@ const spent = only.filter((i) => !carried.has(i));
 const spentA = onlyA.filter((i) => !carried.has(i));
 const gone = spent.filter((i) => !sys.cells.has(i)).length, goneA = spentA.filter((i) => !sys.cells.has(i)).length;
 // (what faded of it while B was live: once B's tip is ended its way is a spent branch, and fades as one)
-const standB = [...wayB].filter((i) => sys.cells.has(i)).length, fadedB = cutB ? cutB.faded : [...wayB].filter((i) => fadedSet.has(i)).length, rootFaded = cutB ? cutB.root : fadedSet.has(root);
+const standB = [...wayB].filter((i) => sys.cells.has(i)).length, fadedB = [...wayB].filter((i) => fadedSet.has(i) && lastCarry.has(i) && fadedAt.get(i) - lastCarry.get(i) < FADE_IDLE).length, fadedIdle = [...wayB].filter((i) => fadedSet.has(i)).length, rootFaded = cutB ? cutB.root : fadedSet.has(root);
 const takenB = [...wayB].filter((i) => !sys.cells.has(i) && !fadedSet.has(i));
 // (B's tip gripping on - or let go of a body with no ore left in it: the five mountains' towns hold smaller
 // bodies, and some 7 minutes of B's tip and the new ones its city sprouts can mine one out - s11's, s3's. A tip
@@ -101,7 +104,7 @@ check(gone >= spent.length * 0.9 && goneA === spentA.length,
   `1. the spent branches faded back to the way to the body still mined: ${gone} of their ${spent.length} cells gone (${only.length - spent.length} more carried B's ore home) ${((world.tick - t0) / 60).toFixed(0)} s after the rest ran dry - all ${goneA} of the ${spentA.length} of the branch to A's body (FADE_RATE ${FADE_RATE} cells/s; the driver faded ${world.growers.stats.faded - faded0} cells in the world)`);
 if (takenB.length) checks.push(`INFO 2. of the way to B's body ${takenB.length} cells were taken by other works, not faded: ${takenB.slice(0, 6).map(what).join('; ')}${takenB.length > 6 ? ' ...' : ''}`);
 check(fadedB === 0 && !rootFaded && holds,
-  `2. the way to the body still mined stands - none of its ${wayB.size} cells faded while it was mined (${fadedB}; ${standB} stand), its tip gripping on (${!!B.grip && !B.done}${B.grip ? '' : `; let go of its body with ${oreB} ore cells left in it, done ${!!B.done}`}${cutB ? `; cut off at ${(cutB.at / 60).toFixed(0)} s - reached from its core then ${cutB.now}, with the faded cells back ${cutB.back}: ${byDecay ? 'the DECAY cut it' : 'not the decay'}` : ''}), the node cell not faded (${!rootFaded}; standing ${sys.cells.has(root)})`);
+  `2. the way to the body still mined stands - none of its ${wayB.size} cells faded while B's ore went through it (${fadedB} faded within ${FADE_IDLE / 60} s of cargo; ${fadedIdle - fadedB} faded idle longer - B's ore going home another way; ${standB} stand), its tip gripping on (${!!B.grip && !B.done}${B.grip ? '' : `; let go of its body with ${oreB} ore cells left in it, done ${!!B.done}`}${cutB ? `; cut off at ${(cutB.at / 60).toFixed(0)} s - reached from its core then ${cutB.now}, with the faded cells back ${cutB.back}: ${byDecay ? 'the DECAY cut it' : 'not the decay'}` : ''}), the node cell not faded (${!rootFaded}; standing ${sys.cells.has(root)})`);
 // 4. NO SLOT (12-19, PMS's seeds 3 and 7 on 3edae32): a faded run becomes earth again, never air - over every column a cell faded
 // in, the ground line is where it was (a root's vertical run came out as a 10-wide, 50-70-row slot through the road: the fill
 // read every cell as above a groundTop that had fallen to the run's foot), and no faded cell lies as AIR with earth both sides
