@@ -68,6 +68,22 @@ const level = (x0, x1, rise) => {
   return g;
 };
 let lone;
+// (a forecourt before each of the lone tower's doors level with its floor - see loneTower)
+function forecourt(lone) {
+  // (a forecourt before each door level with its floor: on the side-bunkers-off world s11 the stretch levelled - a dune's sand - stood 8-10 rows over
+  // the floor right outside both doors - the tower in a pit, no way out of it for what lies in it, its clearing rightly let be)
+  const floorY = lone.ground - 1, FC = sci(60);
+  // (in the street's grid and in the tower's own - THREE LAYERS: its way out is looked for in its grid)
+  const grids = [world]; { const g2 = PW.gridOf ? PW.gridOf(world, lone) : world; if (g2 !== world) grids.push(g2); }
+  // (and on sand - s11's stretch is a dune's - firm ground round it first, or the dune slides back into the forecourt and over the sills)
+  for (let x = Math.max(2, lone.body.left - FC - sci(30)); x <= Math.min(world.width - 3, lone.body.right + FC + sci(30)); x += 1) for (let y = floorY - sci(90); y <= floorY + sci(12); y += 1) if (!PW.getOwner(world, x, y) && (PW.get(world, x, y) & 63) === M.SAND) PW.set(world, x, y, M.STONE, { quiet: true });
+  // (and under its body too, in the street's grid - the middle under its rooms: s11's dune filled it over the ground floor, its rooms
+  // shut to what would carry anything out; the building's own cells, its grid's, are owned and left be)
+  for (const [a0, a1] of [[lone.body.left - FC, lone.body.right + FC]]) {
+    for (let x = Math.max(2, a0); x <= Math.min(world.width - 3, a1); x += 1) for (let y = floorY - sci(80); y <= floorY; y += 1) for (const g of grids) if (!PW.getOwner(g, x, y) && !PW.mat.open[PW.get(g, x, y) & 63]) { PW.set(g, x, y, M.AIR, { quiet: true }); PW.setLayer(g, 'deco', x, y, 0); }
+  }
+  PW.rebuildGroundTop(world);
+}
 const loneTower = () => {
   if (lone !== undefined) return lone;
   lone = null;
@@ -84,6 +100,8 @@ const loneTower = () => {
   lone = PW.buildingRecord(world, res.stamp, { id: owner, side: 'left', style: 'gothic', type: 'population', variant: 'crown', level: 1, facing: 1,
     neutral: false, underConstruction: false, works: res.works, base: { G: res.plan.G, walls: res.walls, under: res.under, cores: res.cores }, plant: null });
   world.buildings.push(lone);
+  forecourt(lone);
+  PW.rebuildGroundTop(world);
   pwApp.stepWorld(120);
   return lone;
 };
@@ -925,6 +943,8 @@ putOut();
   }
   if (!T) { release(); check(false, 'a standing tower with a storey floor to pour debris on'); }
   else {
+    // (its forecourt cleared again: the sand of the scenes before - s11's dune - may have run into it since)
+    forecourt(T);
     // (what is poured: loose stone and sand - told from the debris lying round the town, which may slide in at its doors)
     const loose = (k) => k === M.LOOSE_STONE || k === M.SAND;
     const x0 = T.body.left - sci(300), x1 = T.body.right + sci(300), y0 = T.body.top - sci(60), y1 = T.ground + sci(60);
