@@ -15,15 +15,18 @@
   const WALK = sc(26);           // cells/s a farmer walks (a man's own pace, the nimble troops' 26)
   const CUT_T = 1.2;             // s a stalk takes to cut
   const UNLOAD_T = 0.8;          // s to unload a sheaf
-  const CARRY = 16;              // SM a sheaf carries at most (what the farm owes, up to it)
+  const CARRY = 20;              // SM a sheaf carries at most - the line's backlog at a core (what the farm owes, up to it)
   const OWED_MOST = 80;          // SM a farm may owe its line, at most (its farmers gone: what it would have yielded meanwhile, kept)
   const BACK_FOR = 30;           // s before a farmer lost is replaced
   const REGROW = 60;             // s before the cut stalks are drawn again
-  const STEP_MOST = sci(8);      // rows a farmer steps up or down at once; more, it turns back
+  const BARRED = 30;             // s a stalk it could not walk to is left alone
+  // (rows a farmer climbs up and steps down at once - about a metre up, two down, out of a ditch between a plate's edge and its field
+  // (s11's #27, 7-8 rows); more, it turns back)
+  const CLIMB_MOST = sci(16), DROP_MOST = sci(30);
   const H = Math.max(6, Math.round(24 / K));   // rows a farmer stands, about a trooper's
   const BURNS = 250;             // heat at its feet that kills it
   const farmers = (level) => 2 + Math.floor((level || 1) / 2);
-  const stats = { born: 0, cut: 0, unloaded: 0, sm: 0, died: 0, regrown: 0, accrued: 0, capped: 0, why: {} };
+  const stats = { born: 0, cut: 0, unloaded: 0, sm: 0, died: 0, regrown: 0, accrued: 0, capped: 0, full: 0, lostCarry: 0, why: {} };
 
   function state(world) {
     let s = world.farmers;
@@ -64,11 +67,13 @@
     return u;
   }
   // (the ripest standing stalk not another's: the nearest of those the hash prefers - farmers spread over the field)
-  function pick(world, s, fl, u) {
+  // (nor one it found it could not walk to - barred a while: the other strips its own, s7's #27 whose west strip lies over a face)
+  function pick(world, s, fl, u, fs) {
     const taken = new Set(s.list.filter((q) => q !== u && !q.dead && q.target >= 0).map((q) => q.target));
+    const tick = world.tick || 0;
     let best = -1, bd = Infinity, bf = null;
     for (const f of fl) for (const st of f.stalks) {
-      if (taken.has(st.x) || !standing(world, f, st.x)) continue;
+      if (taken.has(st.x) || (fs && fs.barred.get(st.x) > tick) || !standing(world, f, st.x)) continue;
       const d = Math.abs(st.x - u.x) + (PW.hash2(st.x, u.seed) % 40);
       if (d < bd) { bd = d; best = st.x; bf = f; }
     }
@@ -89,6 +94,7 @@
     if (b.store && b.store.cap > 0) {
       const room = Math.max(0, b.store.cap - (b.store.sm || 0)), n = Math.min(room, amount);
       b.store.sm = (b.store.sm || 0) + n;
+      b.store.in = (b.store.in || 0) + n;   // (its ledger, pw-pipes')
       return n;
     }
     // (into its line no more than its core takes in now - its backlog's room: past it the line lets it go; what does not go in is kept)
@@ -108,7 +114,7 @@
     const d = to - u.x;
     if (Math.abs(d) < 1) { u.x = to; return true; }
     const s = Math.sign(d), nx = u.x + s * Math.min(Math.abs(d), WALK * dt), ny = ground(world, nx);
-    if (Math.abs(ny - u.y) > STEP_MOST) return null;   // (a face it does not walk: given up)
+    if (u.y - ny > CLIMB_MOST || ny - u.y > DROP_MOST) return null;   // (a face it does not walk: given up)
     // (nor ground a fire or a blast has left too hot to stand on: it turns back, as anyone would)
     if (PW.heatAt && PW.heatAt(world, Math.round(nx), Math.round(ny)) > BURNS * 0.7) return null;
     u.x = nx; u.y = ny; u.dir = s;
@@ -123,11 +129,12 @@
       const fl = fieldsOf(b);
       if (!fl) continue;
       let fs = s.farms.get(b.id);
-      if (!fs) { fs = { owed: 0, n: 0, lostAt: [], cut: [], tick }; s.farms.set(b.id, fs); }
+      if (!fs) { fs = { owed: 0, n: 0, lostAt: [], cut: [], barred: new Map(), tick }; s.farms.set(b.id, fs); }
       fs.tick = tick;
       const rate = world.pipes && world.pipes.farmRate ? world.pipes.farmRate(b.id) : 0;
       stats.accrued += rate * dt;
-      if (fs.owed + rate * dt > OWED_MOST) stats.capped += fs.owed + rate * dt - OWED_MOST;
+      // (past what it may owe: let go - its store full, the crop standing (full), or its farmers not keeping up (capped))
+      if (fs.owed + rate * dt > OWED_MOST) { const over = fs.owed + rate * dt - OWED_MOST; stats.capped += over; if (b.store && b.store.cap > 0 && b.store.sm >= b.store.cap - 1) stats.full += over; }
       fs.owed = Math.min(OWED_MOST, fs.owed + rate * dt);
       // (its farmers: the dead replaced BACK_FOR on)
       const want = farmers(b.level);
@@ -147,13 +154,14 @@
       if (!b || b.ruined || !fs || fs.tick !== tick) { u.dead = true; continue; }   // (its farm gone or no longer served)
       const fl = fieldsOf(b);
       const why = killed(world, u);
-      if (why) { u.dead = true; u.why = why; fs.lostAt.push(tick); stats.died += 1; stats.why[why] = (stats.why[why] || 0) + 1; (stats.deaths || (stats.deaths = [])).push({ why, x: Math.round(u.x), y: Math.round(u.y), t: tick, heat: PW.heatAt ? Math.round(PW.heatAt(world, Math.round(u.x), Math.round(u.y))) : 0, state: u.state }); continue; }
+      if (why) { stats.lostCarry += u.carry; u.carry = 0; u.dead = true; u.why = why; fs.lostAt.push(tick); stats.died += 1; stats.why[why] = (stats.why[why] || 0) + 1; (stats.deaths || (stats.deaths = [])).push({ why, x: Math.round(u.x), y: Math.round(u.y), t: tick, heat: PW.heatAt ? Math.round(PW.heatAt(world, Math.round(u.x), Math.round(u.y))) : 0, state: u.state }); continue; }
       u.y = ground(world, u.x);
       if (u.state === 'out') {
-        if (u.target < 0 || !u.tf || !fl.includes(u.tf) || !standing(world, u.tf, u.target)) u.target = pick(world, s, fl, u);
+        if (u.target < 0 || !u.tf || !fl.includes(u.tf) || !standing(world, u.tf, u.target)) u.target = pick(world, s, fl, u, fs);
         if (u.target < 0) { u.state = 'back'; continue; }
         const r = walk(world, u, u.target + 0.5, dt);
-        if (r === null) { u.target = -1; u.state = 'back'; }
+        // (a face or hot ground on its way: that stalk barred BARRED s, another picked)
+        if (r === null) { fs.barred.set(u.target, tick + BARRED * 60); u.target = -1; }
         else if (r) { u.state = 'cut'; u.t = CUT_T; }
       } else if (u.state === 'cut') {
         u.t -= dt;

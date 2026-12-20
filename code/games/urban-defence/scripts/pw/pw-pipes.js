@@ -3189,9 +3189,10 @@
               const rec = core.building ? (world.buildings || [])[core.building - 1] : null;
               if (rec && rec.type === 'farm') {
                 const served = !!(PW.farmers && PW.farmers.serves(world, core.building));
+                // (the store's own ledger, carried with it across a re-target: in = what came in, out = what went into the line)
                 if (rec.store && rec.store.cap > 0) {
-                  if (!served) rec.store.sm = Math.min(rec.store.cap, (rec.store.sm || 0) + farmRate(core.building) * dt);
-                  if (tick % 4 === 0 && rec.store.sm >= 1 && feed(line, 'sm', { core })) { rec.store.sm -= 1; stats.storeFed = (stats.storeFed || 0) + 1; }
+                  if (!served) { const was = rec.store.sm || 0; rec.store.sm = Math.min(rec.store.cap, was + farmRate(core.building) * dt); rec.store.in = (rec.store.in || 0) + (rec.store.sm - was); }
+                  if (tick % 4 === 0 && rec.store.sm >= 1 && feed(line, 'sm', { core })) { rec.store.sm -= 1; rec.store.out = (rec.store.out || 0) + 1; stats.storeFed = (stats.storeFed || 0) + 1; const by = stats.storeFedBy || (stats.storeFedBy = {}); by[core.building] = (by[core.building] || 0) + 1; }
                   continue;
                 }
                 if (served) continue;

@@ -21,15 +21,18 @@ else {
   // 2. they cut and carry; the farm's own core feeds no SM meanwhile; all it yields is carried in
   const st0 = { ...F.stats };
   const served = farms.filter((b) => world.pipes.farmRate(b.id) > 0);
-  const owed0 = farms.reduce((n, b) => n + s.farms.get(b.id).owed, 0), hand0 = live().reduce((n, u) => n + u.carry, 0);
+  // (owed by every farm they serve - one grown in the while too)
+  const owedAll = () => [...s.farms.values()].reduce((n, fs) => n + fs.owed, 0);
+  const owed0 = owedAll(), hand0 = live().reduce((n, u) => n + u.carry, 0);
   const coreFed0 = (world.pipes.stats.delivered && world.pipes.stats.delivered.sm) || 0;
   pwApp.stepWorld(60 * 120);
   const d = (k) => F.stats[k] - st0[k];
-  const owed1 = farms.reduce((n, b) => n + s.farms.get(b.id).owed, 0), hand1 = live().reduce((n, u) => n + u.carry, 0);
+  const owed1 = owedAll(), hand1 = live().reduce((n, u) => n + u.carry, 0);
   check(d('cut') >= farms.length && d('unloaded') >= served.length, `they walk out, cut the field's stalks and carry the sheaves in: ${d('cut')} stalks cut, ${d('unloaded')} sheaves unloaded in 120 s (${served.length} farms yielding)`);
-  const inn = d('sm') + (owed1 - owed0) + (hand1 - hand0) + d('capped');
-  check(Math.abs(inn - d('accrued')) <= 0.5, `all a farm yields is carried in or owed - none made, none lost: ${d('accrued').toFixed(1)} SM yielded = ${d('sm').toFixed(1)} unloaded + ${(owed1 - owed0).toFixed(1)} more owed + ${(hand1 - hand0).toFixed(1)} more in hand + ${d('capped').toFixed(1)} past what it may owe`);
-  check(d('sm') >= d('accrued') * 0.85, `the farmers keep up with their farms: ${d('sm').toFixed(1)} of ${d('accrued').toFixed(1)} SM carried in within the 120 s (${(d('sm') / Math.max(1e-9, d('accrued')) * 100).toFixed(0)}%)`);
+  const inn = d('sm') + (owed1 - owed0) + (hand1 - hand0) + d('capped') + d('lostCarry');
+  check(Math.abs(inn - d('accrued')) <= 0.5, `all a farm yields is carried in or owed - none made, none lost: ${d('accrued').toFixed(1)} SM yielded = ${d('sm').toFixed(1)} unloaded + ${(owed1 - owed0).toFixed(1)} more owed + ${(hand1 - hand0).toFixed(1)} more in hand + ${d('capped').toFixed(1)} past what it may owe (${d('full').toFixed(1)} of it a full store's) + ${d('lostCarry').toFixed(1)} on farmers killed`);
+  // (what a full store let stand is not the farmers' falling behind)
+  check(d('sm') + d('full') >= d('accrued') * 0.85, `the farmers keep up with their farms: ${d('sm').toFixed(1)} of ${d('accrued').toFixed(1)} SM carried in within the 120 s (${(d('sm') / Math.max(1e-9, d('accrued')) * 100).toFixed(0)}%)`);
   void coreFed0;
   // 2b. a farm with a STORE (WGM's b.store, the stage 3 farmhouse - set here where his half is not in yet): its farmers unload into it,
   // its core feeds the line from it as the line takes it - every unit unloaded is in the store or gone into the line
@@ -39,9 +42,9 @@ else {
     else {
     const hadStore = !!sb.store;
     if (!hadStore) sb.store = { sm: 0, cap: 100 };
-    const sm0 = sb.store.sm, fed0 = world.pipes.stats.storeFed || 0, un0 = s.farms.get(sb.id).sm || 0;
+    const sm0 = sb.store.sm, fed0 = ((world.pipes.stats.storeFedBy || {})[sb.id] || 0), un0 = s.farms.get(sb.id).sm || 0;
     pwApp.stepWorld(60 * 60);
-    const into = (s.farms.get(sb.id).sm || 0) - un0, fed = (world.pipes.stats.storeFed || 0) - fed0, gain = sb.store.sm - sm0;
+    const into = (s.farms.get(sb.id).sm || 0) - un0, fed = ((world.pipes.stats.storeFedBy || {})[sb.id] || 0) - fed0, gain = sb.store.sm - sm0;
     check(into > 0 && fed > 0 && Math.abs(into - (gain + fed)) <= 1, `a farm with a store: its farmers unload into it (${into.toFixed(1)} SM in 60 s) and its core feeds its line from it as the line takes it (${fed} fed in) - all of it there: ${into.toFixed(1)} = ${gain.toFixed(1)} more in the store + ${fed} fed (store ${sb.store.sm.toFixed(1)} of ${sb.store.cap}; farm #${sb.id}, ${live().length} farmers about)`);
     if (!hadStore) delete sb.store;
     }
