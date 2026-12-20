@@ -471,6 +471,8 @@
         for (const core of b.cores) {
           if (core.standing || core.lost || (!core.vault && !core.orb)) continue;
           // (an ORB - the capital bunker's - threads at its pit floor's row, as at its placing: pw-capital-growth's orbBedRow)
+          // (a bunker re-found: its STORES INTAKE riser laid again by PS's attachIntake where the API stands; else the orb threads as a core)
+          if (core.orb && P.attachIntake && b.pit) { P.attachIntake(b); continue; }
           const y = core.orb ? Math.round((core.homeY ?? core.y) + Math.max(3, Math.round(core.radius || Li(10))) + Li(4)) : core.homeY;
           P.connectCore(core.x, y, side, taps, b.id);
         }

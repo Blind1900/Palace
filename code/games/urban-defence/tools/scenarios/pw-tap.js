@@ -41,6 +41,12 @@ checks.push(`${withTap >= Math.ceil(mains.length * 0.85) ? 'PASS' : 'FAIL'} ever
 const orbMains = (world.buildings || []).filter((b) => b && !b.ruined && (b.side === 'left' || b.side === 'right') && (b.cores || []).some((c) => c.orb && (c.kind === 'main' || c.tier === 'main')));
 const orbPorts = orbMains.filter((b) => world.pipes.portOf(b.id, 'hm') >= 0).length;
 checks.push(`${orbMains.length > 0 && orbPorts === orbMains.length ? 'PASS' : 'FAIL'} every capital bunker's orb core is on its line with a live hm port (${orbPorts}/${orbMains.length}: ${orbMains.map((b) => '#' + b.id + ' ' + (world.pipes.portOf(b.id, 'hm') >= 0 ? 'port' : 'NO PORT')).join(', ')})`);
+// (the bunker's STORES INTAKE: where PS's attachIntake stands, every standing orb main of a side has its pit riser - flow in,
+// main - on its line; without the API the orb's core threading above is the contract)
+if (world.pipes.attachIntake) {
+  const withRiser = orbMains.filter((b) => (world.pipes.lines || []).some((l) => l.risers.some((r) => r.building === b.id && r.flow === 'in' && r.main))).length;
+  checks.push(`${orbMains.length > 0 && withRiser === orbMains.length ? 'PASS' : 'FAIL'} every capital bunker has its stores intake riser on its line, main (${withRiser}/${orbMains.length})`);
+} else checks.push('INFO pipes.attachIntake not on this head: the orb threads as a core (checked above)');
 const hm = (world.pipes && world.pipes.stats && world.pipes.stats.delivered && world.pipes.stats.delivered.hm) || 0;
 checks.push(`${hm > 0 ? 'PASS' : 'FAIL'} HM still arrives with the hop gone (${hm} delivered)`);
 return { checks };

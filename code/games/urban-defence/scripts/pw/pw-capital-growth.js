@@ -923,7 +923,10 @@
           // (layTapFor's bedRow) - so the trunk runs under the pit, not through it. Skipped with the vaultless, the
           // starting capitals' mains were on NO line: portOf -1, no tap, their roots took the ore at their own end
           // and it never entered the pipe - PS's trace of the user's 12-20 report; the skip was older than the bunker)
-          if (core.orb) { world.pipes.connectCore(core.x, orbBedRow(core), lot.pipeSide, world.pipes.TAPS[lot.type], lot.owner); continue; }
+          // (the bunker's STORES INTAKE - PS's pipes.attachIntake, the pit riser worldgen's build() lays for a settlement's
+          // bunker: from the side's line up into the pit floor beside the pedestal, main: true, every lane delivering at the
+          // intake weight. Without the API, or with no pit, the orb threads as a line core at its pit floor's row)
+          if (core.orb) { if (world.pipes.attachIntake && rec.pit) world.pipes.attachIntake(rec); else world.pipes.connectCore(core.x, orbBedRow(core), lot.pipeSide, world.pipes.TAPS[lot.type], lot.owner); continue; }
           // (a SEAT's vault stands on its column over the slope: the line meets it at the column's foot, in the
           // land - fed up to the vault in the air, its riser stood in the walk, a 17-row post under s11's #89)
           const foot = lot.seatLine ? lot.seatLine.ys[Math.max(0, Math.min(lot.seatLine.ys.length - 1, core.x - lot.seatLine.x0))] + Li(6) : -Infinity;
@@ -4126,6 +4129,7 @@
           if (city.faction && world.pipes && world.pipes.connectCore) {
             for (const k of rec.cores) {
               if (k.standing || (!k.vault && !k.orb)) continue;
+              if (k.orb && world.pipes.attachIntake && rec.pit) { world.pipes.attachIntake(rec); continue; }
               world.pipes.connectCore(k.x, k.orb ? orbBedRow(k) : k.y, city.faction, world.pipes.TAPS.population, owner);
             }
           }
