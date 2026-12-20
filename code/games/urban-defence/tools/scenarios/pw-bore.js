@@ -215,7 +215,10 @@ else {
   }
   const R0 = (PW.sc || ((n) => n))(56);   // (a launcher's rocket's blast, PW.shots' rocket)
   // (each rocket into the crater the last one left, on its floor - as a salvo stacks them)
+  // (the salvo stacked without saturation - check 9's - so it reaches the line under it and digs past it: the release is what is judged)
+  const sat0 = PW.CRATER_SATURATE; PW.CRATER_SATURATE = false;
   for (let k = 0; k < 4; k += 1) PW.explode(world, world.particles, { x: x0 + 0.5, y: world.groundTop[x0], radius: R0, power: 1.35 });
+  PW.CRATER_SATURATE = sat0;
   let ghost = 0, kept = 0;
   for (let x = x0 - Math.round(R0 * 0.4); x <= x0 + Math.round(R0 * 0.4); x += 1) for (let y = by; y < by + 5; y += 1) {
     if (PW.getOwner(world, x, y) !== LO) continue;
@@ -231,6 +234,24 @@ else {
   const floor = world.groundTop[x0];
   check(ghost === 0 && (floor > by + 4 ? below > 0 : true),
     `a salvo on a buried line lets go of the cells it opens: ${ghost} of the line's cells left as its air in the crater (${kept} of its cells whole there); the crater's floor ${floor - by} rows under where it ran - sand poured in over its rows (${poured} cells) lies ${below} cells past them`);
+  }
+}
+// 9. CRATER SATURATION (the user's 12-19: a salvo's digging under a road capped at about ten rows past its first crater):
+// fifteen rockets, each into the crater the last left, dig no deeper than one rocket's crater and SAT_DEPTH - not a shaft.
+{
+  const sc9 = PW.sc || ((n) => n), R9 = sc9(56);
+  let x9 = null;
+  const clear9 = (x) => !(world.buildings || []).some((b) => b && b.body && x > b.body.left - sci(200) && x < b.body.right + sci(200))
+    && ![...Array(21).keys()].some((q) => { const xx = x - sci(80) + q * sci(8), g = world.groundTop[xx]; for (let y = g - sci(10); y < g + sci(80); y += 1) if (PW.getOwner(world, xx, y)) return true; return false; });
+  for (const z of pwApp.layout.wilds || []) { for (let x = Math.floor(z.x1) - sci(200); x > z.x0 + sci(200) && x9 === null; x -= sci(40)) if (clear9(x)) x9 = x; if (x9 !== null) break; }
+  if (x9 === null) checks.push('INFO no stretch of the wilds clear for the salvo stack');
+  else {
+    const g9 = world.groundTop[x9], t9 = world.tick;
+    for (let k = 0; k < 15; k += 1) { PW.explode(world, world.particles, { x: x9 + 0.5, y: world.groundTop[x9], radius: R9, power: 1.35 }); world.tick = t9 + k * 6; }
+    world.tick = t9 + 90;
+    let deep = 0; for (let d = -3; d <= 3; d += 1) { let y = g9 - sci(20); while (y < world.height - 1 && PW.mat.phase[PW.get(world, x9 + d, y) & 63] <= PW.PHASE.GAS) y += 1; deep = Math.max(deep, y - g9); }
+    const most = Math.ceil(R9 * 0.55 + sc9(20)) + 3;
+    check(PW.CRATER_SATURATE === false || deep <= most, `fifteen rockets stacked on one spot dig ${deep} rows down - one rocket's crater and the salvo's ten rows at most (${most})`);
   }
 }
 pipes.step = pipesStep;

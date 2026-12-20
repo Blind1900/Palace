@@ -157,6 +157,9 @@
     }
     return any;
   }
+  if (PW.CRATER_SATURATE === undefined) PW.CRATER_SATURATE = true;
+  const BLAST_STACK = 120;   // ticks a blast's crater counts toward the next's saturation (the blast log keeps 120)
+  const SAT_DEPTH = sc(20);  // rows past the first crater's floor a salvo stacked on it digs at most (the user's ~10 at the scale)
   function explode(world, particles, spec) {
     const { x: cx, y: cy, radius: r, power = 1, owner = 0 } = spec;
     const random = world.random || PW.createRandom(PW.hash2(cx | 0, cy | 0));
@@ -172,13 +175,29 @@
     // (and what is already falling or flying in its reach - a tree an earlier blast threw - is
     // thrown back again and torn apart)
     if (world.fragments && world.fragments.blast) world.fragments.blast(cx, cy, r, power);
-    const below = r * 0.55;        // craters are wider than deep
+    // (CRATER SATURATION: a blast into the crater another dug in the last BLAST_STACK ticks - within half its reach across,
+    // on that crater's floor or over it - reaches down below / (1 + n), n those blasts: a salvo's rockets stacked on one spot
+    // widen and roughen its crater, not drill a shaft. Each dug its full r x 0.55 under the floor the last had left - fifteen
+    // rockets on s7's left road took it 60 rows down through the pipe gallery under it in a second and a half, and 84 tanks
+    // stood at the pit for the rest of the match (PS's and WGM's probes, 12-19). PW.CRATER_SATURATE = false: each its own)
+    // (and never more than SAT_DEPTH under where the first of them struck - the user's 12-19: a salvo's digging under a road
+    // capped at about ten rows past its first crater)
+    let stacked = 0, first = Infinity;
+    if (PW.CRATER_SATURATE !== false) {
+      for (let q = 0; q < log.length - 1; q += 1) {
+        const o = log[q];
+        if ((world.tick || 0) - o.tick <= BLAST_STACK && Math.abs(o.x - cx) < r * 0.5 && cy > o.y - r * 0.25 && cy < o.y + r) { stacked += 1; first = Math.min(first, o.y + o.r * 0.55); }
+      }
+      if (stacked) world.cratersSaturated = (world.cratersSaturated || 0) + 1;
+    }
+    const below = stacked ? Math.max(0, Math.min(r * 0.55 / (1 + stacked), first + SAT_DEPTH - cy)) : r * 0.55;        // craters are wider than deep
     const lineOpen = [];   // (a line's cells it opened: grid, x, y - see hanging, after it)
     // (and the cells round it looked at, out to `pad` beyond it: a big blast's scorched rim runs past
     // that - as far, in metres, at every scale)
     const pad = sc(2);
     const x0 = Math.max(1, Math.floor(cx - r - pad)), x1 = Math.min(W - 2, Math.ceil(cx + r + pad));
-    const y0 = Math.max(0, Math.floor(cy - r - pad)), y1 = Math.min(H - 1, Math.ceil(cy + below + pad));
+    // (stacked, nothing under the salvo's floor - its first crater's and SAT_DEPTH - is reached at all, the cell it strikes included)
+    const y0 = Math.max(0, Math.floor(cy - r - pad)), y1 = Math.min(H - 1, Math.ceil(cy + below + pad), stacked ? Math.floor(first + SAT_DEPTH) : Infinity);
     // (a burst high over the top of the world - an interceptor's, a rocket's it destroyed - has no
     // cells in its reach: its fireball and sparks, and what flies there, a jet, struck)
     if (y1 < y0 || x1 < x0) {
