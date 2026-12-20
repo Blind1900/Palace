@@ -143,12 +143,15 @@ for (const side of ['left', 'right']) for (const q of G.bases(m, side)) {
   }
 }
 const waves0 = b.waves;
-// (deployed as its own arming would: gathered at the rally for the next wave)
+// (deployed as its own arming would: gathered at the rally for the next wave - men only where the vehicle bays are in (WGM's stage
+// 6): a tank is built in its base's bay 20 s on, one at a time, and the bays the fights above ordered into are full - as many as
+// the muster's wave (pw-ai's MUSTER_N, 12) and a couple over, the tanks' share made up in men)
 const refused = [];
-for (let k = 0; k < 10; k += 1) {
-  const d = G.deploy(m, 'right', k % 3 ? 'trooper' : 'tank');
-  if (d.ok && d.unit.game) d.unit.game.order = { type: 'gather' };
-  else if (!d.ok) refused.push(`${k % 3 ? 'trooper' : 'tank'}: ${d.note}`);
+const kindAt = (k) => (G.BAY_SECS || k % 3 ? 'trooper' : 'tank');
+for (let k = 0; k < (G.BAY_SECS ? 14 : 10); k += 1) {
+  const d = G.deploy(m, 'right', kindAt(k));
+  if (d.ok && d.unit && d.unit.game) d.unit.game.order = { type: 'gather' };
+  else if (!d.ok) refused.push(`${kindAt(k)}: ${d.note}`);
 }
 if (refused.length) {
   const rb = G.bases(m, 'right')[0], at = rb && G.exitOf(m, rb, 'trooper');

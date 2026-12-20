@@ -217,8 +217,14 @@
       const list = units.filter((u) => u && !u.dead && u.game);
       if (!list.length) return;
       G.order(match, list, { type: 'move', x: rally(list[0]) });
-      for (const u of list) u.game.order = { type: 'gather' };
+      for (const u of list) { u.game.order = { type: 'gather' }; u.game.adopted = true; }
     };
+    // (the bays' vehicles - PW.game's stage 6, WGM's: a tank or a mech ordered comes out of its base's bay later, on 'auto' - gathered
+    // when it does, as a deploy's unit was gathered at once; a wave let go is 'auto' too, but was gathered before it went: adopted)
+    function adopt() {
+      const fresh = G.unitsOf(match, side).filter((u) => u.game && !u.game.adopted && u.game.order && u.game.order.type === 'auto' && (u.game.kind === 'tank' || u.game.kind === 'mech'));
+      if (fresh.length) { gather(fresh); brain.adopted = (brain.adopted || 0) + fresh.length; }
+    }
     // (a man's place or a tank's: its tanks' share of its men and tanks kept to the enemy's men's share of what it fields in its sight -
     // a tank's shells in a knot of men; against armour, squads - cheap, many, spread, with a grenade and a charge)
     function versus() {
@@ -922,6 +928,7 @@
       posture();
       if (offering()) brain.stale = stalled();
       fight();   // (its hands in the fight - every look, beside the one thing it does)
+      adopt();   // (and the vehicles its bays have built since, to the rally)
       // (one thing a look, the most pressing first - in the order its posture puts them)
       // (N139 exposed: with 11-second builds arm and attack have something to do at EVERY look,
       // and the one-thing-a-look chain starved upgrade for whole matches - a commander sitting on
