@@ -2667,13 +2667,22 @@
         if (moved) line.rewireQ = true;
       }
     }
-    function shareOf(line, res, name, w, cells) {
+    // (the ore's home: a standing capital's main of the line's side takes all the HM that comes to it - the decision of 12-20
+    // under the standing go, the user's report: ore passes its own main's port, the main takes its share there, the rest rides
+    // the line on to the capital. Its group never fills, so it never holds a round up: the pool starts again on its time)
+    function capitalMains(side) {
+      const eng = world.capitalGrowth, out = new Set();
+      for (const c of (eng && eng.cities) || []) if (c.kind === 'capital' && c.faction === side && !c.fallen && c.main && c.main.owner) out.add(c.main.owner);
+      return out;
+    }
+    function shareOf(line, res, name, w, cells, building = 0) {
       for (const i of cells || []) takerAt.set(i, `${line.owner}:${name}:${res}`);
       lineOf.set(String(line.owner), line);
       if (!line.shareW) line.shareW = {};
       const sum = line.shareW[res] || 1;
       const round = roundOf(line, res);
-      return { group: `${line.owner}:${name}`, pool: `${line.owner}`, share: Math.max(1, Math.round(round * w / sum)), every: PW.SHARE.every };
+      const home = res === 'hm' && building && capitalMains(line.side).has(building);
+      return { group: `${line.owner}:${name}`, pool: `${line.owner}`, share: home ? Infinity : Math.max(1, Math.round(round * w / sum)), every: PW.SHARE.every };
     }
     // (the pool's total weight, per kind, read before the takers are registered)
     function sumWeights(line) {
@@ -2710,7 +2719,7 @@
           const res = KIND[lane], cells = portCells(line, core, lane);
           C.junction(world, cells, laneKinds(lane), key);
           for (const i of cells) keep.push([i, lane]);
-          for (const kr of laneKinds(lane)) if (core.taps[kr] === 'in') for (const i of cells) { if (core.store) plantAt.set(i, core); if (kr === 'energy' && plantPorts.has(i)) continue; C.sink(world, i, kr, arrive, key, shareOf(line, kr, `c${core.building || core.x}`, weightOf(core.building, core.type), cells)); }
+          for (const kr of laneKinds(lane)) if (core.taps[kr] === 'in') for (const i of cells) { if (core.store) plantAt.set(i, core); if (kr === 'energy' && plantPorts.has(i)) continue; C.sink(world, i, kr, arrive, key, shareOf(line, kr, `c${core.building || core.x}`, weightOf(core.building, core.type), cells, core.building)); }
         }
       }
       // (cores whose beds overlap - a building with several cores, or neighbours close together - are
@@ -2730,7 +2739,7 @@
           const path = riserPath(line, r, lane);
           C.junction(world, path, laneKinds(lane), key);
           for (const i of path) keep.push([i, lane]);
-          if (r.flow === 'in') for (const kr of laneKinds(lane)) C.sink(world, path[0], kr, arrive, key, shareOf(line, kr, `r${r.building || r.x}`, r.main ? PW.SHARE.weight.intake : weightOf(r.building, 'military'), [path[0]]));
+          if (r.flow === 'in') for (const kr of laneKinds(lane)) C.sink(world, path[0], kr, arrive, key, shareOf(line, kr, `r${r.building || r.x}`, r.main ? PW.SHARE.weight.intake : weightOf(r.building, 'military'), [path[0]], r.building));
         }
       }
     }
@@ -3067,6 +3076,34 @@
       }
       if (!found.size) { const p = portOf(building, resource); return p >= 0 ? [p] : []; }
       return [...found].sort((a, b) => (a % W) - (b % W) || a - b).slice(0, 3);
+    }
+    // laneNear(side, x, y, resource, reach, n) -> the conducting lane cell (n > 1: the n cells) of a line of that side nearest (x, y), within reach columns
+    // either side, or -1: where a root with no tap hands its ore onto the line - the nearest line cell, not its main's port (the
+    // decision of 12-20: the ore rides the line; a port is a taker, and the ore hopped 43 cells into it and was gone). Wire truth as
+    // portOf's: a cell's own junction set aside for the look.
+    function laneNear(side, x, y, resource = 'hm', reach = Li(60), n = 1) {
+      const lane = LANE_OF[resource];
+      const S = PW.conduct && PW.conduct.state ? PW.conduct.state(world) : null;
+      const conducts = (cell) => {
+        if (!PW.conduct || !PW.conduct.conducts) return true;
+        const j = S && S.junc ? S.junc.get(cell) : null;
+        if (!j) return PW.conduct.conducts(world, cell, resource);
+        S.junc.delete(cell);
+        const ok = PW.conduct.conducts(world, cell, resource);
+        S.junc.set(cell, j);
+        return ok;
+      };
+      // (the n nearest - a wide root neck leaves by as many cells as it has lanes)
+      const found = [];
+      for (const line of lines) {
+        if (line.side !== side || x + reach < line.x0 || x - reach > line.x1) continue;
+        for (let px = Math.max(line.x0, x - reach); px <= Math.min(line.x1, x + reach); px += 1) {
+          const ry = rowOf(line, px, lane), cell = cellIx(px, ry);
+          if (conducts(cell)) found.push([Math.hypot(px - x, ry - y), cell]);
+        }
+      }
+      found.sort((a, q) => a[0] - q[0] || a[1] - q[1]);
+      return n > 1 ? found.slice(0, n).map((f) => f[1]) : found.length ? found[0][1] : -1;
     }
     // A source's next unit: into the wire under the wave, as a packet otherwise.
     const feed = (line, resource, source) => (wave() ? injectAt(line, resource, source) : spawnAt(line, resource, source));
@@ -3647,7 +3684,7 @@
 
     // (what a farm yields, SM a second - what its core fed in at its ripeness, PW.farmers' to carry in)
     const farmRate = (id) => farmYield(id) * (wave() ? PW.SHARE.farm : 1) / LANES[LANE_OF.sm].every;
-    const api = { farmRate, room, build, step, draw, attach, attachWell, carry, receive, connectCore, releaseBuilding, releaseSeedCore, notifyDamage, heal, openEnds, unite, lines, stats, tapWhy, retap: (id) => clearTap(id), flowing, lineFor, lineNear, contour, relayAlong, BORE, BED, LANES, TAPS, portOf, portsOf, tee, teeNode };
+    const api = { farmRate, room, build, step, draw, attach, attachWell, carry, receive, connectCore, releaseBuilding, releaseSeedCore, notifyDamage, heal, openEnds, unite, lines, stats, tapWhy, retap: (id) => clearTap(id), flowing, lineFor, lineNear, contour, relayAlong, BORE, BED, LANES, TAPS, portOf, portsOf, laneNear, tee, teeNode };
     return api;
   }
 

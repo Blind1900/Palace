@@ -142,11 +142,6 @@
     }
     // (its capital's main's tap, for an ore root: its ore goes home through it, cell by cell - no hop)
     const tapFor = (sys) => (sys.kind === 'ore' && sys.city && sys.city.main && world.buildings ? tapOf(world.buildings[sys.city.main.owner - 1]) : null);
-    function portFor(sys) {
-      if (sys.kind !== 'ore' || !sys.city || !sys.city.main || !world.pipes || !world.pipes.portOf) return -1;
-      // (asked by the building's id: a line's risers and cores keep their building's id, not its record)
-      return world.pipes.portOf(sys.city.main.owner, 'hm');
-    }
     // (its main's own share groups on the lines - its core's, its in-riser's (pw-pipes' shareOf names:
     // c<id>, r<id>) - every one of them there FULL, off till its round opens: true)
     function mainFull(sys, kind) {
@@ -210,14 +205,19 @@
       // a line that took it nowhere: the capital lab's s11, nothing home. Then taken at the core's
       // place, as with no port. Each way reads the port honestly - the root has no takers of its own
       // while joined, and is not joined while it takes)
-      let port = end >= 0 ? portFor(sys) : -1;
+      // (no tap standing - the decision of 12-20, the user's report: the root's end hops to the NEAREST CELL of its side's line, and
+      // the ore rides the line from there - its main takes its share where the ore passes its port, the rest goes on to the capital.
+      // Its main's port, 43 cells off on s7, was a taker: the ore hopped into it and was gone. The line's cell in the field, as the
+      // port was: a line that takes nothing leaves the root its own takers)
+      const lineCells = (n) => (sys.kind === 'ore' && world.pipes && world.pipes.laneNear ? world.pipes.laneNear(sys.side, end % W, (end / W) | 0, 'hm', ANCHOR, n) : n > 1 ? [] : -1);
+      let port = end >= 0 ? lineCells(1) : -1;
       if (port >= 0 && PW.conduct.distAt(world, port, conductKind(sys)) === undefined) port = -1;
-      // (WIDTH BY FLOW: its end step widened to w lanes leaves by w ports - WGM's portsOf, 1 to 3 cells
-      // in lane order, and run.lanesOf(k), its lanes in the same order: one junction hop a lane, all under
-      // its one key - so a thick neck's outlet is as wide as it is. Narrow, or neither there, the one hop)
+      // (WIDTH BY FLOW: its end step widened to w lanes leaves by w line cells - the nearest, as many as it has lanes - and
+      // run.lanesOf(k), its lanes in order: one junction hop a lane, all under its one key - so a thick neck's outlet is as wide
+      // as it is. Narrow, or neither there, the one hop)
       let pairs = null;
-      if (port >= 0 && units() && sys.run && typeof sys.run.lanesOf === 'function' && world.pipes.portsOf && sys.run.stepAt.has(end)) {
-        const lanes = sys.run.lanesOf(sys.run.stepAt.get(end)) || [], ports = world.pipes.portsOf(sys.city.main.owner, 'hm') || [];
+      if (port >= 0 && units() && sys.run && typeof sys.run.lanesOf === 'function' && sys.run.stepAt.has(end)) {
+        const lanes = sys.run.lanesOf(sys.run.stepAt.get(end)) || [], ports = lanes.length > 1 ? lineCells(lanes.length).filter((p) => PW.conduct.distAt(world, p, conductKind(sys)) !== undefined) : [];
         const n = Math.min(lanes.length, ports.length);
         if (n > 1) { pairs = []; for (let q = 0; q < n; q += 1) pairs.push(lanes[q], ports[q]); }
       }
