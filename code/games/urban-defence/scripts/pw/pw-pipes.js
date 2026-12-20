@@ -42,7 +42,15 @@
     { resource: 'sm', row: LANE_ROWS[1], channel: [38, 136, 70], cargo: [[127, 214, 91], [190, 206, 96], [96, 170, 70]], speed: 26 / SCALE_K, every: 0.3 },
     { resource: 'water', row: LANE_ROWS[2], channel: [30, 128, 168], cargo: [[140, 210, 226], [96, 170, 214], [200, 236, 246]], speed: 42 / SCALE_K, every: 0.1 },
   ];
-  const LANE_OF = { hm: 0, sm: 1, water: 2 };
+  const LANE_OF = { hm: 0, sm: 1, water: 2, energy: 0 };   // (ENERGY rides the HM lane - see ENERGY below)
+  // ENERGY (the user's 12-19 economy plan, stage 1, approved - board/ECONOMY-CIVILIAN-PLAN-wgm-ps.md §5.1, PW.ENERGY): a processing plant
+  // (WGM's 'plant' lot) takes HM and WATER in at its core and turns them into ENERGY there - each HM that has ARRIVED, with
+  // PLANT_WATER of water, an ENERGY quantum fed out at its connector, at its rate (world.plants' rate) - and the ENERGY runs on the
+  // HM lane, the ore going in and the energy coming out passing in it (pw-core's passing rule), to the population, military and
+  // farm buildings and the capital, which take it into their side's stock (stock.energy). Its quanta a cold white-cyan.
+  const ENERGY_BITS = [[214, 248, 255], [160, 232, 250], [244, 254, 255]];
+  const PLANT_WATER = 0.25;   // water a plant uses for each HM it turns into ENERGY
+  const energyOn = () => !!PW.ENERGY;
   const DEPTH = Li(16);                  // cover: about a metre of ground over the casing (urban)
   const DEEP = Li(46);                   // in open country the bundle runs three metres down (user)
   const DEEP_EASE = Li(140);             // columns over which it eases between the two depths
@@ -78,8 +86,8 @@
   const tone = (c, k) => [Math.min(255, c[0] * k), Math.min(255, c[1] * k), Math.min(255, c[2] * k)];
   // What each kind of building draws from or feeds, through its cores' connectors.
   const TAPS = {
-    core: { sm: 'in', hm: 'in', water: 'in' }, population: { sm: 'in', water: 'in' }, military: { hm: 'in', sm: 'in' },
-    farm: { sm: 'out', water: 'in' }, mine: { hm: 'out' },
+    core: { sm: 'in', hm: 'in', water: 'in', energy: 'in' }, population: { sm: 'in', water: 'in', energy: 'in' }, military: { hm: 'in', sm: 'in', energy: 'in' },
+    farm: { sm: 'out', water: 'in', energy: 'in' }, mine: { hm: 'out' }, plant: { hm: 'in', water: 'in', energy: 'out' },
   };
 
   function createPipes(world) {
@@ -1404,7 +1412,7 @@
     function coreEntry(core, b) {
       const taps = {};
       for (const [resource, flow] of Object.entries(TAPS[b.type] || {})) taps[resource] = flow;
-      return { x: core.x, y: core.y, building: b.id, type: b.type, taps, timer: 0 };
+      return { x: core.x, y: core.y, building: b.id, type: b.type, taps, timer: 0, store: taps.energy === 'out' ? { hm: 0, water: 0 } : null, made: 0 };
     }
 
     // ---- Build -------------------------------------------------------------------------------------
@@ -2142,6 +2150,8 @@
       // negative x, and the line extended right off the world after it).
       if (x < Li(80) || x > world.width - Li(80)) return null;
       const core = { x, y, building: building || 0, type: taps ? 'building' : 'seed', taps: taps || { hm: 'in', sm: 'in', water: 'in' }, timer: 0 };
+      // (a core that gives ENERGY - a plant's - keeps a store of what it turns: see convert)
+      if (core.taps.energy === 'out') { core.store = { hm: 0, water: 0 }; core.made = 0; }
       // N75: no line of this side anywhere - the FIRST seed founds the pipeline: a short
       // run through its own connectors, capped both ends. Every later seed joins THIS line.
       if (!line) {
@@ -2580,11 +2590,12 @@
     const takerAt = new Map(), lineOf = new Map();   // (a taking cell -> its taker's name, for the per-taker count - item 22)
     function arrive(w, side, kind, i, amount = 1) {
       stats.delivered[kind] = (stats.delivered[kind] || 0) + amount;
+      { const pc = plantAt.get(i); if (pc && pc.store && (kind === 'hm' || kind === 'water')) { pc.store[kind] += amount; return; } }
       const who = takerAt.get(i);
       if (who) {
         const t = stats.byTaker || (stats.byTaker = {}); t[who] = (t[who] || 0) + amount;
         const line = lineOf.get(who.slice(0, who.indexOf(':')));
-        if (line) { const fl = line.flowIn || (line.flowIn = { hm: 0, sm: 0, water: 0 }); fl[kind] += amount; }
+        if (line) { const fl = line.flowIn || (line.flowIn = { hm: 0, sm: 0, water: 0, energy: 0 }); fl[kind] = (fl[kind] || 0) + amount; }
       }
       const stock = world.stock || (world.stock = {});
       const own = stock[side] || (stock[side] = { sm: 0, hm: 0, water: 0 });
@@ -2603,8 +2614,8 @@
     // line's supply. Every number here is the user's to tune.
     PW.SHARE = PW.SHARE || {
       every: 20,                                               // (s: a stalled round restarts after this)
-      weight: { storey: 0.5, population: 1, military: 1.5, farm: 1, intake: 2, other: 1 },
-      minRound: { hm: 240, sm: 8, water: 8 },                  // (the smallest round a pool takes, in cargo - a root's ore
+      weight: { storey: 0.5, population: 1, military: 1.5, farm: 1, intake: 2, plant: 1, other: 1 },
+      minRound: { hm: 240, sm: 8, water: 8, energy: 8 },                  // (the smallest round a pool takes, in cargo - a root's ore
                                                                // comes 4-12 to a unit, a lane's one)
       ahead: 1,                                                // (a round is this many rounds' time of the supply - over 1
                                                                // the takers short of a cut soak it all up and the cut costs nothing)
@@ -2628,6 +2639,7 @@
       for (const c of line.cores) if (c.taps[res] === 'out' && lane.every) s += 1 / lane.every;
       for (const r of line.risers) if (r.flow === 'out' && r.resource === res) s += r.kind === 'pump' ? 1 / LANES[LANE_OF.water].every : 15;   // (a hopper feeds a unit every 4 ticks)
       if (res === 'hm' && PW.roots && PW.roots.rate) s += PW.roots.rate(world, line.side) || 0;
+      if (res === 'energy') for (const c of line.cores) if (c.store) s += plantRate(c);
       return s;
     }
     // (a pool's round: twice what came in over the last round's time, or the sources' nominal rate till
@@ -2666,15 +2678,21 @@
     // (the pool's total weight, per kind, read before the takers are registered)
     function sumWeights(line) {
       // (a group counted once - a building with several cores on the line is one taker, one share)
-      const sum = { hm: 0, sm: 0, water: 0 }, seen = new Set();
+      const sum = { hm: 0, sm: 0, water: 0, energy: 0 }, seen = new Set();
       const add = (res, name, w) => { if (seen.has(res + name)) return; seen.add(res + name); sum[res] += w; };
-      for (const core of line.cores) if (throughAt(line, core.x)) for (const res of KIND) if (core.taps[res] === 'in') add(res, `c${core.building || core.x}`, weightOf(core.building, core.type));
-      for (const r of line.risers) if (r.flow === 'in') for (const res of KIND) add(res, `r${r.building || r.x}`, r.main ? PW.SHARE.weight.intake : weightOf(r.building, 'military'));
+      const kinds = energyOn() ? [...KIND, 'energy'] : KIND;
+      for (const core of line.cores) if (throughAt(line, core.x)) for (const res of kinds) if (core.taps[res] === 'in') add(res, `c${core.building || core.x}`, weightOf(core.building, core.type));
+      for (const r of line.risers) if (r.flow === 'in') for (const res of kinds) add(res, `r${r.building || r.x}`, r.main ? PW.SHARE.weight.intake : weightOf(r.building, 'military'));
       line.shareW = sum;
     }
     // A line's junctions and taking ends, laid afresh (keyed by its owner: one drop clears the old set).
+    // (the kinds a lane conducts: its own, and on the HM lane ENERGY too)
+    const laneKinds = (lane) => (lane === LANE_OF.hm && energyOn() ? [KIND[lane], 'energy'] : [KIND[lane]]);
+    // (a plant's taking cells - what arrives there is its store's, not the purse's)
+    const plantAt = new Map();
     function rewire(line) {
       if (!wave()) return;
+      for (const [i, c] of plantAt) if (line.cores.includes(c)) plantAt.delete(i);
       const C = PW.conduct, key = line.owner;
       // (the old junctions' cargo is re-homed if its cell is gone from the new set - a riser laid
       // again, a bed moved by a splice)
@@ -2682,13 +2700,17 @@
       const keep = line.juncCells = [];
       C.drop(world, key);
       sumWeights(line);
+      // (a plant's own ports are never an ENERGY taker's - a core whose bed overlaps it shares its port cells, and what it fed out
+      // sat there taken by neither, its port blocked)
+      const plantPorts = new Set();
+      if (energyOn()) for (const core of line.cores) if (core.store && throughAt(line, core.x)) for (const i of portCells(line, core, LANE_OF.hm)) plantPorts.add(i);
       for (const core of line.cores) {
         if (!throughAt(line, core.x)) continue;
         for (let lane = 0; lane < LANES.length; lane += 1) {
           const res = KIND[lane], cells = portCells(line, core, lane);
-          C.junction(world, cells, [res], key);
+          C.junction(world, cells, laneKinds(lane), key);
           for (const i of cells) keep.push([i, lane]);
-          if (core.taps[res] === 'in') for (const i of cells) C.sink(world, i, res, arrive, key, shareOf(line, res, `c${core.building || core.x}`, weightOf(core.building, core.type), cells));
+          for (const kr of laneKinds(lane)) if (core.taps[kr] === 'in') for (const i of cells) { if (core.store) plantAt.set(i, core); if (kr === 'energy' && plantPorts.has(i)) continue; C.sink(world, i, kr, arrive, key, shareOf(line, kr, `c${core.building || core.x}`, weightOf(core.building, core.type), cells)); }
         }
       }
       // (cores whose beds overlap - a building with several cores, or neighbours close together - are
@@ -2699,16 +2721,16 @@
         if (thru[j + 1].x - thru[j].x > 2 * HOP) continue;
         for (let lane = 0; lane < LANES.length; lane += 1) {
           const pair = [portCells(line, thru[j], lane)[1], portCells(line, thru[j + 1], lane)[0]];
-          C.junction(world, pair, [KIND[lane]], key);
+          C.junction(world, pair, laneKinds(lane), key);
           for (const i of pair) keep.push([i, lane]);
         }
       }
       for (const r of line.risers) {
         for (const lane of riserLanes(r)) {
           const path = riserPath(line, r, lane);
-          C.junction(world, path, [KIND[lane]], key);
+          C.junction(world, path, laneKinds(lane), key);
           for (const i of path) keep.push([i, lane]);
-          if (r.flow === 'in') C.sink(world, path[0], KIND[lane], arrive, key, shareOf(line, KIND[lane], `r${r.building || r.x}`, r.main ? PW.SHARE.weight.intake : weightOf(r.building, 'military'), [path[0]]));
+          if (r.flow === 'in') for (const kr of laneKinds(lane)) C.sink(world, path[0], kr, arrive, key, shareOf(line, kr, `r${r.building || r.x}`, r.main ? PW.SHARE.weight.intake : weightOf(r.building, 'military'), [path[0]]));
         }
       }
     }
@@ -3115,8 +3137,45 @@
     }
     // Producers: farm cores send SM as their fields yield; the pump sends water at a steady rate;
     // a mining operation sends the ore its miners load (see carry()).
+    // (a plant's rate, ENERGY a second: its world.plants record's - a number, or a function of its level - else 1)
+    // (its world.plants entry - WGM's, rebuilt every 2 s: { building, rate, tap, dry, main, side, ... })
+    const idOf = (v) => (v && typeof v === 'object' ? v.id : v);
+    const plantRec = (core) => (world.plants || []).find((q) => q && !q.main && idOf(q.building) === core.building) || null;
+    function plantRate(core) {
+      const rec = plantRec(core);
+      const b = (world.buildings || [])[core.building - 1];
+      const rt = rec ? rec.rate : 1;
+      return Math.max(0, typeof rt === 'function' ? rt((b && b.level) || 1) : Number(rt) || 0);
+    }
+    // (a plant with a tap of its own - a lake's, a well's, as a farm's - and not dry is watered by it: what its line brings in is
+    // then its store's beside; with none, the line's water it has taken)
+    function convert(line, core, dt) {
+      const st = core.store, rec = plantRec(core), tapped = !!rec && !!rec.tap && rec.tap !== 'none' && !rec.dry;
+      core.ptimer = Math.min(2, (core.ptimer || 0) + dt * plantRate(core));
+      while (core.ptimer >= 1 && st.hm >= 1 && (tapped || st.water >= PLANT_WATER)) {
+        if (!feed(line, 'energy', { core })) break;
+        st.hm -= 1; if (!tapped) st.water -= PLANT_WATER; core.ptimer -= 1; core.made += 1;
+        stats.energyMade = (stats.energyMade || 0) + 1;
+      }
+      core.idle = !tapped && st.water < PLANT_WATER ? 'no water' : st.hm < 1 ? 'no HM' : plantRate(core) <= 0 ? 'idle' : '';
+    }
+    // (THE CAPITAL'S FLOOR CONVERTER - the plan's §0, WGM's world.plants entry with main: true at its rate: the side's own HM turned
+    // into ENERGY in its stock, a little at a time, so no side sits at none with HM in its purse - its store's, not a line's)
+    function floorConvert(dt) {
+      for (const q of world.plants || []) {
+        if (!q || !q.main || !q.side || !(q.rate > 0)) continue;
+        const st = world.stock && world.stock[q.side];
+        if (!st) continue;
+        const n = Math.min(st.hm || 0, q.rate * dt);
+        if (n <= 0) continue;
+        st.hm -= n; st.energy = (st.energy || 0) + n;
+        stats.energyFloor = (stats.energyFloor || 0) + n;
+      }
+    }
     function produce(dt) {
+      if (energyOn()) floorConvert(dt);
       for (const line of lines) {
+        if (energyOn() && wave()) for (const core of line.cores) if (core.store && throughAt(line, core.x)) convert(line, core, dt);
         for (const core of line.cores) {
           for (const [resource, flow] of Object.entries(core.taps)) {
             if (flow !== 'out' || !LANES[LANE_OF[resource]].every) continue;
@@ -3494,7 +3553,7 @@
           const lane = LANE_OF[kind];
           if (lane === undefined) return;
           const x = i % W, y = (i - x) / W;
-          cell(x, y, LANES[lane].cargo[(PW.hash2(x, y) >>> 0) % 3]);
+          cell(x, y, (kind === 'energy' ? ENERGY_BITS : LANES[lane].cargo)[(PW.hash2(x, y) >>> 0) % 3]);
         });
       }
       // ---- The god's life in the plant (N27F) ---------------------------------------------------------
@@ -3569,6 +3628,7 @@
   if (PW.conduct && PW.conduct.kindTest && PW.laneAt && !PW.conduct.pipeLanes) {
     PW.conduct.pipeLanes = true;
     LANES.forEach((lane, k) => PW.conduct.kindTest(lane.resource, (world, i) => PW.laneAt(world, i % world.width, (i / world.width) | 0) === k + 1));
+    PW.conduct.kindTest('energy', (world, i) => !!PW.ENERGY && PW.laneAt(world, i % world.width, (i / world.width) | 0) === LANE_OF.hm + 1);
   }
   PW.createPipes = createPipes;
   PW.PIPE_LANES = LANES;

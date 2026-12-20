@@ -1371,8 +1371,15 @@
   // HAND_REACH, or spills it - water as water, HM and SM counted in stats.spilled. Nothing is gained
   // or lost: stores + inTransit + spilled. It moves in the world's step only (pw-sim's, behind
   // PW.PIPE_WAVE), never with the effects. (Heat is pw-heat's field, as before.)
-  const CONDUCT_KINDS = ['hm', 'sm', 'water'];
-  const CONDUCT_SPEED = [15, 26, 42];   // cells/s at k = 1 - pw-pipes' lanes', over k (the world's cells)
+  // ENERGY (the user's 12-19 economy plan, stage 1, approved: board/ECONOMY-CIVILIAN-PLAN-wgm-ps.md §5.1) - a fourth kind, made
+  // by the processing plants out of HM, conducted on the HM lane beside the ore (pw-pipes): it moves at its own pace, and where it
+  // meets a quantum of another kind head on in a lane one cell wide the two pass - each into the other's cell (see PASS). A world's
+  // conduct takes the fourth kind only with PW.ENERGY on (s.nk): off, three kinds as before, the same to the tick.
+  if (PW.ENERGY === undefined) PW.ENERGY = true;
+  const CONDUCT_KINDS = ['hm', 'sm', 'water', 'energy'];
+  const CONDUCT_SPEED = [15, 26, 42, 60];   // cells/s at k = 1 - pw-pipes' lanes', over k (the world's cells); energy quick
+  const ENERGY_K = 3;
+  const zeroKinds = () => ({ hm: 0, sm: 0, water: 0, energy: 0 });
   const CONDUCT_MAX = 12000;   // quanta in the world at most (pw-pipes' 1500 a line, eight lines): a source holds back
   const FIELD_BUDGET = 400;    // cells of a field filled a tick, at most, ?det=1 - about the live budget's (a Large trunk's lane in under a second)
   const HELD_LOOK = 30;        // ticks between looks at the cell of one that has not moved
@@ -1403,7 +1410,7 @@
     renew(gen) { this.gen = gen; this.size = 0; }
     clear() { for (const c of this.t) if (c) c.fill(0); }
   }
-  const conductTests = [[], [], []];
+  const conductTests = [[], [], [], []];
   // (a test throwing is counted, never stops the step: a cell it throws on conducts nothing)
   let conductThrew = 0;
   function conductState(world) {
@@ -1411,14 +1418,15 @@
     if (!s) {
       s = world.conduct = {
         n: 0, cell: new Int32Array(1024), kind: new Uint8Array(1024), side: [], acc: new Float32Array(1024), dist: new Float64Array(1024), seen: new Int32Array(1024), amt: new Float64Array(1024), prev: new Int32Array(1024).fill(-1), wv: new Int32Array(1024).fill(-1), w: new Int32Array(4096).fill(-1), fieldVer: 0,
-        occ: new Map(), junc: new Map(), juncBy: new Map(), sinks: new Map(), job: [null, null, null], again: [false, false, false],
+        nk: PW.ENERGY ? 4 : 3,
+        occ: new Map(), junc: new Map(), juncBy: new Map(), sinks: new Map(), job: [null, null, null, null], again: [false, false, false, false],
         groups: new Map(), pools: new Map(), pending: new Map(), fadeCut: false,
-        field: [0, 1, 2].map(() => new TileField(world)), spare: [0, 1, 2].map(() => new TileField(world)), fieldGen: 0,
-        reached: [new Map(), new Map(), new Map()],
+        field: [0, 1, 2, 3].map(() => new TileField(world)), spare: [0, 1, 2, 3].map(() => new TileField(world)), fieldGen: 0,
+        reached: [new Map(), new Map(), new Map(), new Map()],
         // (toWorld: water spilled as a cell of water - the world's water now, counted there)
-        stats: { injected: 0, arrived: 0, moved: 0, handed: 0, held: 0, choked: 0, fills: 0, ms: 0, msMax: 0, spilled: { hm: 0, sm: 0, water: 0 }, spilledBy: {}, toWorld: 0, threw: 0, rounds: 0, switches: 0 },
+        stats: { injected: 0, arrived: 0, moved: 0, handed: 0, held: 0, choked: 0, fills: 0, ms: 0, msMax: 0, spilled: zeroKinds(), spilledBy: {}, toWorld: 0, threw: 0, rounds: 0, switches: 0 },
       };
-      for (let k = 0; k < 3; k += 1) s.again[k] = true;
+      for (let k = 0; k < s.nk; k += 1) s.again[k] = true;
     }
     return s;
   }
@@ -1471,7 +1479,7 @@
     s.juncBy.set(key, list);
     addJunction(s, cells, mask);
     s.fieldVer += 1;
-    if (!s.pending.has(key)) for (let k = 0; k < 3; k += 1) if (mask & (1 << k)) s.again[k] = true;
+    if (!s.pending.has(key)) for (let k = 0; k < s.nk; k += 1) if (mask & (1 << k)) s.again[k] = true;
   }
   // (a key dropped and laid again - WGM's rewire, every line a few times a minute - weighed against
   // what it was at the step: the same, nothing to do; takers gone or come, the field mended where
@@ -1487,16 +1495,16 @@
   }
   function settleKeys(world, s) {
     if (!s.pending.size) return;
-    const touched = [new Set(), new Set(), new Set()];
+    const touched = [new Set(), new Set(), new Set(), new Set()];
     for (const [key, was] of s.pending) {
       const now = keyNow(s, key);
-      if (now.junc !== was.junc) for (let k = 0; k < 3; k += 1) if ((now.mask | was.mask) & (1 << k)) s.again[k] = true;
-      for (const l of [was.sinks, now.sinks]) for (const [i, m] of l) for (let k = 0; k < 3; k += 1) if (m & (1 << k)) touched[k].add(i);
+      if (now.junc !== was.junc) for (let k = 0; k < s.nk; k += 1) if ((now.mask | was.mask) & (1 << k)) s.again[k] = true;
+      for (const l of [was.sinks, now.sinks]) for (const [i, m] of l) for (let k = 0; k < s.nk; k += 1) if (m & (1 << k)) touched[k].add(i);
     }
     s.pending.clear();
     // (each cell the keys had or have a taker at: taking now and not in the field, mended in; in it and
     // taking no more, let go - as reconcile; the same as before, nothing)
-    for (let k = 0; k < 3; k += 1) {
+    for (let k = 0; k < s.nk; k += 1) {
       const f = s.field[k], less = [], more = [];
       for (const i of touched[k]) { const on = !!sinkOf(s, i, k), d = f.get(i); if (on && d !== 0) more.push(i); else if (!on && d === 0) less.push(i); }
       if (less.length) fieldLess(world, s, k, less);
@@ -1587,10 +1595,10 @@
         g.credit = Math.min(g.share, g.credit + g.share / g.pool.every * RATE_EVERY / 60);
         if (!g.on && g.credit >= g.share * RATE_ON) {
           g.on = true;
-          (back || (back = [[], [], []]))[g.k].push(...g.cells);
+          (back || (back = [[], [], [], []]))[g.k].push(...g.cells);
         }
       }
-      if (back) for (let k = 0; k < 3; k += 1) if (back[k].length) fieldMore(world, s, k, back[k]);
+      if (back) for (let k = 0; k < s.nk; k += 1) if (back[k].length) fieldMore(world, s, k, back[k]);
       return;
     }
     if (tick % 60 === 0) for (const p of s.pools.values()) if (tick - p.startedAt >= p.every * 60) reopen(world, s, p, tick);
@@ -1731,7 +1739,7 @@
   // their steps and spread from. A fill under way or to come: filled again, as before)
   function dirty(world, kinds, cells) {
     const s = conductState(world);
-    for (let k = 0; k < 3; k += 1) {
+    for (let k = 0; k < s.nk; k += 1) {
       if (kinds != null && ![].concat(kinds).some((kd) => kindIndex(kd) === k)) continue;
       // (an unused root fading - see fading: its far end taken, a fill of its kind on its way. Only the
       // far end of the field - no step of what conducts goes on through it - it is taken out of the field
@@ -1851,7 +1859,7 @@
       }
     }
     s.stats.spilled[CONDUCT_KINDS[k]] += s.amt[q];
-    const by = s.stats.spilledBy[side] || (s.stats.spilledBy[side] = { hm: 0, sm: 0, water: 0 });
+    const by = s.stats.spilledBy[side] || (s.stats.spilledBy[side] = zeroKinds());
     by[CONDUCT_KINDS[k]] += s.amt[q];
     removeQ(s, q);
   }
@@ -1892,15 +1900,15 @@
     let budget = PW.DETERMINISTIC ? FIELD_BUDGET : Infinity, done = 0;
     const t0 = PW.DETERMINISTIC ? 0 : performance.now();
     let first = s.fieldLead || 0;
-    for (let n = 0; n < 3 && !s.job[first] && !s.again[first]; n += 1) first = (first + 1) % 3;
+    for (let n = 0; n < s.nk && !s.job[first] && !s.again[first]; n += 1) first = (first + 1) % s.nk;
     s.fieldLead = first;
-    for (let turn = 0; turn < 3 && budget > 0; turn += 1) {
-      const k = (first + turn) % 3;
+    for (let turn = 0; turn < s.nk && budget > 0; turn += 1) {
+      const k = (first + turn) % s.nk;
       if (!s.job[k] && s.again[k]) {
         s.again[k] = false;
         // (the next fill's number - run out, every tile of every field cleared and begun again)
         s.fieldGen += 1;
-        if (s.fieldGen > 0x7ffe) { for (const f of [...s.field, ...s.spare]) { f.clear(); f.renew(0); } s.fieldGen = 1; for (let q = 0; q < 3; q += 1) if (q !== k) s.again[q] = true; }
+        if (s.fieldGen > 0x7ffe) { for (const f of [...s.field, ...s.spare]) { f.clear(); f.renew(0); } s.fieldGen = 1; for (let q = 0; q < s.nk; q += 1) if (q !== k) s.again[q] = true; }
         const dist = s.spare[k], queue = [];
         dist.renew(s.fieldGen);
         for (const i of s.sinks.keys()) if (sinkOf(s, i, k) && !dist.has(i)) { dist.set(i, 0); queue.push(i); }
@@ -1928,13 +1936,42 @@
         s.spare[k] = s.field[k];
         s.field[k] = job.dist; s.job[k] = null; s.stats.fills += 1; s.fieldVer += 1;
         // (its fill done, the lead passes on)
-        if (k === s.fieldLead) s.fieldLead = (k + 1) % 3;
+        if (k === s.fieldLead) s.fieldLead = (k + 1) % s.nk;
         for (let q = 0; q < s.n; q += 1) if (s.kind[q] === k) { const d = job.dist.get(s.cell[q]); s.dist[q] = d === undefined ? Infinity : d; }
         // (the groups gone full or opened again while it was filled - WGM's find: the fill took its
         // takers as they were when it began - mended into it at once)
         reconcile(world, s, k);
       }
     }
+  }
+  // (the passing rule's partner for quantum q of kind k at cell here: a neighbour nearer q's taker, held by a quantum q2 of another
+  // kind - one of the two energy - for which here is nearer its own taker than where it is; -1 none)
+  function passer(world, s, q, k, here, dHere, n, field) {
+    for (let t = 0; t < n; t += 1) {
+      const j = nbr[t];
+      if (j < 0) continue;
+      const q2 = s.occ.get(j);
+      if (q2 === undefined || s.kind[q2] === k || (k !== ENERGY_K && s.kind[q2] !== ENERGY_K)) continue;
+      const d = field.get(j);
+      if (d === undefined || d >= dHere) continue;
+      const f2 = s.field[s.kind[q2]], dj = f2.get(j), dh = f2.get(here);
+      if (dj === undefined || dh === undefined || dh >= dj) continue;
+      if (!conducts(world, s, j, k) || !conducts(world, s, here, s.kind[q2])) continue;
+      return q2;
+    }
+    return -1;
+  }
+  // (q and q2 trade cells: each a step - q2's taken as one of its moves)
+  function passQ(s, q, q2, tick) {
+    const a = s.cell[q], b = s.cell[q2];
+    s.occ.delete(a); s.occ.delete(b);
+    s.cell[q] = b; s.cell[q2] = a;
+    s.occ.set(b, q); s.occ.set(a, q2);
+    s.prev[q] = a; s.prev[q2] = b;
+    s.dist[q] = s.field[s.kind[q]].get(b) ?? Infinity; s.dist[q2] = s.field[s.kind[q2]].get(a) ?? Infinity;
+    s.seen[q] = tick; s.seen[q2] = tick;
+    s.wv[q] = -1; s.wv[q2] = -1;
+    if (s.acc[q2] >= 1) s.acc[q2] -= 1;
   }
   let order = new Int32Array(1024), dueD = new Float64Array(1024);
   const CELL_SPAN = 2 ** 26;   // (a world's cells, more than: the sort's key its steps times this, plus its cell - exact below 2^53; none, last)
@@ -1989,7 +2026,7 @@
             s.stats.arrived += 1;
             const side = s.side[q], amount = s.amt[q];
             s.stats.arrivedAmt = (s.stats.arrivedAmt || 0) + amount;
-            { const by = s.stats.arrivedBy || (s.stats.arrivedBy = {}), b = by[side] || (by[side] = { hm: 0, sm: 0, water: 0 }); b[CONDUCT_KINDS[k]] += amount; }
+            { const by = s.stats.arrivedBy || (s.stats.arrivedBy = {}), b = by[side] || (by[side] = zeroKinds()); b[CONDUCT_KINDS[k]] = (b[CONDUCT_KINDS[k]] || 0) + amount; }
             removeQ(s, q);
             if (e.g) took(world, s, e.g, amount, tick);
             try { e.onArrive(world, side, CONDUCT_KINDS[k], here, amount); } catch (err) { conductThrew += 1; s.stats.threw = conductThrew; }
@@ -2022,6 +2059,11 @@
               else if (d === fwdD) { if (fwdH < 0) fwdH = hash3(fwd, tick, 0x5c); const h = hash3(j, tick, 0x5c); if (h < fwdH) { fwd = j; fwdH = h; } }
             }
             if (best < 0 && back) { best = fwd >= 0 ? fwd : prev; bestD = fwd >= 0 ? fwdD : field.get(prev); }
+            // (none free nearer its taker: one held by ENERGY coming the other way - or by another kind, it energy - the two pass)
+            if (best < 0 && s.nk > ENERGY_K && pass === 0) {
+              const swap = passer(world, s, q, k, here, dHere, n, field);
+              if (swap >= 0) { passQ(s, q, swap, tick); s.acc[q] -= 1; s.stats.moved += 1; s.stats.passed = (s.stats.passed || 0) + 1; best = -2; break; }
+            }
             // (a taker's own cell takes it whatever it is made of - a core's place, a riser's mouth)
             if (best < 0 || sinkOf(s, best, k) || conducts(world, s, best, k)) break;
             for (let t = 0; t < n; t += 1) if (nbr[t] === best) nbr[t] = -1;
@@ -2031,6 +2073,7 @@
           // back among them: free, it turns), none passed over as no conductor - so it is not looked over
           // again till one is free or the field, the takers or the junctions change: a stalled lane of
           // thousands looked over every tick was the most of the step, WGM's lines full. Four at most)
+          if (best === -2) continue;
           if (best < 0) {
             s.acc[q] = Math.min(s.acc[q], 1); s.stats.held += 1;
             const b = q * 4;
