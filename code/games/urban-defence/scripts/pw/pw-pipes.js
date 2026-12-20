@@ -3181,8 +3181,22 @@
             if (flow !== 'out' || !LANES[LANE_OF[resource]].every) continue;
             // (item 22, the user's choice 3: under the share rule a farm yields more - its sharing costs a
             // long line's SM while the near takers wait for the far ones; PW.SHARE.farm makes it good)
-            // (a farm whose farmers carry its SM in - PW.farmers, the economy's stage 3 - feeds none of its own: see farmRate)
-            if (core.type === 'farm' && resource === 'sm' && PW.farmers && PW.farmers.serves(world, core.building)) continue;
+            // (a FARM's SM - its record's type: cores connected after the world was made are typed 'building' - by the economy's stage 3:
+            // its STORE (WGM's b.store on the farm's main record) is what it feeds in from, on demand, no faster than its lane takes it -
+            // the farmers (PW.farmers) filling it, or, none serving it, the farm's own ripeness (farmRate); with no store, its farmers
+            // carrying it in at its core - it feeds none of its own; neither, as before)
+            if (resource === 'sm') {
+              const rec = core.building ? (world.buildings || [])[core.building - 1] : null;
+              if (rec && rec.type === 'farm') {
+                const served = !!(PW.farmers && PW.farmers.serves(world, core.building));
+                if (rec.store && rec.store.cap > 0) {
+                  if (!served) rec.store.sm = Math.min(rec.store.cap, (rec.store.sm || 0) + farmRate(core.building) * dt);
+                  if (tick % 4 === 0 && rec.store.sm >= 1 && feed(line, 'sm', { core })) { rec.store.sm -= 1; stats.storeFed = (stats.storeFed || 0) + 1; }
+                  continue;
+                }
+                if (served) continue;
+              }
+            }
             const rate = core.type === 'farm' && resource === 'sm' ? farmYield(core.building) * (wave() ? PW.SHARE.farm : 1) : 1;
             if (rate <= 0) continue;
             core.timer += dt * rate;

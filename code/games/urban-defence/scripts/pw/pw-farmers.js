@@ -23,16 +23,22 @@
   const H = Math.max(6, Math.round(24 / K));   // rows a farmer stands, about a trooper's
   const BURNS = 250;             // heat at its feet that kills it
   const farmers = (level) => 2 + Math.floor((level || 1) / 2);
-  const stats = { born: 0, cut: 0, unloaded: 0, sm: 0, died: 0, regrown: 0, accrued: 0, capped: 0 };
+  const stats = { born: 0, cut: 0, unloaded: 0, sm: 0, died: 0, regrown: 0, accrued: 0, capped: 0, why: {} };
 
   function state(world) {
     let s = world.farmers;
     if (!s) s = world.farmers = { list: [], farms: new Map() };
     return s;
   }
-  const fieldOf = (b) => [b.field, b.lotField].find((f) => f && f.stalks && f.stalks.length) || null;
-  const doorOf = (b, f) => {
-    const mid = (f.x0 + f.x1) / 2, ds = b.doors || [];
+  // (its strips: WGM's b.fields - a grown farm's live strips, the house between them - else its own field; never a composite reading,
+  // whose span crosses the house)
+  const fieldsOf = (b) => {
+    const list = (b.fields && b.fields.length ? b.fields : [b.field, b.lotField]).filter((f) => f && !f.composite && f.stalks && f.stalks.length);
+    return list.length ? list : null;
+  };
+  // (the building's door nearest x)
+  const doorOf = (b, mid) => {
+    const ds = b.doors || [];
     if (!ds.length) return { x: mid < (b.body.left + b.body.right) / 2 ? b.body.left - 1 : b.body.right + 1 };
     return ds.reduce((a, d) => (Math.abs(d.x - mid) < Math.abs(a.x - mid) ? d : a));
   };
@@ -49,23 +55,24 @@
     // (served this tick or the last: the supply lines step before the farmers or after them in a tick)
     return !!s && s.farms.has(id) && (world.tick || 0) - s.farms.get(id).tick <= 1;
   }
-  function spawn(world, s, b, fs, f) {
-    const d = doorOf(b, f), x = d.x + 0.5;
-    const u = { farm: b.id, side: b.faction || b.side || null, x, y: ground(world, x), state: 'out', t: 0, carry: 0, target: -1, dir: 1, dead: false, seed: (stats.born * 977 + b.id * 31) >>> 0 };
+  function spawn(world, s, b, fs, fl) {
+    const d = doorOf(b, (fl[0].x0 + fl[0].x1) / 2), x = d.x + 0.5;
+    const u = { born: world.tick || 0, farm: b.id, side: b.faction || b.side || null, x, y: ground(world, x), state: 'out', t: 0, carry: 0, target: -1, dir: 1, dead: false, seed: (stats.born * 977 + b.id * 31) >>> 0 };
     s.list.push(u);
     fs.n += 1;
     stats.born += 1;
     return u;
   }
   // (the ripest standing stalk not another's: the nearest of those the hash prefers - farmers spread over the field)
-  function pick(world, s, f, u) {
+  function pick(world, s, fl, u) {
     const taken = new Set(s.list.filter((q) => q !== u && !q.dead && q.target >= 0).map((q) => q.target));
-    let best = -1, bd = Infinity;
-    for (const st of f.stalks) {
+    let best = -1, bd = Infinity, bf = null;
+    for (const f of fl) for (const st of f.stalks) {
       if (taken.has(st.x) || !standing(world, f, st.x)) continue;
       const d = Math.abs(st.x - u.x) + (PW.hash2(st.x, u.seed) % 40);
-      if (d < bd) { bd = d; best = st.x; }
+      if (d < bd) { bd = d; best = st.x; bf = f; }
     }
+    u.tf = bf;
     return best;
   }
   // (cut: the stalk's cells taken off the field - drawn again with the crop, see REGROW)
@@ -102,6 +109,8 @@
     if (Math.abs(d) < 1) { u.x = to; return true; }
     const s = Math.sign(d), nx = u.x + s * Math.min(Math.abs(d), WALK * dt), ny = ground(world, nx);
     if (Math.abs(ny - u.y) > STEP_MOST) return null;   // (a face it does not walk: given up)
+    // (nor ground a fire or a blast has left too hot to stand on: it turns back, as anyone would)
+    if (PW.heatAt && PW.heatAt(world, Math.round(nx), Math.round(ny)) > BURNS * 0.7) return null;
     u.x = nx; u.y = ny; u.dir = s;
     return false;
   }
@@ -111,8 +120,8 @@
     // (the farms they serve, this tick: standing farms with a sown field)
     for (const b of world.buildings || []) {
       if (!b || b.type !== 'farm' || b.plate || !b.body || b.ruined) continue;
-      const f = fieldOf(b);
-      if (!f) continue;
+      const fl = fieldsOf(b);
+      if (!fl) continue;
       let fs = s.farms.get(b.id);
       if (!fs) { fs = { owed: 0, n: 0, lostAt: [], cut: [], tick }; s.farms.set(b.id, fs); }
       fs.tick = tick;
@@ -123,21 +132,25 @@
       // (its farmers: the dead replaced BACK_FOR on)
       const want = farmers(b.level);
       while (fs.lostAt.length && tick - fs.lostAt[0] >= BACK_FOR * 60) { fs.lostAt.shift(); fs.n = Math.max(0, fs.n - 1); }
-      while (fs.n < want) spawn(world, s, b, fs, f);
-      // (its cut stalks drawn again once the crop has had its time)
-      if (fs.cut.length && tick - fs.cut[0] >= REGROW * 60 && PW.settlementTools && PW.settlementTools.drawCrop) { PW.settlementTools.drawCrop(world, f); fs.cut.length = 0; stats.regrown += 1; }
+      while (fs.n < want) spawn(world, s, b, fs, fl);
+      // (its cut strips drawn again once the crop has had its time - each strip its own)
+      if (fs.cut.length && tick - fs.cut[0].tick >= REGROW * 60 && PW.settlementTools && PW.settlementTools.drawCrop) {
+        const due = new Set(fs.cut.filter((c) => tick - c.tick >= REGROW * 60).map((c) => c.f));
+        for (const f of due) if (fl.includes(f)) { PW.settlementTools.drawCrop(world, f); stats.regrown += 1; }
+        fs.cut = fs.cut.filter((c) => !due.has(c.f));
+      }
     }
     // (each farmer's round)
     for (const u of s.list) {
       if (u.dead) continue;
       const b = (world.buildings || [])[u.farm - 1], fs = s.farms.get(u.farm);
       if (!b || b.ruined || !fs || fs.tick !== tick) { u.dead = true; continue; }   // (its farm gone or no longer served)
-      const f = fieldOf(b);
+      const fl = fieldsOf(b);
       const why = killed(world, u);
-      if (why) { u.dead = true; u.why = why; fs.lostAt.push(tick); stats.died += 1; continue; }
+      if (why) { u.dead = true; u.why = why; fs.lostAt.push(tick); stats.died += 1; stats.why[why] = (stats.why[why] || 0) + 1; (stats.deaths || (stats.deaths = [])).push({ why, x: Math.round(u.x), y: Math.round(u.y), t: tick, heat: PW.heatAt ? Math.round(PW.heatAt(world, Math.round(u.x), Math.round(u.y))) : 0, state: u.state }); continue; }
       u.y = ground(world, u.x);
       if (u.state === 'out') {
-        if (u.target < 0 || !standing(world, f, u.target)) u.target = pick(world, s, f, u);
+        if (u.target < 0 || !u.tf || !fl.includes(u.tf) || !standing(world, u.tf, u.target)) u.target = pick(world, s, fl, u);
         if (u.target < 0) { u.state = 'back'; continue; }
         const r = walk(world, u, u.target + 0.5, dt);
         if (r === null) { u.target = -1; u.state = 'back'; }
@@ -145,19 +158,21 @@
       } else if (u.state === 'cut') {
         u.t -= dt;
         if (u.t <= 0) {
-          if (u.target >= 0 && standing(world, f, u.target)) { cut(world, f, u.target); fs.cut.push(tick); stats.cut += 1; }
+          if (u.target >= 0 && u.tf && standing(world, u.tf, u.target)) { cut(world, u.tf, u.target); fs.cut.push({ f: u.tf, tick }); stats.cut += 1; }
           u.carry = Math.min(CARRY, fs.owed); fs.owed -= u.carry;
           u.target = -1; u.state = 'back';
         }
       } else if (u.state === 'back') {
-        const r = walk(world, u, doorOf(b, f).x + 0.5, dt);
+        const r = walk(world, u, doorOf(b, u.x).x + 0.5, dt);
         if (r === null || r) { u.state = 'unload'; u.t = UNLOAD_T; }
       } else if (u.state === 'unload') {
+        // (its door too hot to stand at - the farm burning: it waits off a way, out on its field, its sheaf still on its back)
+        if (PW.heatAt && PW.heatAt(world, Math.round(u.x), Math.round(u.y)) > BURNS * 0.7) { u.state = 'out'; u.target = -1; continue; }
         u.t -= dt;
         if (u.t <= 0) {
           const n = deliver(world, b, u.carry);
           fs.owed = Math.min(OWED_MOST, fs.owed + (u.carry - n));
-          if (n > 0) { stats.unloaded += 1; stats.sm += n; }
+          if (n > 0) { stats.unloaded += 1; stats.sm += n; fs.sm = (fs.sm || 0) + n; }
           u.carry = 0; u.state = 'out';
         }
       }

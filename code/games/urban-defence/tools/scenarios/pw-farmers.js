@@ -31,9 +31,25 @@ else {
   check(Math.abs(inn - d('accrued')) <= 0.5, `all a farm yields is carried in or owed - none made, none lost: ${d('accrued').toFixed(1)} SM yielded = ${d('sm').toFixed(1)} unloaded + ${(owed1 - owed0).toFixed(1)} more owed + ${(hand1 - hand0).toFixed(1)} more in hand + ${d('capped').toFixed(1)} past what it may owe`);
   check(d('sm') >= d('accrued') * 0.85, `the farmers keep up with their farms: ${d('sm').toFixed(1)} of ${d('accrued').toFixed(1)} SM carried in within the 120 s (${(d('sm') / Math.max(1e-9, d('accrued')) * 100).toFixed(0)}%)`);
   void coreFed0;
+  // 2b. a farm with a STORE (WGM's b.store, the stage 3 farmhouse - set here where his half is not in yet): its farmers unload into it,
+  // its core feeds the line from it as the line takes it - every unit unloaded is in the store or gone into the line
+  {
+    const sb = served[0];
+    if (!sb) checks.push('INFO no farm yielding (all dry) - the store scene passed over');
+    else {
+    const hadStore = !!sb.store;
+    if (!hadStore) sb.store = { sm: 0, cap: 100 };
+    const sm0 = sb.store.sm, fed0 = world.pipes.stats.storeFed || 0, un0 = s.farms.get(sb.id).sm || 0;
+    pwApp.stepWorld(60 * 60);
+    const into = (s.farms.get(sb.id).sm || 0) - un0, fed = (world.pipes.stats.storeFed || 0) - fed0, gain = sb.store.sm - sm0;
+    check(into > 0 && fed > 0 && Math.abs(into - (gain + fed)) <= 1, `a farm with a store: its farmers unload into it (${into.toFixed(1)} SM in 60 s) and its core feeds its line from it as the line takes it (${fed} fed in) - all of it there: ${into.toFixed(1)} = ${gain.toFixed(1)} more in the store + ${fed} fed (store ${sb.store.sm.toFixed(1)} of ${sb.store.cap}; farm #${sb.id}, ${live().length} farmers about)`);
+    if (!hadStore) delete sb.store;
+    }
+  }
   // 3. a blast on a farmer kills it; another comes out after
   // (one out in its field, away from the farm's building - not a blast on the farm itself)
-  const away = (q) => { const fb = world.buildings[q.farm - 1]; return fb && fb.body && (q.x < fb.body.left - 30 || q.x > fb.body.right + 30); };
+  // (at work in its field - cutting, or on its way out - a few cells clear of the building: its strips may lie right beside it)
+  const away = (q) => { const fb = world.buildings[q.farm - 1]; return fb && fb.body && (q.state === 'cut' || q.state === 'out') && (q.x < fb.body.left - 8 || q.x > fb.body.right + 8); };
   let u = live().find(away);
   for (let k = 0; k < 20 && !u; k += 1) { pwApp.stepWorld(30); u = live().find(away); }
   if (!u) check(false, 'a farmer to bring down');
@@ -42,11 +58,16 @@ else {
     PW.explode(world, world.particles, { x: u.x, y: u.y - 4, radius: (PW.sc || ((v) => v))(6), power: 0.5 });
     pwApp.stepWorld(2);
     const n1 = live().filter((q) => q.farm === fid).length;
-    pwApp.stepWorld(60 * 32);
+    // (a farmer born for it BACK_FOR after the death - within 35 s; the war may take others meanwhile, s3's farm under shellfire)
+    const t0 = world.tick, why0 = { ...F.stats.why };
+    let waited = 0, newOne = null;
+    for (; waited < 35 && !newOne; waited += 1) { pwApp.stepWorld(60); newOne = s.list.find((q) => q.farm === fid && q.born >= t0 + 28 * 60); }   // (the one for this death - an earlier death's may come in between)
     const n2 = live().filter((q) => q.farm === fid).length;
-    check(F.stats.died > died0 && n1 < n0 && n2 >= F.FARMERS(world.buildings[fid - 1].level), `a blast on a farmer kills it (${n0} -> ${n1} at its farm) and another comes out after (${n2} 32 s on)`);
+    const whys = Object.entries(F.stats.why).map(([k, v]) => k + ' ' + (v - (why0[k] || 0))).filter((t) => !t.endsWith(' 0')).join(', ');
+    check(F.stats.died > died0 && n1 < n0 && !!newOne && newOne.born - t0 >= 28 * 60, `a blast on a farmer kills it (${n0} -> ${n1} at its farm) and another comes out after (born ${newOne ? ((newOne.born - t0) / 60).toFixed(0) + ' s' : 'never'} on; ${n2} there now; deaths since: ${whys || 'none more'}; its farm ${world.buildings[fid - 1].ruined ? 'ruined' : 'standing'}, served ${F.serves(world, fid)})`);
   }
   // 4. the cut stalks grow again
   check(F.stats.regrown > 0, `the field's cut stalks are drawn again after their time (${F.stats.regrown} fields regrown)`);
 }
+checks.push("INFO deaths " + JSON.stringify(F.stats.deaths || []));
 return { checks, shots };
