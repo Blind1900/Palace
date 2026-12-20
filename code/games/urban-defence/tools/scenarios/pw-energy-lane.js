@@ -73,14 +73,16 @@ else {
       const keep = world.plants;
       world.plants = [{ id: 1, building: core.building, side, rate: 2, tap: 'well', dry: false, main: false, posts: [] }, { id: 2, side, rate: 0.75, main: true, posts: [] }];
       core.store.hm = 20; core.store.water = 0;
-      const m0 = core.made, h0 = world.stock[side].hm = 500, en0 = world.stock[side].energy || 0;
+      const m0 = core.made, h0 = world.stock[side].hm = 500, st0Floor = pipes.stats.energyFloor || 0;
       pwApp.setPaused(false);
       for (let k = 0; k < 10; k += 1) pwApp.stepWorld(60);
       pwApp.setPaused(true);
       const m1 = core.made - m0;
       check(m1 >= 17 && m1 <= 21, `a plant watered by its own well makes ENERGY at its rate with no water from the line: ${m1} in 10 s at 2 a second (its store's HM 20)`);
-      const fl = (pipes.stats.energyFloor || 0);
-      check(fl > 0 && world.stock[side].energy > en0, `the capital's floor converter turns the side's HM into ENERGY in its stock (${fl.toFixed(1)} so far; HM ${h0} -> ${world.stock[side].hm.toFixed(1)} with the side's income and spending meanwhile)`);
+      // (what it MADE, read off its own count - 10 s at 0.75 a second: the stock's ENERGY is also what the side spends, its towns paying in
+      // ENERGY since the economy's stage 2)
+      const fl0 = st0Floor, fl = (pipes.stats.energyFloor || 0) - fl0;
+      check(Math.abs(fl - 7.5) <= 0.2, `the capital's floor converter turns the side's HM into ENERGY at its rate: ${fl.toFixed(1)} made in 10 s at 0.75 a second (HM ${h0} -> ${world.stock[side].hm.toFixed(1)} with the side's income and spending meanwhile)`);
       world.plants = keep;
     }
   }
