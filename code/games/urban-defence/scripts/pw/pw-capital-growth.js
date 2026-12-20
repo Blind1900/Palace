@@ -59,6 +59,17 @@
     // no faction and grow free, as a design lab should.
     const COST_HM = { lot: 24, level: 50, mil: 40 };
     const RESERVE_HM = 60;       // the war chest the growth never spends into
+    // ECONOMY stage 2 (the user's 12-19 approval, the plan's §2.2; behind PW.ENERGY_PRICES on by default): what a POPULATION,
+    // MILITARY or FARM city's growth cost in HM it costs in ENERGY now - the same numbers, 1 ENERGY for 1 HM of the old price
+    // (the first cut, PMS tunes); the processing PLANT, the thing that makes ENERGY, and everything else stay on HM. The ENERGY
+    // reserve is small: a side's float is its opening, not a war chest.
+    const RESERVE_ENERGY = 20;
+    const energyPrices = () => PW.ENERGY !== false && PW.ENERGY_PRICES !== false;
+    // (a purse with no ENERGY field is a world with no energy economy - the lab's, a worldgen town's outside a match: HM as before;
+    // pw-growth-churn's towns stood still with no float to spend)
+    const resOf = (city) => { const p = purseOf(city); return energyPrices() && p && p.energy !== undefined && city && (city.kind === 'capital' || city.kind === 'military' || city.kind === 'farm') ? 'energy' : 'hm'; };
+    const reserveOf = (res) => (res === 'energy' ? RESERVE_ENERGY : RESERVE_HM);
+    const shortNote = (city) => (resOf(city) === 'energy' ? 'short of energy' : 'the war chest is short');
     let manual = false;          // N116: in a match the levels are bought by hand (see upgrade)
     let factionFacing = false;   // N115: in a match a side's military faces the enemy's end (canvasFor)
     // N122 (the user's): in a match a seed's one building - its main - takes this long to grow
@@ -73,20 +84,20 @@
     // (can it pay - without paying: the growth engine judges a level's fit only for a town that could
     // buy it, a canvas being dear to build)
     function canPay(city, kind) {
-      const purse = purseOf(city);
-      return !purse || (purse.hm || 0) >= (COST_HM[kind] || 0) + RESERVE_HM;
+      const purse = purseOf(city), res = resOf(city);
+      return !purse || (purse[res] || 0) >= (COST_HM[kind] || 0) + reserveOf(res);
     }
     function pay(city, kind) {
       const purse = purseOf(city);
       if (!purse) return true;
-      const cost = COST_HM[kind] || 0;
-      if ((purse.hm || 0) < cost + RESERVE_HM) return false;
-      purse.hm -= cost;
+      const res = resOf(city), cost = COST_HM[kind] || 0;
+      if ((purse[res] || 0) < cost + reserveOf(res)) return false;
+      purse[res] -= cost;
       return true;
     }
     // (a paid lot that then takes no seat - placeLot refused it - gives its price back: each try cost the lot's HM
     // for nothing, and a town whose lots wait on a root, PW.PLATE_GROW, paid 48 HM a look - pw-game-test's free first seed)
-    function refund(city, kind) { const purse = purseOf(city); if (purse) purse.hm = (purse.hm || 0) + (COST_HM[kind] || 0); }
+    function refund(city, kind) { const purse = purseOf(city); if (purse) { const res = resOf(city); purse[res] = (purse[res] || 0) + (COST_HM[kind] || 0); } }
     const supplied = (city) => { const p = purseOf(city); return !p || ((p.water || 0) >= 20 && (p.sm || 0) >= 20); };
 
     // ---- N4: the people. Standing towers house population; the people drink and eat from
@@ -1596,7 +1607,7 @@
       const near = cities.filter((c) => c.faction === side && !c.fallen && c.edge);
       const city = near.sort((p, q) => Math.abs(p.x - x) - Math.abs(q.x - x))[0];
       if (!city) return { ok: false, note: 'no town of yours near enough to raise it' };
-      if (!pay(city, 'lot')) return { ok: false, note: 'the war chest is short' };
+      if (!pay(city, 'lot')) return { ok: false, note: shortNote(city) };
       const br = bridge(city, b, true);
       br.by = city.id;
       return { ok: true, bridge: br, note: 'a main bridge begins' };
@@ -3181,7 +3192,7 @@
             variant: 'tower', seedN: seedN += 17, owner: 0, gapWant: GAP_MIN + rand.int(Li(2), Li(8)) };
           lot.canvas = canvasFor(city, lot);
           lot.massEdge = i === 0 ? null : lots[i - 1].massEdge;
-          if (!pay(city, 'mil')) return { ok: false, note: 'the war chest is short' };   // N4
+          if (!pay(city, 'mil')) return { ok: false, note: shortNote(city) };   // N4
           lot.owner = allotOwner();
           if (!placeLot(city, lot, Math.round((lo + hi) / 2))) { world.buildings.pop(); continue; }
           lots.splice(i, 0, lot);
@@ -3196,7 +3207,7 @@
       // stand on the left, the right, or both sides, each joining the building beside it.
       const secondWing = (l) => {
         if (nearBlast(l.placed.worksL, l.placed.worksR)) return { ok: false, note: 'under fire - wait for the dust' };
-        if (!pay(city, 'mil')) return { ok: false, note: 'the war chest is short' };   // N4
+        if (!pay(city, 'mil')) return { ok: false, note: shortNote(city) };   // N4
         if (PW.GROWTH) {
           clearWeld(l, 'weldL'); clearWeld(l, 'weldR');
           if (!regrowInPlace(city, l, (q) => { q.milBoth = true; }, { widen: true })) return { ok: false, note: 'the works would not fit' };
@@ -3229,7 +3240,7 @@
         return secondWing(best);
       }
       if (nearBlast(best.placed.worksL, best.placed.worksR)) return { ok: false, note: 'under fire - wait for the dust' };
-      if (!pay(city, 'mil')) return { ok: false, note: 'the war chest is short' };   // N4
+      if (!pay(city, 'mil')) return { ok: false, note: shortNote(city) };   // N4
       if (PW.GROWTH) {
         if (!regrowInPlace(city, best, (q) => { q.mil = true; }, { widen: true })) return { ok: false, note: 'the works would not fit' };
         layWingRunway(city, best);

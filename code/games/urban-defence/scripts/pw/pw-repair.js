@@ -493,6 +493,9 @@
       const on = (world.buildings || []).find((o) => o && o.onPlate === b.id && !o.ruined && !o.dismantled && !o.takenUp && o.side);
       return on ? world.stock[on.side] || null : null;
     };
+    // ECONOMY stage 2 (the plan's §2.2, behind PW.ENERGY_PRICES): a POPULATION, MILITARY, FARM or CORE building's crews draw
+    // ENERGY from the stock where they drew HM; a plant's, a plate's and the rest draw HM as before
+    const resOf = (b) => { const st = stockOf(b); return PW.ENERGY !== false && PW.ENERGY_PRICES !== false && st && st.energy !== undefined && b && (b.type === 'population' || b.type === 'military' || b.type === 'farm' || b.type === 'core') ? 'energy' : 'hm'; };
     const coresAlive = (b) => (b.cores || []).filter((core) => {
       // A core is alive while any of its own heart cells still stands.
       // (the livingCore rule, 12-12: an exposed, risen or settled-home ball is a MIDDLE thing -
@@ -725,8 +728,8 @@
         // its first rise draws no stock. A world with no economy at all (the lab) builds free.
         if (b.buildFree || !world.stock) { job.pool += 1 - 1 / CELLS_PER_HM; return true; }
         // The bundle's HM tops the pool up, one unit at a time.
-        const stock = stockOf(b);
-        if (stock && stock.hm >= 1) { stock.hm -= 1; job.pool += 1 - 1 / CELLS_PER_HM; stats.hmFromStock += 1; job.drawn = (job.drawn || 0) + 1; return true; }
+        const stock = stockOf(b), res = resOf(b);
+        if (stock && (stock[res] || 0) >= 1) { stock[res] -= 1; job.pool += 1 - 1 / CELLS_PER_HM; stats.hmFromStock += 1; if (res === 'energy') stats.energyFromStock = (stats.energyFromStock || 0) + 1; job.drawn = (job.drawn || 0) + 1; return true; }
         stats.waiting += 1;
         return false;
       };
@@ -983,7 +986,7 @@
         // and the scan rebuilds its work from the blueprint.
         if (job.parked) {
           const stock = stockOf(b);
-          if (job.scanCol === 0 || (stock && stock.hm >= 1)) { job.parked = false; job.scanCol = 0; job.printAt = 0; }
+          if (job.scanCol === 0 || (stock && (stock[resOf(b)] || 0) >= 1)) { job.parked = false; job.scanCol = 0; job.printAt = 0; }
           else continue;
         }
         const printsLen = printCells(b).length;
@@ -1106,7 +1109,7 @@
         if (worked > 0) vent(b, job, worked);   // N98: the work's dust and gas out through the roof
         if (worked !== 0) job.idle = 0;
         else if ((job.idle = (job.idle || 0) + 1) > 1800 && job.pool < 1 / CELLS_PER_HM
-          && !(stockOf(b) && stockOf(b).hm >= 1)) {
+          && !(stockOf(b) && (stockOf(b)[resOf(b)] || 0) >= 1)) {
           job.queue = []; job.seen = new Set(); job.dead = 0; job.rot = 0; job.sinceReady = 0;
           job.scanCol = b.canvas.width; job.parked = true; job.idle = 0;
           b.growing = false;
