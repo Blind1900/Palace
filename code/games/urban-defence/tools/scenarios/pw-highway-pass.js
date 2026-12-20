@@ -31,4 +31,17 @@ for (const t of RT) {
     for (const u of men) u.dead = true;
   }
 }
+// (the user's 12-21: the highway's guns stop once the military buildings above them are all destroyed - every neutral crest
+// outpost's cores killed, the next sweep takes the guns away and none is seated again)
+{
+  const t = RT[0]; const posts = (world.outposts || []).filter((p) => p && p.building && p.summit >= t.a - 600 && p.summit <= t.b + 600);
+  if (!posts.length) info('no crest outposts over this highway: the stop rule has nothing to read');
+  else {
+    for (const p of posts) { p.building.ruined = true; for (const c of p.building.cores || []) c.dead = true; }
+    world.mountsAt = -1e9; PW.mounts.step(world, { armed: true }); pwApp.stepWorld(120); world.mountsAt = -1e9; PW.mounts.step(world, { armed: true }); pwApp.stepWorld(60);
+    const left = (world.defence || []).filter((u) => !u.dead && u.type === 'turret' && (u.placedBy || u.side) === 'neutral' && u.x >= t.a && u.x <= t.b).length;
+    const spent = (world.mounts || []).filter((m) => m.at === 'highway' && m.x >= t.a && m.x <= t.b).every((m) => m.spent);
+    check(left === 0 && spent, `the crest's ${posts.length} outposts destroyed: the highway's guns are gone and none is seated again (${left} left alive; mounts all spent ${spent})`);
+  }
+}
 return { checks };

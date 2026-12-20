@@ -291,10 +291,22 @@
         handle(key, !b.ruined && !b.coresOpen, { ...d, building: b.id, side, style: styleOf(side, b.style), level: b.level || 1 }, b.id, side !== 'neutral' || !!PW.NEUTRAL_REARM);
       });
     }
+    // (the user's 12-21, item 45: the HIGHWAY's guns are the crest's - they stand only while some military building on that
+    // massif above them still has a living core (the neutral outposts on the centre crest); the last of them destroyed, the
+    // guns go and none is seated again - a lost highway gun already stays lost)
+    const crestAlive = (m) => {
+      if (m.at !== 'highway' || !PW.game || !PW.game.livingCore) return true;
+      const t = (world.roadTunnels || []).find((q) => m.x >= q.a && m.x <= q.b);
+      const posts = (world.outposts || []).filter((p) => p && p.building && (!t || (p.summit >= t.a - Li(600) && p.summit <= t.b + Li(600))));
+      if (!posts.length) return true;   // (no outposts on this world: the guns are the world's own, as before)
+      return posts.some((p) => !p.building.ruined && PW.game.livingCore(p.building, world));
+    };
     for (const m of world.mounts || []) {
       const key = `m${m.id}`;
       seen.add(key);
-      handle(key, !m.spent, m, 0, false);
+      const standing = !m.spent && crestAlive(m);
+      if (!standing && m.at === 'highway' && !m.spent) m.spent = true;
+      handle(key, standing, m, 0, false);
     }
     for (const [key, u] of live) if (!seen.has(key)) { kill(u); live.delete(key); }
   }
