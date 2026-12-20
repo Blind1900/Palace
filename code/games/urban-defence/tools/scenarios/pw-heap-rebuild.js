@@ -65,7 +65,7 @@ const countLot = () => {
 }
 const fill0 = countLot();
 await view('n100-0-before', mid, home - sci(120), 4);
-const stats0 = { eaten: repair.stats.eaten || 0, fromHeap: repair.stats.fromHeap || 0 };
+const stats0 = { eaten: repair.stats.eaten || 0, fromHeap: repair.stats.fromHeap || 0, accreted: repair.stats.accreteCleared || 0 };
 for (let x = A.body.left + sci(6); x <= A.body.right - sci(6); x += sci(14)) pwApp.explode(x, A.ground - sci(16), sci(14), 1.3);
 
 // (anything still coming down over the lot, looked at three times a second: a piece of it in the
@@ -136,9 +136,13 @@ check(builtFalling === 0, `1 - nothing is rebuilt while the tower is still comin
 check(firstBuild >= 0 && restAt >= 0 && firstBuild >= restAt - 20, `1 - the crews start only once the wreck has come to rest (still from tick ${restAt}, first cell at ${firstBuild})`);
 // 2. two for one
 const eaten = (repair.stats.eaten || 0) - stats0.eaten, fromHeap = (repair.stats.fromHeap || 0) - stats0.fromHeap;
+// (and the OLD BODY recycled: a tower levelled up while its crews rebuild - the civilians' POP grows the town, stage 4 - gives
+// up what its new canvas does not want at half a heap cell a cell (clearAccreted); that credit builds cells too, so the floor
+// counts it with the heap; the ceiling stays on the heap alone - the heap is never wasted. s3 read 43 cells short, 12-20)
+const accreted = ((repair.stats.accreteCleared || 0) - stats0.accreted) * 0.5;
 // (the volume floor lowered 200->40 12-13, logged: the RATIO is the contract - a seed whose wreck
 // scatters thin has less heap to give, and s11's gave 42 cells at exactly two-to-one)
-check(fromHeap > area(40) && eaten >= 2 * fromHeap - 2 && eaten <= 2 * fromHeap + area(4000), `2 - the heap goes into the rebuild two cells to one (${eaten} heap cells taken, ${fromHeap} cells built from them)`);
+check(fromHeap > area(40) && eaten + accreted >= 2 * fromHeap - 2 && eaten <= 2 * fromHeap + area(4000), `2 - the heap goes into the rebuild two cells to one (${eaten} heap cells taken${accreted ? ` + ${accreted} credit from the old body recycled at a level-up` : ''}, ${fromHeap} cells built from them)`);
 // 3. the building comes down with its heap, to the ground it first stood on
 if (Math.abs(A.ground - home) > sci(3)) {
   // (what holds it up: the first cells under its foot where the descent stopped)
