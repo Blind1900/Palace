@@ -57,7 +57,7 @@ const SUITES = [
   { name: 'pw-tree-fell', params: 'det=1' },   // the user's 12-18 turn 273: a felled tree lies as a litter a man steps over; a tank drives past a tree (PS)
   { name: 'pw-tank-perch', params: 'det=1' },   // the user's 12-19 turn 301: a tank finds high ground in its (longer) reach of its mark, drives up and shells it from there (PS)
   { name: 'pw-turret-sweep', params: 'det=1' },   // the user's 12-19 turn 307: a turret turning round sweeps its gun through the turn, as a tank's (PS)
-  { name: 'pw-core-rule', params: 'det=1' },
+  { name: 'pw-core-rule', params: 'det=1&flags=BUNKERS:1' },   // (its check 5 wants a side-mountain base cut into the rock: the step-C bunkers, off by default since 12-19)
   { name: 'pw-tank-dust', params: 'det=1' },   // the user's 12-19, item 50: its tracks at work - dust trail, debris flung back, rubble ground finer, the blade's berm; muzzle blast and dodge wash wind (PS)
   { name: 'pw-demolition', params: 'mode=game&start=watch&det=1' },   // the user's 12-19 order 4: charges on a defenceless territory's cores (PS)
   { name: 'pw-missile', params: 'det=1' },   // the user's 12-19 prompted options: the long-range missile off a launcher - lands on its mark, opens a core, two hits to bring down (PS)

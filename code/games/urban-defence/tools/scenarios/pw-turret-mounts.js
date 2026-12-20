@@ -67,8 +67,11 @@ const roof = roofs.find((r) => r.b.type === 'military' && unitOn(r.d)) || roofs[
 if (roof) await view('n103-roof-turret', roof.d.x, roof.d.y - sci(30), 6);
 
 // 2. The land and the rooms: the world's own bases - each plate on flat ground, open air over it.
-const land = (world.mounts || []).filter((q) => q.at === 'land'), rooms = (world.mounts || []).filter((q) => q.at === 'room');
+// (the SEEDED bases: one a side's computer sets in a tunnel room by hand (placedBy) is its own doing, not the world's - the
+// computer's offers set them while the suite awaits, b31 s3/s11, 12-19)
+const land = (world.mounts || []).filter((q) => q.at === 'land' && !q.placedBy), rooms = (world.mounts || []).filter((q) => q.at === 'room' && !q.placedBy);
 info(`world bases: ${land.length} on the land, ${rooms.length} in rooms (seeded ${world.mountsSeeded})`);
+info(`rooms: ${rooms.map((q) => `${q.side || '-'}${q.placedBy ? '/by ' + q.placedBy : ''}@${q.x}${q.base ? ',' + q.base.y : ''}${q.kind ? ' ' + q.kind : ''}`).join(' ')}`);
 const sound = (q) => {
   const B = q.base;
   if (!MT.intact(world, B, 0)) return 'plate broken';

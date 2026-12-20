@@ -106,7 +106,8 @@ check(fadedB === 0 && !rootFaded && holds,
 // in, the ground line is where it was (a root's vertical run came out as a 10-wide, 50-70-row slot through the road: the fill
 // read every cell as above a groundTop that had fallen to the run's foot), and no faded cell lies as AIR with earth both sides
 const cols = new Set([...fadedSet].map((i) => i % W));
-const slots = [...cols].filter((x) => world.groundTop[x] - gt0[x] > 2).map((x) => `${x}:${gt0[x]}>${world.groundTop[x]}`);
+// (a run laid ALONG the surface fades to air and the ground line falls its rows - up to 10 down a slope face on s7 - the rule, no scar; a SLOT is a man's height and more, 50-70 on 3edae32)
+const slots = [...cols].filter((x) => world.groundTop[x] - gt0[x] > 16).map((x) => `${x}:${gt0[x]}>${world.groundTop[x]}`);
 const earth = (x, y) => PW.mat.terrain[PW.get(world, x, y) & 63] && !PW.getOwner(world, x, y);
 const airInEarth = [...fadedSet].filter((i) => { const x = i % W, y = (i / W) | 0; return (PW.get(world, x, y) & 63) === PW.M.AIR && earth(x - 1, y) && earth(x + 1, y); });
 check(slots.length === 0 && airInEarth.length === 0, `4. no slot: the ground line over the ${cols.size} faded columns holds (${slots.length} dropped${slots.length ? `: ${slots.slice(0, 6).join(' ')}` : ''}) and no faded cell is air between earth (${airInEarth.length}${airInEarth.length ? `: ${airInEarth.slice(0, 4).map(what).join('; ')}` : ''})`);
