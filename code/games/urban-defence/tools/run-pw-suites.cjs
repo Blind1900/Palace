@@ -114,7 +114,9 @@ const SUITES = [
   { name: 'pw-turret-mounts', params: 'mode=game&start=versus&side=left&det=1&towns=1&test=1&flags=OFFERS:0' },
   // N111: the spawn pad in every hangar floor over the base's armoured core; units come up on it
   { name: 'pw-spawn-pad', params: 'mode=game&start=versus&side=left&det=1&towns=1&flags=OFFERS:0' },
-  { name: 'pw-group-advance', params: 'mode=game&start=versus&side=left&det=1&towns=1' },
+  // (bays off for its scene: it tests the groups getting out and on, not the bay building their tanks one at a time - with
+  // the bays (stage 6) the assault group came up 6 men and no tank at the count, its two tanks still in the queue, 12-20)
+  { name: 'pw-group-advance', params: 'mode=game&start=versus&side=left&det=1&towns=1&flags=VEHICLE_BAYS:0' },
   // N116: levels bought by hand, units priced in HM and SM, HM to rush a tunnel's works
   { name: 'pw-game-upgrade', params: 'mode=game&start=versus&side=left&det=1&towns=1&flags=OFFERS:0' },
   // N115: the gameplay test - each side places its starting capital, four times the build speed
