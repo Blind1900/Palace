@@ -2367,6 +2367,35 @@
       refreshLanes(line);   // N162: its resource's lane opens to where it is taken
       return true;
     }
+    // attachIntake(building) -> its riser, or null: a capital bunker's STORES INTAKE laid at run time, as worldgen's build() lays a
+    // settlement bunker's - a riser from its side's line up into the pit floor beside the orb (orb.x - Li(26), ground + pit depth - 1),
+    // `main`: the intake's weight, every lane delivering there, and the side's capital its ore's home (shareOf). The bunkers placed
+    // in a match had none (attach lays OUT risers only), and their roots' ore was taken at the root's own end - the user's 12-20
+    // report; WGM calls this from the bunker's placing and re-found. One a building: asked again, the one it has.
+    function attachIntake(building) {
+      const b = building && typeof building === 'object' ? building : (world.buildings || [])[building - 1];
+      const orb = b && b.body && (b.cores || []).find((c) => c.orb);
+      if (!orb || !b.pit) return null;
+      const line = lineNear(b.faction || b.side, orb.x);
+      if (!line) return null;
+      const had = line.risers.find((r) => r.building === b.id && r.flow === 'in' && r.main);
+      if (had) return had;
+      const rx = orb.x - Li(26), ry = b.ground + b.pit.depth - 1;
+      const grow = [];
+      if (rx - SPAN < line.x0) grow.push(-1);
+      if (rx + SPAN > line.x1) grow.push(1);
+      if (grow.length) {
+        const x0 = Math.min(line.x0, rx - SPAN), x1 = Math.max(line.x1, rx + SPAN), fresh = contour(x0, x1, DEPTH);
+        snapToCores(fresh, x0, line.cores);
+        extendTo(line, x0, x1, (c) => fresh[c - x0]);
+      }
+      addSpan({ x0: rx - HALF, x1: rx + HALF, y0: ry - Li(2), y1: ry + Li(12), building: b.id });
+      const r = layRiser(line, { x: rx, y: ry, kind: 'core', flow: 'in', building: b.id, main: true });
+      line.risers.push(r);
+      for (const side of grow) capEnd(line, side);
+      refreshLanes(line);
+      return r;
+    }
     // One conduit (the user's, 12-11: roots and pipes FUNCTION as one whole): a tendril branches off its
     // side's trunk at a TEE - the same fitting every branch of the pipes has (a riser off the trunk's lane of
     // its kind, joined as a junction like a pump's or a hopper's), never a link of its own at a core. The
@@ -2685,7 +2714,7 @@
       if (!line.shareW) line.shareW = {};
       const sum = line.shareW[res] || 1;
       const round = roundOf(line, res);
-      const home = res === 'hm' && building && capitalBuildings(line.side).has(building);
+      const home = PW.CAPITAL_HOME === true && res === 'hm' && building && capitalBuildings(line.side).has(building);
       return { group: `${line.owner}:${name}`, pool: `${line.owner}`, share: home ? Infinity : Math.max(1, Math.round(round * w / sum)), every: PW.SHARE.every };
     }
     // (the pool's total weight, per kind, read before the takers are registered)
@@ -3688,7 +3717,7 @@
 
     // (what a farm yields, SM a second - what its core fed in at its ripeness, PW.farmers' to carry in)
     const farmRate = (id) => farmYield(id) * (wave() ? PW.SHARE.farm : 1) / LANES[LANE_OF.sm].every;
-    const api = { farmRate, room, build, step, draw, attach, attachWell, carry, receive, connectCore, releaseBuilding, releaseSeedCore, notifyDamage, heal, openEnds, unite, lines, stats, tapWhy, retap: (id) => clearTap(id), flowing, lineFor, lineNear, contour, relayAlong, BORE, BED, LANES, TAPS, portOf, portsOf, laneNear, tee, teeNode };
+    const api = { farmRate, room, build, step, draw, attach, attachIntake, attachWell, carry, receive, connectCore, releaseBuilding, releaseSeedCore, notifyDamage, heal, openEnds, unite, lines, stats, tapWhy, retap: (id) => clearTap(id), flowing, lineFor, lineNear, contour, relayAlong, BORE, BED, LANES, TAPS, portOf, portsOf, laneNear, tee, teeNode };
     return api;
   }
 
