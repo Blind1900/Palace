@@ -36,6 +36,11 @@ checks.push(`${plateRefusals.length === 0 ? 'PASS' : 'FAIL'} no main is refused 
 const mains = (world.buildings || []).filter((b) => b && !b.ruined && !b.underConstruction && (b.cores || []).some((c) => c.vault || c.orb) && !b.plate && (b.side === 'left' || b.side === 'right'));
 const withTap = mains.filter((b) => b.rootPort).length;
 checks.push(`${withTap >= Math.ceil(mains.length * 0.85) ? 'PASS' : 'FAIL'} every standing vaulted main of a side carries its tap (${withTap}/${mains.length}; refused: ${why.length} - ${why.slice(0, 3).map(([id, w]) => '#' + id + ' ' + String(w).slice(0, 40)).join('; ')})`);
+// (12-20, PS's trace: the starting capitals' main cores - the bunkers' ORBS - were on no line at all: portOf -1, their
+// roots took the ore at their own end. Every orb main of a side answers a port on its line now.)
+const orbMains = (world.buildings || []).filter((b) => b && !b.ruined && (b.side === 'left' || b.side === 'right') && (b.cores || []).some((c) => c.orb && (c.kind === 'main' || c.tier === 'main')));
+const orbPorts = orbMains.filter((b) => world.pipes.portOf(b.id, 'hm') >= 0).length;
+checks.push(`${orbMains.length > 0 && orbPorts === orbMains.length ? 'PASS' : 'FAIL'} every capital bunker's orb core is on its line with a live hm port (${orbPorts}/${orbMains.length}: ${orbMains.map((b) => '#' + b.id + ' ' + (world.pipes.portOf(b.id, 'hm') >= 0 ? 'port' : 'NO PORT')).join(', ')})`);
 const hm = (world.pipes && world.pipes.stats && world.pipes.stats.delivered && world.pipes.stats.delivered.hm) || 0;
 checks.push(`${hm > 0 ? 'PASS' : 'FAIL'} HM still arrives with the hop gone (${hm} delivered)`);
 return { checks };

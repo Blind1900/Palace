@@ -918,7 +918,12 @@
       if (world.pipes && world.pipes.connectCore) {
         const rec = world.buildings[lot.owner - 1];
         for (const core of rec.cores || []) {
-          if (core.orb || core.standing || !core.vault) continue;
+          if (core.standing || (!core.vault && !core.orb)) continue;
+          // (the CAPITAL BUNKER's core is the ORB, no vault: threaded at its pit floor's row - the row the tap crosses
+          // (layTapFor's bedRow) - so the trunk runs under the pit, not through it. Skipped with the vaultless, the
+          // starting capitals' mains were on NO line: portOf -1, no tap, their roots took the ore at their own end
+          // and it never entered the pipe - PS's trace of the user's 12-20 report; the skip was older than the bunker)
+          if (core.orb) { world.pipes.connectCore(core.x, orbBedRow(core), lot.pipeSide, world.pipes.TAPS[lot.type], lot.owner); continue; }
           // (a SEAT's vault stands on its column over the slope: the line meets it at the column's foot, in the
           // land - fed up to the vault in the air, its riser stood in the walk, a 17-row post under s11's #89)
           const foot = lot.seatLine ? lot.seatLine.ys[Math.max(0, Math.min(lot.seatLine.ys.length - 1, core.x - lot.seatLine.x0))] + Li(6) : -Infinity;
@@ -1573,6 +1578,8 @@
     const PILE_MAX = Li(160);   // rows a pier's leg is driven on through a loose bed to firm ground
     const bridgeWorks = () => world.bridgeWorks || (world.bridgeWorks = []);
     const bridgeAt = (b) => bridgeWorks().find((br) => Math.abs(br.x0 - (b.x0 - Li(2))) < Li(8) && Math.abs(br.x1 - (b.x1 + Li(2))) < Li(8)) || null;
+    // (an ORB core's crossing row - under the orb, its pit's floor - as layTapFor reads it for the tap)
+    const orbBedRow = (core) => Math.round(core.y + Math.max(3, Math.round(core.radius || Li(10))) + Li(4));
     function bridge(city, b, strong) {
       const have = bridgeAt(b);
       if (have) { if (!city.bridges.includes(have)) city.bridges.push(have); return have; }
@@ -4072,8 +4079,8 @@
           // N70/slice 2: the joint's primal core threads the faction's bundle like any other.
           if (city.faction && world.pipes && world.pipes.connectCore) {
             for (const k of rec.cores) {
-              if (k.orb || k.standing || !k.vault) continue;
-              world.pipes.connectCore(k.x, k.y, city.faction, world.pipes.TAPS.population, owner);
+              if (k.standing || (!k.vault && !k.orb)) continue;
+              world.pipes.connectCore(k.x, k.orb ? orbBedRow(k) : k.y, city.faction, world.pipes.TAPS.population, owner);
             }
           }
           if (res.grown) {

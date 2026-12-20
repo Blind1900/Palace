@@ -468,7 +468,12 @@
       }
       for (const side of sides) {
         const taps = P.TAPS && P.TAPS[b.type];
-        for (const core of b.cores) if (!core.orb && !core.standing && !core.lost && core.vault) P.connectCore(core.x, core.homeY, side, taps, b.id);
+        for (const core of b.cores) {
+          if (core.standing || core.lost || (!core.vault && !core.orb)) continue;
+          // (an ORB - the capital bunker's - threads at its pit floor's row, as at its placing: pw-capital-growth's orbBedRow)
+          const y = core.orb ? Math.round((core.homeY ?? core.y) + Math.max(3, Math.round(core.radius || Li(10))) + Li(4)) : core.homeY;
+          P.connectCore(core.x, y, side, taps, b.id);
+        }
       }
       // (the work looked over afresh from the new place - its pool and its heap credit kept; the
       // judges look again, as at any change - not as a blow: a struck site's props let go)
