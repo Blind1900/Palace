@@ -25,5 +25,5 @@ for (const kind of ['population', 'farm', 'plant', 'military', 'mine']) {
 const tower = build('population', 7);
 check(tower.height <= world.height * 0.45, `a level-7 tower fits under a capital's sky (canvas ${tower.height} rows of a ${world.height}-row world)`);
 const G = PW.game;
-if (G && G.upgradeCost) { const c = [1, 2, 3, 4, 5, 6, 7].map((L) => G.upgradeCost({ kind: 'capital', level: L })); check(c.every((v, i) => i === 0 || v > c[i - 1] * 1.2), `the upgrade's price climbs with the size (capital ${c.join(' ')})`); }
+if (G && G.upgradeCost) { const c = [1, 2, 3, 4, 5, 6, 7].map((L) => G.upgradeCost({ kind: 'capital', level: L })); check(c.every((v, i) => i === 0 || v > c[i - 1]) && c[6] >= c[0] * 4 && c[6] <= c[0] * 6, `the upgrade's price climbs with the footprint, about x5 at level 7 (capital ${c.join(' ')})`); }
 return { checks };

@@ -1208,8 +1208,9 @@
   // next four minutes of growth in one (PW.tunnels.rush).
   const UPGRADE = { capital: 120, military: 80, farm: 60, plant: 90, mine: 80 };
   const RUSH = { hm: 50 };
-  // (12-21, the size ladder: the price grows with the building - x1.25 a level on top of the linear rise; PW.SIZE_STEPS = false: linear)
-  const upgradeCost = (city) => Math.round((UPGRADE[city.kind] || 100) * city.level * (PW.SIZE_STEPS !== false ? Math.pow(1.25, Math.max(0, city.level - 1)) : 1));
+  // (12-21, the size ladder: the price grows with the building's footprint - linear in it, the user's ruling, about x5 at level 7
+  // where the old curve was x7; PW.SIZE_STEPS = false: the old rise, linear in the level)
+  const upgradeCost = (city) => Math.round((UPGRADE[city.kind] || 100) * (PW.SIZE_STEPS !== false && PW.buildingKit && PW.buildingKit.STEP ? PW.buildingKit.STEP.cost(city.level) : city.level));
   // (the side's city whose ground x is in - or any side's, with side null)
   function cityAt(match, x, side = null) {
     const eng = match.world.capitalGrowth;

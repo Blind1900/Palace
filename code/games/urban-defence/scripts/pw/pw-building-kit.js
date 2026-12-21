@@ -66,7 +66,9 @@
     farmStoreys: [2, 2, 3, 3, 4, 4, 5],
     plantStoreys: [2, 2, 2, 3, 3, 4, 4],
     at(table, level) { return table[Math.max(0, Math.min(table.length - 1, (level | 0) - 1))]; },
-    cost(level) { return Math.pow(1.25, Math.max(0, (level | 0) - 1)); },   // the upgrade's price grows with the size
+    // (the user's 12-21 answer 3: the price grows LINEARLY with the footprint, no steeper - the ladder's
+    // body is about five times the area at level 7 - so the AI still reaches the top levels; PMS checks it)
+    cost(level) { return 1 + (2 / 3) * Math.max(0, (level | 0) - 1); },
   });
   const ROLE = Object.freeze({ NONE: 0, WALL: 1, SLAB: 2, STAIR: 3, ROOF: 4, GLASS: 5, ORNAMENT: 6, DEVICE: 7,
     CORE: 8, CRADLE: 9, CROWN: 10, VAULT: 11, FRAME: 12, BRIDGE: 13, PROP: 14, GRATE: 15 });
