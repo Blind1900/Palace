@@ -132,6 +132,7 @@
       syncHomes();
       syncMines();
       syncIntakes();
+      if ((world.tick || 0) % 300 === 150) paintCarryRows();
       for (const faction of Object.keys(census)) {
         const purse = world.stock[faction] || (world.stock[faction] = { sm: 0, hm: 0, water: 0 });
         purse.pop = census[faction];
@@ -4423,6 +4424,38 @@
         if (b.intakeAt !== undefined && world.tick - b.intakeAt < 300) continue;   // (asked every 5 s until it stands)
         const r = world.pipes.attachIntake(b);
         b.intakeAt = r ? Infinity : (world.tick || 0);
+      }
+    }
+    // (REPORT 1's last visual, PS's read 12-21: under the capital's orb the line's bundle is not laid across the core's own
+    // columns - pw-pipes' throughAt, core.x +- (HOP - 1) - the bed's CARRY ROW of PIPE cells, owned by the bunker, carries the
+    // cargo through, and the rows over and under it are plain soil. Every other building draws that bed from its blueprint's
+    // CORE/CRADLE roles; the bunker has none at that row, so the bore read as BROKEN under the core - the user's report 1.
+    // The PAINT LAYER ONLY: across those columns the bore's rows take the casing and lane colours of the bore beside them,
+    // read off the column one outside the port; no cell, owner or lane is touched - a cradle stamped there covered the two
+    // PORT cells and the capital's stores read no live port (pw-energy-prices s3 / pw-homes s7, PS's bisect). Looked at every
+    // five seconds: the line re-lays itself and the soil's paint survives it.)
+    function paintCarryRows() {
+      const P = world.pipes; if (!P || !P.lines || !PW.setLayer || !PW.getLayer) return;
+      const HOP = Li(11), BORE = P.BORE || 5, MASK = PW.ID_MASK || 63;
+      for (const city of cities) {
+        if (!city.faction || city.fallen || !city.main || !city.main.placed) continue;
+        const b = world.buildings[city.main.owner - 1];
+        if (!b || b.ruined || !b.pit) continue;
+        const orb = (b.cores || []).find((k) => k.orb); if (!orb) continue;
+        const line = P.lines.find((l) => l.side === city.faction && l.ys && l.x0 <= orb.x && l.x1 >= orb.x); if (!line) continue;
+        const lc = (line.cores || []).find((k) => k.building === b.id) || (line.cores || []).find((k) => Math.abs(k.x - orb.x) <= Li(2)); if (!lc) continue;
+        const src = lc.x - HOP - 1; if (src < line.x0 || lc.x + HOP + 1 > line.x1) continue;
+        const srcTop = line.ys[src - line.x0];
+        for (let r = 0; r < BORE; r += 1) {
+          const col = PW.getLayer(world, 'paint', src, srcTop + r); if (!col) continue;
+          for (let x = lc.x - (HOP - 1); x <= lc.x + (HOP - 1); x += 1) {
+            const y = line.ys[x - line.x0] + r;
+            const id = PW.get(world, x, y) & MASK;
+            if (!PW.mat.ground || !PW.mat.ground[id]) continue;   // (the carry row's PIPE cells are PS's and keep their paint; air stays air)
+            if (PW.getOwner(world, x, y)) continue;
+            if (PW.getLayer(world, 'paint', x, y) !== col) PW.setLayer(world, 'paint', x, y, col);
+          }
+        }
       }
     }
     function syncMines() {
