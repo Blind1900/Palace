@@ -1356,6 +1356,204 @@
     t.wet = n ? wet / n : 0;
     t.flow = wet ? flow / wet : 0;
   }
+  // ---- THE HULL'S LOAD (D1 - the user's 12-21: debris falls onto a moving tank like a physical object, vibrates while the vehicle
+  // moves, and eventually drops off to the ground or as dust; board/VEHICLE-DEBRIS-PLAN-ps.md, approved). A tank is not in the world's
+  // grid: what fell on it went through its hull and heaped round it - a column under a collapse sunk in its own heap. Now loose grains
+  // no one owns that come down into its hull - the sim's falling grains, read in its hull every tick, and landing particles, met as
+  // they fall into it (pw-particles asks hullCatch) - are CAUGHT: out of the world into t.load, a heap on its deck in the hull's own
+  // frame, column by column (u), riding and tilting with it. The heap lies at its rest - a grain on a column two over its neighbour's
+  // rolls down onto it, and one at a deck's end over another rolls off; driving shakes it (a column's top grain hops a column either
+  // way, SHAKE_HOPS a second at full speed), the gun's recoil too; what goes past the deck's ends falls off - thrown with the hull's
+  // speed, landing as the ground's; ash, and a share of debris, as dust (DUSTS). Cells moved, never lost but the dust. PW.HULL_LOAD
+  // (on by default; flags=HULL_LOAD:0 - as before, what falls passes through)
+  if (PW.HULL_LOAD === undefined) PW.HULL_LOAD = true;
+  const LOAD_ROWS = bci(9);       // grains a deck column holds at most (about 0.7 m of rubble)
+  const CATCH_OVER = 1;           // rows over its deck a grain is taken from
+  const BELLY_V = Math.round(bc(-16));   // the hull's belly (v): under it is its running gear and the ground's
+  const SHAKE_HOPS = 6;           // hops a second of a column's top grain, driving at VMAX
+  const SHAKE_BACK = 0.67;        // the share of those hops back along it, driving (what it carries lags as it goes: off its tail)
+  const RECOIL_HOP = 0.6;         // the chance a column's top grain hops as its gun fires
+  const SHED_V = sc(30), SHED_UP = sc(20);   // cells/s a grain is thrown out off the deck's end, and up
+  const CATCH = new Uint8Array(64), DUSTS = new Float32Array(64);
+  for (const id of [M.DEBRIS, M.ASH, M.SAND, M.LOOSE_SOIL, M.LOOSE_STONE, M.GRAVEL]) if (id !== undefined && phase[id] === POWDER) CATCH[id] = 1;
+  if (M.ASH !== undefined) DUSTS[M.ASH] = 1;
+  DUSTS[M.DEBRIS] = 0.25;
+  // (its deck's top row (v) in each column u, the hull's and the turret's on its ring - the turret faced either way: one span of
+  // columns for both, so a load keeps its columns as it turns about)
+  function deckOf(art, facing) {
+    if (!art.decks) {
+      const h = art.hull, tu = art.turret, r0 = Math.round(art.ring[0]);
+      const u0 = Math.min(h.x0, r0 + tu.x0, r0 - tu.x1 - 1), u1 = Math.max(h.x1, r0 + tu.x1, r0 - tu.x0 - 1), n = u1 - u0 + 1;
+      const tops = [1, -1].map((f) => {
+        const top = new Float32Array(n).fill(Infinity);
+        for (let u = h.x0; u <= h.x1; u += 1) for (let v = h.y0; v <= h.y1; v += 1) if (at(h, u, v)) { top[u - u0] = v; break; }
+        for (let x = tu.x0; x <= tu.x1; x += 1) for (let s = tu.y0; s <= tu.y1; s += 1) {
+          if (!at(tu, x, s)) continue;
+          const k = r0 + (f < 0 ? -x - 1 : x) - u0;
+          top[k] = Math.min(top[k], Math.round(art.ring[1]) + s);
+          break;
+        }
+        return top;
+      });
+      let a = 0, b = n - 1;
+      while (a < b && tops[0][a] === Infinity && tops[1][a] === Infinity) a += 1;
+      while (b > a && tops[0][b] === Infinity && tops[1][b] === Infinity) b -= 1;
+      art.decks = { u0: u0 + a, n: b - a + 1, R: tops[0].slice(a, b + 1), L: tops[1].slice(a, b + 1) };
+    }
+    return { u0: art.decks.u0, n: art.decks.n, top: facing < 0 ? art.decks.L : art.decks.R };
+  }
+  const loadOf = (t, D) => t.load || (t.load = { b: Array.from({ length: D.n }, () => []), c: Array.from({ length: D.n }, () => []), n: 0 });
+  // (a grain onto deck column i - or the lower of its neighbours, the column full; false: no room)
+  function putGrain(L, D, i, byte, colour) {
+    let k = i;
+    if (L.b[k].length >= LOAD_ROWS) {
+      const lh = i > 0 ? L.b[i - 1].length : Infinity, rh = i < D.n - 1 ? L.b[i + 1].length : Infinity;
+      k = lh <= rh ? i - 1 : i + 1;
+      if (k < 0 || k >= D.n || D.top[k] === Infinity || L.b[k].length >= LOAD_ROWS) return false;
+    }
+    L.b[k].push(byte); L.c[k].push(colour); L.n += 1;
+    return true;
+  }
+  // (the sim's grains in its hull - over its deck down to its belly - taken onto the deck)
+  function catchGrid(world, t) {
+    const D = deckOf(t.art, t.facing), L = loadOf(t, D), { mat, width: W, height: H } = world;
+    const c = Math.cos(t.angle), s = Math.sin(t.angle);
+    for (let i = 0; i < D.n; i += 1) {
+      const top = D.top[i];
+      if (top === Infinity) continue;
+      const u = D.u0 + i + 0.5;
+      for (let v = top - CATCH_OVER; v < BELLY_V; v += 1) {
+        const x = Math.floor(t.x + u * c - (v + 0.5) * s), y = Math.floor(t.y + u * s + (v + 0.5) * c);
+        if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) continue;
+        const m = mat[y * W + x];
+        if (!CATCH[m & ID_MASK] || PW.getOwner(world, x, y)) continue;
+        // (only one FALLING - open under it: a grain lying on the ground the hull's box dips into - its nose up a slope of sand, its
+        // tail over a heap - is the ground's, pressed by its tracks (see press), never taken up: taken, the hull ate the ground it drove
+        // over, and the world went on another way - a tree came down on a man of the group, pw-group-advance s3)
+        if (isSupport(mat[(y + 1) * W + x])) continue;
+        const paint = PW.getLayer(world, 'paint', x, y);
+        PW.set(world, x, y, M.AIR);
+        PW.setLayer(world, 'paint', x, y, 0);
+        stats.loadCaught = (stats.loadCaught || 0) + 1;
+        // (its deck full there, it rolls off the nearer end: what comes down on a hull never goes through it)
+        if (!putGrain(L, D, i, m, paint)) throwGrain(world, t, D, i < D.n / 2 ? 0 : D.n - 1, i < D.n / 2 ? -1 : 1, m, paint, L.b[i].length);
+      }
+    }
+  }
+  // (a particle falling at (x, y) into tank t's hull - over its deck, above its belly - caught: pw-particles' hullCatch)
+  function catchFalling(world, t, x, y, byte, colour) {
+    if (t.dead || PW.HULL_LOAD === false || !CATCH[byte & ID_MASK]) return false;
+    const D = deckOf(t.art, t.facing), c = Math.cos(t.angle), s = Math.sin(t.angle), dx = x - t.x, dy = y - t.y;
+    const i = Math.floor(dx * c + dy * s) - D.u0, v = dy * c - dx * s;
+    if (i < 0 || i >= D.n || D.top[i] === Infinity || v < D.top[i] - CATCH_OVER || v >= BELLY_V) return false;
+    const L = loadOf(t, D);
+    stats.loadCaught = (stats.loadCaught || 0) + 1;
+    if (!putGrain(L, D, i, byte, colour)) throwGrain(world, t, D, i < D.n / 2 ? 0 : D.n - 1, i < D.n / 2 ? -1 : 1, byte, colour, L.b[i].length);
+    return true;
+  }
+  // (one grain off deck column i's top, over its end `side` (-1, 1): thrown with the hull's speed - or up as dust)
+  function shedGrain(world, t, L, D, i, side) {
+    const byte = L.b[i].pop(), colour = L.c[i].pop();
+    L.n -= 1;
+    throwGrain(world, t, D, i, side, byte, colour, L.b[i].length);
+  }
+  function throwGrain(world, t, D, i, side, byte, colour, h0) {
+    const particles = world.particles, F = PW.PARTICLE;
+    if (!particles) return;
+    const h = PW.hash3(t.x | 0, world.tick || 0, i * 8 + h0 + ((stats.loadShed || 0) + (stats.loadDust || 0)) * 64), c = Math.cos(t.angle), s = Math.sin(t.angle);
+    const u = D.u0 + (side < 0 ? 0 : D.n) + side * 0.5, v = D.top[i] - 1 - h0;
+    const x = t.x + u * c - v * s, y = t.y + u * s + v * c;
+    const vx = (t.v || 0) * c + side * SHED_V * (0.5 + (h & 255) / 255), vy = (t.v || 0) * s - SHED_UP * ((h >>> 8 & 255) / 255);
+    if ((h >>> 16 & 1023) / 1023 < DUSTS[byte & ID_MASK] && M.DUST !== undefined) {
+      particles.spawn(x, y, vx * 0.5, vy - sc(10), M.DUST | (2 + (h >>> 26 & 1)) << 6, 0, F.LAND, 0.6 + (h >>> 20 & 63) / 63);
+      stats.loadDust = (stats.loadDust || 0) + 1;
+    } else {
+      particles.spawn(x, y, vx, vy, byte, colour, F.LAND, 6);
+      stats.loadShed = (stats.loadShed || 0) + 1;
+    }
+  }
+  // (the heap at its rest: a column's top grain two over its neighbour's - its deck's top and the hull's tilt counted - rolls down
+  // onto it; at a deck's end, over another grain, off. `hop`: besides, each column's top grain hops a column either way at that
+  // chance - its tracks' shaking, its gun's recoil)
+  function settleLoad(world, t, hop) {
+    const L = t.load;
+    if (!L || !L.n) return;
+    const D = deckOf(t.art, t.facing), tilt = Math.sin(t.angle), tick = world.tick || 0;
+    const lvl = (k) => -D.top[k] + L.b[k].length - (D.u0 + k) * tilt;   // (its top's height, rows up, the hull's tilt counted)
+    for (let k = 0; k < D.n; k += 1) {
+      if (!L.b[k].length) continue;
+      const r = hop > 0 ? (PW.hash3(t.x | 0, tick, k) & 1023) / 1023 : 1;
+      let to = 0;
+      if (r < hop) { const back = -(Math.sign(t.v || 0) || 0); to = back && (PW.hash3(k, tick, 0x5ad) & 1023) / 1023 < SHAKE_BACK ? back : back ? -back : (PW.hash3(k, tick, 0x5ad) & 1) ? 1 : -1; }
+      else {
+        const lo = k > 0 && D.top[k - 1] !== Infinity ? lvl(k) - lvl(k - 1) : (k === 0 && L.b[k].length > 1 ? 2 : 0);
+        const hi = k < D.n - 1 && D.top[k + 1] !== Infinity ? lvl(k) - lvl(k + 1) : (k === D.n - 1 && L.b[k].length > 1 ? 2 : 0);
+        if (Math.max(lo, hi) >= 2) to = lo > hi ? -1 : hi > lo ? 1 : (k & 1 ? 1 : -1);
+      }
+      if (!to) continue;
+      const j = k + to;
+      if (j < 0 || j >= D.n || D.top[j] === Infinity) { shedGrain(world, t, L, D, k, to); continue; }
+      if (L.b[j].length >= LOAD_ROWS) continue;
+      L.b[j].push(L.b[k].pop()); L.c[j].push(L.c[k].pop());
+    }
+  }
+  // (each tick: what has come down into its hull caught, the heap shaken by its going and at its rest)
+  function stepLoad(world, t, dt) {
+    if (PW.HULL_LOAD === false || t.carriedBy) return;
+    catchGrid(world, t);
+    if (!t.load || !t.load.n) return;
+    const speed = Math.abs(t.v || 0);
+    settleLoad(world, t, speed > sc(4) ? Math.min(1, SHAKE_HOPS * speed / VMAX * dt) : 0);
+  }
+  // (all of it off at once - the tank destroyed, or carried off)
+  function dropLoad(world, t) {
+    const L = t.load;
+    if (!L || !L.n) return;
+    const D = deckOf(t.art, t.facing);
+    for (let k = 0; k < D.n; k += 1) while (L.b[k].length) shedGrain(world, t, L, D, k, k < D.n / 2 ? -1 : 1);
+  }
+  // (its load drawn over it into the tank's picture: px32 the picture from world (x0, y0), a pixel every `skip` cells - jiggling a
+  // cell as it drives)
+  function drawLoad(t, x0, y0, skip, px32, stride, iw, ih) {
+    const L = t.load;
+    if (!L || !L.n) return;
+    const D = deckOf(t.art, t.facing), c = Math.cos(t.angle), s = Math.sin(t.angle), moving = Math.abs(t.v || 0) > sc(4);
+    const pal = PW.mat.palettes, tick = (window.pwApp && window.pwApp.world && window.pwApp.world.tick) || 0;
+    for (let k = 0; k < D.n; k += 1) {
+      const col = L.b[k];
+      for (let h = 0; h < col.length; h += 1) {
+        const j = moving ? ((PW.hash3(k, h, tick >> 2) & 3) === 0 ? 1 : 0) : 0;
+        const u = D.u0 + k + 0.5, v = D.top[k] - 1 - h + 0.5 - j;
+        const i = Math.floor((t.x + u * c - v * s - x0) / skip), r = Math.floor((t.y + u * s + v * c - y0) / skip);
+        if (i < 0 || r < 0 || i >= iw || r >= ih) continue;
+        const b = col[h], p = pal[b & ID_MASK];
+        px32[r * stride + i] = L.c[k][h] || (p ? p[((b >> 6) & 3) * 2 + ((k + h) & 1)] : 0);
+      }
+    }
+  }
+  // (pw-particles' question, a falling particle at (x, y): is it into a tank's hull, and caught? world.hullCols - each column a tank
+  // stands over, its index + 1 - laid each step)
+  function hullCatch(world, x, y, byte, colour) {
+    const list = world.tanks, cols = world.hullCols;
+    if (!list || !cols) return false;
+    const n = cols[x | 0];
+    return n > 0 && n <= list.length && catchFalling(world, list[n - 1], x, y, byte, colour);
+  }
+  function layHullCols(world) {
+    const W = world.width, list = world.tanks;
+    if (!world.hullCols || world.hullCols.length !== W) world.hullCols = new Uint16Array(W);
+    const cols = world.hullCols;
+    if (world.hullColsSet) for (const [a, b] of world.hullColsSet) cols.fill(0, a, b + 1);
+    const set = world.hullColsSet = [];
+    if (PW.HULL_LOAD === false || !list) return;
+    for (let q = 0; q < list.length && q < 65535; q += 1) {
+      const t = list[q];
+      if (t.dead) continue;
+      const D = deckOf(t.art, t.facing), a = Math.max(0, Math.floor(t.x + D.u0 - 2)), b = Math.min(W - 1, Math.ceil(t.x + D.u0 + D.n + 2));
+      cols.fill(q + 1, a, b + 1);
+      set.push([a, b]);
+    }
+  }
   function step(world, dt) {
     // (the rounds in flight - until the world's loop steps them itself - and the tanks among what
     // they can strike)
@@ -1371,6 +1569,9 @@
     const list = world.tanks;
     if (!list) return;
     for (const t of list) if (!t.dead) stepOne(world, t, dt);
+    // (what falls into its hull caught, its load shaken - see THE HULL'S LOAD; and the columns over each hull laid for the particles)
+    for (const t of list) if (!t.dead) stepLoad(world, t, dt);
+    layHullCols(world);
     // (its riders where it has gone: in their seats - PW.troops steps them before the tanks move)
     for (const t of list) if (!t.dead && t.riders) for (const r of t.riders) {
       if (!r || !r.aboard || r.aboard.tank !== t) continue;
@@ -1983,6 +2184,7 @@
           if (col) px32[row + i] = col;
         }
       }
+      drawLoad(t, x0, y0, skip, px32, stride, iw, ih);
       ctx2.putImageData(image, 0, 0, 0, 0, iw, ih);
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(canvas, 0, 0, iw, ih, Math.round((x0 - vx0) * z), Math.round((y0 - vy0) * z), Math.round(iw * skip * z), Math.round(ih * skip * z));
@@ -2084,6 +2286,7 @@
     if (close === 'solid') { k = 'ap'; stats.dangerClose = (stats.dangerClose || 0) + 1; }
     const shot = PW.shots.fire(world, { kind: k, x: m.x, y: m.y, dx: m.dx, dy: m.dy, side: t.side, from: t, spread: 0.002 });
     t.reload = RELOAD; t.recoil = RECOIL;
+    if (t.load && t.load.n) settleLoad(world, t, RECOIL_HOP);   // (its recoil shakes its load)
     // (its recoil: the round's momentum, the other way - the hull rocks back on its tracks)
     if (!t.tipping) t.v -= t.facing * Math.cos(t.elevation) * sc(9);
     PW.shots.report(world, m.x, m.y, m.dx, m.dy, 6);
@@ -2427,6 +2630,7 @@
   }
   let wreckN = 0;
   function destroy(world, t, cause) {
+    dropLoad(world, t);
     t.dead = true; t.hp = 0;
     bail(world, t);
     if (held === t) held = null;
@@ -2620,7 +2824,7 @@
   }
 
   PW.tanks = { create, step, draw, drive, aimAt, muzzle, settle, ahead, explain, drivable,tool, key, click, release, hold, held: () => held, reach, gatesOf, STYLES: Object.keys(STYLES),
-    fire, hurt, blast, target, stats, poseOf, pixel, part: () => PART, PARTS: { GUN, TURRET, HULL, RUNNING }, touches, struck, seatAt, gunnerAt, RIDERS, DEEP, dropSpot, setDown, DROP_SAFE,
+    fire, hurt, blast, target, stats, poseOf, pixel, part: () => PART, PARTS: { GUN, TURRET, HULL, RUNNING }, touches, struck, seatAt, gunnerAt, hullCatch, dropLoad, RIDERS, DEEP, dropSpot, setDown, DROP_SAFE,
     turretFrame: (style, f) => turnFrame(artOf(style), f), TURN_FRAMES,
     VMAX, ACCEL, GUN_UP, GUN_DOWN, MAX_SLOPE, STEP, STEP_BUILT, SLOPE_FLOOR, DROP, MAX_DESCENT, TRENCH, SPRING_UP, SPRING_DOWN, TURN, RELOAD, ARMOUR, KX, KY, PACK,
     roadTunnels: true,   // (N104: it drives into a road tunnel - no other - and its barricades are its side's to pass or another's to run over)

@@ -734,6 +734,8 @@
       // (and the air: whether a blast has stirred it, and its wind - the same all the step long: it
       // moves in its own step, not in this one - asked once, not of every particle)
       const air = world.air || null, airBusy = air !== null && air.busy();
+      // (the columns over the tanks' hulls - a grain falling into one is caught on its deck: PW.tanks' THE HULL'S LOAD)
+      const hullCols = PW.tanks && PW.tanks.hullCatch && world.hullCols && world.tanks && world.tanks.length ? world.hullCols : null;
       airWind = air !== null && air.wind ? air.wind : null;
       { const f = PW.ducts ? PW.ducts.of(world) : null; ducts = f !== null && f.list.length ? f : null; }
       // (one particle's tick - matter's, then the effects', each pool from its last down, as one pool
@@ -891,6 +893,7 @@
           if (buoyant && OPEN[id] && !intoBore) {
             if (land(i, x, y)) { kill(i); removed = true; break; }
           }
+          if (hullCols !== null && vy[i] > 0 && (fl & (F.LAND | F.WATER)) === F.LAND && i < E0 && chunkOf[i] < 0 && hullCols[cx] && PW.tanks.hullCatch(world, tx, ty, cell[i], painted[i] ? color[i] : 0)) { kill(i); removed = true; break; }
           const hatch = (fl & F.WATER) !== 0 && HATCH !== 0 && structural[id] === 1 && (PW.getFlags(world, cx, cy) & HATCH) !== 0;
           if ((open(id, fl) || hatch) && !intoBore && !underSolid(j)) {
             // (a drop going through a grate - stairs, the opening over a flight, a roof's drain
