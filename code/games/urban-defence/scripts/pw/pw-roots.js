@@ -710,7 +710,11 @@
     // (how crowded each of a tendril's steps is: the share of the time its bore holds cargo - looked at
     // every CROWD_EVERY ticks, an average over CROWD_TIME - sys.crowd, by step. A lane at what it can
     // carry is near always full; CROWDED of the time and over, it is to thicken - see the plan)
-    const CROWD_EVERY = 60, CROWD_TIME = 20, CROWDED = 0.6;
+    // (CROWDED 0.6 -> 0.42, the user's 12-21 go: e420267's conduction fix took the stale-distance holds out of the lanes - half the 'held'
+    // was artificial, and the roots' busiest steps fell from 0.95 of the time occupied to about 0.5 with the same cargo delivered. Measured
+    // on the roots mark's world, 10 min: s7 44 wide steps (43 before the fix), s11 none (none before); s3 none - its old 35 came from the
+    // stale holds (7.2 M held against 1.9 M now) and no value near this one brings it back without doubling s7's)
+    const CROWD_EVERY = 60, CROWD_TIME = 20, CROWDED = 0.42;
     function crowding(sys) {
       const s = world.conduct, crowd = sys.crowd || (sys.crowd = new Map()), a = CROWD_EVERY / 60 / CROWD_TIME;
       const held = new Set();
