@@ -61,6 +61,7 @@
   const HOIST = 40 / SCALE_K;                  // cells per second up and down the few risers left
   const MAX_PACKETS = 1500;          // cargo in transit per line, at most (PS's soak backstop)
   const SPAN = Li(20);                   // half-width of a core's pass-through span
+  const INTAKE_RISE = Li(8);              // rows a capital bunker's pit floor stands over its trunk at most, and the trunk's core there is its intake (see attachIntake)
   const RAMP = Li(14);                   // columns over which the line eases to a connector row
   const HOP = Li(11);                    // the bed itself: the bundle vanishes into one port, out the other
   const OWNER_BASE = 60000;
@@ -2381,6 +2382,21 @@
       const had = line.risers.find((r) => r.building === b.id && r.flow === 'in' && r.main);
       if (had) return had;
       const rx = orb.x - Li(26), ry = b.ground + b.pit.depth - 1;
+      // (the trunk already through the bunker's bed - the orb threaded at its pit's floor, WGM's bf8ec12 - no more than INTAKE_RISE
+      // under the pit's floor: the line's own core there IS the intake, no riser. Laid, the riser went DOWN its two rows and laid
+      // its lanes as a diagonal staircase off the trunk - a second pipe dropping away from the main one under the capital's core,
+      // the user's report 1, 12-20)
+      // (not on the line yet - a bunker placed with its side's line already laid: the orb threaded here, at its bed under the pit's
+      // floor, as pw-capital-growth's orbBedRow and pw-cores' threadY thread it)
+      let core = line.cores.find((c) => c.building === b.id);
+      const trunkY = line.ys[Math.max(0, Math.min(line.ys.length - 1, rx - line.x0))];
+      if (rx >= line.x0 && rx <= line.x1 && trunkY - ry <= INTAKE_RISE) {
+        if (!core) core = connectCore(orb.x, Math.max(Math.round(orb.y + Math.max(3, Math.round(orb.radius || Li(10))) + Li(4)), b.ground + b.pit.depth + Li(6)), b.faction || b.side, TAPS[b.type] || TAPS.core, b.id);
+        if (core) {
+          if (!core.intake) { core.intake = true; line.rewireQ = true; stats.intakeCores = (stats.intakeCores || 0) + 1; }
+          return core;
+        }
+      }
       const grow = [];
       if (rx - SPAN < line.x0) grow.push(-1);
       if (rx + SPAN > line.x1) grow.push(1);
@@ -2723,7 +2739,7 @@
       const sum = { hm: 0, sm: 0, water: 0, energy: 0 }, seen = new Set();
       const add = (res, name, w) => { if (seen.has(res + name)) return; seen.add(res + name); sum[res] += w; };
       const kinds = energyOn() ? [...KIND, 'energy'] : KIND;
-      for (const core of line.cores) if (throughAt(line, core.x)) for (const res of kinds) if (core.taps[res] === 'in') add(res, `c${core.building || core.x}`, weightOf(core.building, core.type));
+      for (const core of line.cores) if (throughAt(line, core.x)) for (const res of kinds) if (core.taps[res] === 'in') add(res, `c${core.building || core.x}`, core.intake ? PW.SHARE.weight.intake : weightOf(core.building, core.type));
       for (const r of line.risers) if (r.flow === 'in') for (const res of kinds) add(res, `r${r.building || r.x}`, r.main ? PW.SHARE.weight.intake : weightOf(r.building, 'military'));
       line.shareW = sum;
     }
@@ -2752,7 +2768,7 @@
           const res = KIND[lane], cells = portCells(line, core, lane);
           C.junction(world, cells, laneKinds(lane), key);
           for (const i of cells) keep.push([i, lane]);
-          for (const kr of laneKinds(lane)) if (core.taps[kr] === 'in') for (const i of cells) { if (core.store) plantAt.set(i, core); if (kr === 'energy' && plantPorts.has(i)) continue; C.sink(world, i, kr, arrive, key, shareOf(line, kr, `c${core.building || core.x}`, weightOf(core.building, core.type), cells, core.building)); }
+          for (const kr of laneKinds(lane)) if (core.taps[kr] === 'in') for (const i of cells) { if (core.store) plantAt.set(i, core); if (kr === 'energy' && plantPorts.has(i)) continue; C.sink(world, i, kr, arrive, key, shareOf(line, kr, `c${core.building || core.x}`, core.intake ? PW.SHARE.weight.intake : weightOf(core.building, core.type), cells, core.building)); }
         }
       }
       // (cores whose beds overlap - a building with several cores, or neighbours close together - are
@@ -2849,7 +2865,9 @@
         bedRow = v.bottom - Math.max(2, half - 1);               // (the socket row: the bed's connectors)
       } else {
         half = Math.max(3, Math.round(core.radius || Li(10)));
-        bedRow = Math.round(core.y + half + Li(4));              // (under the orb, its pit's floor)
+        // (under the orb - and under its pit's floor: inside the pit the trunk climbed into its open space, the bunker drawn over it, the
+        // main pipe broken under the capital's core on screen - the user's report 1, 12-20. WGM's orbBedRow and pw-cores' threadY the same)
+        bedRow = Math.max(Math.round(core.y + half + Li(4)), b.pit ? b.ground + b.pit.depth + Li(6) : -Infinity);
       }
       const off = half + 2;
       // P on the side AWAY from the join: the route comes back to the port along the join's row,
