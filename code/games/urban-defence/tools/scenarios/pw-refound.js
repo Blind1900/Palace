@@ -128,7 +128,9 @@ async function scene(name, A, blast, undermined) {
   let gateWaited = 0;
   for (; gateWaited < 60 * 240; gateWaited += 30) {
     const jg = world.repair.jobs.get(A.id);
-    if (jg && !jg.waiting) break;
+    // (the crews' own time: the gate open AND the bed decided - the gate's half-minute give-up (12-21) clears 'waiting' while
+    // the balls still float and the crews keep off for refoundPending; that time is not theirs)
+    if (jg && !jg.waiting && !A.refoundPending) break;
     pwApp.stepWorld(30);
   }
   if (gateWaited) checks.push(`INFO ${name} - the crews waited ${(gateWaited / 60).toFixed(0)} s for the crater's churn to lie still (the gate rule)`);
@@ -139,7 +141,7 @@ async function scene(name, A, blast, undermined) {
   // the gate on and off for a minute and more after the first calm, and a fixed 20 s from it judged the
   // luck of the slides, not the crews; seed 7's one-core heap was held 80 of its first 90 s, 12-15)
   let openT = 0, allT = 0;
-  while (openT < 60 * 20 && allT < 60 * 240) { pwApp.stepWorld(30); allT += 30; const jw = world.repair.jobs.get(A.id); if (!jw || !jw.waiting) openT += 30; }
+  while (openT < 60 * 20 && allT < 60 * 240) { pwApp.stepWorld(30); allT += 30; const jw = world.repair.jobs.get(A.id); if ((!jw || !jw.waiting) && !A.refoundPending) openT += 30; }
   if (allT > 60 * 20) checks.push(`INFO ${name} - the window ran ${(allT / 60).toFixed(0)} s for 20 s of open gate`);
   SA();
   const w1b = (world.repair.jobs.get(A.id) || {}).built || 0;
@@ -152,6 +154,11 @@ async function scene(name, A, blast, undermined) {
     // gate holds the crews by the user's own rule the whole while. The raise stands down with
     // the cross-grid judgement (PS group B) that ends both the hang and the churn. Named 12-13.)
     checks.push(`INFO ${name} - KNOWN GAP (PS group B): the cavity's churn held the work gate past 240 s - the crews never got their window; the raise check stands down with the cross-grid judgement`);
+  } else if (h0 >= 0.995 && A.health >= 0.995) {
+    // (the body came through WHOLE - every cell standing at the window's start and its end - so there is no raise to judge. Seen
+    // first with the work gate's half-minute give-up (12-21): the old gate held the crews past 240 s here and the check stood
+    // down on the known gap above; the give-up lets the window run, and the window finds a whole body and nothing owed)
+    checks.push(`INFO ${name} - the body came through whole (health ${h0.toFixed(2)} -> ${A.health.toFixed(2)}): no raise owed, ${w1b - w0b} cells laid in the window`);
   } else check(A.health > h0 || w1b > w0b + area(20), `${name} - the crews raise the body again from the new bed (health ${h0.toFixed(2)} -> ${A.health.toFixed(2)}; ${w1b - w0b} cells laid in the window)`);
   await view(`refound-${name}`, core.x, A.ground - sci(60), 5);
 }
