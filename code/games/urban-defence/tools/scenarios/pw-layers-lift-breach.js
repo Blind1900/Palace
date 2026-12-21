@@ -67,7 +67,11 @@ if (core) {
   let inman = null;
   // (and from the vault's other side too, 12-15: seed 3's tower with the side ranges' roads in -
   // 31 ducts, not 27 - took five lobs from the left and none bit; the contract is the bite)
-  outer2: for (const dx of [-20, -14, -26, 20, 14, 26]) {
+  // (the spots kept INSIDE the body's walls, a man's width in from them - on the size ladder's wider level-4 tower the man
+  // set 26 cells out stood in the wall and was pushed out onto the street, and three lobs from the street bit nothing; and the
+  // nearer spots first on each side, a dead thrower's spot not retried - the contract is still the bite, 12-22)
+  const inset = PW.sci(8), spots = [-14, 14, -20, 20, -26, 26, -8, 8].filter((dx) => core.x + dx >= b.body.left + inset && core.x + dx <= b.body.right - inset);
+  outer2: for (const dx of spots) {
     inman = T.create(world, { x: core.x + dx, y: b.ground - 1, side: t.side, inside: b.id });
     world.troops.push(inman); T.hold(inman);
     for (let k = 0; k < 3; k += 1) {
