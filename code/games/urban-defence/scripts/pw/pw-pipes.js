@@ -61,6 +61,7 @@
   const HOIST = 40 / SCALE_K;                  // cells per second up and down the few risers left
   const MAX_PACKETS = 1500;          // cargo in transit per line, at most (PS's soak backstop)
   const SPAN = Li(20);                   // half-width of a core's pass-through span
+  const STOREY_TOP = 13;                  // storeys a tower's share counts at most (see weightOf)
   const INTAKE_RISE = Li(8);              // rows a capital bunker's pit floor stands over its trunk at most, and the trunk's core there is its intake (see attachIntake)
   const RAMP = Li(14);                   // columns over which the line eases to a connector row
   const HOP = Li(11);                    // the bed itself: the bundle vanishes into one port, out the other
@@ -2673,7 +2674,10 @@
     function weightOf(id, type) {
       const W8 = PW.SHARE.weight, b = id ? (world.buildings || [])[id - 1] : null;
       const t = (b && b.type) || type;
-      if (t === 'population') return W8.population + W8.storey * (((b && b.canvas && b.canvas.meta && b.canvas.meta.storeys) || 2) - 2);
+      // (its storeys counted to STOREY_TOP at most - the tallest tower the shares were measured on, 12-20: WGM's level-up size steps
+      // build a level-7 tower 22 storeys, and its weight 11 against the capital's intake 2 took the capitals' ore away from the logged
+      // rule - PS's review of wgm-sizes, 12-21)
+      if (t === 'population') return W8.population + W8.storey * (Math.min(STOREY_TOP, (b && b.canvas && b.canvas.meta && b.canvas.meta.storeys) || 2) - 2);
       return W8[t] ?? W8.other;
     }
     // (the line's supply of a kind, cells a second as the sources feed it: a farm's SM, a pump's water,
