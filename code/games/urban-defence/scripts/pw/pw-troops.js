@@ -93,7 +93,10 @@
   const PRONE_THROW = 0.6;      // of its throw's reach, lying
   const GRENADES = 3, FUSE = 2.6, THROW = sc(150);  // grenades, s on the fuse, cells/s thrown
   const CORPSE = 15;            // s a dead trooper lies there before it is gone
-  // (a cannon round on a man: 45 of his 100, two hits kill, only with PW.CANNON_CAP on - OFF by default, the user's 12-21 option (a): the #45 placement measured alone first; off, 90 as before 0741833)
+  // (a cannon round on a man: 45 of his 100, two hits kill, with PW.CANNON_CAP on - ON by default since the user's 12-21 'sure' (the
+  // highway placement measured first, then the winner reruns: armies through the neutral towns and onto the bases); flags=CANNON_CAP:0
+  // turns it off - 90, one hit kills, as before 0741833)
+  if (PW.CANNON_CAP === undefined) PW.CANNON_CAP = true;
   const DAMAGE = { bullet: 34, ap: 200, he: 160, cannon: 90, missile: 200 };   // of its 100, by what strikes it
 
   const G = () => PW.GRAVITY || sc(260);
