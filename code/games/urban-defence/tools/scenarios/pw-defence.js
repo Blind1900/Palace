@@ -105,8 +105,12 @@ const clearTrees = (x, r = sc(120), always = false) => {
     const off = fell.map((x) => Math.abs(x - open)), meanOff = off.reduce((a, b) => a + b, 0) / Math.max(1, off.length);
     const bias = fell.reduce((a, x) => a + (x - open) * Math.sign(open - lx), 0) / Math.max(1, fell.length);
     // (two interceptors to a rocket: a battery's load of 20 meets 10 of a salvo of 12 - the rest get
-    // through; each burst destroys its rocket 85 times in 100, so now and then both of a pair miss)
-    check(killed >= 8 && fired <= D.TYPES.dome.ammo && (town.ground - apex) > sc(600) && !D.ownGround(world, side, open),
+    // through; each burst destroys its rocket 85 times in 100, so now and then both of a pair miss.
+    // With the arc cap - PW.ARC_CAP, the user's 12-21 approval - the salvo tops out about 500 over the town,
+    // met head-on far out and the last of it on the towers before its pair: 6 of 12 on s7 (i10ps/dome-miss.js);
+    // the Checklist's (a), 12-21: apex over sc(400), 6 destroyed at least. Old: sc(600), 8)
+    const capped = PW.ARC_CAP !== false, apexMin = capped ? sc(400) : sc(600), killMin = capped ? 6 : 8;
+    check(killed >= killMin && fired <= D.TYPES.dome.ammo && (town.ground - apex) > apexMin && !D.ownGround(world, side, open),
       `a launcher's salvo goes up on its high arc (${(town.ground - apex).toFixed(0)} cells over the town at its highest) and comes down on a town - its Dome battery fires its ${fired} interceptors at it, two to a rocket, and destroys ${killed} of the 12 (${onTown.length} got through, its load spent)`);
     check(ignored >= 10 && firedOpen === 0 && fell.length >= 10 && meanOff < sc(120) && Math.max(...off) < sc(320),
       `a salvo coming down on open ground (${Math.abs(open - mid)} cells out from the town) the battery lets fall - ${ignored} rockets seen and let go, ${firedOpen} interceptors fired - and it comes down where it was aimed (${fell.length} rockets, ${meanOff.toFixed(0)} cells off on average, ${bias.toFixed(0)} long, ${off.length ? Math.max(...off).toFixed(0) : '-'} at most)`);
