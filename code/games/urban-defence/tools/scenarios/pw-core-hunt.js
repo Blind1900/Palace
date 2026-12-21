@@ -25,7 +25,9 @@ for (const c of eng.cities) {
     if (!b || !b.body || !G.livingCore(b, world)) continue;
     const k = (b.cores || []).find((q) => !q.dead && !q.lost);
     if (!k) continue;
-    for (const dir of [1, -1]) {
+    // (on the east of it only: the right comes from the east, and the hunt takes what lies before a man on his way to the foe, not
+    // what he has passed - the user's ruling 12-21, front then capital)
+    for (const dir of [1]) {
       const x = k.x + dir * (NEAR - PW.sc(60));
       if (x < 50 || x > world.width - 50 || !capX.every((cx) => Math.abs(cx - x) > NEAR + PW.sc(60))) continue;
       target = { c, b, k }; at = x; break;

@@ -47,6 +47,13 @@
   const GUARD_FIRST = 45;       // s into the match before its first post
   const SIEGE_EVERY = [8, 14];  // s between looks at the enemy capitals' cores in its sight (N145)
   const SIEGE_NEAR = PW.sc(1200);     // cells a free unit is sent at a core from at most
+  // THE FRONT CLEARED, THEN THE CAPITAL (the user's 12-21 ruling, first priority: 'units automatically destroy every enemy building and
+  // core in front of them until that territory cannot rebuild, and keep going until they reach the opposing side's main capital
+  // bunker'): a core is a unit's to go for - the siege's, the tanks' hunt, the men's and mechs' - only AHEAD of it, on its side's way
+  // to the foe, FRONT_BACK behind at most; what it has passed is not turned back for, and with nothing ahead within reach the strike
+  // takes it on to the starting capital. Before: the nearest core of any territory it knew, either way - s11's last push at 45 min,
+  // 5-12 tanks on the left's b100/b126/b129/b130 round about, 3-9 on the start capital (i10ps/endgame.js)
+  const FRONT_BACK = PW.sc(200);
   const SIEGE_MAX = 10;         // units sent at one core at a time
   const SIEGE_STALL = 30;       // s a unit on a core may get no nearer it before it is let go (see siege)
   const SIEGE_GAIN = PW.sc(16);        // cells nearer that count as getting nearer
@@ -617,6 +624,8 @@
     // core, till it is gone (PW.units' attack on a core), and are on their own way again. A capital falls
     // when none of its buildings' cores lives - the win (N6/N8). Never sent, the armies fought round the
     // enemy's towns for fifty minutes and no capital fell: s11, round 2.
+    // (x on its side's way to the foe from u, FRONT_BACK behind at most - see FRONT_BACK)
+    const ahead = (u, x) => (x - u.x) * dir() >= -FRONT_BACK;
     function siege() {
       if (match.clock < (brain.siegeAt || 0)) return false;
       brain.siegeAt = match.clock + between(SIEGE_EVERY);
@@ -691,7 +700,7 @@
       cores.sort((p, q) => near(p.k) - near(q.k));
       for (const { b, k } of cores) {
         const on = army.filter((u) => u.game.order.core && u.game.order.core.building === b.id && Math.abs(u.game.order.core.x - k.x) < 2).length;
-        const pick = free.filter((u) => !u.game.order.core && Math.abs(u.x - k.x) <= SIEGE_NEAR && !(u.game.coreBar && u.game.coreBar.building === b.id && match.clock < u.game.coreBar.until)).sort((p, q) => Math.abs(p.x - k.x) - Math.abs(q.x - k.x)).slice(0, Math.max(0, SIEGE_MAX - on));
+        const pick = free.filter((u) => !u.game.order.core && Math.abs(u.x - k.x) <= SIEGE_NEAR && ahead(u, k.x) && !(u.game.coreBar && u.game.coreBar.building === b.id && match.clock < u.game.coreBar.until)).sort((p, q) => Math.abs(p.x - k.x) - Math.abs(q.x - k.x)).slice(0, Math.max(0, SIEGE_MAX - on));
         if (!pick.length) continue;
         G.order(match, pick, { type: 'attack', core: { building: b.id, x: k.x, y: k.y } });
         sent += pick.length;
@@ -710,7 +719,9 @@
         }
       }
       if (hunt.length) for (const u of free.filter((q) => q.kind === 'tank' && !q.game.order.core)) {
-        const t = hunt.reduce((a2, q) => (Math.abs(q.k.x - u.x) < Math.abs(a2.k.x - u.x) ? q : a2));
+        const before = hunt.filter((q) => ahead(u, q.k.x));
+        if (!before.length) continue;
+        const t = before.reduce((a2, q) => (Math.abs(q.k.x - u.x) < Math.abs(a2.k.x - u.x) ? q : a2));
         const on = army.filter((q) => q.game.order.core && q.game.order.core.building === t.b.id && Math.abs(q.game.order.core.x - t.k.x) < 2).length;
         if (on >= SIEGE_MAX || (u.game.coreBar && u.game.coreBar.building === t.b.id && match.clock < u.game.coreBar.until)) continue;
         G.order(match, [u], { type: 'attack', core: { building: t.b.id, x: t.k.x, y: t.k.y } });
@@ -725,7 +736,7 @@
         let t = null, td = Infinity;
         for (const q of hunt) {
           const d = Math.abs(q.k.x - u.x);
-          if (d > SIEGE_NEAR || d >= td || (u.game.coreBar && u.game.coreBar.building === q.b.id && match.clock < u.game.coreBar.until)) continue;
+          if (d > SIEGE_NEAR || d >= td || !ahead(u, q.k.x) || (u.game.coreBar && u.game.coreBar.building === q.b.id && match.clock < u.game.coreBar.until)) continue;
           if (army.filter((o) => o.game.order.core && o.game.order.core.building === q.b.id && Math.abs(o.game.order.core.x - q.k.x) < 2).length >= SIEGE_MAX) continue;
           t = q; td = d;
         }
