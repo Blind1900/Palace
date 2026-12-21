@@ -1737,6 +1737,9 @@
   // unchanged.)
   function carveAquifers(world, layout, top, seed) {
     const { mat, width: W, height: H } = world;
+    // (the bottom cut, 12-22: the lakes were laid 200-600 rows under the land in 520 rows of ground under the base line; with
+    // the cut there are fewer, so their depths scale with the ground that is left - the same lakes, nearer the surface)
+    const dScale = Math.min(1, Math.max(0.3, (H - layout.baseY) / 520));
     const h = (k) => (PW.hash2(seed * 131 + 0xa9f, k) & 1023) / 1023;
     // (one under each settlement site, a third of the way from its middle towards the map's middle -
     // under the side's supply line, which a well is sunk from, and clear of the shaft the core sinks
@@ -1762,12 +1765,15 @@
       const want = wants[i];
       for (let t = 0; t < 9; t += 1) {
         const cx = Math.round(want + (t % 2 ? -1 : 1) * Math.ceil(t / 2) * 260 + (h(i * 7) - 0.5) * 300);
-        const half = Math.round(150 + h(i * 7 + 1) * 150), tall = Math.round(40 + h(i * 7 + 2) * 80);
+        const half = Math.round(150 + h(i * 7 + 1) * 150), tall = Math.round((40 + h(i * 7 + 2) * 80) * Math.max(0.5, dScale));
         if (cx - half - 10 < 40 || cx + half + 10 > W - 40) continue;
         const surfaceY = top[cx];
-        const roof = Math.round(surfaceY + 200 + h(i * 7 + 3) * (400 - tall));
+        let roof = Math.round(surfaceY + (200 + h(i * 7 + 3) * (400 - tall)) * dScale);
+        // (a draw too deep for the floor is lifted onto it, never dropped - a farm's well wants one in reach; only one that
+        // would then sit within 100 rows of the land is given up)
+        if (roof + tall > H - 80) { if (dScale >= 1) continue; roof = H - 80 - tall; }
         const bottom = roof + tall;
-        if (bottom > H - 80) continue;
+        if (roof < surfaceY + Math.round(100 * dScale)) continue;
         // (clear of the caves, the ore, and a lake's bowl over it)
         let ok = true;
         for (let y = roof - 12; y <= bottom + 12 && ok; y += 3) for (let x = cx - half - 12; x <= cx + half + 12 && ok; x += 3) {
