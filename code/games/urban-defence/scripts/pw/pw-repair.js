@@ -792,7 +792,10 @@
         if (b.plateGrow && !b.plateGrow.done && openish && !force && PW.stability && PW.stability.plateHolds && !PW.stability.plateHolds(world, cell.x, cell.y, b.id)) return 'skip';
         // (nor over the ground its root comes up through to its tap's foot - pw-roots-tap with
         // GROW_ACCRETE on, s3; the lines lay the tap again round the body - see clearAccreted)
-        if (b.accrete && b.rootPort && Math.abs(cell.x - b.rootPort.x) <= Li(2) && cell.y > b.rootPort.y && cell.y <= b.rootPort.y + Li(8)) return 'skip';
+        // ('fenced', not 'skip': a fenced cell is never the fallback the forced lap takes - taken as the fallback it skipped again,
+        // reset sinceReady, and the six edge-wall cells behind it in the queue were never forced: pw-grow-stand on the size
+        // ladder, a level-3 tower whole but for 14 cells and its job open for ever, 12-22)
+        if (b.accrete && b.rootPort && Math.abs(cell.x - b.rootPort.x) <= Li(2) && cell.y > b.rootPort.y && cell.y <= b.rootPort.y + Li(8)) return 'fenced';
         if (!openish && !LOOSE[now] && PW.getOwner(G(b), cell.x, cell.y) !== b.id) {
           // A risen core standing in the cell moves on later: the work waits its turn again.
           if (now === M.CORE || now === M.STEEL) return 'skip';
@@ -850,7 +853,7 @@
         const r = attempt(idx, cell, false);
         if (r === true) { job.sinceReady = 0; compact(); return true; }
         if (r === false) return false;
-        if (r === 'skip' && fallbackIdx < 0) { fallbackIdx = idx; fallbackCell = cell; }
+        if (r === 'skip' && fallbackIdx < 0) { fallbackIdx = idx; fallbackCell = cell; }   // (a 'fenced' cell is passed over, never the fallback)
       }
       job.rot = ((job.rot || 0) + SCAN_CAP) % Math.max(1, q.length);
       job.sinceReady = (job.sinceReady || 0) + scanned;
