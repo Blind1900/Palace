@@ -92,7 +92,9 @@ else check(rooms.length >= 1, `turret bases in the bases' rooms underground (${r
 const hwy = (world.mounts || []).filter((q) => q.at === 'highway');
 const hwySeated = hwy.filter((q) => unitOn(q)).length;
 const inBore = hwy.filter((q) => (world.roadTunnels || []).some((t) => q.x >= t.a && q.x <= t.b)).length;
-check(hwy.length >= 4 && hwy.every((q) => q.side === 'neutral') && inBore === hwy.length && hwySeated === hwy.length,
+// (#45: the guns stand one every highwayEvery() - three turret reaches - so a crossing has stretches out of reach; two or
+// three guns on a long bore, never a wall of eight. pw-highway-pass gates the spacing itself.)
+check(hwy.length >= 2 && hwy.every((q) => q.side === 'neutral') && inBore === hwy.length && hwySeated === hwy.length,
   `the highway is lined with neutral turrets: ${hwy.length} plates in the bore (${inBore} inside a road tunnel), ${hwySeated} seated, all neutral ${hwy.every((q) => q.side === 'neutral')}`);
 check(bad.length === 0, `each stands flat on its floor with room over it (${bad.map(([q, s]) => `${q.at}@${q.x}: ${s}`).slice(0, 3).join('; ') || 'all'})`);
 check([...land, ...rooms].every((q) => unitOn(q)), `a turret on each (${[...land, ...rooms].filter((q) => unitOn(q)).length} of ${land.length + rooms.length})`);
