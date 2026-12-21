@@ -929,7 +929,7 @@
           // intake weight. Without the API, or with no pit, the orb threads as a line core at its pit floor's row)
           // (and when no line of the side stands near yet - the STARTING capital is its side's first seed, the line is founded
           // by its core (connectCore, N75) - the orb threads as a core now and syncIntakes lays the riser once the line stands)
-          if (core.orb) { if (!(world.pipes.attachIntake && rec.pit && world.pipes.attachIntake(rec))) world.pipes.connectCore(core.x, threadRowForOrb(core, lot.pipeSide), lot.pipeSide, world.pipes.TAPS[lot.type], lot.owner, { span: orbSpan(rec) }); continue; }
+          if (core.orb) { if (!(world.pipes.attachIntake && rec.pit && world.pipes.attachIntake(rec))) world.pipes.connectCore(core.x, threadRowForOrb(core, lot.pipeSide, rec), lot.pipeSide, world.pipes.TAPS[lot.type], lot.owner, { span: orbSpan(rec) }); continue; }
           // (a SEAT's vault stands on its column over the slope: the line meets it at the column's foot, in the
           // land - fed up to the vault in the air, its riser stood in the walk, a 17-row post under s11's #89)
           const foot = lot.seatLine ? lot.seatLine.ys[Math.max(0, Math.min(lot.seatLine.ys.length - 1, core.x - lot.seatLine.x0))] + Li(6) : -Infinity;
@@ -1584,8 +1584,14 @@
     const PILE_MAX = Li(160);   // rows a pier's leg is driven on through a loose bed to firm ground
     const bridgeWorks = () => world.bridgeWorks || (world.bridgeWorks = []);
     const bridgeAt = (b) => bridgeWorks().find((br) => Math.abs(br.x0 - (b.x0 - Li(2))) < Li(8) && Math.abs(br.x1 - (b.x1 + Li(2))) < Li(8)) || null;
-    // (an ORB core's crossing row - under the orb, its pit's floor - as layTapFor reads it for the tap)
-    const orbBedRow = (core) => Math.round(core.y + Math.max(3, Math.round(core.radius || Li(10))) + Li(4));
+    // (an ORB core's crossing row. A bunker with a PIT: UNDER the pit's floor - ground + pit.depth + Li(2) - the one formula PS's
+    // layTapFor and threadY read too, so the tap and the line meet (PS's cell dump, 12-21: the old row, core.y + radius + Li(4),
+    // landed 3-5 rows INSIDE the pit's open space, the trunk climbing to it in a V that the pit drew over - the main pipe seen
+    // stopping at both pit walls, the user's report 1). An orb without a pit keeps the old row.)
+    // (PS's measure, 12-21: with +Li(2) the casing's shoulders - three rows over the core's row - still reached inside the pit; +Li(6)
+    // clears it. The MAX of the two rows, never shallower than the old: the one formula PS's layTapFor and threadY take)
+    const orbBedRow = (core, rec) => Math.max(Math.round(core.y + Math.max(3, Math.round(core.radius || Li(10))) + Li(4)),
+      rec && rec.pit && rec.ground !== undefined ? Math.round(rec.ground + rec.pit.depth + Li(6)) : -Infinity);
     // (the user's 12-21, report 1 - a visual disconnect UNDER the main bunker core: the orb threaded at its pit floor's row
     // while the trunk already ran a few rows deeper, so snapToCores stepped the line up to a short plateau under the orb with
     // a 45-degree ramp either side - a staircase of lanes that read as a second line split off the main pipe, the intake
@@ -1594,8 +1600,8 @@
     // (an orb's plateau on the line spans its PIT, so the line's ramps fall at the pit walls, not under the bunker's open floor;
     // read by pw-pipes' snapToCores as core.span - PS's two lines, 12-21)
     const orbSpan = (rec) => (rec && rec.pit ? Math.max(Li(20), Math.round((rec.pit.right - rec.pit.left) / 2)) : undefined);
-    const threadRowForOrb = (core, side) => {
-      const bed = orbBedRow(core), P = world.pipes;
+    const threadRowForOrb = (core, side, rec) => {
+      const bed = orbBedRow(core, rec), P = world.pipes;
       const line = P && P.lines ? P.lines.find((l) => l.side === side && l.ys && l.x0 <= core.x && l.x1 >= core.x) : null;
       if (!line) return bed;
       const half = ((P.BORE || 5) >> 1);
@@ -4149,7 +4155,7 @@
             for (const k of rec.cores) {
               if (k.standing || (!k.vault && !k.orb)) continue;
               if (k.orb && world.pipes.attachIntake && rec.pit && world.pipes.attachIntake(rec)) continue;
-              world.pipes.connectCore(k.x, k.orb ? threadRowForOrb(k, city.faction) : k.y, city.faction, world.pipes.TAPS.population, owner, k.orb ? { span: orbSpan(rec) } : undefined);
+              world.pipes.connectCore(k.x, k.orb ? threadRowForOrb(k, city.faction, rec) : k.y, city.faction, world.pipes.TAPS.population, owner, k.orb ? { span: orbSpan(rec) } : undefined);
             }
           }
           if (res.grown) {

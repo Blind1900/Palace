@@ -44,8 +44,12 @@ checks.push(`${orbMains.length > 0 && orbPorts === orbMains.length ? 'PASS' : 'F
 // (the bunker's STORES INTAKE: where PS's attachIntake stands, every standing orb main of a side has its pit riser - flow in,
 // main - on its line; without the API the orb's core threading above is the contract)
 if (world.pipes.attachIntake) {
-  const withRiser = orbMains.filter((b) => (world.pipes.lines || []).some((l) => l.risers.some((r) => r.building === b.id && r.flow === 'in' && r.main))).length;
-  checks.push(`${orbMains.length > 0 && withRiser === orbMains.length ? 'PASS' : 'FAIL'} every capital bunker has its stores intake riser on its line, main (${withRiser}/${orbMains.length})`);
+  // (PS's 12-21 intake rule: where the trunk already passes the bunker within Li(8) of its pit floor NO riser is laid - the line's own
+  // core at the bunker is the intake (core.intake) - so either form counts: an in-riser with main, or the bunker's line core with intake)
+  const orbX = (b) => ((b.cores || []).find((c) => c.orb) || {}).x;
+  const intakeCore = (b) => (world.pipes.lines || []).some((l) => (l.cores || []).some((c) => c && c.intake && (c.building === b.id || c.owner === b.id || (orbX(b) !== undefined && Math.abs(c.x - orbX(b)) <= Li(20)))));
+  const withRiser = orbMains.filter((b) => (world.pipes.lines || []).some((l) => (l.risers || []).some((r) => r.building === b.id && r.flow === 'in' && r.main)) || intakeCore(b)).length;
+  checks.push(`${orbMains.length > 0 && withRiser === orbMains.length ? 'PASS' : 'FAIL'} every capital bunker has its stores intake - an in-riser, main, or its line core as the intake (${withRiser}/${orbMains.length})`);
 } else checks.push('INFO pipes.attachIntake not on this head: the orb threads as a core (checked above)');
 const hm = (world.pipes && world.pipes.stats && world.pipes.stats.delivered && world.pipes.stats.delivered.hm) || 0;
 checks.push(`${hm > 0 ? 'PASS' : 'FAIL'} HM still arrives with the hop gone (${hm} delivered)`);
