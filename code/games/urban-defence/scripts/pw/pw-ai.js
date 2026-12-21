@@ -868,6 +868,7 @@
     // throws a grenade into a knot of men, a mech looses a missile at armour; one badly hurt falls back
     // to the rally to go with the next wave. (Held: the match's own way-finding leaves it be a while.)
     const hpShare = (u) => (u.hp ?? 1) / ((u.kind === 'trooper' ? PW.troops && PW.troops.HP : u.kind === 'mech' ? PW.mechs && PW.mechs.ARMOUR : PW.tanks && PW.tanks.ARMOUR) || 100);
+    const PASS_GAIN = PW.sc(30), PASS_BLOCKED = 12;   // (cells toward the front, s without them: a neutral gun in reach is then in its way - see fight)
     function fight() {
       const foe = G.other(side);
       const enemies = G.unitsOf(match, foe).filter((u) => !u.dead && u.kind !== 'jet' && (!PW.vision || PW.vision.sees(world, side, u.x)));
@@ -897,7 +898,13 @@
           brain.letGo = (brain.letGo || 0) + 1;
           continue;
         }
-        const near = enemies.filter((e) => Math.abs(e.x - u.x) < REACH && Math.abs(e.y - u.y) < PW.sc(220) && !(e === g.skip && match.clock < (g.skipUntil || 0)));
+        // (THE NEUTRAL TOWNS PASSED, the user's 12-21 approval of (ii): on its way it goes by a neutral town's guns - its march goes on,
+        // it returns fire on the move - and is sent at one only when that gun BLOCKS its way: no headway of PASS_GAIN toward the
+        // front in PASS_BLOCKED s with it in reach. Fought every time, the neutral towns between the bases and the middle were the
+        // armies' worst wall: 124-437 dead a side a match in their bands, s3/s7/s11 on e3711b6 (i10ps/pt-round2dm.js))
+        if (g.wayX === undefined || (u.x - g.wayX) * dir() >= PASS_GAIN) { g.wayX = u.x; g.wayAt = match.clock; }
+        const blocked = match.clock - (g.wayAt ?? match.clock) >= PASS_BLOCKED;
+        const near = enemies.filter((e) => (blocked || !(e.side === 'neutral' && e.kind === 'defence')) && Math.abs(e.x - u.x) < REACH && Math.abs(e.y - u.y) < PW.sc(220) && !(e === g.skip && match.clock < (g.skipUntil || 0)));
         if (!near.length) continue;
         // (badly hurt: back to the rally, with the next wave after)
         if (hpShare(u) < RETREAT && u.kind !== 'trooper' || hpShare(u) < RETREAT * 0.8) {

@@ -891,6 +891,10 @@
     t.digDir = depthAt(cx - sci(12)) <= depthAt(cx + sci(12)) ? -1 : 1;
     return true;
   }
+  // (a man WORKED OUT of a pocket or from under what pinned him is hurt by it, never killed: a wounded man at 6-10 of his 100,
+  // pulled out, died of the pulling - 'buried' - 67 of s11's left at 4000-5000 on the mountain at 4235,612, the 45-min rerun with
+  // the cap on, 12-21 (i10ps/burial-watch.js). At most down to 1)
+  const rescueHurt = (t, amount) => Math.max(0, Math.min(amount, (t.hp ?? HP) - 1));
   function dig(world, t, dt) {
     if (t.dead) return;
     t.vx = 0; t.vy = 0;
@@ -926,7 +930,7 @@
       if (!clear(world, nx, ny, h) || !bears(world, t, nx, ny)) continue;
       t.x = nx; t.y = ny; t.buried = false; t.onGround = true; t.fallFrom = ny;
       stats.unpinned = (stats.unpinned || 0) + 1;
-      hurt(world, t, HP * 0.25, 'buried');
+      hurt(world, t, rescueHurt(t, HP * 0.25), 'buried');
       return;
     }
     hurt(world, t, HP * 2, 'buried');
@@ -1040,7 +1044,7 @@
           const nx = cx + ox, ny = t.y + oy;
           if (!fits(nx, ny)) continue;
           t.x = nx + 0.5; t.y = ny; t.onGround = true; t.fallFrom = ny; t.pitDig = null; t.noWay = null; t.route = null; t.pitFails = 0;
-          hurt(world, t, HP * 0.1, 'buried');
+          hurt(world, t, rescueHurt(t, HP * 0.1), 'buried');
           stats.pocketFreed = (stats.pocketFreed || 0) + 1;
           return true;
         }
