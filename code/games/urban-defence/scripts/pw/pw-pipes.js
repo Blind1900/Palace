@@ -2392,9 +2392,12 @@
       let core = line.cores.find((c) => c.building === b.id);
       const trunkY = line.ys[Math.max(0, Math.min(line.ys.length - 1, rx - line.x0))];
       if (rx >= line.x0 && rx <= line.x1 && trunkY - ry <= INTAKE_RISE) {
-        if (!core) core = connectCore(orb.x, Math.max(Math.round(orb.y + Math.max(3, Math.round(orb.radius || Li(10))) + Li(4)), b.ground + b.pit.depth + Li(6)), b.faction || b.side, TAPS[b.type] || TAPS.core, b.id);
+        if (!core) core = connectCore(orb.x, Math.max(Math.round(orb.y + Math.max(3, Math.round(orb.radius || Li(10))) + Li(4)), b.ground + b.pit.depth + Li(6)), b.faction || b.side, TAPS.core, b.id);
         if (core) {
-          if (!core.intake) { core.intake = true; line.rewireQ = true; stats.intakeCores = (stats.intakeCores || 0) + 1; }
+          // (the STORES' intake takes every kind - as its riser did, HM too: the bunker's own core threaded with its building's taps
+          // (TAPS.population: no HM) took none, and the capital's stores filled the slower - pw-work-gate s3, its crews waiting on HM
+          // 127 s after the calm against 95. Its own taps: TAPS' objects are shared by every core of a kind)
+          if (!core.intake) { core.intake = true; core.taps = { ...core.taps, ...TAPS.core }; line.rewireQ = true; stats.intakeCores = (stats.intakeCores || 0) + 1; refreshLanes(line); }
           return core;
         }
       }
@@ -2871,7 +2874,12 @@
         half = Math.max(3, Math.round(core.radius || Li(10)));
         // (under the orb - and under its pit's floor: inside the pit the trunk climbed into its open space, the bunker drawn over it, the
         // main pipe broken under the capital's core on screen - the user's report 1, 12-20. WGM's orbBedRow and pw-cores' threadY the same)
-        bedRow = Math.max(Math.round(core.y + half + Li(4)), b.pit ? b.ground + b.pit.depth + Li(6) : -Infinity);
+        // (the row the line THREADS the orb at, read off the line - its core there, as a vault's socket row is read off its vault: the
+        // placing's row, whichever it is. Worked out afresh it stood Li(6) under the pit while the placing still threaded the orb at its
+        // old row, the tap laid for a trunk not there, and the capital's ore came the slower - the gate's pw-work-gate s3, 12-21. An orb
+        // the line does not thread - worldgen's bunkers, fed by their intake riser - keeps the row it always had)
+        const threaded = line.cores.find((c) => c.building === b.id && Math.abs(c.x - core.x) <= Li(2));
+        bedRow = threaded ? Math.round(threaded.y) : Math.round(core.y + half + Li(4));
       }
       const off = half + 2;
       // P on the side AWAY from the join: the route comes back to the port along the join's row,
