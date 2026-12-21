@@ -32,9 +32,9 @@
     const style = options.style, level = options.level || 2;
     const facing = options.facing || 1, seed = options.seed || 1;
     const P = STYLES[style];
-    const storeys = level >= 3 ? 3 : 2, wing = level >= 5;
+    const storeys = K.SIZE_STEPS() ? K.STEP.at(K.STEP.farmStoreys, level) : level >= 3 ? 3 : 2, wing = level >= 5;   // (12-21 ladder: 2 -> 5 storeys)
     // (options.widen: the share of the loading wing's width drawn - see populationTower's)
-    const w = 150, wingW = wing ? Math.round(72 * (options.widen ?? 1)) : 0, roofH = 40, margin = 20;
+    const w = 150 + (K.SIZE_STEPS() ? 16 * (level - 1) : 0), wingW = wing ? Math.round(72 * (K.SIZE_STEPS() && level >= 7 ? 1.5 : 1) * (options.widen ?? 1)) : 0, roofH = 40, margin = 20;   // (a wider loading wing at the top level)
     const ground = storeys * S.FLOOR + roofH + 30;
     const width = margin * 2 + w + wingW;
     const c = K.createCanvas(width, ground + K.VAULT_DEPTH + 5, ground);
@@ -117,16 +117,17 @@
 
   // Mine headframe: steel A-frame with sheave wheels over the shaft, hoist house and ore bin.
   function mine(options) {
-    const style = options.style, facing = options.facing || 1, seed = options.seed || 1;
+    const style = options.style, facing = options.facing || 1, seed = options.seed || 1, level = options.level || 1;
     const P = STYLES[style];
     // Headframe at the front, hoist house behind it (the whole frame fits the canvas either way).
-    const width = 220, height = 230 + K.VAULT_DEPTH + 5, ground = 230;
+    // (12-21 ladder: the frame grows a tier - 16 rows - and wider legs every level)
+    const towerH = 160 + (K.SIZE_STEPS() ? 16 * (level - 1) : 0), legGrow = K.SIZE_STEPS() ? 3 * (level - 1) : 0;
+    const width = 220 + 2 * legGrow, ground = Math.max(230, towerH + 70), height = ground + K.VAULT_DEPTH + 5;
     const c = K.createCanvas(width, height, ground);
     c.meta = { type: 'mine', style, facing, seed };
     const shaftX = facing > 0 ? width - 70 : 69;
     const frameColor = style === 'asian' ? [176, 58, 46] : style === 'gothic' ? [74, 70, 80] : [96, 140, 170];
-    const towerH = 160;
-    const halfAt = (y) => Math.round(26 - y / towerH * 18);
+    const halfAt = (y) => Math.round(26 + legGrow - y / towerH * 18);   // (a wider-legged frame each level)
     for (let y = 0; y < towerH; y += 1) {
       const half = halfAt(y);
       for (const s of [-1, 1]) for (let k = 0; k < 3; k += 1) K.solid(c, shaftX + s * (half - k), ground - 1 - y, M.STEEL, tone(frameColor, k === 0 ? 1.15 : 0.9), ROLE.WALL);

@@ -1122,7 +1122,7 @@
     const P = STYLES[style] || STYLES.modern, spec = POSTS[variant];
     const random = PW.createRandom(seed);
     const margin = 26, coreDepth = K.VAULT_DEPTH + 3, w = spec.w;
-    const bodyH = variant === 'bunker' ? 28 : variant === 'watchtower' ? 150 + level * 6 : variant === 'hangar' ? HANGAR_POST.clear + 6 : S.FLOOR + S.SLAB;
+    const bodyH = variant === 'bunker' ? 28 : variant === 'watchtower' ? 150 + level * (K.SIZE_STEPS() ? 32 : 6) : variant === 'hangar' ? HANGAR_POST.clear + 6 : S.FLOOR + S.SLAB;
     const width = w + margin * 2, height = bodyH + 70 + coreDepth;
     const ground = height - coreDepth - 1;
     const c = K.createCanvas(width, height, ground);

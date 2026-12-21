@@ -19,6 +19,7 @@
   }
   // Same storey count rule as the lab: towers are 15-20 trooper heights tall (levels 1-7).
   function populationStoreys(level) {
+    if (K.SIZE_STEPS()) return K.STEP.at(K.STEP.towerStoreys, level);   // (the user's 12-21 ladder: 6 -> 22 storeys over seven levels)
     return Math.max(6, Math.min(13, Math.floor(S.TROOPER * (15 + 5 * (level - 1) / 6) / S.FLOOR)));
   }
   function populationCores(level) { return Math.min(5, 2 + Math.floor((level - 1) / 2)); }
@@ -39,7 +40,7 @@
     // The storeys can be set directly (the growth system's skyline curve spreads wider than the
     // town generator's); left unset, the town curve holds.
     const storeys = options.storeys || populationStoreys(level);
-    const soldiers = 2 + Math.floor(level / 2);
+    const soldiers = K.SIZE_STEPS() ? K.STEP.at(K.STEP.towerSlots, level) : 2 + Math.floor(level / 2);   // (the body's width climbs with the level too)
     // (options.widen: the share of the widening past level 1's interior the body takes - the growth
     // engine's half, the user's 12-14 'wider, but less than before'; unset, all of it)
     const full = Math.max(INTERIOR_MIN, soldiers * S.SLOT + BAND * 0.6 | 0);

@@ -54,6 +54,20 @@
   const grain = (x, y) => (Math.imul(x * 374761393 + y * 668265263, 1274126177) >>> 13) & 15;
 
   // Roles let construction, collapse and units tell parts apart.
+  // LEVEL-UP SIZE STEPS (the user's 12-21, report 2: the size difference between levels should be dramatic). Each level
+  // reads as a clear jump - about a quarter to a third bigger than the last in height and width, a new visible element every
+  // second level - instead of today's one storey every two levels. The top is capped by the SKY: a tower of 22 storeys is
+  // ~520 rows at k2 and clears a capital's ground with margin; 29 would not. PW.SIZE_STEPS = false: the old sizes.
+  if (PW.SIZE_STEPS === undefined) PW.SIZE_STEPS = true;
+  const SIZE_STEPS = () => PW.SIZE_STEPS !== false;
+  const STEP = Object.freeze({
+    towerStoreys: [6, 8, 10, 13, 16, 19, 22],   // by level 1..7
+    towerSlots: [2, 3, 4, 5, 7, 9, 11],         // soldier slots across (the body's width)
+    farmStoreys: [2, 2, 3, 3, 4, 4, 5],
+    plantStoreys: [2, 2, 2, 3, 3, 4, 4],
+    at(table, level) { return table[Math.max(0, Math.min(table.length - 1, (level | 0) - 1))]; },
+    cost(level) { return Math.pow(1.25, Math.max(0, (level | 0) - 1)); },   // the upgrade's price grows with the size
+  });
   const ROLE = Object.freeze({ NONE: 0, WALL: 1, SLAB: 2, STAIR: 3, ROOF: 4, GLASS: 5, ORNAMENT: 6, DEVICE: 7,
     CORE: 8, CRADLE: 9, CROWN: 10, VAULT: 11, FRAME: 12, BRIDGE: 13, PROP: 14, GRATE: 15 });
 
@@ -930,7 +944,7 @@
     // see PW.foundations.coreRoots, called on placement and on growth)
   }
 
-  PW.buildingKit = {
+  PW.buildingKit = { SIZE_STEPS, STEP,
     S, STYLES, ROLE, CORE_COLOR, CORE_SHADE, BEACON, SCREEN, GLASS_DARK, GLASS_SIDE, SHINE,
     tone, mix, pack, grain, clamp255,
     createCanvas, inside, solid, solidIfEmpty, clear, back, backIfEmpty, deco, isSolid, rect, bitmap,

@@ -68,14 +68,14 @@
     const style = options.style, level = options.level || 1;
     const facing = options.facing || 1, seed = options.seed || 1;
     const P = STYLES[style];
-    const storeys = level >= 4 ? 3 : 2;
+    const storeys = K.SIZE_STEPS() ? K.STEP.at(K.STEP.plantStoreys, level) : level >= 4 ? 3 : 2;   // (12-21 ladder: 2 -> 4 storeys)
     const tanks = Math.min(5, 3 + Math.floor((level - 1) / 2));
-    const hallW = 150, tankW = 34, gap = 10, margin = 20, stackW = 14;
+    const hallW = 150 + (K.SIZE_STEPS() ? 14 * (level - 1) : 0), tankW = 34, gap = 10, margin = 20, stackW = 14;   // (a longer hall each level)
     const yardW = Math.round((tanks * (tankW + gap) + gap) * (options.widen ?? 1));
     const roofH = 12;
     const rackH = 10;
     const tankTop = S.FLOOR * 2 + 40;                       // the cylinders' height over the ground
-    const stackH = tankTop + 90;
+    const stackH = tankTop + 90 + (K.SIZE_STEPS() ? 20 * Math.max(0, level - 3) : 0);   // (a taller stack from level 4)
     const ground = Math.max(storeys * S.FLOOR + roofH + rackH + 24, stackH + 12);
     const width = margin * 2 + hallW + yardW + gap + stackW + gap;
     const c = K.createCanvas(width, ground + K.VAULT_DEPTH + 5, ground);

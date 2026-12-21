@@ -1063,7 +1063,14 @@
         // (ORNAMENTS alone left - a cornice beyond the plate's edge waiting on the skirt - do not keep a paced site open past its time:
         // the building counts whole, and they are laid as wounds when the ground beside carries them; 14 cells held s7's base a
         // site 20 s under PLATE_GROW, 12-19)
-        const pending = job.queue.length - (job.dead || 0);
+        // (a regrowing body's cells over its root's channel - the fence at restore's rootPort skip - are
+        // never laid while the old tap stands; they do not hold the site open. Once the rest is whole the
+        // accreted close below lets the tap go and lays it again round the new body, and ONE more pass
+        // lays them (or finds the new tap there). A level-3 capital's wider cradle sat on the channel's
+        // column and the job never ended at health 1.00 - pw-grow-accrete on the size ladder, 12-21)
+        const fencedBy = b.accrete && b.rootPort ? (cell) => cell && !cell.back && Math.abs(cell.x - b.rootPort.x) <= Li(2) && cell.y > b.rootPort.y && cell.y <= b.rootPort.y + Li(8) : null;
+        const fenced = fencedBy ? job.queue.reduce((n, cell) => n + (fencedBy(cell) ? 1 : 0), 0) : 0;
+        const pending = job.queue.length - (job.dead || 0) - fenced;
         const RO = PW.buildingKit && PW.buildingKit.ROLE;
         const ornamentsOnly = pending > 0 && pending <= 64 && b.paceSecs && b.buildFree && paceElapsed(b) >= b.paceSecs && RO
           && job.queue.every((cell) => !cell || cell.back || b.canvas.role[cell.i] === RO.ORNAMENT);
@@ -1098,7 +1105,11 @@
               // beside the new and the judge learnt their support TOGETHER (mostSupport); the old columns taken out here
               // then read as a storey with half its supports lost, and the tower pancaked in peace 30 s after its
               // level-up - s7's #4 on pw-growth-churn, 12-19. Judged afresh, as it stands now, from here on)
-              if (b.accrete) { clearAccreted(b, job); b.siteWanted = true; b.asBuilt = null; b.mostSupport = null; b.grownAnchored = undefined; b.grownFrame = undefined; b.struckAt = undefined; }
+              if (b.accrete) {
+                clearAccreted(b, job); b.siteWanted = true; b.asBuilt = null; b.mostSupport = null; b.grownAnchored = undefined; b.grownFrame = undefined; b.struckAt = undefined;
+                // (the fence is down with the old tap: the cells it held back are looked over once more)
+                if (fenced > 0) { job.passProgress = 0; job.scanCol = 0; job.printAt = 0; job.queue = []; job.seen = new Set(); job.dead = 0; job.rot = 0; continue; }
+              }
               // (whole, but its forecourt under a heap - the street-grid rubble no one else clears: the job stays open for it)
               if (PW.CLEAR_FORECOURT !== false && G(b) !== world && forecourtHeap(b, 1) > 0) { clearForecourt(b, job, 6); continue; }
               bedFooting(b);

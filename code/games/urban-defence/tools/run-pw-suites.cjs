@@ -126,6 +126,7 @@ const SUITES = [
   // start - its road through, adits out of both flanks, a route across on the AI's own graph
   { name: 'pw-labyrinth', params: 'mode=game&start=versus&side=left&det=1&towns=1' },
   { name: 'pw-highway-pass', params: 'mode=game&start=watch&det=1', limit: 540 },   // the user's 12-19 item 45 / 12-21: the highways passable for men with real risk; guns inside the bore
+  { name: 'pw-size-steps', params: 'det=1' },   // the user's 12-21 report 2: level-up size steps - every level a clear jump, the top under the sky, the price with it
   { name: 'pw-road-bed-repair', params: 'mode=game&start=watch&det=1' },   // a blast's crater in a road tunnel's bed is laid back by the crews (WGM's reach trace 12-18)
   { name: 'pw-tunnel-mouths', params: 'det=1' },   // the user's 12-19 turn 302: every mountain tunnel mouth flush with its slope, faced, walked into
   { name: 'pw-five-mountains', params: 'mode=game&start=watch&det=1' },   // the user's 12-19 turn 305: five mountains evenly spaced, two wide lakes by the centre, towns in the outer gaps

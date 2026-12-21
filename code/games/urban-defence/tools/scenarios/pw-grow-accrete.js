@@ -43,13 +43,18 @@ if (rec0) {
   }
   let ruinedSeen = false, looks = 0, done = false;
   const lostSet = new Set();
-  for (let s = 0; s < 6 * 60 && !done; s += 5) {
+  // (the window: 12 min - the 12-21 size ladder gives a level-up a canvas up to 2.3x the cells, grown at the same pace, so the
+  // old 6 min no longer held; the time it took is reported so the pace stays visible)
+  let finishedAt = -1;
+  for (let s = 0; s < 12 * 60 && !done; s += 5) {
     pwLab.stepWorld(60 * 5);
+    if (!done && !world.repair.jobs.has(id)) finishedAt = s + 5;
     looks += 1;
     if (rec.ruined) ruinedSeen = true;
     for (const i of keep) if (PW.getOwner(grid, i % world.width, (i / world.width) | 0) !== id) lostSet.add(i);
     done = !world.repair.jobs.has(id);
   }
+  info(`the level-up's build took ${finishedAt < 0 ? 'over 12 min' : finishedAt + ' s'}`);
   info(`${own0.size} cells before, ${keep.length} of them wanted by the new canvas; ${looks} looks; health ${rec.health && rec.health.toFixed(2)}; job ${done ? 'done' : 'still running'}; old-only cells taken out ${world.repair.stats ? world.repair.stats.accreteCleared || 0 : '?'}`);
   check(!ruinedSeen, '2 - never ruined while it grows (a site)');
   check(lostSet.size === 0, `3 - no cell it had that the new canvas also wants is ever taken from it (${lostSet.size} cells lost at some look, of ${keep.length})`);
