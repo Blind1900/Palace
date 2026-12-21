@@ -1413,12 +1413,13 @@
         // (and off it at a LANDING on the way - a floor across the shaft at a side passage's height, the ladder going on
         // through it: a base's gallery meeting its shaft mid-height, WGM's s11 outer base at 15030,587, had no way in
         // or out but the adit - the ladder had only its top and its foot)
-        while ((foot[at(x, y2)] & 2) && inBox(x, y2 - 1) && room(x, y2 - 1) >= hNow) { y2 -= 1; if (y2 < y && (foot[at(x, y2)] & 2) && (foot[at(x, y2 - 1)] & 2) && landing(x, y2) && standH(x, y2)) relax(i, at(x, y2), c0 + (y - y2) * 1.6, HOW.UP); }
+        // (a shaft taller than the rows read about where it is looked from: each row the climb reaches read first - #8's segments)
+        while ((readNear(x, y2 - 1), foot[at(x, y2)] & 2) && inBox(x, y2 - 1) && room(x, y2 - 1) >= hNow) { y2 -= 1; if (y2 < y && (foot[at(x, y2)] & 2) && (foot[at(x, y2 - 1)] & 2) && landing(x, y2) && standH(x, y2)) relax(i, at(x, y2), c0 + (y - y2) * 1.6, HOW.UP); }
         if (y2 < y && bearsAt(x, y2) && standH(x, y2)) relax(i, at(x, y2), c0 + (y - y2) * 1.6, HOW.UP);
       }
       if (hNow >= CROUCH && (foot[at(x, y + 1)] & 2)) {
         let y2 = y;
-        while (inBox(x, y2 + 1) && (foot[at(x, y2 + 1)] & 2) && room(x, y2 + 1) >= hNow) { y2 += 1; if ((foot[at(x, y2 + 1)] & 2) && landing(x, y2) && standH(x, y2)) relax(i, at(x, y2), c0 + (y2 - y) * 1.6, HOW.DOWN); }
+        while (inBox(x, y2 + 1) && (readNear(x, y2 + 1), foot[at(x, y2 + 1)] & 2) && room(x, y2 + 1) >= hNow) { y2 += 1; if ((foot[at(x, y2 + 1)] & 2) && landing(x, y2) && standH(x, y2)) relax(i, at(x, y2), c0 + (y2 - y) * 1.6, HOW.DOWN); }
         const land = y2 > y ? landAt(x, y2, hNow) : -1;
         if (land > y && standH(x, land)) relax(i, at(x, land), c0 + (land - y) * 1.6, HOW.DOWN);
       }
