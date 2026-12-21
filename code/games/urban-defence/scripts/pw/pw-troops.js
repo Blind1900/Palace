@@ -536,6 +536,9 @@
     proneStep(world, t, dt);
     // (rounds clicked for, still to go - see click)
     if (t.pull > 0) { t.pullT -= dt; if (fire(world, t)) t.pull -= 1; else if (t.pullT <= 0) t.pull = 0; }
+    // (an order's way asked for while the tick's planning was spent: looked for now, first of all - aboard, buried or not, as the order
+    // itself would have - see PLAN_TICK_CELLS)
+    if (t.planWant && !t.route) { const w = t.planWant; t.planWant = null; goTo(world, t, w.x, w.y, { defer: true }); }
     if (t.aboard) { aboardStep(world, t, dt); return; }
     if (t.hopFor) { waitRide(world, t); if (t.aboard) return; }
     wade(world, t);
@@ -547,8 +550,6 @@
       t.noWay.for += dt;
       if (t.noWay.for >= PIT_WAIT && PW.PIT_DIG !== false && t.onGround && !t.swim && !t.inside && !t.riding && !t.drilling && !t.scramble) startPitDig(world, t);
     }
-    // (a way asked for while the tick's planning was spent: looked for now - see PLAN_TICK_CELLS)
-    if (t.planWant && !t.route) { const w = t.planWant; t.planWant = null; goTo(world, t, w.x, w.y); if (t.route && w.tries) t.route.tries = w.tries; }
     if (t.route) follow(world, t, dt);
     dodgeFall(world, t);
     if (t.working) workStep(world, t, dt);
@@ -1058,10 +1059,13 @@
   const PLAN_NODES = Math.round(300000 / (K * K));   // places it looks at, at most (an area: over k squared)
   const PLAN_SEG = 64;          // rows of a column the planner reads at a time, as its search comes near them (see plan)
   // (the cells all the ways planned in one tick read, at most, before the next asked waits for a tick with room - see goTo; the first
-  // of a tick is planned whatever it costs. A plan reads about 17 ns a cell: some 6 ms a tick)
+  // of a tick is planned whatever it costs. A plan reads about 17 ns a cell: some 6 ms a tick. Only an ORDER's way waits - goTo asked
+  // with { defer }, as PW.units' order asks it; every other way is planned when asked, its cells counted all the same)
   const PLAN_TICK_CELLS = 350000;
   const PLAN_PENDING = Object.freeze({ pending: true });
-  let planCells = 0, planTickAt = -1, planTickCells = 0;
+  // (the tick's count starts over as the men's step begins - see step - not on world.tick: a suite stepping the men in its own
+  // loop never moves it, and pw-tank's group, ordered at once, waited for good)
+  let planCells = 0, planTickCells = 0;
   const SAFE_DROP = sci(40);    // cells it drops off a ledge unhurt (see FALL_SAFE)
   const FREE_CAP = sci(40);
   const SWIM_COST = 4;          // a cell's going in water deeper than its chest, against a walked one's 1
@@ -1441,7 +1445,7 @@
     return { legs, reached: best === goal, seen, area: n };
   }
   // (sent on its way: the way found, or null when there is none)
-  function goTo(world, t, x, y) {
+  function goTo(world, t, x, y, opts) {
     if (!t || t.dead) return null;
     // (digging out of a pit: on with that till he is out - see PIT_DIG)
     if (t.pitDig) return null;
@@ -1450,10 +1454,10 @@
     if (t.inside && PW.BACK_GRID) { outByLift(world, t, x, y); return null; }
     // (the tick's planning spent: this man's way waits for a tick with room, his order kept - a pending answer, not 'no way'; he looks
     // for it himself in his step. A match's look re-ordering its army planned some 50 ways in one tick, 160-250 ms - the step's spikes,
-    // #8, PS's 12-20 trace. Counted in cells read, not milliseconds: every run of a seed the same)
-    const tick = world.tick || 0;
-    if (planTickAt !== tick) { planTickAt = tick; planTickCells = 0; }
-    if (planTickCells >= PLAN_TICK_CELLS) { t.planWant = { x, y }; t.route = null; stats.planDeferred = (stats.planDeferred || 0) + 1; return PLAN_PENDING; }
+    // #8, PS's 12-20 trace. Counted in cells read, not milliseconds: every run of a seed the same. Only asked so - an order's { defer }:
+    // a way looked for anywhere else is wanted now - followed at once, a fall's way out, a suite's - and the gate's pw-troops pit,
+    // pw-tank's group and pw-civilians' walkers went wrong waiting)
+    if (opts && opts.defer && planTickCells >= PLAN_TICK_CELLS) { t.planWant = { x, y }; t.route = null; stats.planDeferred = (stats.planDeferred || 0) + 1; return PLAN_PENDING; }
     t.planWant = null;
     planCells = 0;
     passing = t.side || null;
@@ -1500,7 +1504,7 @@
       // 43 right men at 14352,924 on wgm-b17 at minute 44, every one pressing on a walk leg, not moving: twice so,
       // he works himself out as from a pocket - see pocketed)
       if (tries > REPLAN_TRIES || !goTo(world, t, r.goal.x, r.goal.y)) { t.route = null; t.walk = 0; t.lost = true; pocketed(world, t); return; }
-      if (t.route) t.route.tries = tries; else if (t.planWant) t.planWant.tries = tries;   // (a deferred way keeps its count - see PLAN_TICK_CELLS)
+      if (t.route) t.route.tries = tries;
       return;
     }
     const cx = Math.floor(t.x);
@@ -1977,6 +1981,7 @@
   function step(world, dt) {
     if (PW.shots && PW.shots.addTarget && !target.added) { PW.shots.addTarget(target); target.added = true; }
     const list = world.troops;
+    planTickCells = 0;   // (a new tick's planning - see PLAN_TICK_CELLS)
     // (warnings of buildings no longer coming down let go - see warn)
     if (world.fallZones && world.fallZones.length) world.fallZones = world.fallZones.filter((z) => z.until >= (world.tick || 0));
     ropesStep(world);

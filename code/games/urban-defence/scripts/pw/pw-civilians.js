@@ -338,6 +338,16 @@
         if (!u.flee && (u.route.to === 'post' || u.route.to === 'base') && fightNear(world, u)) { u.flee = true; stats.fled += 1; turnBack(u); }
         const r = follow(world, u, dt);
         if (r === null) {
+          // (debris come down round its legs, not over its head - see killed: it climbs on to the heap, the nearest it stands on in
+          // its column within its height; none - the heap over it - buried. It waited IN the rubble, cut off, for STRANDED_S: the gate's
+          // pw-civilians s7 at ps-plancap, one 38 s at 3112,778 in a fallen block's rubble on its way to a base)
+          const cx = Math.floor(u.x), cy = Math.round(u.y);
+          if (blocks(world, cx, cy)) {
+            let up = -1;
+            for (let k = 1; k < H && up < 0; k += 1) if (stands(world, cx, cy - k)) up = cy - k;
+            if (up < 0) { die(s, u, 'buried'); continue; }
+            u.y = up;
+          }
           // (its way cut: it waits a while for it, asking for its way from where it is; long cut off, it is gone)
           u.stuck = (u.stuck || 0) + dt;
           if (u.stuck === dt) stats.cut += 1;

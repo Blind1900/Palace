@@ -137,7 +137,7 @@
       // (told to go quietly: crouched all the way, and it fights no one - a man crouched is not
       // seen by the computer's eyes till he fires, and he does not)
       u.sneak = !!o.quiet;
-      if (o.type === 'move') return !!PW.troops.goTo(world, u, o.x, o.y);
+      if (o.type === 'move') return !!PW.troops.goTo(world, u, o.x, o.y, { defer: true });   // (an army ordered at once: see PW.troops' PLAN_TICK_CELLS)
       if (o.type === 'hold') { u.route = null; u.walk = 0; }
       if (o.type === 'attack' && !o.target && Number.isFinite(o.x)) headFor(world, u, o.x, o.y, true);
       return true;
@@ -320,7 +320,7 @@
     if (!now && ((tick + t.planPhase) % 60 !== 0 || t.planWait > tick)) return;
     const ahead = Math.abs(x - t.x) > STAGE;
     const sx = ahead ? Math.max(1, Math.min(world.width - 2, Math.round(t.x + Math.sign(x - t.x) * STAGE))) : x;
-    if (!PW.troops.goTo(world, t, sx, ahead ? world.groundTop[sx] : y)) t.planWait = tick + WAIT;
+    if (!PW.troops.goTo(world, t, sx, ahead ? world.groundTop[sx] : y, now ? { defer: true } : undefined)) t.planWait = tick + WAIT;
   }
   // (the core's own record: the one in its column - a core moves only up and down, rising over its ruin
   // and going home again (pw-cores) - the nearest in row of those; the order's place is kept on it, so
