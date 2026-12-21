@@ -1727,19 +1727,27 @@
         const alive = br.cores.filter(coreAlive);
         if (!alive.length) { plantMiniCores(br); continue; }
         // from each living core's end inward, the first missing columns
+        const relaid = [];   // (the columns laid this sweep - the completion pass works on these alone)
         for (const k of alive) {
           let n = 0;
           const from = k.dir < 0 ? br.x0 : br.x1, step = k.dir < 0 ? 1 : -1;
           for (let x = from; x >= br.x0 && x <= br.x1 && n < BRIDGE_COLS; x += step) {
             if (br.laid[x - br.x0]) continue;
             layBridgeColumn(br, x);
-            br.laid[x - br.x0] = 1;
+            br.laid[x - br.x0] = 1; relaid.push(x);
             n += 1;
           }
         }
         if (br.laid.every(Boolean)) {
           br.built = true; br.broken = false;
-          for (let x = br.x0 - 1; x <= br.x1 + 1; x += 1) PW.refreshGroundTop(world, x);
+          // (the completion pass is INCREMENTAL (#8, 12-22): a deck hit in battle and relaid every sweep ran the whole pass each
+          // time - groundTop refreshed across the 700 columns of the lake bridge and the ladder, abutment and ramp work redone -
+          // 170-280 ms a tick while the armies fought over it. Now only the columns laid this sweep are refreshed, and the end
+          // work runs once, or again only when a column within reach of an end was relaid)
+          for (const x of relaid) for (let dx = -1; dx <= 1; dx += 1) PW.refreshGroundTop(world, x + dx);
+          const END_REACH = Li(14), endWork = !br.finishedAt || relaid.some((x) => x <= br.x0 + END_REACH || x >= br.x1 - END_REACH);
+          br.finishedAt = world.tick || 0;
+          if (endWork) {
           // (a bank's face ladder laid before the deck came across its foot stops at the deck now: its
           // rungs in and under the deck are taken off - s3's 4171 led into the bay under it, 12-15)
           for (let x = br.x0 - Li(3); x <= br.x1 + Li(3); x += 1) {
@@ -1831,6 +1839,7 @@
             }
           }
           clearSimAround(br.x0 - Li(4), br.y - Li(4), br.x1 + Li(4), deckLow(br) + Li(60));
+          }
         }
       }
     }
