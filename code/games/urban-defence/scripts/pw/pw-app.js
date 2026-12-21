@@ -71,7 +71,12 @@
         // (the user's rule, 2026-12-08: ONE game size, Large - 66944 - for every page, lab and suite;
         // the medium test world, 50176, is retired with the plates batch's re-baseline)
         const LARGE = 66944;
-        world = SC.world > 1 ? PW.createWorld(chunks((opts.width || LARGE) / SC.world), chunks(4032 / SC.world))
+        // (THE BOTTOM CUT, the user's 12-22 ruling - 'do not make the world flatter, reduce the ground below': rows taken off
+        // the world's bottom, the base line kept where it is from the top (pw-gen-terrain's baseY). The grid is 128-row
+        // chunks, so the cut is whole chunks: flags=BOTTOM_CUT:128 takes 1,152 to 1,024 at the game scale. Off: 0.)
+        const cut = SC.world > 1 && Number.isFinite(PW.BOTTOM_CUT) && PW.BOTTOM_CUT > 0 ? Math.round(PW.BOTTOM_CUT / PW.CHUNK) * PW.CHUNK : 0;
+        PW.BOTTOM_CUT_ROWS = cut;
+        world = SC.world > 1 ? PW.createWorld(chunks((opts.width || LARGE) / SC.world), chunks(4032 / SC.world) - cut)
           : PW.createWorld(chunks(opts.width || LARGE), 2304);
         world.random = PW.createRandom(seed + 99);
         world.effects = [];

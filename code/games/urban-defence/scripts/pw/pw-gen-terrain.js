@@ -32,7 +32,9 @@
     // numbers here are old cells: the flat floor sits 520 rows over the world's bottom on this
     // grid, 260 at the game scale after the reduce; the same shape stands at either scale,
     // scale 1 exactly double the game's rows)
-    const baseY = world.height - 520;
+    // (the bottom cut, 12-22: the rows taken off the bottom come off the ground under the base line, which keeps its row from
+    // the top - PW.BOTTOM_CUT_ROWS is at the game scale, this grid is k times it)
+    const baseY = world.height - 520 + (PW.BOTTOM_CUT_ROWS || 0) * ((PW.SCALE && PW.SCALE.k) || 1);
     // (the margin clears the shape's rim band - the outer 7.5% a side - so the end capitals
     // stand on the mid slope, not cut into the edge walls: a site terrace inside the band cut
     // the wall off and the grade pass combed the rim down from its plateau)
