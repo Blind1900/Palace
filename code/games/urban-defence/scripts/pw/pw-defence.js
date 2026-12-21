@@ -140,6 +140,14 @@
   const HIGH_LO = 46 * Math.PI / 180, HIGH_HI = 84 * Math.PI / 180;
   const LONG_A = 50 * Math.PI / 180, LONG_V = 8;   // (its angle past the high arc's reach, and its speed at most, rocket speeds)
   const SHORT_A = 60 * Math.PI / 180, SHORT_V = 0.02;   // (its angle short of the high arc's floor, and its speed at least)
+  // THE ARC CAP (the user's 12-21 approval, WGM's vertical plan - the mountains to 60%, about 520 rows of sky over the crest): a salvo
+  // within the high arc's reach is laid no steeper than ARC_TOP and no higher than about ARC_APEX over its tube - the angle
+  // atan(4 x ARC_APEX / its range) (a ballistic lob's top is a quarter of its range x tan of its angle), HIGH_LO at the least, on the
+  // charge that brings it down on the mark. Close in 60 degrees, out to the high arc's far end easing to 46 - its top 500-600 rows
+  // over the tube, on the screen. Was: 46-84 degrees at the full charge, 1,150 rows up close in. PW.ARC_CAP = false: the old high arc.
+  // Past the high arc's reach - the cross-map salvo - as before.
+  if (PW.ARC_CAP === undefined) PW.ARC_CAP = true;
+  const ARC_TOP = 60 * Math.PI / 180, ARC_APEX = sc(950);   // (its top about 1.26 x this - the motor's burn adds to the lob: about 600 rows at k2)
   function laying(world, x0, y0, x1, y1, kind = 'rocket') {
     const K = PW.shots.KINDS[kind], g = G(), dir = Math.sign(x1 - x0) || 1;
     const landAt = (a, v = K.speed) => {
@@ -155,6 +163,18 @@
       return x;
     };
     const past = (x) => (x - x1) * dir;
+    // (the arc cap: within the high arc's reach, the capped angle on the charge that lands it - see ARC_TOP)
+    if (PW.ARC_CAP !== false && past(landAt(HIGH_LO)) >= 0) {
+      const a = Math.max(HIGH_LO, Math.min(ARC_TOP, Math.atan(4 * ARC_APEX / Math.max(1, Math.abs(x1 - x0)))));
+      if (past(landAt(a)) >= 0) {
+        let lo = K.speed * SHORT_V, hi = K.speed;
+        for (let k = 0; k < 24; k += 1) {
+          const mid = (lo + hi) / 2;
+          if (past(landAt(a, mid)) > 0) hi = mid; else lo = mid;
+        }
+        return { a, v: (lo + hi) / 2 };
+      }
+    }
     // (the high arc: from steep down, the angle whose rocket comes down at x1)
     if (past(landAt(HIGH_LO)) >= 0 && past(landAt(HIGH_HI)) <= 0) {
       let lo = HIGH_LO, hi = HIGH_HI;
