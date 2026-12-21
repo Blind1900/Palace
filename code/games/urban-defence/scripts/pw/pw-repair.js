@@ -196,6 +196,11 @@
     // times a second. Closed, the job's tick is skipped whole: no budget, no HM drawn, no
     // recycling, no sinking; the job shows waiting 'debris' or 'fire'. Absent the gate, always open.
     const GATE_SIDE = Li(24), GATE_ABOVE = Li(160), GATE_EVERY = 30;
+    // (the user's 12-21 (A): the gate gets the rest-check's half-minute rule. A lot whose rubble never stills - a level-7 tower's
+    // slide after a bombardment kept a 17,000-cell job on 'debris' for good, the tower a stump below ground, neither ruin nor
+    // rebuilt - is worked anyway once the hold has run this long with a live core: a bombarded tower starts rebuilding about
+    // 30 s after the last hit instead of never. Was: held until five calm seconds came, however long that took.)
+    const GATE_GIVE_UP = 30 * 60;
     function gateOpen(b, job) {
       if (!PW.workGate) return true;
       const tick = world.tick || 0;
@@ -206,6 +211,10 @@
         x1: Math.min(world.width - 1, b.body.right + GATE_SIDE), y1: Math.min(world.height - 1, (b.ground || b.body.bottom) + Li(6)) }, b);
       const was = job.waiting;
       job.waiting = g && !g.open ? (g.why || 'debris') : null;
+      if (job.waiting) {
+        if (job.gateHeldAt === undefined) job.gateHeldAt = tick;
+        if (tick - job.gateHeldAt >= GATE_GIVE_UP && coresAlive(b) > 0) { job.waiting = null; stats.gateForced = (stats.gateForced || 0) + 1; }
+      } else job.gateHeldAt = undefined;
       // (the calm come, the crews take up at once: the first cell's worth in hand - item 10's smaller
       // towers banked it slowly from nothing, a second or two late)
       if (was && !job.waiting) job.budget = Math.max(job.budget || 0, 1);
