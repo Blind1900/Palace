@@ -1485,9 +1485,14 @@
     if (opts && opts.defer && planTickCells >= PLAN_TICK_CELLS) { t.planWant = { x, y }; t.route = null; stats.planDeferred = (stats.planDeferred || 0) + 1; return PLAN_PENDING; }
     t.planWant = null;
     planCells = 0;
+    // (the side whose way it is - and back to what it was after: in a man's step it is his own side, and set to null here the rest of
+    // his step read a neutral town's rubble as solid. #8's deferred way, asked first thing in the step, made that every man with an order
+    // waiting: inside a neutral ruin's heap the burial check saw its rubble over his head and killed him outright - s3's right army at
+    // ruined b60, 6 to 653 deaths a match with the history, 12-21)
+    const passWas = passing;
     passing = t.side || null;
     const p = plan(world, t, { x, y });
-    passing = null;
+    passing = passWas;
     planTickCells += planCells;
     if (p) { stats.planArea = (stats.planArea || 0) + (p.area || 0); stats.planSeen = (stats.planSeen || 0) + (p.seen || 0); stats.plans = (stats.plans || 0) + 1; }
     // (no way there - none at all, or none past a step from where he stands: kept, for PIT_DIG)
