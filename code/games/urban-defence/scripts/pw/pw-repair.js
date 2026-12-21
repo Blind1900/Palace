@@ -1095,7 +1095,11 @@
               // (N122: built, it is not whole till its kind's time is up - the last touches)
             } else if ((world.tick || 0) < (job.gateLookAt || 0)) {
               // (a doorway the crews could not clear: looked at again once a second)
-            } else if (!gatesPass(b)) {
+            } else if (!PW.BACK_GRID && !gatesPass(b)) {
+              // (under the three layers the doorway rule does not hold the site: a doorway's blocking terrain is the MIDDLE's and
+              // clearGates may not take it, the lift is the way in and street units pass the walls - so a doorway that lay into a
+              // rise kept a WHOLE building a site for ever, its job open: the size ladder's wider level-3 tower in the lab,
+              // pw-grow-stand, 12-22. Off the flag the gates are cleared and judged as ever)
               // (the user's, 2026-11-30: a rebuilt building COUNTS rebuilt only once its own
               // units pass its gates - a doorway the heap, a bank or the works left walled is
               // the crews' to clear before the site closes. clearGates takes the unowned
