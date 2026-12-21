@@ -22,9 +22,14 @@ check(most <= 4, `no town has more than 4 of its men afield (${most})`);
 // (they are every side's enemy: a left man and a right man each see a neutral man put before them as a foe)
 // (one out on the surface - s3's first was down in a town's works, 4 rows under the ground, and no one sees through ground)
 // (any of them seen by both: one may stand where no one sees him - s3's at 13502,882 with the muster on, unseen from six spots)
-const cands = (world.troops || []).filter((t) => !t.dead && t.side === 'neutral' && t.game && t.game.town !== undefined && Math.abs(t.y - world.groundTop[Math.round(t.x)]) <= 1);
-let n = cands[0] || (world.troops || []).find((t) => !t.dead && t.side === 'neutral');
-if (!n) check(false, 'a neutral man alive to test sight on');
+// (and in the OPEN: a man under a heap - s11's at 13875,866 stood in ten rows of a tower's rubble that had come down on him, the
+// crews at work on it under the work gate's half-minute rule, 12-21 - is seen by no one by design; buried is not hidden)
+const open = (t) => { const x = Math.round(t.x), y = Math.round(t.y); const id = (yy) => PW.get(world, x, yy) & 63; return id(y) === PW.M.AIR && id(y - 1) === PW.M.AIR && !t.buried; };
+const cands = (world.troops || []).filter((t) => !t.dead && t.side === 'neutral' && t.game && t.game.town !== undefined && Math.abs(t.y - world.groundTop[Math.round(t.x)]) <= 1 && open(t));
+const anyNeutral = (world.troops || []).find((t) => !t.dead && t.side === 'neutral');
+let n = cands[0] || null;
+if (!anyNeutral) check(false, 'a neutral man alive to test sight on');
+else if (!n) checks.push(`INFO no neutral man stands in the open at minute 5 to test sight on (${(world.troops || []).filter((t) => !t.dead && t.side === 'neutral').length} alive: in a town's works or under a heap) - the foe test stands down`);
 else {
   const g = world.groundTop[Math.round(n.x)];
   const probe = (side) => {
