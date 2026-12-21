@@ -543,6 +543,22 @@
     if (t.hopFor) { waitRide(world, t); if (t.aboard) return; }
     wade(world, t);
     if (t.buried || buriedNow(world, t)) { dig(world, t, dt); return; }
+    // FEET IN THE SOLID: a floor laid or a heap come down round his legs, not over his head (buriedNow wants half his body or his head):
+    // he stands up out of it on to the nearest place within his height he fits and is borne; none - worked out as from a pocket. An
+    // army's men stood in a rebuilt building's steel and a heap's rubble for the rest of the match, every 'auto' re-order a fresh way
+    // from a place they could not leave and the pocket's count never reached (s7's 119 at 14117,888, s3's 42 at 5296,880 - the 45-min
+    // winner rerun on ae81f02, 12-21)
+    // (a second of it running - not the moment a man passes his own side's fence or pier, which his walk lets him through)
+    t.feetT = !t.riding && !t.inside && !t.climbing && feetIn(world, t) ? (t.feetT || 0) + dt : 0;
+    if (t.feetT >= FEET_FOR) {
+      t.feetT = 0;
+      const cx = Math.floor(t.x), y0 = Math.round(t.y), h = heightOf(t);
+      let up = -1;
+      for (let k = 1; k <= h && up < 0; k += 1) if (clear(world, t.x, y0 - k, h) && bears(world, t, t.x, y0 - k)) up = y0 - k;
+      if (up >= 0) { t.y = up; t.vy = 0; t.onGround = true; t.fallFrom = up; stats.feetFreed = (stats.feetFreed || 0) + 1; }
+      else { t.pitFails = POCKET_TRIES; if (pocketed(world, t)) stats.feetPocketed = (stats.feetPocketed || 0) + 1; }
+      if (cx !== Math.floor(t.x) || up >= 0) t.route = t.route && { ...t.route, lastX: t.x, lastY: t.y, idle: 0 };
+    }
     // (no way to where he is sent, in a pit: he digs steps out - see PIT_DIG)
     if (t.pitDig && (t.route || t.swim || t.climbing)) t.pitDig = null;
     if (t.pitDig) { if (pitDigStep(world, t, dt)) return; }
@@ -847,6 +863,13 @@
   // its head, in it. More than its own height of it over its head kills it; otherwise it digs its
   // way out, a cell's step at a time, sideways and up - the side with less over it - never steeper
   // than a stair's diagonal, never straight up; what it digs it throws back behind it.
+  // (more than half the row his feet stand on is solid - see stepOne's FEET IN THE SOLID)
+  function feetIn(world, t) {
+    const cx = Math.floor(t.x), y = Math.round(t.y), half = halfOf(t);
+    let n = 0;
+    for (let x = cx - half; x < cx + half; x += 1) if (blocks(world, x, y)) n += 1;
+    return n * 2 > half * 2;
+  }
   function buriedNow(world, t) {
     const h = heightOf(t), cx = Math.floor(t.x);
     let n = 0, all = 0, head = 0;
@@ -999,6 +1022,7 @@
   // 77 left men in two cells of a ruined population building's steel ringed by its town's pipes, 15 rows
   // under the street (s11, minute 44); 71 right men in one cell inside a battle heap (s7 flags on, 37.5) -
   // every one 'no way', his dig refused or given up, for the rest of the match.
+  const FEET_FOR = 1;           // s his feet stand in the solid before he stands up out of it (see stepOne)
   const POCKET_TRIES = 2, POCKET_REACH = sci(90), POCKET_SKY = 2 * HEIGHT;
   function pocketed(world, t) {
     t.pitFails = (t.pitFails || 0) + 1;
