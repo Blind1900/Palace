@@ -1258,11 +1258,6 @@
     // a base's wall or gate, a yard's fence - is passed as ever, wherever its body is sunk (pw-fences
     // s3: a mech held at a base's wall in the wilds, the base's bunker sunk in its hill)
     if (b && b.body && x >= b.body.left && x <= b.body.right && sunk(world, b.body.left - 1, y) && sunk(world, b.body.right + 1, y)) return false;
-    // (nor a cell of its body at or under its FLOOR LINE - the user's 12-05 ruling: a standing building's cells over its floor pass,
-    // its floor line and what is under it stay solid. The sunk rule above takes only a body with land hard against both edges: neutral
-    // farm b11 on s7's slope, its footing open on the low side, let the right army down into its steel nine rows under its floor, and
-    // 119 of them stood there to the end of the 45-min winner rerun, 12-21. pw-foundations' floorLineAt: b.ground and its follow)
-    if (b && b.body && x >= b.body.left && x <= b.body.right && PW.foundations && PW.foundations.floorLineAt && y >= PW.foundations.floorLineAt(b, x)) return false;
     return !(world.barricades && world.barricades.length && PW.barricadeAt(world, x, y, m));
   };
   // (the land's solid at (x, y) - ground, rubble, a plate, a line's casing: solid, and no building's own)
