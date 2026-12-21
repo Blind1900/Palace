@@ -2039,7 +2039,12 @@
           // came - a taker behind it taking again, the field mended - it goes on to the next it may, a
           // step up the field if need be, so what has passed a taker is not drawn back to it but runs on
           // to those further; only at the end of its way, nothing on to go to, does it turn)
-          const n = neighbours(world, s, here), dHere = s.dist[q], field = s.field[k], prev = s.prev[q];
+          // (its own cell's steps read off the field as it is now - the cached s.dist can lag a mend that did not reach its cell: a
+          // quantum holding a 0 where the field now said 1 saw no neighbour nearer than 0, held with nothing to wait on, and never moved -
+          // HM parked on the SM and water takers' cells at a capital intake riser's mouth, its own taker free beside it, and the line's
+          // water stood behind it back to the pump: WGM's sizes head, s3 at 44 s, pw-pipe-shares, 12-21)
+          const field = s.field[k], dLive = field.get(here), dHere = dLive === undefined ? Infinity : dLive, n = neighbours(world, s, here), prev = s.prev[q];
+          s.dist[q] = dHere;
           let best = -1, bestD = dHere, cut = false;
           for (let pass = 0; pass < 3; pass += 1) {
             best = -1; bestD = dHere;
