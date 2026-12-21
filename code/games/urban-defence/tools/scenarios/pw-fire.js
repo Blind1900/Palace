@@ -296,7 +296,10 @@ check(world.heatList.length < 6, `cold chunks drop their heat arrays (${world.he
       const patchLit = () => { for (let dy = -R; dy <= R; dy += 1) for (let dx = -R; dx <= R; dx += 1) { const j = (crop[1] + dy) * W + crop[0] + dx; if (heat.burning.has(j) && cropAtT(crop[0] + dx, crop[1] + dy)) return [crop[0] + dx, crop[1] + dy]; } return null; };
       const cropAtT = (x, y) => { if (!(PW.getFlags(world, x, y) & FLAG.FLORA)) return false; for (let d = 1; d <= sci(12); d += 1) { if (PW.mat.open[PW.get(world, x, y + d) & 63]) continue; return (PW.getFlags(world, x, y + d) & FLAG.FIELD) !== 0; } return false; };
       let hottest = 0, lit = null;
-      for (let k = 0; k < 60 && !(lit = patchLit()); k += 1) { heat.heatDisc(crop[0] + 0.5, crop[1] + 0.5, R, 260); pwApp.stepWorld(1); if (!(lit = patchLit())) hottest = Math.max(hottest, PW.heatAt(world, crop[0], crop[1])); else break; }
+      // (the roll window 60 → 200 heat passes: at the 211 a warmed crop reads, catching is a few-per-cent roll a pass - seed 7's
+      // lost fifteen in a row, seed 11's on the size ladder (its first crop at 5461,909 once the farms widened) lost sixty - and the
+      // assertion is that it CATCHES under 260, not how soon; 200 passes make a miss one in ten thousand, 12-22)
+      for (let k = 0; k < 200 && !(lit = patchLit()); k += 1) { heat.heatDisc(crop[0] + 0.5, crop[1] + 0.5, R, 260); pwApp.stepWorld(1); if (!(lit = patchLit())) hottest = Math.max(hottest, PW.heatAt(world, crop[0], crop[1])); else break; }
       check(hottest < 260 && !!lit,
         `a field's crop catches in air under a plant's 250 degrees (${hottest.toFixed(0)} at the most as read after the heat pass, at ${crop}; ${lit ? `the patch's first alight at ${lit}` : 'none of its crops alight'})`);
     } else checks.push('INFO no field crop to light');

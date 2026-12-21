@@ -90,16 +90,29 @@ check((b.grenades || 0) > gr0 && mine.grenades < g0, `a trooper of its own throw
 check(mine.game.focus === knot[1] || knot[1].dead, `it focuses the weakest in reach (${mine.game.focus ? (mine.game.focus === knot[1] ? 'the weak one' : 'another') : 'none'}${knot[1].dead ? ', down' : ''})`);
 clear('left'); clear('right'); secs(1);
 if (PW.mechs) {
-  const mech = PW.mechs.create(world, { x: hx, side: 'right', style: 'modern', facing: -dirR });
-  mech.game = { side: 'right', kind: 'mech', order: { type: 'auto' }, goal: null, born: m.clock };
   // (the tank on the mech's way, ahead of it: a mech on 'auto' strides off toward the enemy's side at
   // once, and set behind it - toward its own town - the tank was out of its reach before the commander's
   // next look; ?scale=1 seed 3 with the storey, the mech 480 cells off after one second)
-  const tank = PW.tanks.create(world, { style: 'modern', side: 'left', x: hx + dirR * sci(260), facing: -dirR });
-  tank.hp = 1e6;   // (it must stand till the mech has looked: its town's turrets reach it on some worlds)
-  const m0 = mech.missiles, mi0 = b.missiles || 0;
-  for (let s = 0; s < 8 && (b.missiles || 0) === mi0; s += 1) secs(1);
-  check((b.missiles || 0) > mi0 && mech.missiles < m0, `a mech of its own looses a missile at a tank (${m0} -> ${mech.missiles})`);
+  // (the missile is the mech's COUNTER to a round coming at it - it dodges the round and looses a missile at the armour
+  // that fired - so the tank must fire and the mech must stand: both are made unkillable for the look. And the SPOT may
+  // fail the look through no fault of the reflex: on the size ladder's re-laid town (seed 3, the gate 37 cells over) the
+  // mech's dodge carried it 300 cells west off a drop and it never came back to fire; a second and a third placing further
+  // along the way are tried before the reflex is judged - the contract is the reflex, not one spot's ground, 12-22)
+  let mech = null, tank = null, m0 = 0, mi0 = b.missiles || 0, fired = false;
+  for (const off of [260, 460, 660]) {
+    if (mech) { mech.dead = true; } if (tank) { tank.dead = true; }
+    mech = PW.mechs.create(world, { x: hx, side: 'right', style: 'modern', facing: -dirR });
+    mech.game = { side: 'right', kind: 'mech', order: { type: 'auto' }, goal: null, born: m.clock };
+    mech.hp = 1e6;
+    tank = PW.tanks.create(world, { style: 'modern', side: 'left', x: hx + dirR * sci(off), facing: -dirR });
+    tank.hp = 1e6;   // (it must stand till the mech has looked: its town's turrets reach it on some worlds)
+    m0 = mech.missiles; mi0 = b.missiles || 0;
+    for (let s = 0; s < 8 && (b.missiles || 0) === mi0; s += 1) secs(1);
+    fired = (b.missiles || 0) > mi0 && mech.missiles < m0;
+    checks.push(`INFO mech placed with the tank ${off} ahead: ${fired ? 'a missile loosed' : 'no missile in 8 s'} (mech at ${Math.round(mech.x)},${Math.round(mech.y)}${mech.dead ? ' dead' : ''}, ${Math.round(Math.abs(mech.x - tank.x))} from the tank)`);
+    if (fired) break;
+  }
+  check(fired, `a mech of its own looses a missile at a tank (${m0} -> ${mech.missiles})`);
   tank.dead = true; mech.dead = true;
 }
 // (its town's own guns held, as a hack holds them: N155's watch-tower base stands its hall turret at
