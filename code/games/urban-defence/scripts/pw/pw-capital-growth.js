@@ -1726,7 +1726,12 @@
         }
         if (!near) continue;   // (no town beside it: it waits, broken or half built)
         // (Q18: nor while debris moves over the span - laying and mending wait for the calm)
-        if (!calmSpan(br.x0, br.x1)) { br.waiting = 'debris'; continue; }
+        // (MENDED WHERE IT IS WORKED - the Checklist's lake decision, 12-22: the calm is read over the columns each end's crew lays
+        // next, not over the whole span. s11's lake bridge, 1,240 columns with an army at each end, broke at minute 15 and never
+        // stood calm end to end again: it lay broken over the lake the armies stood either side of. PW.BRIDGE_MEND_LOCAL = false:
+        // the whole span's calm, as before)
+        const local = PW.BRIDGE_MEND_LOCAL !== false;
+        if (!local && !calmSpan(br.x0, br.x1)) { br.waiting = 'debris'; continue; }
         br.waiting = null;
         const alive = br.cores.filter(coreAlive);
         if (!alive.length) { plantMiniCores(br); continue; }
@@ -1735,6 +1740,12 @@
         for (const k of alive) {
           let n = 0;
           const from = k.dir < 0 ? br.x0 : br.x1, step = k.dir < 0 ? 1 : -1;
+          if (local) {
+            let first = from;
+            while (first >= br.x0 && first <= br.x1 && br.laid[first - br.x0]) first += step;
+            const a = Math.min(first, first + step * BRIDGE_COLS), b = Math.max(first, first + step * BRIDGE_COLS);
+            if (first >= br.x0 && first <= br.x1 && !calmSpan(a - Li(10), b + Li(10))) { br.waiting = 'debris'; continue; }
+          }
           for (let x = from; x >= br.x0 && x <= br.x1 && n < BRIDGE_COLS; x += step) {
             if (br.laid[x - br.x0]) continue;
             layBridgeColumn(br, x);
