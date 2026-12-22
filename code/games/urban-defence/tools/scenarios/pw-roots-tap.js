@@ -70,7 +70,9 @@ check(tookIt && !!sys.key && sys.port >= 0 && R.stats.tapBack > back0,
   `2. a tap that leads nowhere - ${how} - is taken (${tookIt}), then given up: the junction to its main's port again (key ${sys.key}, port ${sys.port >= 0 ? `${sys.port % W},${(sys.port / W) | 0}` : sys.port}; given up ${R.stats.tapBack - back0} time(s))`);
 if (Pn) PW.setLane(world, Pn.x, Pn.y, 0);
 // 3.
-const ground = [PW.M.SOIL, PW.M.CLAY, PW.M.GRAVEL, PW.M.STONE, PW.M.TOPSOIL];
+// (made ground too: a town's plate fill is ground a tap is laid in - s11 under the bottom cut, main #10's root starts at 5086,901 in
+// 166 cells of made ground, one of soil, and no place was found; WGM, 12-22)
+const ground = [PW.M.SOIL, PW.M.CLAY, PW.M.GRAVEL, PW.M.STONE, PW.M.TOPSOIL, PW.M.FILL];
 let P = null;
 for (let r = 10; r <= 30 && !P; r += 2) for (const [dx, dy] of [[r, 6], [-r, 6], [r, 12], [-r, 12], [r, 20], [-r, 20], [r, 30], [-r, 30]]) {
   const x = sys.ox + dx, y = sys.oy + dy;
