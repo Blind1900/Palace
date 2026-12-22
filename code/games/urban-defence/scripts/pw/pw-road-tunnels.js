@@ -835,18 +835,29 @@
       }
     }
     if (!cells.length) return 0;
-    if (PW.workGate && !PW.workGate(world, { x0, y0: lo, x1, y1: hi }).open) return 0;
+    // (the calm is read RANGE BY RANGE along the sweep - Li(40) columns each - not over the whole window: a fight anywhere in the
+    // 300 columns shut the gate on all of them, and a plug at one end waited on debris at the other. The passages plan W1, the
+    // Checklist's order of 12-22. PW.ROAD_CREW_LOCAL = false: the one window's calm, as before)
+    let open = null;
+    if (PW.workGate && PW.ROAD_CREW_LOCAL === false) { if (!PW.workGate(world, { x0, y0: lo, x1, y1: hi }).open) return 0; }
+    else if (PW.workGate) {
+      const R = Li(40), shut = new Map();
+      open = (x) => { const r = Math.floor((x - x0) / R); if (!shut.has(r)) { const a = x0 + r * R; shut.set(r, !PW.workGate(world, { x0: a, y0: lo, x1: Math.min(x1, a + R - 1), y1: hi }).open); } return !shut.get(r); };
+    }
     const n = Math.min(cells.length / 2, Math.round(CLEAR_RATE * dt));
-    for (let k = 0; k < n; k += 1) {
+    let done = 0;
+    for (let k = 0; k < cells.length / 2 && done < n; k += 1) {
       const x = cells[2 * k], y = cells[2 * k + 1];
+      if (open && !open(x)) continue;
+      done += 1;
       PW.set(world, x, y, M.AIR, { quiet: true });
       PW.setLayer(world, 'paint', x, y, 0); PW.setLayer(world, 'deco', x, y, 0);
       PW.setOwner(world, x, y, 0);
       PW.setFlag(world, x, y, PW.FLAG.TUNNEL, true);
     }
-    t.cleared = (t.cleared || 0) + n;
-    if (n < cells.length / 2) t.clearAt = x0;   // (more here: the next look comes back to it)
-    return n;
+    t.cleared = (t.cleared || 0) + done;
+    if (done < cells.length / 2) t.clearAt = x0;   // (more here: the next look comes back to it)
+    return done;
   }
   function step(world, dt) {
     const list = world.roadTunnels;
