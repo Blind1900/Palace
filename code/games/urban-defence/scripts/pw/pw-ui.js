@@ -901,6 +901,9 @@
       return true;
     }
     const own = cmd.sel.filter(cmd.mine);
+    // (H3: a selected helicopter's keys - R down the rope, L land, U unload; added by PS for WGM's review)
+    const heliSel = own.find((u) => u.kind === 'heli');
+    if (heliSel && PW.helis && /^Key[RLU]$/.test(event.code) && PW.helis.key(match.world, heliSel, event.code.slice(3))) return true;
     if (event.code === 'KeyH' && own.length) { PW.game.order(match, own, { type: 'hold' }); return true; }
     if (event.code === 'KeyQ' && own.length) {
       if (inHand()) { cmd.clear(); selectionChanged(); }

@@ -598,6 +598,7 @@
     drone: { label: 'DRONE', deploy: 'jet' },
     assault: { label: 'ASSAULT WAVE', deploy: 'group:assault', cooldown: 60 },
     mech: { label: 'MECH', deploy: 'mech' },
+    heli: { label: 'HELICOPTER', deploy: 'heli' },   // (H3 - the person's only: the computer's brain buys none till H5)
     lrm: { label: 'MISSILE', missile: true, hm: 600, sm: 150, cooldown: 120 },
   };
   const offerState = (match, side) => (match.sides[side].offers || (match.sides[side].offers = { cooldown: {} }));
@@ -667,8 +668,10 @@
     // (N111: the jets give way to PS's avenger drones - kind 'jet' and world.jets kept, the drone's name shown)
     jet: { label: 'DRONE', hm: 140, sm: 20, pop: 2, level: 3, list: 'jets', runway: true },
     mech: { label: 'MECH', hm: 240, sm: 40, pop: 4, level: 5, list: 'mechs', most: 2 },
+    // (H3, PS's helicopters - the user's 12-22 answers: 180 HM + 30 ENERGY, built in a base's bay in 25 s; added by PS for WGM's review)
+    heli: { label: 'HELICOPTER', hm: 180, sm: 30, pop: 3, level: 3, list: 'helis' },
   };
-  const UNIT_LISTS = ['troops', 'tanks', 'mechs', 'jets', 'defence'];
+  const UNIT_LISTS = ['troops', 'tanks', 'mechs', 'jets', 'helis', 'defence'];
   const AUTO_EVERY = 3;        // s between looks for where the units on their own should head
   const LEG = Li(320);             // cells a unit on its own goes at a time when it sees nothing to go for
   const IMPASSABLE = { 'too steep': 1, drop: 1, 'deep water': 1 };   // (PS's tank stop reasons no leg gets past)
@@ -742,7 +745,8 @@
     // no other building, never the bare ground; a drone is the one exception, off its runway)
     const leveled = from.filter((q) => q && q.type === 'military' && standing(q) && ownerOf(q) === side && (q.level || 1) >= K.level);
     if (!leveled.length) return { ok: false, note: b ? `needs a level ${K.level} base` : `no base of level ${K.level}` };
-    const able = leveled.filter((q) => wayOut(match, q, kind).ok);
+    // (H3: a helicopter needs no way out - it lifts off beside the base; PS's, for WGM's review)
+    const able = kind === 'heli' ? leveled : leveled.filter((q) => wayOut(match, q, kind).ok);
     if (!able.length) return { ok: false, note: wayOut(match, leveled[0], kind).why };
     const p = purse(match, side);
     // (ECONOMY stage 6: a trooper who walked into the base - PS's civilians, b.troops - is already there and costs nothing; a
@@ -951,8 +955,8 @@
   // at a time, BAY_QUEUE deep; starved of ENERGY the build stands still. Done, the vehicle comes out exactly as a deploy did (PS's
   // sparks and the hull growing are drawn from b.bay.building meanwhile). TROOP SLOTS: PS's civilians who walk into a base become its
   // troopers - b.troops = { n, cap } - and a trooper deployed from such a base costs no HM.
-  const VEHICLE = { tank: true, mech: true, jet: true };
-  const BAY_SECS = { tank: 20, mech: 30, jet: 15 }, BAY_QUEUE = 3, TROOP_SLOTS = 4;
+  const VEHICLE = { tank: true, mech: true, jet: true, heli: true };
+  const BAY_SECS = { tank: 20, mech: 30, jet: 15, heli: 25 }, BAY_QUEUE = 3, TROOP_SLOTS = 4;
   const baysOn = () => PW.ENERGY !== false && PW.VEHICLE_BAYS !== false;
   const bayEnergy = (kind) => (PW.BAY_ENERGY && PW.BAY_ENERGY[kind]) ?? (UNIT_KINDS[kind].sm || 0);
   function bayOf(b) {
@@ -1033,7 +1037,7 @@
     // spawnPoint gives a tank's floor row and the others' feet; kept here as the floor row, as a
     // pad's deck row is, so the feet below come out one over the floor for every kind)
     // (a drone that still takes off from a runway - till PS's pad launch is on - leaves no core)
-    if (PW.units && PW.units.spawnPoint && !(kind === 'jet' && !at.pad)) {
+    if (PW.units && PW.units.spawnPoint && !(kind === 'jet' && !at.pad) && kind !== 'heli') {
       let p = PW.units.spawnPoint(world, kind, at.x, at.y);
       // (a pad is the core's lift the whole of its deck: rubble at its middle, the deck's ends)
       if (!p && at.pad) for (const f of [0.2, 0.8, 0.05, 0.95]) { p = PW.units.spawnPoint(world, kind, Math.round(at.pad.x0 + (at.pad.x1 - at.pad.x0) * f), at.y); if (p) break; }
@@ -1052,10 +1056,17 @@
       u = at.pad ? PW.jets.create(world, { x: at.x, y: feet, side, style, facing: dir, pad: at.pad })
         : PW.jets.takeOff(world, runwayOf(match, side), style, side);
     }
+    // (H3: a helicopter comes out beside its base, on the ground on its enemy-ward side - H5's pads to come; it sets down on the flattest
+    // ground there - PW.helis' land)
+    else if (kind === 'heli' && PW.helis) {
+      const hx = Math.round(dir > 0 ? base.body.right + PW.helis.LENGTH * 0.7 : base.body.left - PW.helis.LENGTH * 0.7);
+      u = PW.helis.create(world, { x: hx, y: world.groundTop[Math.max(0, Math.min(world.width - 1, hx))] - PW.helis.ROTOR, side, style, facing: dir });
+      if (u) PW.helis.land(u, hx);
+    }
     if (!u) return { ok: false, note: `${kind}: no room to deploy` };
     if (opts.group) u.group = opts.group;
     // (each goes its own way at the next look - one up on a town base's pad by way of the town's gate)
-    const via = placed && at.gate !== null && at.gate !== undefined && kind !== 'jet' ? at.gate : undefined;
+    const via = placed && at.gate !== null && at.gate !== undefined && kind !== 'jet' && kind !== 'heli' ? at.gate : undefined;
     u.game = { side, kind, base: base.id, order: { type: 'auto' }, goal: null, born: match.clock, via, viaFor: way.goal ? 150 : 45 };
     if (via !== undefined) carry(world, u, { type: 'move', x: via });
     else match.autoClock = Math.min(match.autoClock || 0, 0.1);
@@ -1616,7 +1627,8 @@
     const world = match.world;
     for (const side of SIDES) {
       const foe = other(side), dir = match.sides[side].dir;
-      const units = unitsOf(match, side).filter((u) => u.game && u.game.order.type === 'auto' && u.game.kind !== 'jet' && u.kind !== 'defence');
+      // (H3: a helicopter waits for its orders - the person's to give; PS's, for WGM's review)
+      const units = unitsOf(match, side).filter((u) => u.game && u.game.order.type === 'auto' && u.game.kind !== 'jet' && u.kind !== 'defence' && u.kind !== 'heli');
       if (!units.length) continue;
       const seen = (x) => !PW.vision || PW.vision.sees(world, side, x);
       const targets = [];

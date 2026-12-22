@@ -205,7 +205,7 @@
     if (!h || h.dead || h.down || !o) return false;
     if (o.type !== 'attack') h.mark = null;
     if (o.type === 'move' && Number.isFinite(o.x)) { flyTo(h, o.x); return true; }
-    if (o.type === 'attack') { h.mark = { target: o.target || null, x: Number.isFinite(o.x) ? o.x : o.target ? o.target.x : h.x }; h.mode = 'attack'; return true; }
+    if (o.type === 'attack') { h.mark = { target: o.target && o.target.unit && typeof o.target.unit === 'object' ? o.target.unit : o.target && o.target.side && Number.isFinite(o.target.x) ? o.target : null,   /* (pw-command gives { x, y, unit }; a test or the computer the unit itself) */ x: Number.isFinite(o.x) ? o.x : o.target ? o.target.x : h.x }; h.mode = 'attack'; return true; }
     if (o.type === 'land') { land(h, Number.isFinite(o.x) ? o.x : h.x); return true; }
     if (o.type === 'pickUp') return pickUp(h, o.units || []);
     if (o.type === 'unload') return unload(h);

@@ -341,6 +341,9 @@
   // too, not only the tank tool (N78); the troops', jets', batteries' and mechs' modules each
   // answer only for the unit they hold, and selection holds one at a time.
   function unitKey(event) {
+    // (H3: the selected helicopter's keys - R down the rope, L land, U unload; PS's, for WGM's review)
+    const hsel = selected && selected.kind === 'heli' ? selected.t : null;
+    if (hsel && PW.helis && event.type === 'keydown' && PW.helis.key(world, hsel, event.key)) return true;
     if ((tool === 'tank' || (selected && selected.kind === 'tank'))
       && PW.tanks && PW.tanks.key && PW.tanks.key(event)) return true;   // (N10 drive keys)
     for (const mod of [PW.troops, PW.jets, PW.defence, PW.mechs]) {
@@ -412,6 +415,9 @@
       box: (u) => { const [x0, y0, x1, y1] = defenceBox(u); return [x0 - us(2), y0 - us(20), x1 + us(2), y1 + us(3)]; } },
     { kind: 'tank', list: () => world.tanks, mod: () => PW.tanks,
       box: (t) => [t.x - us(64), t.y - us(50), t.x + us(64), t.y + us(8)] },
+    // (H3, PS's helicopters - added by PS for WGM's review)
+    { kind: 'heli', list: () => world.helis, mod: () => PW.helis,
+      box: (h) => [h.x - PW.helis.LENGTH / 2, h.y - PW.helis.TALL, h.x + PW.helis.LENGTH / 2, h.y + 2] },
   ];
   const unitAt = (x, y) => {
     for (const U of UNITS) {
@@ -504,7 +510,7 @@
     }
   }
   // A click for the unit in hand (N102): its module fires at the spot - true if it took the click.
-  const MODULE_OF = { troop: () => PW.troops, tank: () => PW.tanks, mech: () => PW.mechs, jet: () => PW.jets, defence: () => PW.defence };
+  const MODULE_OF = { troop: () => PW.troops, tank: () => PW.tanks, mech: () => PW.mechs, jet: () => PW.jets, defence: () => PW.defence, heli: () => PW.helis };
   function clickUnit(sel, p, button) {
     const mod = sel && MODULE_OF[sel.kind] && MODULE_OF[sel.kind]();
     return !!(mod && mod.click && mod.click(world, p.x, p.y, button));

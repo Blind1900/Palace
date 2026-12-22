@@ -20,9 +20,11 @@
     { list: 'jets', box: (j) => { const half = ((PW.jets && PW.jets.LENGTH) || 150) / 2 + 3; return [j.x - half, j.y - 22, j.x + half, j.y + 20]; } },
     { list: 'defence', box: (u) => { const half = ((PW.defence && PW.defence.TYPES[u.type]) || { length: 100 }).length / 2; return [u.x - half - 2, u.y - 50, u.x + half + 2, u.y + 3]; } },
     { list: 'tanks', box: (t) => [t.x - 64, t.y - 50, t.x + 64, t.y + 8] },
+    // (H3, PS's helicopters - its body nose to tail, hub to skids; added by PS for WGM's review)
+    { list: 'helis', box: (h) => [h.x - ((PW.helis && PW.helis.LENGTH) || 92) / 2, h.y - ((PW.helis && PW.helis.TALL) || 24), h.x + ((PW.helis && PW.helis.LENGTH) || 92) / 2, h.y + 2] },
   ];
   // (which list a unit is in: the tanks are the ones without a kind)
-  const LIST_OF = { trooper: 'troops', mech: 'mechs', jet: 'jets', defence: 'defence' };
+  const LIST_OF = { trooper: 'troops', mech: 'mechs', jet: 'jets', defence: 'defence', heli: 'helis' };
   const boxOf = (u) => KINDS.find((K) => K.list === (LIST_OF[u.kind] || 'tanks')).box(u);
 
   // opts: { world, side: () => the side the hand commands (null: none), order: (units, ord) => n }
@@ -53,7 +55,7 @@
       return best;
     }
     const mine = (u) => !!u && u.side === opts.side() && !u.dead;
-    const prune = () => { cmd.sel = cmd.sel.filter((u) => !u.dead && (world.troops || []).concat(world.tanks || [], world.mechs || [], world.jets || [], world.defence || []).includes(u)); };
+    const prune = () => { cmd.sel = cmd.sel.filter((u) => !u.dead && (world.troops || []).concat(world.tanks || [], world.mechs || [], world.jets || [], world.helis || [], world.defence || []).includes(u)); };
 
     // A click: a unit of one's own selects it (Shift: adds it, or takes it away); anyone else's unit
     // or a building is selected to be looked at; empty ground lets the selection go.
@@ -110,7 +112,13 @@
       // (one MECH sent to its own side's tank picks it up and carries it over what stops it - the
       // user's 12-14 lift, PS's pw-mechs liftTank: PW.units.order's 'lift')
       const lift = u && u.side === side && u.kind === 'tank' && !u.dead && units.length === 1 && units[0].kind === 'mech';
-      if (lift) ord = { type: 'lift', tank: u, x: u.x, y: u.y };
+      // (H3: a helicopter sent to its own side's men picks them up - those within reach of the one clicked; men sent to their own
+      // helicopter board it)
+      const heliSel = units.length === 1 && units[0].kind === 'heli' ? units[0] : null;
+      const ownHeli = u && u.kind === 'heli' && u.side === side && !u.dead ? u : null;
+      if (heliSel && u && u.side === side && u.kind === 'trooper') ord = { type: 'pickUp', units: (world.troops || []).filter((q) => !q.dead && q.side === side && Math.abs(q.x - u.x) < 120), x: u.x, y: u.y };
+      else if (ownHeli && units.every((q) => q.kind === 'trooper')) { if (PW.units) PW.units.order(world, ownHeli, { type: 'pickUp', units }); return units.length; }
+      else if (lift) ord = { type: 'lift', tank: u, x: u.x, y: u.y };
       else if (panel) ord = { type: 'hack', x: spot.x, y: spot.y + 1, target: { x: panel.x, y: panel.y, building: b } };
       else if (u && u.side !== side) ord = { type: 'attack', x: u.x, y: u.y, target: { x: u.x, y: u.y, unit: u } };
       else if (b && owner !== side) ord = { type: 'attack', x: (b.body.left + b.body.right) / 2, y: b.ground, target: { x: (b.body.left + b.body.right) / 2, y: b.ground - 40, building: b } };
