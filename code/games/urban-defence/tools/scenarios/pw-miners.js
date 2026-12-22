@@ -51,7 +51,7 @@ for (let t = 0; t < 90 && !(MN.stats.ore - st0.ore >= 10); t += 1) {
   }
 }
 const mm = s.list.filter(mine);
-check(mm.length >= MN.MINERS(rec, b) && rode && deepest > Li(100), `its miners ride the cage down the shaft: ${mm.length} of ${MN.MINERS(rec, b)} (lift ${rec.shaft.lift}), down to ${Math.round(deepest)} rows under the head`);
+check(mm.length >= MN.MINERS(rec, b) && rode && deepest > Li(100) * ur, `its miners ride the cage down the shaft: ${mm.length} of ${MN.MINERS(rec, b)} (lift ${rec.shaft.lift}), down to ${Math.round(deepest)} rows under the head`);
 { const u = s.list.find((q) => mine(q) && q.state === 'drill') || s.list.find(mine); if (u) { pwApp.focus(u.x, u.y - 20, 7); for (let t = 0; t < 8; t += 1) await sleep(100); shots.push(await shot('miners-at-the-face')); } }
 // 2. they drill the face: ore out into the mine's network, the vein's count down
 const ore1 = rec.drifts.filter((d) => d.face).reduce((n, d) => n + (d.face.node ? d.face.node.amount : 0), 0);
@@ -77,8 +77,13 @@ let wetDone = false;
   else {
     const fl0 = MN.stats.floods, p0 = MN.stats.pumped, pe0 = MN.stats.pumpEnergy;
     // (a pocket's water let in between him and the shaft: a pool on his drift's floor, the first open stretch from him toward the shaft)
-    const sdir = Math.sign(rec.shaft.x - u.x) || 1, fy = Math.round(u.y), openAt = (x) => PW.mat.open[PW.get(world, x, fy) & 63] === 1 && PW.mat.open[PW.get(world, x, fy - Li(3)) & 63] === 1;
-    let x0 = Math.floor(u.x) + sdir * Li(4); for (let k = Li(4); k < Li(80) && !openAt(x0); k += 1) x0 = Math.floor(u.x) + sdir * k;
+    // (ON his drift's way - the pool where the mine's own reading of it sees water: the first point of the way from him back toward
+    // the cage. Found by the first open stretch along his row toward the shaft, it could land past the shaft, off the way - the bottom
+    // cut's shallower mine, s7 - and nothing flooded)
+    const way = ((ms().ways || [])[u.di]) || u.way || [];
+    let wi = way.length - 1; while (wi > 0 && Math.hypot(way[wi].x - u.x, way[wi].y - u.y) > Li(6)) wi -= 1;
+    const wp = way[Math.max(0, Math.min(way.length - 1, wi - 1))] || { x: Math.floor(u.x), y: Math.round(u.y) };
+    const x0 = Math.round(wp.x), fy = Math.round(wp.y);
     let poured = 0;
     for (let x = x0 - Li(4); x <= x0 + Li(4); x += 1) for (let y = fy - Li(3); y <= fy; y += 1) if (PW.mat.open[PW.get(world, x, y) & 63] === 1 && (PW.get(world, x, y) & 63) !== PW.M.WATER) { PW.set(world, x, y, PW.M.WATER); poured += 1; }
     let ran = false, dry = false, t = 0;
