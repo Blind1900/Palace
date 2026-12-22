@@ -1239,7 +1239,8 @@
       if (bore !== null && world.tick % SWEEP_EVERY === 0 && PW.sweepBores) PW.sweepBores(world, Math.ceil(bore.length / SWEEP_PASS));
       // Wind: a slow swing of up to 14 cells/s (1 m/s) either way, with gusts on top.
       const t = world.tick / 60;
-      if (!BACK) world.wind = WIND_SWING * windNoise(t / 45) + WIND_GUST * gustNoise(t / 4);
+      // (world.windFix: a weather held steady - a lab's, the helicopters' suite: a steady wind to lean into)
+      if (!BACK) world.wind = world.windFix ?? WIND_SWING * windNoise(t / 45) + WIND_GUST * gustNoise(t / 4);
       airBusy = !!(world.air && world.air.busy());
       ventsOn = !!(PW.FLAG.VENT && world.vents && world.vents.size);
       carryOn = !!(world.clearing && world.clearing.size);

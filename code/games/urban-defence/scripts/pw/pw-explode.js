@@ -204,6 +204,7 @@
       sparks(world, particles, cx, cy, r, power, random);
       fireball(world, particles, cx, cy, r, power, random);
       if (PW.jets && PW.jets.blast) PW.jets.blast(world, cx, cy, r, power);
+      if (PW.helis && PW.helis.blast) PW.helis.blast(world, cx, cy, r, power);
       if (PW.mechs && PW.mechs.blast) PW.mechs.blast(world, cx, cy, r, power);
       return { removed, damaged };
     }
@@ -423,6 +424,7 @@
     if (PW.tanks && PW.tanks.blast) PW.tanks.blast(world, cx, cy, r, power);
     if (PW.troops && PW.troops.blast) PW.troops.blast(world, cx, cy, r, power);
     if (PW.jets && PW.jets.blast) PW.jets.blast(world, cx, cy, r, power);
+    if (PW.helis && PW.helis.blast) PW.helis.blast(world, cx, cy, r, power);
     if (PW.defence && PW.defence.blast) PW.defence.blast(world, cx, cy, r, power);
     if (PW.mechs && PW.mechs.blast) PW.mechs.blast(world, cx, cy, r, power);
     if (world.stability) {
