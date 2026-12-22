@@ -110,9 +110,19 @@ check(fadedB === 0 && !rootFaded && holds,
 // read every cell as above a groundTop that had fallen to the run's foot), and no faded cell lies as AIR with earth both sides
 const cols = new Set([...fadedSet].map((i) => i % W));
 // (a run laid ALONG the surface fades to air and the ground line falls its rows - up to 10 down a slope face on s7 - the rule, no scar; a SLOT is a man's height and more, 50-70 on 3edae32)
-const slots = [...cols].filter((x) => world.groundTop[x] - gt0[x] > 16).map((x) => `${x}:${gt0[x]}>${world.groundTop[x]}`);
+// (and a slot is the FADE's: the ground fell down to the faded run - its top faded cell at or over the new ground line. A town's
+// street graded over a run that faded far below is the town's cut, not the fade's: s7 under the bottom cut, #82's lane graded
+// 17510-17520 down 18 rows to its ground at 606 over a run faded at 698, gradeLane, 12-22)
+const topFaded = new Map();
+for (const i of fadedSet) { const x = i % W, y = (i / W) | 0; if (!topFaded.has(x) || y < topFaded.get(x)) topFaded.set(x, y); }
+const fell = [...cols].filter((x) => world.groundTop[x] - gt0[x] > 16);
+const slots = fell.filter((x) => topFaded.get(x) <= world.groundTop[x]).map((x) => `${x}:${gt0[x]}>${world.groundTop[x]}`);
+const otherCuts = fell.filter((x) => topFaded.get(x) > world.groundTop[x]);
+if (otherCuts.length) checks.push(`INFO 4. ${otherCuts.length} faded column(s) fell for other works, the run far below the new ground: ${otherCuts.slice(0, 6).map((x) => `${x}:${gt0[x]}>${world.groundTop[x]} run at ${topFaded.get(x)}`).join(' ')}`);
 const earth = (x, y) => PW.mat.terrain[PW.get(world, x, y) & 63] && !PW.getOwner(world, x, y);
-const airInEarth = [...fadedSet].filter((i) => { const x = i % W, y = (i / W) | 0; return (PW.get(world, x, y) & 63) === PW.M.AIR && earth(x - 1, y) && earth(x + 1, y); });
+// (a faded cell a live work has taken since - a new run's hollow bore laid through it, its owner on the air - is that work's: s11
+// under the bottom cut, 5050-5051,939-940 air/o63005, 12-22)
+const airInEarth = [...fadedSet].filter((i) => { const x = i % W, y = (i / W) | 0; return (PW.get(world, x, y) & 63) === PW.M.AIR && !PW.getOwner(world, x, y) && earth(x - 1, y) && earth(x + 1, y); });
 check(slots.length === 0 && airInEarth.length === 0, `4. no slot: the ground line over the ${cols.size} faded columns holds (${slots.length} dropped${slots.length ? `: ${slots.slice(0, 6).join(' ')}` : ''}) and no faded cell is air between earth (${airInEarth.length}${airInEarth.length ? `: ${airInEarth.slice(0, 4).map(what).join('; ')}` : ''})`);
 PW.ROOT_DECAY = was;
 if (sys.shotFocus) { pwApp.focus(sys.shotFocus[0], sys.shotFocus[1], 4); for (let q = 0; q < 8; q += 1) await sleep(100); shots.push(await shot('root-fade-after')); }
