@@ -1408,11 +1408,16 @@
     const W = world.width;
     const nodes = [];
     const tooClose = (x, y, gap) => nodes.some((n) => Math.hypot(n.x - x, n.y - y) < gap);
+    const SCW = (PW.SCALE && PW.SCALE.world) || 1;
+    const cutOn = SCW > 1 && (PW.BOTTOM_CUT_ROWS || 0) > 0;   // (the bottom cut: the ore keeps its cover and stays in the world - see the bands below)
     // Starter veins below each base core: a solid vein the starter workings reach.
     for (const site of [layout.sites[0], layout.sites[layout.sites.length - 1]]) {
       const coreX = site.side === 'left' ? site.x0 + 260 : site.x1 - 260;
       const nodeX = coreX + (site.side === 'left' ? 220 : -220);
-      const node = oreVein(world, nodeX, top[Math.round(coreX)] + random.range(480, 560),
+      // (under the cut the starter vein would lie under the world's bottom: held 130 old rows over it, the same draw)
+      let startY = top[Math.round(coreX)] + random.range(480, 560);
+      if (cutOn) startY = Math.min(startY, world.height - 130);
+      const node = oreVein(world, nodeX, startY,
         { tier: 'starter', length: [110, 150], thick: [12, 16], generations: 2, stockwork: 4, geodes: 0 }, random);
       if (node) { node.starter = site.side; nodes.push(node); }
     }
@@ -1420,15 +1425,20 @@
     // (the rescale: the bottom trim leaves the land's line far less ground under it than the bands'
     // 2000 rows - past k=1 they are drawn in, in proportion, into the depth there is, so every
     // band still lies under the flats and the mother lodes are not left to the mountains alone)
-    const SCW = (PW.SCALE && PW.SCALE.world) || 1;
     const deep = SCW > 1 ? Math.min(1, (world.height - 90 - layout.baseY) / 2000) : 1;
+    // (the bottom cut, 12-22: drawn in by that proportion into 132 rows instead of 260, the stringers came out 13-27 game rows under the
+    // surface and a mine's drift had 16 rows of roof - the miners died buried (PS's trace). Under the cut the bands are remapped
+    // instead: from a floor of COVER old rows under the surface (60 game rows of roof over any vein a mine drives to) down to the
+    // same bottom margin, every tier keeping its order. The flag off, the old proportion and the same draws: the node list unchanged)
+    const COVER = 120, span = Math.max(0, world.height - 90 - layout.baseY - COVER);
+    const depthAt = (d) => (cutOn ? COVER + (d - 300) * span / 1700 : d * deep);
     for (const spec of ORE_TIERS.slice().reverse()) {
       let placed = 0;
       // (as many to the column as on the first, narrower map)
       const count = Math.round(spec.count * W / 16384);
       for (let attempt = 0; placed < count && attempt < 4000; attempt += 1) {
         const x = random.range(200, W - 200);
-        const y = top[Math.round(x)] + random.range(spec.depth[0] * deep, spec.depth[1] * deep);
+        const y = top[Math.round(x)] + random.range(depthAt(spec.depth[0]), depthAt(spec.depth[1]));
         if (y > world.height - 90 || tooClose(x, y, spec.spacing)) continue;
         const node = oreVein(world, x, y, spec, random);
         if (!node) continue;
