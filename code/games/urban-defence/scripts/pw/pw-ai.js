@@ -54,6 +54,15 @@
   // takes it on to the starting capital. Before: the nearest core of any territory it knew, either way - s11's last push at 45 min,
   // 5-12 tanks on the left's b100/b126/b129/b130 round about, 3-9 on the start capital (i10ps/endgame.js)
   const FRONT_BACK = PW.sc(200);
+  // EXPOSED CORES FIRST (the user's 12-21 live report: 'units are still ignoring exposed enemy cores. They should be prioritized to be
+  // destroyed before they progress forward. Units will go out of their way to destroy enemy cores the most efficient way given their
+  // circumstances'): a core out in the open - its ball freed over its ruin (pw-cores' free: any hit kills it) or its vault laid open,
+  // first; then a ruin's, an orb in its open pit, a standing core column - is taken before the walk goes on, either way of it, by the nearest BARE_MAX of the side's units within BARE_NEAR: free ones, and
+  // ones sent at a sealed core further off than it. Looked at every BARE_EVERY s, not the siege's 8-14: a freed ball floats a few
+  // seconds and goes home. Before: only the siege's look, nearest-first among every core, and only ahead of the unit (5d3a73a)
+  const BARE_EVERY = 2;         // s between looks for exposed cores
+  const BARE_NEAR = PW.sc(1200);       // cells a unit is sent at an exposed core from at most, either way
+  const BARE_MAX = 3;           // units sent at one exposed core (any hit kills a freed ball)
   const SIEGE_MAX = 10;         // units sent at one core at a time
   const SIEGE_STALL = 30;       // s a unit on a core may get no nearer it before it is let go (see siege)
   const SIEGE_GAIN = PW.sc(16);        // cells nearer that count as getting nearer
@@ -626,6 +635,46 @@
     // enemy's towns for fifty minutes and no capital fell: s11, round 2.
     // (x on its side's way to the foe from u, FRONT_BACK behind at most - see FRONT_BACK)
     const ahead = (u, x) => (x - u.x) * dir() >= -FRONT_BACK;
+    // (the foe's cores out in the open, in its sight now - see BARE_EVERY - each sent its nearest BARE_MAX)
+    function bare() {
+      if (match.clock < (brain.bareAt || 0)) return false;
+      brain.bareAt = match.clock + BARE_EVERY;
+      const foe = G.other(side), open = [];
+      for (const b of world.buildings || []) {
+        if (!b || !b.body || !b.cores || b.plate || (b.faction || b.side) !== foe) continue;
+        for (const k of b.cores) {
+          if (k.dead || k.lost || (PW.vision && !PW.vision.sees(world, side, k.x, k.y))) continue;
+          // (out in the open: a freed ball or a vault laid open - any hit kills it - first; then a ruin's, an orb in its open pit, a
+          // standing core column)
+          const rank = k.free || k.breach || b.coresOpen ? 0 : b.ruined || k.orb || k.standing ? 1 : -1;
+          if (rank >= 0) open.push({ b, k, rank });
+        }
+      }
+      if (!open.length) return false;
+      const army = G.unitsOf(match, side).filter((u) => !u.dead && u.game && u.kind !== 'jet' && u.kind !== 'defence' && !u.building && !u.mount && !u.inside && !u.riding && !u.liftPlan);
+      // (done with its core - PW.units has it on its own way again - as the siege lets it go; on the person's side only those this sent, the person's own orders the person's)
+      for (const u of army) if ((!opts.builder || u.game.order.bare) && u.game.order.type === 'attack' && u.game.order.core && (!u.order || u.order.type !== 'attack' || u.orderDone)) { u.game.order = { type: 'auto' }; u.orderDone = null; }
+      const at = (u, b, k) => u.game.order.core && u.game.order.core.building === b.id && Math.abs(u.game.order.core.x - k.x) < 2;
+      const onBare = (u) => open.some(({ b, k }) => at(u, b, k));
+      const dist = (u, k) => Math.hypot(u.x - k.x, u.y - k.y);
+      // (free, or - the computer's own - on a sealed core further off than this one)
+      const can = army.filter((u) => u.game.order.type === 'auto' || (!opts.builder && u.game.order.type === 'attack' && u.game.order.core && !onBare(u)));
+      const farOn = (u) => (u.game.order.core ? Math.hypot(u.x - u.game.order.core.x, u.y - u.game.order.core.y) : Infinity);
+      const nearest = (k) => can.reduce((d, u) => Math.min(d, dist(u, k)), Infinity);
+      open.sort((p, q) => p.rank - q.rank || nearest(p.k) - nearest(q.k));
+      let sent = 0;
+      for (const { b, k } of open) {
+        const on = army.filter((u) => at(u, b, k)).length;
+        const pick = can.filter((u) => Math.abs(u.x - k.x) <= BARE_NEAR && dist(u, k) < farOn(u) && !(u.game.coreBar && u.game.coreBar.building === b.id && match.clock < u.game.coreBar.until))
+          .sort((p, q) => dist(p, k) - dist(q, k)).slice(0, Math.max(0, BARE_MAX - on));
+        if (!pick.length) continue;
+        G.order(match, pick, { type: 'attack', core: { building: b.id, x: k.x, y: k.y }, bare: true });
+        for (const u of pick) can.splice(can.indexOf(u), 1);
+        sent += pick.length;
+      }
+      brain.bareSent = (brain.bareSent || 0) + sent;
+      return sent > 0;
+    }
     function siege() {
       if (match.clock < (brain.siegeAt || 0)) return false;
       brain.siegeAt = match.clock + between(SIEGE_EVERY);
@@ -959,7 +1008,8 @@
       if (brain.think > 0) return;
       brain.think = between(THINK);
       if (!world.capitalGrowth) return;
-      if (opts.builder) { for (const act of [rebuild, grow, fortifyBuild]) if (act()) { brain.doing = act.name; break; } return; }
+      // (the person's side too: its free units - 'auto', never one the person ordered - take the foe's exposed cores: see BARE_EVERY)
+      if (opts.builder) { bare(); for (const act of [rebuild, grow, fortifyBuild]) if (act()) { brain.doing = act.name; break; } return; }
       posture();
       if (offering()) brain.stale = stalled();
       fight();   // (its hands in the fight - every look, beside the one thing it does)
@@ -971,6 +1021,7 @@
       // upgrade()'s own 30-55 s cadence still paces the buys.)
       if (G.purse(match, side).hm >= KEEP_HM * 4) upgrade();
       guard();
+      bare();   // (the foe's exposed cores before all - see BARE_EVERY)
       siege();
       cross();
       // (the stalemate's missile next to rebuilding, in every posture)
