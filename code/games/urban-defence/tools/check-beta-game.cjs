@@ -110,6 +110,7 @@ async function main() {
     });
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  sweepProfiles();
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'urban-beta-edge-'));
   const child = spawn('C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', [
     '--headless=new', '--remote-debugging-port=0', '--no-first-run', '--disable-extensions',
@@ -294,7 +295,7 @@ async function main() {
     child.stderr.destroy();
     child.unref();
     server.close();
-    setTimeout(() => { try { fs.rmSync(profile, { recursive: true, force: true }); } catch (error) { /* Edge may still hold the profile */ } }, 500);
+    report.profileRemoved = await removeProfile(profile);
   }
   const checks = report.scenario && Array.isArray(report.scenario.checks) ? report.scenario.checks : [];
   const failedChecks = checks.filter((line) => String(line).startsWith('FAIL'));
@@ -306,6 +307,29 @@ async function main() {
     process.exitCode = 1;
   } else {
     console.log(`RESULT: PASS${checks.length ? ` (${checks.length} checks)` : ''}`);
+  }
+}
+
+// THE BROWSER PROFILE (the Checklist's 12-22 ask: C: filled with 3,996 left-behind profiles, about 50 GB): a run's profile is
+// removed when it ends - retried for up to 6 s, since Edge's helper processes hold its files for a while after Browser.close and
+// a single try 500 ms on failed silently - and every run first sweeps profiles of earlier runs older than PROFILE_AGE.
+const PROFILE_PREFIX = 'urban-beta-edge-', PROFILE_AGE = 3 * 3600 * 1000;
+async function removeProfile(dir) {
+  for (let k = 0; k < 12; k += 1) {
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (error) { /* still held */ }
+    if (!fs.existsSync(dir)) return true;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  return false;
+}
+function sweepProfiles() {
+  const dir = os.tmpdir(), cut = Date.now() - PROFILE_AGE;
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch (error) { return; }
+  for (const name of names) {
+    if (!name.startsWith(PROFILE_PREFIX)) continue;
+    const p = path.join(dir, name);
+    try { if (fs.statSync(p).mtimeMs < cut) fs.rmSync(p, { recursive: true, force: true }); } catch (error) { /* in use or gone */ }
   }
 }
 
