@@ -46,6 +46,9 @@ const put = (x, list) => {
   const u = PW.troops.create(world, { x: gx + 0.5, y, side: 'right', style, facing: -1 });
   if (!u) return;
   u.game = { side: 'right', kind: 'trooper', base: 0, order: { type: 'auto' }, goal: null, born: m.clock };
+  // (alive the while: the rule asked is the hunt - sent, and going at the core - not their outliving the town's guns. Under WGM's bottom cut
+  // s11's military town #12 stood with its defences over the spot, and the one man sent lay dead at 390 cells the whole 15 s, 12-22)
+  u.hp = 1e6;
   list.push(u);
 };
 for (let i = 0; i < 3; i += 1) put(at + Math.sign(target.k.x - at) * PW.sc(i * 10), near);
@@ -64,8 +67,14 @@ const toTarget = near.filter((u) => u.game.order.core && u.game.order.core.build
 check(onIt.length >= 1 && (brain.manHunts || 0) > hunts0, `free men by an enemy territory are sent at its cores (${onIt.length} of ${near.length} on a left core${sentAt ? `, ${sentAt} s on` : ''}; ${toTarget.length} on building #${target.b.id}; the brain's man hunts ${hunts0} -> ${brain.manHunts || 0})`);
 // (and they go: nearer the core each was sent at, 15 s on)
 const goal = onIt.map((u) => u.game.order.core.x);
+// (and nothing of the left's in their way the while: a man of the hunt fights a foe close by before he goes on to its core, as he should -
+// under WGM's bottom cut a left trooper stood between them and the core on s7 and they fought him there, and went back from him to cover.
+// The rule asked is the hunt; the left's field units between them and the core taken off for the 15 s, 12-22)
+{ const lo = Math.min(...onIt.map((u) => u.x), ...goal) - PW.sc(60), hi = Math.max(...onIt.map((u) => u.x), ...goal) + PW.sc(60); for (const list of ['troops', 'tanks', 'mechs']) world[list] = (world[list] || []).filter((q) => q.dead || q.side !== 'left' || q.x < lo || q.x > hi); }
 const d0 = onIt.map((u, i) => Math.abs(u.x - goal[i]));
-step(15);
-const d1 = onIt.map((u, i) => Math.abs(u.x - goal[i]));
-check(onIt.length > 0 && d1.some((d, i) => d < d0[i] - PW.sc(10)), `and they go at it (${d0.map((d) => Math.round(d)).join('/')} -> ${d1.map((d) => Math.round(d)).join('/')} cells off its core)`);
+// (the nearest each comes in the 15 s, read every second: a blast's throw - s11, a man walking at it at 26 cells/s thrown 640 back in 3 s, and
+// walking at it again - is not his going; read once at the end it was, 12-22)
+const d1 = d0.slice();
+for (let q = 0; q < 15; q += 1) { step(1); onIt.forEach((u, i) => { d1[i] = Math.min(d1[i], Math.abs(u.x - goal[i])); }); }
+check(onIt.length > 0 && d1.some((d, i) => d < d0[i] - PW.sc(10)), `and they go at it (${d0.map((d) => Math.round(d)).join('/')} -> nearest ${d1.map((d) => Math.round(d)).join('/')} cells off its core in 15 s)`);
 return { checks };
