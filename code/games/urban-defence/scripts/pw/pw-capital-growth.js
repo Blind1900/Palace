@@ -300,6 +300,10 @@
       cores: [], floors: [], stairs: [], doors: [], slots: [], panels: [], devices: [], windows: [], storage: [],
       health: 0, body: { left: 0, right: 0, top: 0, bottom: 0 }, works: [0, 0] });
     function allotOwner() { const id = world.buildings.length + 1; world.buildings.push(emptyRecord(id)); return id; }
+    // (a lot ERASED leaves its id behind as an empty record - and an empty record has a body at the origin, so a reader asking only
+    // "a body, not ruined" took it for a standing building: pw-civilians kept six civilians homed in an erased home on seed 7 and
+    // never rehomed them. An erased lot's record says the building is gone: dismantled, as every module already skips)
+    const erasedRecord = (id) => Object.assign(emptyRecord(id), { dismantled: true, erased: true });
 
     function clearSimAround(x0, y0, x1, y1) {
       if (!PW.clearSimRect || !world.chunksX) return;
@@ -1130,7 +1134,7 @@
         clearSimAround(x0, y0, x1, y1);
         if (boreR >= boreL && world.pipes && world.pipes.heal) world.pipes.heal(boreL - Li(4), boreR + Li(4));
         lot.placed = null;
-        world.buildings[lot.owner - 1] = emptyRecord(lot.owner);
+        world.buildings[lot.owner - 1] = erasedRecord(lot.owner);
         return;
       }
       // (where the line ran through made ground the lot stood on - above the land's first surface -
@@ -1180,7 +1184,7 @@
       // seed-11 re-seat left ten lane cells bare air)
       if (boreR >= boreL && world.pipes && world.pipes.heal) world.pipes.heal(boreL - Li(4), boreR + Li(4));
       lot.placed = null;
-      world.buildings[lot.owner - 1] = emptyRecord(lot.owner);
+      world.buildings[lot.owner - 1] = erasedRecord(lot.owner);
       // (an erase changes the lane too - same rule as a seat; no city rides in here, and an
       // erase is rare enough that every keeper may look. But NOT at the erase's own ground:
       // the keepers' burst at the erase tick banked twenty-eight columns beside a heap lot
