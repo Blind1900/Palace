@@ -1075,6 +1075,9 @@
           const id = PW.get(world, x, y) & 63;
           if (id !== M.AIR) break;
           if (PW.getOwner(world, x, y) || (PW.getFlags(world, x, y) & (PW.FLAG.TUNNEL | PW.FLAG.HOLLOW))) break;
+          // (a line's lane is known by its LANE bits too: on s3 under the bottom cut a lane's owner was wiped in bulk before the fill,
+          // and the fill read it as plain air and closed line #3 there - pw-pipe-lanes, PS's trace 12-22)
+          if (PW.laneAt && PW.laneAt(world, x, y)) break;
           PW.set(world, x, y, M.FILL, { quiet: true });
           filled += 1;
         }
