@@ -22,18 +22,21 @@ const standing = () => world.buildings.filter((b) => b && b.canvas && !b.ruined 
 S.energy = 0; S.hm = 5000; S.sm = 600; S.water = 400;
 eng.manual = true;   // (a match: levels are bought by hand - the appends and the crews are what ENERGY pays here)
 const lots0 = lots(cap), hm0 = S.hm, stand0 = standing();
-step(60);
+// (STARVED the whole minute: held at 0 each second - the side's own plant makes ENERGY meanwhile, some 0.7 a second, and set to 0 once
+// the stock was back over a lot's price by 55 s on s7 with S2's garrison shifting the world's timing: the capital bought a lot, rightly)
+for (let s = 0; s < 60; s += 1) { S.energy = 0; step(1); }
 check(lots(cap) === lots0, `1. with 0 ENERGY and ${hm0} HM the capital appends no lot in 60 s (${lots0} -> ${lots(cap)}; blocked ${cap.blocked.left || '-'} / ${cap.blocked.right || '-'})`);
 check(S.hm >= hm0 - 60, `and its HM is not spent on growth (${hm0} -> ${Math.round(S.hm)})`);
 check(standing() >= stand0, `2. nothing standing decays for want of ENERGY (${stand0} -> ${standing()} buildings)`);
 // 3. given ENERGY, it grows - and pays in ENERGY
 S.energy = 600;
 const e0 = S.energy;
-let grew = false;
-for (let s = 0; s < 120 && !grew; s += 1) { step(1); if (lots(cap) > lots0) grew = true; }
+let grew = false, paid = 0;
+// (what it pays is read in the second the lot is bought: its plant makes ENERGY all the while, some 0.7 a second, and read 10 s on, the
+// stock had nearly made the price back - 600 -> 593 on s7 with S2's timing)
+for (let s = 0; s < 120 && !grew; s += 1) { const eb = S.energy; step(1); if (lots(cap) > lots0) { grew = true; paid = eb - S.energy; } }
 check(grew, `3. with 600 ENERGY the capital appends a lot (${lots0} -> ${lots(cap)} in ${grew ? 'under 120 s' : '120 s: none'})`);
-step(10);
-check(S.energy < e0 - 10, `and pays for it in ENERGY (${e0} -> ${Math.round(S.energy)})`);
+check(paid > 5, `and pays for it in ENERGY (${Math.round(paid)} in the second it is bought; ${e0} -> ${Math.round(S.energy)})`);
 // 4. the PLANT stays on HM: its level is bought with HM, not ENERGY (the lab's own level-up path)
 const plant = eng.cities.find((c) => c.kind === 'plant' && c.faction === 'left');
 if (plant) {
