@@ -1562,6 +1562,7 @@
     if (PW.troops && !PW.troops.looped) PW.troops.step(world, dt);
     if (PW.jets && !PW.jets.looped) PW.jets.step(world, dt);
     if (PW.helis && !PW.helis.looped) PW.helis.step(world, dt);   // (the helicopters - H1)
+    if (PW.rope) PW.rope.step(world, dt);   // (the ropes - H2: hanging from a helicopter's door or a lip)
     if (PW.defence && !PW.defence.looped) PW.defence.step(world, dt);
     if (PW.mechs && !PW.mechs.looped) PW.mechs.step(world, dt);
     // (and what each does on its own - its orders, its sentry: see pw-units)

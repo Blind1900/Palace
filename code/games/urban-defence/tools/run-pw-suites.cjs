@@ -63,7 +63,8 @@ const SUITES = [
   { name: 'pw-civilians', params: 'mode=game&start=watch&det=1' },   // the user's 12-19 economy plan, stage 4 (PS): the people - homes, posts, seen walking; their SM production caps them both ways; a blast kills, a fight sends home; 300 a side cost little
   { name: 'pw-miners', params: 'mode=game&start=test&side=left&det=1' },   // the user's 12-19 economy plan, stage 5 (PS): miners ride the cage down, drill the face into the vein, the ore down the hose to the machine and up into the line; floods send them up, the pump clears it on ENERGY
   { name: 'pw-bay-build', params: 'mode=game&start=versus&side=left&det=1&towns=1&flags=OFFERS:0' },   // the user's 12-19 economy plan, stage 6 (PS): the hull rises in its bay with the welders' sparks, stands without ENERGY, rolls out; the unposted civilians join the bases
-  { name: 'pw-heli-flight', params: 'det=1' },   // the user's 12-21, helicopters H1: the flight - hover, wind, gust, blast, mountain, landing, shot down
+  { name: 'pw-heli-flight', params: 'det=1' },
+  { name: 'pw-heli-rope', params: 'det=1' },   // the user's 12-21, helicopters H2: fast-roping five men down a dangling rope; ledge ropes that hang and sway   // the user's 12-21, helicopters H1: the flight - hover, wind, gust, blast, mountain, landing, shot down
   { name: 'pw-hull-load', params: 'det=1' },   // the user's 12-21, D1: debris caught on a tank's deck, shaken off driving, to the ground or as dust
   { name: 'pw-tank-dust', params: 'det=1' },   // the user's 12-19, item 50: its tracks at work - dust trail, debris flung back, rubble ground finer, the blade's berm; muzzle blast and dodge wash wind (PS)
   { name: 'pw-demolition', params: 'mode=game&start=watch&det=1' },   // the user's 12-19 order 4: charges on a defenceless territory's cores (PS)

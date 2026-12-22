@@ -35,7 +35,14 @@
   const HP = 300;
   const DAMAGE = { bullet: 2, cannon: 25, he: 120, ap: 120, missile: 300, rocket: 150, interceptor: 120, patriot: 300, lrm: 400 };
   const WRECKED = { radius: sc(18), power: 1.2, ignite: 0.5 };
-  const stats = { created: 0, crashed: 0, shotDown: 0, downwash: 0 };
+  const stats = { created: 0, crashed: 0, shotDown: 0, downwash: 0, roped: 0, ropeDrops: 0 };
+  // ---- H2: the cabin and the fast-rope (the user's 12-21: troops dropped in by a dangling rope, sliding down it) ----
+  const METRE = uc(13.9);       // cells a metre at the unit scale (the trooper's 1.8 m in 25 design cells)
+  const CARRY = 5;              // ground troopers it carries
+  const ROPE_MIN = 3 * METRE, ROPE_MAX = 18 * METRE;   // its skids' height over the ground it fast-ropes from (real: 3-18 m)
+  const SLIDE = 4 * METRE;      // cells/s a man slides down, braking (real: about 4 m/s)
+  const ROPE_GAP = 1;           // s between men on the rope
+  const HANDS = uc(20);         // design cells from a man's hands on the rope to his feet
   let current = null;
 
   // ---- Made ----
@@ -55,6 +62,57 @@
     return h;
   }
   const hover = (h, x, y) => { h.mode = 'hover'; h.tx = x; h.ty = y; };
+  // (its cabin's door, a little off the cabin's middle, at the cabin floor: where its rope hangs from)
+  function door(h) {
+    const c = Math.cos(h.tilt), s = Math.sin(h.tilt), bu = uc(30) * h.facing, bv = -uc(14);
+    return [h.x + bu * c - bv * s, h.y + bu * s + bv * c];
+  }
+  // (a man aboard: in its cabin, carried, out of the fight - as many as CARRY)
+  function board(h, u) {
+    const cabin = h.cabin || (h.cabin = []);
+    if (!u || u.dead || u.heli || cabin.length >= CARRY) return false;
+    cabin.push(u); u.heli = h; u.route = null; u.walk = 0; u.vx = 0; u.vy = 0;
+    return true;
+  }
+  // (its men down a rope from its door, one a ROPE_GAP apart: it holds its hover over the spot meanwhile; between ROPE_MIN and ROPE_MAX
+  // over the ground only - false, too high or too low, or nobody aboard)
+  function fastRope(h) {
+    const world = current;
+    if (!world || h.down || h.fastRope || !h.cabin || !h.cabin.length || !PW.rope) return false;
+    const [dx, dy] = door(h), g = groundAt(world, dx), over = g - h.y;
+    if (over < ROPE_MIN || over > ROPE_MAX) return false;
+    hover(h, h.x, h.y);
+    const rope = PW.rope.make(world, { ax: dx, ay: dy, len: g - dy + 3 * METRE, kind: 'heli' });
+    h.fastRope = { rope, queue: h.cabin.splice(0), sliding: [], nextAt: (world.tick || 0) + 30 };
+    stats.ropeDrops += 1;
+    return true;
+  }
+  const standsAt = (world, x, y) => solid(world, x, y + 1);
+  function ropeStep(world, h, dt) {
+    const f = h.fastRope, now = world.tick || 0, [dx, dy] = door(h);
+    PW.rope.anchor(f.rope, dx, dy);
+    if (f.queue.length && now >= f.nextAt) { const u = f.queue.shift(); if (!u.dead) { u.slide = { s: 0 }; f.sliding.push(u); } f.nextAt = now + ROPE_GAP * 60; }
+    for (const u of f.sliding) {
+      if (u.dead || !u.slide) continue;
+      u.slide.s += SLIDE * dt;
+      const [x, y] = PW.rope.at(f.rope, u.slide.s), feet = y + HANDS;
+      u.x = x; u.y = Math.round(feet); u.facing = h.facing;
+      PW.rope.load(f.rope, u.slide.s, 1);
+      // (his feet on the ground, or at the rope's end: he lets go, and is a man on the ground again)
+      if (standsAt(world, u.x, u.y) || u.slide.s >= PW.rope.length(f.rope) - METRE) {
+        let yy = Math.round(feet); while (yy > 1 && solid(world, u.x, yy)) yy -= 1;
+        while (yy < world.height - 2 && !solid(world, u.x, yy + 1)) yy += 1;
+        u.y = yy; u.slide = null; u.heli = null; u.onGround = true; u.fallFrom = u.y; stats.roped += 1;
+        if (PW.units && PW.units.order) PW.units.order(world, u, { type: 'hold' });
+        if (u.game) u.game.order = { type: 'hold' };
+      }
+    }
+    f.sliding = f.sliding.filter((u) => u.slide && !u.dead);
+    // (all down: the rope let go, falling from the door; it hovers on)
+    if (!f.queue.length && !f.sliding.length) { PW.rope.release(world, f.rope); h.fastRope = null; }
+  }
+  // (its cabin's men carried with it - for the rounds and the eyes that look for them, where it is)
+  function carry(h) { for (const u of h.cabin || []) if (!u.dead) { u.x = h.x; u.y = Math.round(h.y - uc(16)); } }
   const flyTo = (h, x) => { h.mode = 'to'; h.tx = x; };
   // (land: on the flattest ground within LAND_LOOK of where it is told - its rotor's width of it level within half its hub's height,
 // or the levellest there is: a pilot does not set down on a slope its blades would strike)
@@ -149,10 +207,15 @@ function land(h, x) {
       h.vy += g * dt; h.vx *= 1 - 0.3 * dt;
       h.x += h.vx * dt; h.y += h.vy * dt;
       if (world.particles && PW.PARTICLE && (world.tick & 1) === 0) world.particles.spawn(h.x, h.y - uc(30), (Math.random() - 0.5) * sc(20), -sc(20), 0, PW.abgr(52, 49, 47, 210), PW.PARTICLE.SMOKE | PW.PARTICLE.THIN, 3);
+      // (its men go with it: aboard, lost; on its rope, let go where they are)
+      for (const u of h.cabin || []) if (!u.dead) { u.hp = 0; u.dead = true; }
+      if (h.fastRope) { for (const u of h.fastRope.sliding) { u.slide = null; u.heli = null; } for (const u of h.fastRope.queue) { u.hp = 0; u.dead = true; } PW.rope.release(world, h.fastRope.rope); h.fastRope = null; }
       if (solid(world, h.x, h.y + 1) || h.y >= world.height - 2) wreck(world, h);
       return;
     }
     pilot(world, h, dt);
+    if (h.fastRope) ropeStep(world, h, dt);
+    carry(h);
     // (its controls move only so fast)
     h.tilt += Math.max(-TILT_RATE * dt, Math.min(TILT_RATE * dt, h.cmdTilt - h.tilt));
     h.coll += Math.max(-COLL_RATE * dt, Math.min(COLL_RATE * dt, h.cmdColl - h.coll));
@@ -297,6 +360,6 @@ function land(h, x) {
   const before = PW.drawUnitsHook;
   PW.drawUnitsHook = (renderer) => { if (before) before(renderer); draw(renderer); };
 
-  PW.helis = { create, step, draw, hover, flyTo, land, hurt, blast, target, stats, windAt,
+  PW.helis = { create, step, draw, hover, flyTo, land, hurt, blast, target, stats, windAt, board, fastRope, door, CARRY, ROPE_MIN, ROPE_MAX, SLIDE, METRE,
     LENGTH, ROTOR, TALL, HUB_UP, CRUISE, TILT_MAX, TMAX, PILOT_LAG, CRUISE_H };
 })();

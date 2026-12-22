@@ -542,6 +542,7 @@
     // (an order's way asked for while the tick's planning was spent: looked for now, first of all - aboard, buried or not, as the order
     // itself would have - see PLAN_TICK_CELLS)
     if (t.planWant && !t.route) { const w = t.planWant; t.planWant = null; goTo(world, t, w.x, w.y, { defer: true }); }
+    if (t.heli) return;   // (in a helicopter's cabin or on its rope: PW.helis carries him - H2)
     if (t.aboard) { aboardStep(world, t, dt); return; }
     if (t.hopFor) { waitRide(world, t); if (t.aboard) return; }
     wade(world, t);
@@ -802,6 +803,8 @@
     if (!list || !list.length || (world.tick || 0) % 60 !== 0) return;
     const now = world.tick || 0;
     world.ropes = list.filter((r) => now < r.until && blocks(world, r.x, r.top + 1));
+    // (a rope gone - its time out, its lip blown away: its hanging line let go, to fall - H2)
+    for (const r of list) if (r.sim && !world.ropes.includes(r) && PW.rope) PW.rope.release(world, r.sim);
   }
   function scrambleStep(world, t, dt) {
     const s = t.scramble, w = s.leg, h = heightOf(t), half = halfOf(t);
@@ -811,12 +814,18 @@
       t.scramble = null; if (made) w.done = true; t.onGround = bears(world, t, t.x, t.y); t.fallFrom = t.y;
       // (up a face over his own height, no rope there yet: he lets one down for the men after him)
       if (made && (w.k || 0) > SCRAMBLE_UP && !ropeAt(world, faceX, w.y)) {
-        (world.ropes || (world.ropes = [])).push({ x: faceX, top: w.y, foot: s.y0, dir: w.dir, until: (world.tick || 0) + ROPE_LIFE * 60 });
+        const rp = { x: faceX, top: w.y, foot: s.y0, dir: w.dir, until: (world.tick || 0) + ROPE_LIFE * 60 };
+        // (H2, the user's 12-21: a DANGLING rope - made fast at the lip, hanging down the face, swaying in the wind, bending under the
+        // men on it: PW.rope's - see pw-rope)
+        if (PW.rope) rp.sim = PW.rope.make(world, { ax: faceX - w.dir, ay: w.y, len: s.y0 - w.y + uci(6), out: -w.dir * 0.5, kind: 'ledge' });
+        (world.ropes || (world.ropes = [])).push(rp);
         stats.ropes = (stats.ropes || 0) + 1;
       }
     };
     if (s.y0 === undefined) s.y0 = t.y;
     const helped = (w.k || 0) > SCRAMBLE_UP && !ropeAt(world, faceX, w.y);
+    // (a man going up a rope: his weight on it where he is - it bends under him)
+    { const rp = !helped && (w.k || 0) > SCRAMBLE_UP ? ropeAt(world, faceX, w.y) : null; if (rp && rp.sim && PW.rope && t.y > w.y) PW.rope.load(rp.sim, Math.max(0, t.y - heightOf(t) * 0.6 - w.y), 1); }
     if (t.dead || s.t > 3 * SCRAMBLE_TIME * (helped ? 3 : 1)) { done(false); return; }
     if (t.y > w.y) {
       s.lift += SCRAMBLE_RATE * (helped ? 0.5 : 1) * dt;
@@ -2064,6 +2073,8 @@
     if (t.working) return ['kneelWork', Math.floor(t.working.at * 3) % A.frameCount('kneelWork')];
     // (aboard a tank: sat on its back deck, its legs over its side)
     if (t.aboard) return ['sit', 0];
+    // (on a helicopter's rope: hand over hand, as up a face)
+    if (t.slide) return ['climb', Math.floor((t.slide.s || 0) / 3) % Math.max(1, A.frameCount('climb'))];
     const d = drawn.get(t) || (drawn.set(t, { airAt: -1e9, crouch: t.crouch, crouchAt: -1e9 }), drawn.get(t));
     // (to its knee or off it - not up from the ground to its knee, the drop's frames that)
     if (d.crouch !== t.crouch) { d.crouch = t.crouch; d.crouchAt = t.proneT > 0 || now - (t.proneAt ?? -1e9) <= 2 ? -1e9 : now; }
@@ -2111,7 +2122,7 @@
       const { ctx, camera } = renderer, z = camera.zoom, w1 = Math.max(1, Math.round(z));
       ctx.fillStyle = 'rgb(112,84,52)';
       for (const r of world.ropes) {
-        ctx.fillRect(Math.round((r.x - r.dir - camera.x) * z), Math.round((r.top + 1 - camera.y) * z), w1, Math.max(1, Math.round((r.foot - r.top) * z)));
+        if (!r.sim) ctx.fillRect(Math.round((r.x - r.dir - camera.x) * z), Math.round((r.top + 1 - camera.y) * z), w1, Math.max(1, Math.round((r.foot - r.top) * z)));
         ctx.fillRect(Math.round((r.x + r.dir - camera.x) * z), Math.round((r.top - uci(2) - camera.y) * z), Math.max(1, Math.round(z)), Math.max(1, Math.round((uci(2) + 1) * z)));
         ctx.fillRect(Math.round((Math.min(r.x - r.dir, r.x + r.dir) - camera.x) * z), Math.round((r.top - camera.y) * z), Math.round(3 * z), w1);
       }
@@ -2129,6 +2140,7 @@
       }
       for (const t of list) {
         if (t.buried && !t.dead) continue;
+        if (t.heli && !t.slide && !t.dead) continue;   // (in a helicopter's cabin: out of sight)
         const [clip, frame] = frameOf(t, now), s = A.sprite(t.look || 'trooper', clip, frame, t.style);
         if (!s) continue;
         // (the sprite is drawn a GIF pixel a cell - right at k = 1; at k > 1 pw-unit-art is to
