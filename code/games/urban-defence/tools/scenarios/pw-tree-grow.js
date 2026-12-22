@@ -27,6 +27,10 @@ const clear = (x) => {
 let x = -1;
 for (let t = Math.round(W * 0.08); t < W * 0.92 && x < 0; t += sci(37)) if (clear(t)) x = t;
 if (x < 0) { check(false, 'found flat open ground to plant on'); return { checks, shots }; }
+// (the TOWNS held still while it grows: the test is the tree's, and a town growing onto its spot takes it as a building takes a tree's
+// ground - s11 under the bottom cut, the left capital placed a lot over it at 57 s and cleared its plants, placeLot's clearPlants)
+const CGT = world.capitalGrowth, cgStep = CGT && CGT.step;
+if (CGT && cgStep) CGT.step = () => {};
 const r = PW.flora.plant(world, 'broadleaf', x, { size: 140, seed: 4242, unveil: true, grow: 60 });
 const cells = () => { let n = 0, wood = 0; for (let y = r.y; y < r.y + r.height; y += 1) for (let xx = r.x; xx < r.x + r.width; xx += 1) { const f = PW.getFlags(world, xx, y); if (f & F.FLORA) { n += 1; if (f & F.WOOD) wood += 1; } } return [n, wood]; };
 const total = r.unveil ? r.unveil.n : 0;
@@ -69,4 +73,5 @@ const seenAt = (world.tick || 0);
 const k0 = (() => { let n = 0; for (let y = kid.y; y < kid.y + kid.height; y += 1) for (let xx = kid.x; xx < kid.x + kid.width; xx += 1) if (PW.getFlags(world, xx, y) & F.FLORA) n += 1; return n; })();
 info(`4. lost ${parent.type} ${Math.round(parent.size)} at ${lx}: taken by ${kid.type} size ${Math.round(kid.size)} (${kid.unveil ? kid.unveil.n : '-'} cells, ${k0} drawn when first seen, tick ${seenAt}); pace ${kid.unveil && kid.unveil.pace ? kid.unveil.pace.toFixed(2) : '-'}/tick`);
 check(!!kid.unveil && kid.unveil.pace > 0 && kid.size >= parent.size * 0.75 && !kid.grow, `4. a lost tree's place is taken at full size, growing in paced - no seedling stepped up out of sight`);
+if (CGT && cgStep) CGT.step = cgStep;
 return { checks, shots };
