@@ -110,10 +110,7 @@ else {
     for (let q = 0; q < 240 && (fAt < 0 || rAt < 0); q += 1) { run(0.25); if (fAt < 0 && front.x >= past) fAt = q; if (rAt < 0 && rear.x >= past) rAt = q; }
     T.drive(front, 0); T.drive(rear, 0);
     await view('tank-ramp-nose-to-tail', (front.x + rear.x) / 2, front.y - sci(30), 6);
-    // (the order is rule 2's: the rear one never through before the front one. Whether the front one gets through its face at all is the
-    // driving blade's, not the retry's - on s11 its blade and the face's slump trade the same cells at a 45-degree ramp still too steep
-    // for it, see board/TANK-RAMP-RETRY-PLAN-ps.md; told, not judged)
-    check(rAt < 0 || (fAt >= 0 && fAt <= rAt), `let go, the rear one never through before the front one: past ${past} at ${fAt < 0 ? 'never' : (fAt / 4).toFixed(1) + ' s'}, the rear one ${rAt < 0 ? 'not in 60 s' : 'at ' + (rAt / 4).toFixed(1) + ' s'}`);
+    check(fAt >= 0 && (rAt < 0 || fAt <= rAt), `let go, the front one gets through first: past ${past} at ${fAt < 0 ? 'never' : (fAt / 4).toFixed(1) + ' s'}, the rear one ${rAt < 0 ? 'not in 60 s' : 'at ' + (rAt / 4).toFixed(1) + ' s'}`);
     world.tanks.length = 0;
   }
   // (and two tanks held face to face at one heap, more than a hull's length apart - the trace's jam, s3: each dozes the heap on at
@@ -142,6 +139,49 @@ else {
     run(T.RETRY_AFTER);
     checks.push(`INFO and ${T.RETRY_AFTER} s on they try again: ${(a.dozed || 0) + (b.dozed || 0) - d0} cells more`);
     await view('tank-ramp-face-to-face', (a.x + b.x) / 2, a.y - sci(40), 6);
+    world.tanks.length = 0;
+  }
+  // (the blade/slump loop, board/TANK-RUBBLE-LOOP-PLAN-ps.md: a tank DRIVING at a sheer face of rubble - 25 rows, 40 deep - gets over it.
+  // On s11 its blade and the face's slump had traded the same cells for a minute, no column gained)
+  const V = site(700);
+  if (!V || !T.LOOP_SECS) check(false, `a stretch of the wilds for a sheer face${T.LOOP_SECS ? '' : ' (no PW.tanks.LOOP_SECS)'}`);
+  else {
+    const { x0, g } = V, half = Math.round(T.DOZE_CLEAR / 2), fx = x0 + sci(300), fe = fx + sci(80);
+    fill(fx, g - sci(50), fe, g - 1, M.RUBBLE);
+    PW.rebuildGroundTop(world);
+    const box = [x0 - sci(60), x0 + sci(660), g - sci(200), g - 1], before = mass(...box);
+    const t = T.create(world, { style: 'modern', x: fx - half - sci(40), y: g, facing: 1 });
+    run(1);
+    T.drive(t, 1);
+    let s = 0;
+    for (; s < 120 && t.x < fe + sci(20); s += 1) run(0.25);
+    T.drive(t, 0);
+    run(4);
+    const after = mass(...box);
+    await view('tank-ramp-sheer-face', t.x, t.y - sci(30), 6);
+    check(t.x >= fe + sci(20), `driving at a sheer face of rubble (25 rows, 40 deep): over it in ${t.x >= fe + sci(20) ? (s / 4).toFixed(1) + ' s' : 'not in 30 s - at ' + Math.round(t.x) + ', its end ' + fe} (${t.dozed || 0} cells dozed, ${t.slumped || 0} slumped)`);
+    check(Math.abs(after - before) <= Math.max(2, before * 0.01), `none of it lost: ${before} cells of rubble before, ${after} after`);
+    world.tanks.length = 0;
+  }
+  // (and DRIVING at a face no blade opens - rubble before a stone wall: it never works it on and on - in no 10 s from 20 s on do its blade
+  // and the slump move more than LOOP_CELLS; where they would, the guard stops it RETRY_AFTER s, counted)
+  const Wz = site(700);
+  if (!Wz || !T.LOOP_SECS) check(false, 'a stretch of the wilds for a face no blade opens');
+  else {
+    const { x0, g } = Wz, half = Math.round(T.DOZE_CLEAR / 2), fx = x0 + sci(300);
+    fill(fx, g - sci(100), fx + sci(60), g - 1, M.RUBBLE);
+    fill(fx + sci(60), g - sci(160), fx + sci(260), g - 1, M.STONE);
+    PW.rebuildGroundTop(world);
+    const t = T.create(world, { style: 'modern', x: fx - half - sci(6), y: g, facing: 1 });
+    run(1);
+    const l0 = T.stats.bladeLoops || 0, cells = () => (t.dozed || 0) + (t.slumped || 0);
+    T.drive(t, 1);
+    run(20);
+    let worst = 0;
+    for (let k = 0; k < 4; k += 1) { const c0 = cells(); run(T.LOOP_SECS); worst = Math.max(worst, cells() - c0); }
+    T.drive(t, 0);
+    await view('tank-ramp-guard', t.x, t.y - sci(40), 6);
+    check(worst <= T.LOOP_CELLS, `driving at a face no blade opens: at most ${worst} cells in any 10 s from 20 s to 60 s (the guard at ${T.LOOP_CELLS}; it stopped ${(T.stats.bladeLoops || 0) - l0} time(s), ${cells()} cells in all)`);
     world.tanks.length = 0;
   }
 }

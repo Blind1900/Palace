@@ -1220,7 +1220,15 @@
   const SLUMPS_OLD = new Uint8Array(64);
   for (const id of [M.RUBBLE, M.DEBRIS, M.LOOSE_SOIL, M.LOOSE_STONE, M.ASH]) if (id !== undefined) SLUMPS_OLD[id] = 1;
   if (M.WRECK !== undefined) SLUMPS[M.WRECK] = 2;
-  const SLUMP_W = sci(16), STOPS = new Int32Array(64);
+  const SLUMP_W = sci(16), STOPS = new Int32Array(64), ORDER = new Int32Array(64);
+  // (PW.TANK_RAMP: a heap's weathered crust - pw-life turns an old heap's top to topsoil and soil, a cell or two over its rubble - is
+  // the heap's to a blade: held at old towns' heaps the blade had met land and stood. Land itself - soil on soil - it leaves be)
+  const CRUST = new Uint8Array(64); for (const id of [M.TOPSOIL, M.SOIL, M.GRASS]) if (id !== undefined) CRUST[id] = 1;
+  function crust(world, x, y) {
+    if (PW.TANK_RAMP === false || !CRUST[PW.get(world, x, y) & ID_MASK]) return false;
+    for (let d = 1; d <= 3 && y + d < world.height; d += 1) { const id = PW.get(world, x, y + d) & ID_MASK; if (SLUMPS[id]) return true; if (!CRUST[id]) return false; }
+    return false;
+  }
   function slumpAt(world, t) {
     const { mat, width: W, height: H } = world, [sx, sy] = t.stopAt;
     const d = Math.sign(sx - t.x) || t.facing || 1;
@@ -1237,20 +1245,27 @@
       STOPS[c] = y;
     }
     let moved = 0;
+    // (PW.TANK_RAMP: a cell a pass, from the pair with the biggest step first - from the near end its cells all went to the ripples its
+    // blade had just stirred, and the step that stopped it, further on, was never reached: s11, board/TANK-RUBBLE-LOOP-PLAN-ps.md)
+    const big = PW.TANK_RAMP !== false, step = (c) => Math.abs(STOPS[c] - STOPS[c + 1]);
     for (let pass = 0; pass < SLUMP_CELLS && moved < SLUMP_CELLS; pass += 1) {
       let any = false;
-      for (let c = 0; c + 1 < n && moved < SLUMP_CELLS; c += 1) {
+      if (big) { for (let c = 0; c + 1 < n; c += 1) ORDER[c] = c; ORDER.subarray(0, Math.max(0, n - 1)).sort((p, q) => step(q) - step(p) || p - q); }
+      for (let k = 0; k + 1 < n && moved < SLUMP_CELLS; k += 1) {
+        const c = big ? ORDER[k] : k;
+        if (big && step(c) <= 1) break;
         const hi = STOPS[c] < STOPS[c + 1] ? c : c + 1, lo = hi === c ? c + 1 : c;
         if (STOPS[lo] - STOPS[hi] <= 1) continue;
         const hx = a + hi, lx = a + lo, i = STOPS[hi] * W + hx, j = (STOPS[lo] - 1) * W + lx;
         const m = mat[i];
-        if (!(PW.TANK_RAMP === false ? SLUMPS_OLD : SLUMPS)[m & ID_MASK] || PW.getOwner(world, hx, STOPS[hi]) || (PW.getFlags(world, hx, STOPS[hi]) & PW.FLAG.TUNNEL) || (PW.boreAt && PW.boreAt(world, i))) continue;
+        if (!((PW.TANK_RAMP === false ? SLUMPS_OLD : SLUMPS)[m & ID_MASK] || crust(world, hx, STOPS[hi])) || PW.getOwner(world, hx, STOPS[hi]) || (PW.getFlags(world, hx, STOPS[hi]) & PW.FLAG.TUNNEL) || (PW.boreAt && PW.boreAt(world, i))) continue;
         if ((mat[j] & ID_MASK) !== M.AIR || PW.getOwner(world, lx, STOPS[lo] - 1) || (PW.boreAt && PW.boreAt(world, j))) continue;
         const paint = PW.getLayer(world, 'paint', hx, STOPS[hi]);
         PW.set(world, hx, STOPS[hi], M.AIR);
         PW.set(world, lx, STOPS[lo] - 1, m);
         if (paint) { PW.setLayer(world, 'paint', lx, STOPS[lo] - 1, paint); PW.setLayer(world, 'paint', hx, STOPS[hi], 0); }
-        STOPS[hi] += 1; STOPS[lo] -= 1; moved += SLUMPS[m & ID_MASK]; any = true;
+        STOPS[hi] += 1; STOPS[lo] -= 1; moved += (SLUMPS[m & ID_MASK] || 1); any = true;
+        if (big) break;
       }
       if (!any) break;
     }
@@ -1278,6 +1293,20 @@
   //   2. none while another tank - either side's, held or going - stands within a hull's length on from its blade: the one in front
   //      goes first. Driving at a face it dozes as before)
   const DOZE_TRIES = 12, RETRY_AFTER = 30, DOZE_CLEAR = bxi(120);
+  // (and DRIVING at a face: LOOP_SECS with no column gained while its blade and the face's slump moved more than LOOP_CELLS - the same
+  // cells traded back and forth - it stops working that face for RETRY_AFTER s; its side's computer holds it as any tank stopped there,
+  // and the held rules above take it from there. board/TANK-RUBBLE-LOOP-PLAN-ps.md, approved 12-22)
+  const LOOP_SECS = 10, LOOP_CELLS = 300;
+  function loopWatch(t, dt) {
+    const L = t.bladeLoop, cells = (t.dozed || 0) + (t.slumped || 0);
+    if (!L || Math.abs(t.x - L.x) >= 1 || L.drive !== t.drive) { t.bladeLoop = { x: t.x, drive: t.drive, secs: 0, cells, wait: 0 }; return false; }
+    if (L.wait > 0) { L.wait -= dt; if (L.wait > 0) return true; L.wait = 0; L.secs = 0; L.cells = cells; return false; }
+    L.secs += dt;
+    if (L.secs < LOOP_SECS) return false;
+    if (cells - L.cells > LOOP_CELLS) { L.wait = RETRY_AFTER; stats.bladeLoops = (stats.bladeLoops || 0) + 1; return true; }
+    L.secs = 0; L.cells = cells;
+    return false;
+  }
   // (the sum of the tops over the columns on from its nose - lower ground, a bigger sum)
   function faceSum(world, t, dir) {
     const { mat, width: W, height: H } = world, c = Math.cos(t.angle), s = Math.sin(t.angle), nu = dir * bxi(56);
@@ -1325,12 +1354,15 @@
     const nx = Math.round(t.x + nu * c), ny = Math.round(t.y + nu * s);
     const loose = (x, y) => {
       const i = y * W + x;
-      return (PW.TANK_RAMP === false ? SLUMPS_OLD : SLUMPS)[mat[i] & ID_MASK] > 0 && !PW.getOwner(world, x, y) && !(PW.getFlags(world, x, y) & PW.FLAG.TUNNEL) && !(PW.boreAt && PW.boreAt(world, i));
+      return ((PW.TANK_RAMP === false ? SLUMPS_OLD : SLUMPS)[mat[i] & ID_MASK] > 0 || crust(world, x, y)) && !PW.getOwner(world, x, y) && !(PW.getFlags(world, x, y) & PW.FLAG.TUNNEL) && !(PW.boreAt && PW.boreAt(world, i));
     };
-    // (where it goes: the lowest top over the columns on past what it clears, each top found from far up)
+    // (where it goes: the lowest top over the columns on past what it clears, each top found from far up - with PW.TANK_RAMP, at or past
+    // the column where it stopped: dropped short of it, on the low ripples before the step, the face's slump brought them straight back
+    // to its nose and the step was never touched, board/TANK-RUBBLE-LOOP-PLAN-ps.md)
+    const off = PW.TANK_RAMP !== false && t.stopAt ? Math.max(DOZE_W, Math.min(PLOW_SPREAD, (t.stopAt[0] - nx) * dir - 1)) : DOZE_W;
     let n = 0;
     for (let d = 1; d <= PLOW_SPREAD; d += 1) {
-      const x = nx + dir * (DOZE_W + d);
+      const x = nx + dir * (off + d);
       if (x < 1 || x >= W - 1) break;
       let y = Math.max(1, ny - sci(80));
       while (y < H - 1 && !isSupport(mat[y * W + x])) y += 1;
@@ -1353,14 +1385,14 @@
         let best = -1;
         for (let q = 0; q < n; q += 1) if (DOZE_TOPS[q] > 2 && (best < 0 || DOZE_TOPS[q] > DOZE_TOPS[best])) best = q;
         if (best < 0) break;
-        const tx = nx + dir * (DOZE_W + 1 + best), ty = DOZE_TOPS[best] - 1;
+        const tx = nx + dir * (off + 1 + best), ty = DOZE_TOPS[best] - 1;
         if ((mat[ty * W + tx] & ID_MASK) !== M.AIR) { DOZE_TOPS[best] = 0; continue; }
         const m = mat[y * W + x], paint = PW.getLayer(world, 'paint', x, y);
         PW.set(world, x, y, M.AIR);
         PW.set(world, tx, ty, m);
         if (paint) { PW.setLayer(world, 'paint', tx, ty, paint); PW.setLayer(world, 'paint', x, y, 0); }
         DOZE_TOPS[best] = ty;
-        moved += SLUMPS[m & ID_MASK];
+        moved += (SLUMPS[m & ID_MASK] || 1);
       }
     }
     if (moved) { t.dozed = (t.dozed || 0) + moved; stats.dozed = (stats.dozed || 0) + moved; }
@@ -1721,8 +1753,12 @@
     if ((t.drive && t.blocked && Math.abs(t.v) < sc(1)) || (t.game && t.game.stuck)) t.stuckFor = (t.stuckFor || 0) + dt;
     if (t.dozeHold && t.dozeHold.wait > 0) { t.dozeHold.wait -= dt; if (t.dozeHold.wait <= 0) { t.dozeHold.wait = 0; t.dozeHold.tries = 0; } }
     else if (Math.abs(t.v) > sc(4)) t.stuckFor = 0;
-    // (stopped at a face or a drop of loose stuff, its blade at it brings it down - see slumpAt)
-    if (t.stopAt && (t.stopAt[2] === 'too steep' || t.stopAt[2] === 'drop') && Math.abs(t.v) < sc(1) && PW.TANK_PLOW !== false && ((world.tick || 0) + t.seed) % SLUMP_EVERY === 0) {
+    // (stopped at a face or a drop of loose stuff, its blade at it brings it down - see slumpAt; driving at it and getting nowhere,
+    // it stops a while - see loopWatch)
+    let looped = false;
+    if (PW.TANK_RAMP !== false && t.drive && t.stopAt && (t.stopAt[2] === 'too steep' || t.stopAt[2] === 'drop') && Math.abs(t.v) < sc(1)) looped = loopWatch(t, dt);
+    else if (t.bladeLoop && Math.abs(t.v) > sc(4)) t.bladeLoop = null;
+    if (!looped && t.stopAt && (t.stopAt[2] === 'too steep' || t.stopAt[2] === 'drop') && Math.abs(t.v) < sc(1) && PW.TANK_PLOW !== false && ((world.tick || 0) + t.seed) % SLUMP_EVERY === 0) {
       // (a face too steep: what slumps first; nothing to lay back - a heap at rest standing up to its hull -
       // it dozes through it, see doze)
       // (driving at it, or HELD there - its side's computer given up on it: pw-game's advance holds a tank stopped by ground no tank
@@ -2891,7 +2927,7 @@
     return true;
   }
 
-  PW.tanks = { DOZE_TRIES, RETRY_AFTER, DOZE_CLEAR, create, step, draw, drive, aimAt, muzzle, settle, ahead, explain, drivable,tool, key, click, release, hold, held: () => held, reach, gatesOf, STYLES: Object.keys(STYLES),
+  PW.tanks = { DOZE_TRIES, RETRY_AFTER, DOZE_CLEAR, LOOP_SECS, LOOP_CELLS, create, step, draw, drive, aimAt, muzzle, settle, ahead, explain, drivable,tool, key, click, release, hold, held: () => held, reach, gatesOf, STYLES: Object.keys(STYLES),
     fire, hurt, blast, target, stats, poseOf, pixel, part: () => PART, PARTS: { GUN, TURRET, HULL, RUNNING }, touches, struck, seatAt, gunnerAt, hullCatch, dropLoad, RIDERS, DEEP, dropSpot, setDown, DROP_SAFE,
     turretFrame: (style, f) => turnFrame(artOf(style), f), TURN_FRAMES,
     VMAX, ACCEL, GUN_UP, GUN_DOWN, MAX_SLOPE, STEP, STEP_BUILT, SLOPE_FLOOR, DROP, MAX_DESCENT, TRENCH, SPRING_UP, SPRING_DOWN, TURN, RELOAD, ARMOUR, KX, KY, PACK,
