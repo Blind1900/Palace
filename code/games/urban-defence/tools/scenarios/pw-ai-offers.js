@@ -34,7 +34,11 @@ else {
     if (!G.launcherOf(m, side)) {
       world.stock[side].hm = 5000; world.stock[side].sm = 2000;
       const front = G.frontOf(m, side, true);
-      for (let k = 0; k < 14 && !G.launcherOf(m, side); k += 1) G.placeArtillery(m, side, 'launcher', front - st.dir * sci(240 + k * 160));
+      // (looked for every sci(40) - 20 cells at k2: at sci(160) the tries stepped over the one flat patch by the right's base on s3 when its
+      // front stood 124 cells off the usual - S2's centre fort shifting the world, 12-22)
+      // (and wide: from 400 on ahead of the front to 4000 behind it - in S2's s3 world no flat ground open to the sky lay anywhere 240-2440
+      // behind the right's front; the check is the missile's, the launcher only its means)
+      for (let k = 0; k <= 110 && !G.launcherOf(m, side); k += 1) G.placeArtillery(m, side, 'launcher', front - st.dir * sci(-400 + k * 40));
     }
     // (the left's ground in its sight - its eyes there as a scout's)
     PW.vision.grant(world, side, foe, 600);
