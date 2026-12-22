@@ -1,0 +1,86 @@
+'use strict';
+// THE CENTRE MOUNTAIN'S FORTRESS (the user's 12-22, the Checklist's approval of board/CENTRE-MOUNTAIN-PLAN-wgm.md, stage S1):
+// the four neutral blockhouses on the middle massif's summit are a fortress FED by the neutral towns round the middle. While
+// some neutral town still has a living core the fortress replenishes: its crest guns are re-seated when lost (pw-mounts), its
+// blockhouses are repaired (pw-repair), its garrison is refilled (PS's stage S2). Once every neutral town round the middle
+// has fallen - the user's rule: 'once all the neutral territory round the middle mountain is lost, it can no longer replenish
+// or rebuild' - nothing is re-seated, refilled or repaired; what stands fights on. When the last blockhouse core dies the
+// mountain is TAKEN: the guns go (pw-mounts' crestAlive), the lifts stop (their owner's core), the road is free; the win rule
+// is unchanged. Stage S3 (the neutral supply LINE from each town to the massif, PS's pipes) replaces 'fed by standing' with
+// 'fed by the line' behind PW.CENTRE_FEED.
+//
+//   PW.centreFort.fed(world)     true while a neutral town round the middle keeps a living core (always true, flag off)
+//   PW.centreFort.taken(world)   true once every centre blockhouse's core is dead (false where a world has none)
+//   PW.centreFort.posts(world)   the centre blockhouses (world.outposts, centre and neutral)
+//   PW.centreFort.isPost(world, b)
+//   PW.centreFort.feeders(world) the neutral towns that feed it (their growth cities)
+//   PW.centreFort.state(world)   { fed, taken, alive, posts, feeders, helipads, x } - for PS's commander and the helicopters
+//   world.helipads               [{ x0, x1, y, kind: 'drop' | 'pad', side, town, live }] - laid by pw-settlements (the summit
+//                                drop zone in S1; the towns' landing pads and the bases' home pads with PS's H5)
+//
+// PW.CENTRE_FORT (on by default): off, the world is as before - no crest guns, no drop zone, fed() always true, no gating.
+(function () {
+  const PW = window.PW;
+  if (PW.CENTRE_FORT === undefined) PW.CENTRE_FORT = true;
+  const on = () => PW.CENTRE_FORT !== false;
+
+  const posts = (world) => (world.outposts || []).filter((p) => p && p.centre && p.side === 'neutral' && p.building);
+  const massif = (world) => { const lay = world && world.layout; return lay && lay.mountains ? lay.mountains.find((m) => m.centre) || null : null; };
+  // (a post's record is read by its id each time: the growth engine replaces a building's record when it is remade or levels)
+  const record = (world, p) => (p && p.building && world && world.buildings && world.buildings[p.building.id - 1]) || (p && p.building) || null;
+  const living = (world, b) => !!(b && !b.ruined && !b.dismantled && PW.game && PW.game.livingCore && PW.game.livingCore(b, world));
+
+  // (the towns round the middle: the neutral growth cities that are towns - not the roots' junction cities, not a perched seat -
+  // standing (not fallen) with a living core in some building of theirs)
+  function feeders(world) {
+    const eng = world && world.capitalGrowth, G = PW.game;
+    if (!eng || !G || !G.buildingsOf) return [];
+    let ids = null;
+    const out = [];
+    for (const c of eng.cities || []) {
+      if ((c.faction && c.faction !== 'neutral') || c.fallen || c.kind === 'junction' || c.setting === 'mountain') continue;
+      if (c.main && c.main.variant === 'outpost') continue;
+      ids = ids || new Map((world.buildings || []).filter(Boolean).map((b) => [b.id, b]));
+      if (G.buildingsOf(c, ids).some((b) => living(world, b))) out.push(c);
+    }
+    return out;
+  }
+  // (asked every tick by the repair and the mounts: answered once a second)
+  const cache = new WeakMap();
+  function fed(world) {
+    if (!on() || !world) return true;
+    const tick = world.tick || 0, c = cache.get(world);
+    if (c && tick >= c.at && tick - c.at < 60) return c.fed;
+    const v = feeders(world).length > 0;
+    cache.set(world, { at: tick, fed: v });
+    return v;
+  }
+  // (a blockhouse whose last core dies while the fortress is UNFED is LOST for good: its city is marked fallen - the 12-18 rule's
+  // own machinery, which every regrow path respects - so nothing re-raises it or casts its cores anew (killed unfed in the suite,
+  // all four stood whole again within 3 s). Fed, a dead blockhouse is the engine's to rebuild: the fortress replenishes)
+  function step(world) {
+    if (!on() || !world) return;
+    const tick = world.tick || 0, eng = world.capitalGrowth;
+    let isFed = null;
+    for (const p of posts(world)) {
+      if (p.lost || living(world, record(world, p))) continue;
+      if (isFed === null) isFed = fed(world);
+      if (isFed) continue;
+      p.lost = tick;
+      const city = eng && (eng.cities || []).find((c) => c.main && c.main.owner === p.building.id);
+      if (city && !city.fallen) { city.fallen = true; city.fallenAt = tick; }
+    }
+  }
+  function taken(world) {
+    const ps = posts(world);
+    return ps.length > 0 && ps.every((p) => p.lost || !living(world, record(world, p)));
+  }
+  const isPost = (world, b) => !!b && posts(world).some((p) => p.building === b || p.building.id === b.id);
+  const x = (world) => { const m = massif(world); return m ? Math.round(m.x) : -1; };
+  function state(world) {
+    const ps = posts(world);
+    return { on: on(), fed: fed(world), taken: taken(world), alive: ps.filter((p) => living(world, record(world, p))).length, posts: ps.length,
+      feeders: feeders(world).map((c) => c.id), helipads: (world && world.helipads) || [], x: x(world) };
+  }
+  PW.centreFort = { fed, taken, posts, isPost, feeders, state, x, record, step };
+})();

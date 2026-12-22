@@ -1770,7 +1770,7 @@
     // and doors), so the steps carry a broken defensive wall down both flanks.
     for (const tread of terrace.treads) if (Math.abs(tread.x - summit) > half + Li(20)) hesco(world, tread, style, random);
     const works = mountainWorks(world, summit, half, Y, id, facing, record.cores.map((q) => q.x), at.maze || null);
-    const post = { side, style, building: record, terrace, summit, half, ladder: works.ladder || null,
+    const post = { side, style, building: record, terrace, summit, half, benchY: Y, ladder: works.ladder || null,
       footprints: [[terrace.x0 - Li(10), terrace.x1 + Li(10)], ...works.footprints] };
     if (at.xOf) { post.centre = true; post.maze = works.maze; }
     world.outposts.push(post);
@@ -1811,6 +1811,21 @@
     // terraces, not a spike of rock between two cuts that he walks into and stops at: PS's crest suite,
     // the man set down on the summit, 12-18)
     const GAP = Li(30), STEP = Li(24);
+    // (THE CENTRE FORTRESS, stage S1 - the user's 12-22, board/CENTRE-MOUNTAIN-PLAN-wgm.md: the inner pair stand PAD apart, the
+    // rock between them cut to one flat DROP ZONE at their shared bench row for the helicopters' fast-rope, behind every crest
+    // gun's cone; the outer pair each carry a gun shelf outside their bench with two neutral crest guns facing outward and
+    // downhill. PW.CENTRE_FORT off: the pair as before, no shelf, no guns)
+    const FORT = PW.CENTRE_FORT !== false;
+    // (the summit is cut down to ONE level bench first - the pad and both inner benches in one cut at the row a post's bench
+    // would take at the summit - and the inner pair seated on it either side of the pad: set 120 cells down the flanks on
+    // their own, an inner post's uphill side rose far more than its bench could be stepped and the cutter refused it)
+    let PAD = 0, padY = null;
+    if (FORT) {
+      const span = Li(240) / 2 + 2 * Li(62) + Li(8);
+      let bm = 0; for (let x = summit - span; x <= summit + span; x += 1) bm = Math.max(bm, gT[Math.max(0, Math.min(W - 1, x))]);
+      const Y = Math.max(gT[summit] + Li(56), bm - Li(100));
+      if (summit - span > 8 && summit + span < W - 9 && rockBench(world, summit - span, summit + span, Y, styles.neutral || styles.left)) { PAD = Li(240); padY = Y; }
+    }
     const naturalY = (s, h) => {
       let bm = 0;
       for (let x = s - h; x <= s + h; x += 1) bm = Math.max(bm, gT[Math.max(0, Math.min(W - 1, x))]);
@@ -1823,16 +1838,24 @@
       let edge = summit;   // (the inner edge the next site must stand clear of: the summit itself for the inner pair)
       for (let k = 0; k < 2; k += 1) {
         let post = null;
-        for (let tries = 0; tries < 8 && !post; tries += 1) {
+        // (the fortress's OUTER post: its bench pre-cut as rock at its row before it is placed - built up over the pad's stepped edge
+        // as its own fill, the planner seated it on the surface under the fill, 11-16 rows down)
+        if (padY !== null && k === 1) { const h = Li(62), sx = edge + dir * h, Yo = padY + Li(120); rockBench(world, Math.min(sx - h - Li(8), sx + h + Li(8)), Math.max(sx - h - Li(8), sx + h + Li(8)), Yo, style); }
+        for (let tries = 0; tries < (padY !== null ? 14 : 8) && !post; tries += 1) {
           post = placeOutpost(world, seed, random, 'neutral', style, { maze, facing: dir, xOf: (half) => {
-            const x = edge + dir * (half + tries * STEP);
+            const x = edge + dir * (half + (k === 0 ? PAD / 2 : 0) + tries * STEP);
             return x - half < 8 || x + half > W - 9 || (top && (x < top.x0 || x > top.x1)) ? null : x;
           }, benchY: k === 0 && tries === 0 ? (Y0, x, half) => {
+            if (padY !== null) { innerY = padY; return padY; }
             if (innerY === null) innerY = Math.max(Y0, naturalY(Math.round(2 * summit - x), half));
             return Math.max(innerY, Y0);
-          } : null });
+          // (the fortress: an OUTER post stands just past the pad's stepped edge; its bench is held within Li(120) rows under the
+          // pad, so its uphill back-wall onto the pad's treads can still be benched - cut to its own ground's rule it stood 100
+          // rows under the treads, the cutter refused, and the post was pushed 185 cells down the east flank. The flag off, the old rule)
+          } : padY !== null && k === 1 ? (Y0) => Math.min(Y0, padY + Li(120)) : null });
         }
         if (!post) break;
+        post.dir = dir; post.inner = k === 0;
         sited.push(post);
         edge = post.summit + dir * (post.half + GAP);
       }
@@ -1845,6 +1868,83 @@
       const owner = sited.reduce((b, p) => (Math.abs(p.summit - L.x) < Math.abs(b.summit - L.x) ? p : b), sited[0]).building.id;
       const d = PW.foundations.siteColumn(world, L.x, L.top - Li(4), L.foot + 1, owner);
       if (d) { d.stops = L.stops || [L.foot, L.top]; d.tunnel = true; L.owner = owner; }
+    }
+    if (FORT && sited.length) centreFortWorks(world, sited, innerY, style, summit);
+  }
+  // The fortress's works on the summit (S1): the DROP ZONE between the inner pair - their two benches joined by one flat cut at
+  // the shared row, painted as a landing strip (paint only), recorded in world.helipads for PS's helicopter AI - and the GUN
+  // SHELVES: a flat shelf cut outside each outer blockhouse's bench at its own bench row, two neutral turret bases on it facing
+  // outward (at 'crest': pw-mounts re-seats them only while the fortress is fed, and they go with the last blockhouse core).
+  // The drop zone lies behind every gun's 75-degree cone and above the shelves; the maze's middle lift comes up through it.
+  // A ROCK BENCH: the terrace cutter's cut and build-up, then its unowned foundation made STONE again, so the bench is LAND -
+  // the planner seats a building on the first unowned earth of a column, and on made ground it seated the blockhouses down
+  // inside the bench (12 rows for the inner pair, their doors opening into the pad). The look is the cutter's stepped courses.
+  function rockBench(world, x0, x1, Y, style) {
+    const W = world.width;
+    if (!PW.foundations.rockTerrace(world, x0, x1, Y, style, 0)) return false;
+    for (let x = Math.max(1, x0 - Li(120)); x <= Math.min(W - 2, x1 + Li(120)); x += 1) {
+      for (let y = Math.max(1, Y - Li(10)); y <= Math.min(world.height - 2, Y + Li(130)); y += 1) {
+        if ((PW.get(world, x, y) & PW.ID_MASK) === M.FOUNDATION && !PW.getOwner(world, x, y)) PW.set(world, x, y, M.STONE | ((PW.hash2(x, y) & 3) << 6), { quiet: true });
+      }
+    }
+    refreshTop(world, x0 - Li(120), x1 + Li(120), Y);
+    return true;
+  }
+  // (the terrace cutter leaves world.groundTop as it was: under a shelf built UP the table still read the flank under the fill,
+  // and pw-mounts' finder saw no flat there; after a cut it read air. Read again from above the works)
+  function refreshTop(world, x0, x1, Y) {
+    if (!PW.refreshGroundTop) return;
+    for (let x = Math.max(1, x0); x <= Math.min(world.width - 2, x1); x += 1) PW.refreshGroundTop(world, x, Math.max(0, Math.min(world.groundTop[x], Y - Li(8))));
+  }
+  // (a cut capped in FOUNDATION is no ground to world.groundTop - the table skips it to the rock under the fill - so the
+  // mounts' finder read the flank there and the pad its cut floor; the pad and the shelves are PAVED: asphalt on a road
+  // bed, the land's own kinds, which the table counts and a plate seats on)
+  function pave(world, x0, x1, Y) {
+    for (let x = Math.max(1, x0); x <= Math.min(world.width - 2, x1); x += 1) {
+      const top = PW.get(world, x, Y) & PW.ID_MASK;
+      if ((top !== M.FOUNDATION && top !== M.STONE) || PW.getOwner(world, x, Y)) continue;
+      PW.set(world, x, Y, M.ASPHALT, { quiet: true }); PW.setOwner(world, x, Y, 0);
+      const under = PW.get(world, x, Y + 1) & PW.ID_MASK;
+      if ((under === M.FOUNDATION || under === M.STONE) && !PW.getOwner(world, x, Y + 1)) { PW.set(world, x, Y + 1, M.ROADBED, { quiet: true }); PW.setOwner(world, x, Y + 1, 0); }
+    }
+  }
+  function centreFortWorks(world, sited, innerY, style, summit) {
+    const W = world.width, SHELF = Li(140);   // (the gun shelf outside an outer blockhouse: two plates at its ends, SPACING apart)
+    const L = sited.find((p) => p.dir === -1 && p.inner), R = sited.find((p) => p.dir === 1 && p.inner);
+    world.helipads = world.helipads || [];
+    if (L && R && innerY !== null) {
+      const x0 = L.summit + L.half + 1, x1 = R.summit - R.half - 1;
+      const cut = x1 - x0 >= Li(160) ? PW.foundations.rockTerrace(world, x0, x1, innerY, style, 0) : null;
+      if (cut) {
+        pave(world, x0, x1, innerY);
+        refreshTop(world, x0, x1, innerY);
+        // (a landing strip: the pad's two top rows pale, a dark dash every Li(20) - the paint layer only, no cell changed)
+        const pale = PW.abgr(176, 178, 172, 255), dark = PW.abgr(58, 60, 58, 255);
+        for (let x = x0; x <= x1; x += 1) for (let y = innerY; y < innerY + Li(2); y += 1) {
+          const id = PW.get(world, x, y) & PW.ID_MASK;
+          if (id !== M.ASPHALT && id !== M.ROADBED && id !== M.FOUNDATION) continue;
+          PW.setLayer(world, 'paint', x, y, ((x - x0) % Li(20)) < Li(6) && x > x0 + Li(10) && x < x1 - Li(10) ? dark : pale);
+        }
+        world.helipads.push({ x0, x1, y: innerY, kind: 'drop', side: 'neutral', town: null, live: true });
+      }
+    }
+    for (const p of sited) {
+      if (p.inner || !PW.mounts || !PW.mounts.place) continue;
+      const dir = p.dir;
+      // (just past the blockhouse's own terrace: cut inside it, the shelf lay under the terrace's stepped fill and had no sky over it)
+      const a = dir > 0 ? p.terrace.x1 + 1 : p.terrace.x0 - 1, b = a + dir * (SHELF - 1);
+      const s0 = Math.max(8, Math.min(a, b)), s1 = Math.min(W - 9, Math.max(a, b));
+      // (the shelf steps DOWN with the flank: at least Li(10) under the bench, and no deeper in fill than the cutter builds up -
+      // cut at the bench row its far end wanted 85 rows of fill on the east flank and the cutter refused)
+      let hi = 0; for (let x = s0; x <= s1; x += 1) hi = Math.max(hi, world.groundTop[x]);
+      const Y = Math.max(p.benchY + Li(10), hi - Li(100));
+      if (!PW.foundations.rockTerrace(world, s0, s1, Y, style, 0)) continue;
+      pave(world, s0, s1, Y);
+      refreshTop(world, s0 - Li(100), s1 + Li(100), Y);
+      const inner = dir > 0 ? [s0, s0 + Li(50)] : [s1 - Li(50), s1], outer = dir > 0 ? [s1 - Li(50), s1] : [s0, s0 + Li(50)];
+      for (const [q0, q1] of [outer, inner]) {
+        PW.mounts.place(world, q0, q1, { near: (q0 + q1) / 2, side: 'neutral', style, facing: dir, at: 'crest', road: true });   // (road: the shelf is paved)
+      }
     }
   }
   // C2 (your update): the base is IN the mountain, not perched on it. Under the bench two

@@ -15,7 +15,11 @@ pwApp.stepWorld(60);
 const reach = (PW.units && PW.units.SIGHT && PW.units.SIGHT.turret && PW.units.SIGHT.turret.reach) || 360;
 for (const t of RT) {
   const span = t.main || [t.a, t.b];
-  const guns = (world.defence || []).filter((u) => !u.dead && u.type === 'turret' && (u.placedBy || u.side) === 'neutral' && u.x >= t.a && u.x <= t.b).sort((a, b) => a.x - b.x);
+  // (the highway's own guns: seated on a mount at 'highway' - the centre fortress's crest guns stand on the massif ABOVE the bore,
+  // inside its span by x alone, and are not the road's)
+  const mountOf = (u) => (world.mounts || []).find((m) => 'm' + m.id === u.mount);
+  const guns = (world.defence || []).filter((u) => !u.dead && u.type === 'turret' && (u.placedBy || u.side) === 'neutral' && u.x >= t.a && u.x <= t.b
+    && (mountOf(u) ? mountOf(u).at === 'highway' : Math.abs(u.y - t.floorAt(Math.round(u.x))) < sci(60))).sort((a, b) => a.x - b.x);
   check(guns.length >= 1 && guns.length <= 4, `the highway carries neutral turrets, spaced not packed (${guns.length} at ${guns.map((u) => Math.round(u.x)).join(' ')})`);
   const inside = guns.every((u) => u.x - span[0] >= reach && span[1] - u.x >= reach);
   {

@@ -300,19 +300,32 @@
     // (the user's 12-21, item 45: the HIGHWAY's guns are the crest's - they stand only while some military building on that
     // massif above them still has a living core (the neutral outposts on the centre crest); the last of them destroyed, the
     // guns go and none is seated again - a lost highway gun already stays lost)
+    // (and the CENTRE FORTRESS's crest guns, S1: the same rule - they stand while a blockhouse core lives on the massif)
     const crestAlive = (m) => {
-      if (m.at !== 'highway' || !PW.game || !PW.game.livingCore) return true;
+      if ((m.at !== 'highway' && m.at !== 'crest') || !PW.game || !PW.game.livingCore) return true;
       const t = (world.roadTunnels || []).find((q) => m.x >= q.a && m.x <= q.b);
       const posts = (world.outposts || []).filter((p) => p && p.building && (!t || (p.summit >= t.a - Li(600) && p.summit <= t.b + Li(600))));
       if (!posts.length) return true;   // (no outposts on this world: the guns are the world's own, as before)
-      return posts.some((p) => !p.building.ruined && PW.game.livingCore(p.building, world));
+      // (the post's record read by its id: the growth engine replaces a record when a building is remade or levels)
+      return posts.some((p) => { const b = (world.buildings || [])[p.building.id - 1] || p.building; return !b.ruined && PW.game.livingCore(b, world); });
     };
     for (const m of world.mounts || []) {
       const key = `m${m.id}`;
       seen.add(key);
       const standing = !m.spent && crestAlive(m);
-      if (!standing && m.at === 'highway' && !m.spent) m.spent = true;
-      handle(key, standing, m, 0, false);
+      if (!standing && (m.at === 'highway' || m.at === 'crest') && !m.spent) m.spent = true;
+      // (a crest gun lost is re-seated REARM s on while the fortress is FED - a neutral town round the middle keeps a living
+      // core; unfed, lost is lost, as every neutral gun. pw-centre-fort, the user's 12-22)
+      const rearm = m.at === 'crest' && !!(PW.centreFort && PW.CENTRE_FORT !== false && PW.centreFort.fed(world));
+      handle(key, standing, m, 0, rearm);
+    }
+    // (the mountain TAKEN: the last blockhouse core gone - said once; the guns above went with crestAlive, the lifts stop with
+    // their owner's core, the road is free. The win rule is the capital's, unchanged)
+    if (PW.centreFort && PW.CENTRE_FORT !== false && PW.centreFort.step) PW.centreFort.step(world);
+    if (PW.centreFort && PW.CENTRE_FORT !== false && !world.centreTaken && PW.centreFort.taken(world)) {
+      world.centreTaken = tick;
+      const mt = match();
+      if (mt && PW.game && PW.game.alert) PW.game.alert(mt, null, 'The CENTRE MOUNTAIN is taken - its last core is gone: its guns are silent, its lifts stopped, the road through it free', 'good', PW.centreFort.x(world));
     }
     for (const [key, u] of live) if (!seen.has(key)) { kill(u); live.delete(key); }
   }

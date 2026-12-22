@@ -1056,6 +1056,9 @@
         // gone it can no longer regrow; nature, or its conqueror, takes the ground. Its crews had cast a farm's core
         // anew in its ruin, pw-territory-fall's s3, 12-19)
         if (b.ruined && CG && CG.ofFallen && CG.ofFallen(b.id) && !PW.FALLEN_REBUILD) { job.waiting = 'fallen'; b.waiting = 'fallen'; continue; }
+        // (THE CENTRE FORTRESS, S1 - the user's 12-22: its blockhouses are repaired only while a neutral town round the middle keeps
+        // a living core (pw-centre-fort fed); the towns gone, nothing on the summit is rebuilt - what stands fights on)
+        if (PW.centreFort && PW.CENTRE_FORT !== false && PW.centreFort.isPost(world, b) && !PW.centreFort.fed(world)) { job.waiting = 'unfed'; b.waiting = 'unfed'; continue; }
         // (held so, it says so: the job's last gate answer otherwise stood as its label - 'debris' long
         // after the debris had stilled, PS's trace of pw-heap-rebuild, 12-14)
         // (12-14, WGM's recommendation taken under the standing orders, the user's veto open: a ruin

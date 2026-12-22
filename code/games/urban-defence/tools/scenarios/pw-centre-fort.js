@@ -1,0 +1,90 @@
+// THE CENTRE MOUNTAIN'S FORTRESS, stage S1 (the user's 12-22; board/CENTRE-MOUNTAIN-PLAN-wgm.md), on the game page in a watch
+// match (mode=game&start=watch&det=1): four neutral blockhouses on the summit; neutral crest guns on shelves outside the outer
+// pair, facing outward; a flat DROP ZONE between the inner pair, behind every gun's cone, recorded in world.helipads; the
+// road's lifts owned by the blockhouses; the fortress FED while a neutral town round the middle keeps a living core - a crest
+// gun lost is re-seated while fed and stays lost unfed; the mountain TAKEN once every blockhouse core is gone, said once.
+const checks = [];
+const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
+const info = (t) => checks.push(`INFO ${t}`);
+const shots = [];
+const { world } = pwApp;
+const m = pwApp.match();
+const G = PW.game, CF = PW.centreFort, lay = world.layout || {};
+const Li = (n) => Math.max(1, Math.round(n / ((PW.SCALE && PW.SCALE.k) || 1)));
+const step = (s) => pwApp.stepWorld(Math.round(s * 60));
+const view = async (name, x, y, z) => { pwApp.focus(x, y, z); for (let t = 0; t < 6; t += 1) await sleep(100); shots.push(await shot(name)); };
+if (!CF || PW.CENTRE_FORT === false) { check(false, `PW.centreFort on (${!!CF}, ${PW.CENTRE_FORT})`); return { checks, shots }; }
+const MM = (lay.mountains || []).find((q) => q.centre);
+if (!MM) { check(false, 'a centre massif'); return { checks, shots }; }
+step(5);
+// 1. the blockhouses
+const posts = CF.posts(world);
+check(posts.length === 4, `1. four neutral blockhouses on the summit (${posts.length}: ${posts.map((p) => `#${p.building.id}@${p.summit}${p.inner ? 'i' : 'o'}`).join(' ')})`);
+const inner = posts.filter((p) => p.inner);
+const sx = inner.length === 2 ? Math.round((inner[0].summit + inner[1].summit) / 2) : Math.round(MM.x);
+// 2. the crest guns
+const crest = (world.mounts || []).filter((q) => q.at === 'crest');
+check(crest.length >= 4, `2. crest guns on the shelves outside the outer pair (${crest.length})`);
+check(crest.length > 0 && crest.every((q) => q.side === 'neutral' && Math.sign(q.x - sx) === q.facing),
+  `each neutral and facing outward, away from the summit (${crest.map((q) => `${Math.round(q.x)}:${q.facing > 0 ? '>' : '<'}`).join(' ')})`);
+// 3. the drop zone
+const pad = (world.helipads || []).find((h) => h.kind === 'drop');
+check(!!pad && pad.x1 - pad.x0 + 1 >= Li(230), `3. the drop zone between the inner pair (${pad ? `${pad.x0}-${pad.x1}, ${pad.x1 - pad.x0 + 1} wide at row ${pad.y}` : 'none'})`);
+if (pad) {
+  let lo = Infinity, hi = -Infinity;
+  for (let x = pad.x0; x <= pad.x1; x += 1) { const g = world.groundTop[x]; lo = Math.min(lo, g); hi = Math.max(hi, g); }
+  check(hi - lo <= 1, `level (${hi - lo} rows of give, top row ${lo})`);
+  check(crest.length > 0 && crest.every((q) => (pad.x0 - q.x) * q.facing < 0 && (pad.x1 - q.x) * q.facing < 0), 'behind every crest gun (outside its cone)');
+  const lift = ((lay.labyrinth && lay.labyrinth.lifts) || []).find((L) => !L.why && L.x >= pad.x0 && L.x <= pad.x1);
+  info(`the maze's middle lift ${lift ? `comes up through the pad at x${lift.x}` : 'does not reach the pad'}`);
+}
+// 4. the lifts
+const lifts = (lay.labyrinth && lay.labyrinth.lifts) || [];
+const owned = lifts.filter((L) => !L.why && L.owner);
+check(owned.length >= Math.min(2, lifts.filter((L) => !L.why).length), `4. the road's lifts owned by the blockhouses (${owned.length} of ${lifts.length})`);
+await view('centre-fort-summit', sx, world.groundTop[sx] + Li(120), 3);
+await view('centre-fort-pad', sx, world.groundTop[sx] + Li(40), 5);
+// 5. fed, and a gun re-seated while fed
+check(CF.fed(world) === true, `5. the fortress is FED at the start (${CF.feeders(world).length} neutral towns round the middle)`);
+const keys = new Set(crest.map((q) => `m${q.id}`));
+const seatedUnits = () => (world.defence || []).filter((u) => !u.dead && keys.has(u.mount));
+for (let t = 0; t < 120 && seatedUnits().length < crest.length; t += 1) step(1);
+const seated = seatedUnits();
+check(seated.length >= 1, `6. crest turrets seated on their bases (${seated.length} of ${crest.length})`);
+if (seated.length) {
+  const u = seated[0], key = u.mount;
+  u.dead = true; u.hp = 0;
+  for (let t = 0; t < 45 && !(world.defence || []).some((q) => !q.dead && q.mount === key); t += 1) step(1);
+  check((world.defence || []).some((q) => !q.dead && q.mount === key), `a crest gun lost while FED is re-seated within 45 s (${key})`);
+}
+// 7. unfed: the towns' cores gone
+const ids = new Map((world.buildings || []).filter(Boolean).map((b) => [b.id, b]));
+// (a town killed as pw-territory-fall kills one: its cores dead, its buildings ruined)
+const kill = (b) => {
+  const grids = [world]; if (PW.gridOf) { const g = PW.gridOf(world, b); if (g && g !== world) grids.push(g); }
+  for (const g of grids) for (const c of b.cores || []) for (let dy = -16; dy <= 16; dy += 1) for (let dx = -16; dx <= 16; dx += 1) {
+    if ((PW.get(g, c.x + dx, Math.round(c.y) + dy) & PW.ID_MASK) === PW.M.CORE) PW.set(g, c.x + dx, Math.round(c.y) + dy, PW.M.AIR);
+  }
+  for (const c of b.cores || []) { c.dead = true; }
+  b.ruined = true;
+};
+for (const c of CF.feeders(world)) for (const b of G.buildingsOf(c, ids)) kill(b);
+step(3);
+check(CF.fed(world) === false, `7. both towns ruined: the fortress is UNFED (feeders ${CF.feeders(world).length})`);
+const alive = seatedUnits();
+if (alive.length) {
+  const u = alive[0], key = u.mount;
+  u.dead = true; u.hp = 0;
+  step(70);
+  check(!(world.defence || []).some((q) => !q.dead && q.mount === key), `a crest gun lost UNFED stays lost after 70 s (${key})`);
+}
+check(CF.taken(world) === false, `not taken while the blockhouses' cores live (${CF.state(world).alive} alive)`);
+// 8. taken
+for (const p of posts) kill(CF.record(world, p));
+step(3);
+info(`after the kill: ${posts.map((p) => { const r = CF.record(world, p); return `#${p.building.id} rec#${r && r.id} ruined ${r && r.ruined} cores ${(r && r.cores || []).length} dead ${(r && r.cores || []).filter((c) => c.dead).length} living ${!!(r && !r.ruined && G.livingCore(r, world))}`; }).join('; ')}; state ${JSON.stringify(CF.state(world)).replace(/"/g, '')}`);
+check(CF.taken(world) === true, '8. every blockhouse core gone: the mountain is TAKEN');
+check(!!world.centreTaken, 'and said once (world.centreTaken set by the sweep)');
+check(seatedUnits().length === 0, `the crest guns silent (${seatedUnits().length} alive)`);
+info(`state ${JSON.stringify(CF.state(world)).replace(/"/g, '')}`);
+return { checks, shots };
