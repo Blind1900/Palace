@@ -20,7 +20,8 @@ world.stock.left.hm = 5000; world.stock.left.energy = 3000; world.stock.left.sm 
 step(2);
 const cap = eng.cities.find((c) => c.kind === 'capital' && c.faction === 'left' && c.start);
 const nodes = (world.layout && world.layout.nodes) || [];
-const deep = nodes.filter((n) => (n.amount || 0) >= 40 && n.y >= world.groundTop[n.x] + Li(220) && n.y <= world.height - Li(150) && cap && Math.abs(n.x - cap.x) < Li(2600));
+const ur = PW.BOTTOM_CUT_ROWS ? (world.height - world.layout.baseY) / (world.height - world.layout.baseY + PW.BOTTOM_CUT_ROWS) : 1;   // (the bottom cut: the mine's depths scale with the ground left)
+const deep = nodes.filter((n) => (n.amount || 0) >= 40 && n.y >= world.groundTop[n.x] + Li(220) * ur && n.y <= world.height - Li(150) * ur && cap && Math.abs(n.x - cap.x) < Li(2600));
 deep.sort((a, b) => Math.abs(a.x - cap.x) - Math.abs(b.x - cap.x));
 let city = null;
 for (const n of deep.slice(0, 6)) {

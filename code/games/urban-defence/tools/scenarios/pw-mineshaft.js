@@ -20,7 +20,8 @@ check(!!cap, 'the left starting capital stands');
 if (!cap) return { checks, shots };
 // 1. an ore node in reach of the capital's ground, deep enough for a shaft; a mine seeded over it takes root
 const nodes = (world.layout && world.layout.nodes) || [];
-const deep = nodes.filter((n) => (n.amount || 0) >= 40 && n.y >= world.groundTop[n.x] + Li(220) && n.y <= world.height - Li(150) && Math.abs(n.x - cap.x) < Li(2600));
+const ur = PW.BOTTOM_CUT_ROWS ? (world.height - world.layout.baseY) / (world.height - world.layout.baseY + PW.BOTTOM_CUT_ROWS) : 1;   // (the bottom cut: the mine's depths scale with the ground left)
+const deep = nodes.filter((n) => (n.amount || 0) >= 40 && n.y >= world.groundTop[n.x] + Li(220) * ur && n.y <= world.height - Li(150) * ur && Math.abs(n.x - cap.x) < Li(2600));
 deep.sort((a, b) => Math.abs(a.x - cap.x) - Math.abs(b.x - cap.x));
 info(`ore nodes in reach: ${deep.length} (nearest ${deep[0] ? `x${deep[0].x} y${deep[0].y} amount ${deep[0].amount}` : 'none'})`);
 let mine = null, note = '';
@@ -48,7 +49,8 @@ if (s) {
   const net = PW.tunnels.state(world).networks[s.net - 1];
   check(!!net && net.use === 'mine', `its network is a mine's (use ${net && net.use})`);
   let open = 0, rows = 0;
-  for (let y = s.top + Li(8); y < s.bottom; y += 1) { rows += 1; if ((PW.get(world, s.x, y) & 63) === PW.M.AIR && (PW.getFlags(world, s.x, y) & PW.FLAG.TUNNEL)) open += 1; }
+  // (a vein the shaft passes through is kept as ore in its column by design - digBox keepOre - and counts as the shaft's own)
+  for (let y = s.top + Li(8); y < s.bottom; y += 1) { rows += 1; const id = PW.get(world, s.x, y) & 63; if ((id === PW.M.AIR && (PW.getFlags(world, s.x, y) & PW.FLAG.TUNNEL)) || id === PW.M.ORE) open += 1; }
   check(rows > 0 && open >= rows * 0.9, `the shaft's column is open tunnel from the mouth to the foot (${open} of ${rows} rows)`);
   let ladder = 0; for (let y = s.top + Li(8); y < s.bottom; y += 1) if (PW.getFlags(world, s.x - Li(2), y) & PW.FLAG.LADDER) ladder += 1;
   check(ladder >= rows * 0.5, `a ladder runs beside it (${ladder} of ${rows} rows)`);

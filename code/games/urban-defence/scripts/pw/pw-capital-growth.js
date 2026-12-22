@@ -4820,12 +4820,21 @@
       for (const n of (world.layout && world.layout.nodes) || []) {
         if (n.found || taken.has(n) || s.tried.has(n) || (n.amount || 0) < 40) continue;
         const dx = Math.abs(n.x - s.x);
-        if (dx > BRANCH_REACH || n.y < world.groundTop[n.x] + Li(220) || n.y > world.height - Li(150)) continue;
+        // (the bottom cut, 12-22: a mine's depths - the vein's least depth under the ground, the workings' clearance over the
+        // bottom, the shaft's foot - scale with the ground left under the base line: 132 of 260 rows under the cut, so a shaft
+        // half as deep; the flag off, the scale is exactly 1)
+        const ur = underScale(world);
+        if (dx > BRANCH_REACH || n.y < world.groundTop[n.x] + Li(220) * ur || n.y > world.height - Li(150) * ur) continue;
         const d = dx + 0.5 * Math.abs(n.y - (s.bottom || s.top + Li(300)));
         if (d < best) { best = d; node = n; }
       }
       if (node) { s.tried.add(node); claims().add(node); }
       return node;
+    }
+    // (the bottom cut's share of the underground: 1 with the flag off; 132/260 with the 128-row cut)
+    function underScale(world) {
+      const cut = PW.BOTTOM_CUT_ROWS || 0, base = world.layout && world.layout.baseY;
+      return cut > 0 && Number.isFinite(base) ? (world.height - base) / (world.height - base + cut) : 1;
     }
     function coreShaft(city) {
       // (a side's city, or a neutral town growing through a match - N130; the world's standing towns
@@ -4867,14 +4876,15 @@
         let top = mouth ? mouth.top : watch ? towerRec.ground : Math.round(core.vault ? core.vault.bottom : core.y + Li(6));
         const shaftOwner = watch ? towerRec.id : city.main.owner;
         const casing = (id) => id !== M.AIR && id !== M.FOUNDATION;
-        while (top < world.height - Li(200) && PW.getOwner(world, x, top) === shaftOwner && casing(PW.get(world, x, top) & 63)) top += 1;
+        while (top < world.height - Li(200) * underScale(world) && PW.getOwner(world, x, top) === shaftOwner && casing(PW.get(world, x, top) & 63)) top += 1;
         const g = world.groundTop[x], tried = new Set();
         s = { x, top, y: top, bottom: 0, net: 0, at: T.time + SHAFT_EVERY, tried, branches: [], born: T.time, level: city.level, owner: shaftOwner,
           slow: mountainBase(city) ? 3 : 1, done: false, sunk: false };
         const first = [];
         if (!PW.RETIRED || isMine) for (let k = 0; k < branchesDue(city, s, T.time); k += 1) { const n = nextOre(s); if (n) first.push(n); }   // (a mine sinks to its ore's depth)
         // (deep enough for the deepest ore it is bound for, its floor a little under the body's middle)
-        s.bottom = Math.min(world.height - Li(140), Math.max(top + Li(160), g + Li(240), ...first.map((n) => n.y + Li(8))));
+        const ur = underScale(world);
+        s.bottom = Math.round(Math.min(world.height - Li(140) * ur, Math.max(top + Li(160) * ur, g + Li(240) * ur, ...first.map((n) => n.y + Li(8)))));
         s.targets = first;
         s.net = PW.tunnels.createNetwork(world, { side: city.faction || 'neutral', x, y: top, building: city.main.owner, use: isMine ? 'mine' : undefined, crude: isMine }).id;
         // N130: a base up on a mountain digs its way out - an adit from its shaft at the level of the

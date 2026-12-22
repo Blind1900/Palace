@@ -447,7 +447,10 @@
     if (PW.RETIRED && !mine) return 'stop';
     // (the cover a drift keeps under the surface: today's 140 rows for the old workings; a MINE's in today's cells over k - its
     // shaft foot lies Li(240) down, and 140 whole rows at k2 stopped every drift at the first step)
-    const COVER = mine ? Math.max(1, Math.round(140 / ((PW.SCALE && PW.SCALE.k) || 1))) : 140;
+    // (the bottom cut, 12-22: a mine's cover scales with the ground left under the base line, as its shaft does - 1 with the flag off)
+    const cut = PW.BOTTOM_CUT_ROWS || 0, base = world.layout && world.layout.baseY;
+    const ur = cut > 0 && Number.isFinite(base) ? (world.height - base) / (world.height - base + cut) : 1;
+    const COVER = mine ? Math.max(1, Math.round(140 * ur / ((PW.SCALE && PW.SCALE.k) || 1))) : 140;
     {
       // (the next step's reach, before anything is dug: a road tunnel in it stops the drift there)
       const dir0 = Math.sign(p.node.x - p.x) || p.dir;

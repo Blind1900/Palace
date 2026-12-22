@@ -109,7 +109,7 @@ check(tall > PW.troops.HEIGHT && tall < sci(58) && wide > sci(12) && wide < sci(
 // each room it could, every one under a roof high enough.
 const zone = pwApp.layout.wilds.slice().sort((a, b) => (b.x1 - b.x0) - (a.x1 - a.x0))[0];
 const tx = Math.round(zone.x0 + sci(200));
-const tfloor = Math.round(Math.max(...Array.from({ length: 30 }, (_, k) => world.groundTop[tx + k * sci(50)])) + sci(230));
+const tfloor = Math.min(world.height - sci(90), Math.round(Math.max(...Array.from({ length: 30 }, (_, k) => world.groundTop[tx + k * sci(50)])) + sci(230)));   // (never into the world's bottom band: under the bottom cut the flats have 130 rows under them)
 const net = PW.tunnels.createNetwork(world, { side: 'left', style: m.sides.left.style, x: tx, y: tfloor });
 const plan = PW.tunnels.planTunnel(world, { x: tx, floor: tfloor, dir: 1, length: sci(1400), seed: 3, rooms: ['vault', 'hub', 'cavern'] });
 const dug = PW.tunnels.carveTunnel(world, net, plan);

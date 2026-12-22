@@ -375,7 +375,8 @@ for (let s = 0; s < 75 && stability.busy(); s += 1) pwApp.stepWorld(60);
   for (let x = sci(200); x < W - sci(200); x += sci(6)) {
     if (near(x)) continue;
     const g0 = world.groundTop[x];
-    for (let y = g0 - sci(40); y < g0 + sci(260); y += sci(2)) { const k = id(x, y); if (PW.mat.phase[k] >= PW.PHASE.POWDER && !made(k)) { cells.push(y * W + x); was.push(k); } }
+    // (never past the world's bottom: under the bottom cut the lowest ground is within 130 rows of it, and a row past the end reads clamped once and raw after)
+    for (let y = g0 - sci(40); y < Math.min(g0 + sci(260), world.height - 1); y += sci(2)) { const k = id(x, y); if (PW.mat.phase[k] >= PW.PHASE.POWDER && !made(k)) { cells.push(y * W + x); was.push(k); } }
   }
   pwApp.stepWorld(60 * 5);
   // (broke loose: gone from where it was - the cell open now. A fire the tests set going may still
