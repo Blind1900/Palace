@@ -21,6 +21,10 @@
   // What a recycled cell of debris is worth: half a repair pixel (N100, the user's: the rubble goes
   // into the rebuild two pixels to one)
   const HM_PER_DEBRIS = 1 / (2 * CELLS_PER_HM);
+  // (the freeze, the user's 12-22: a cell PS's stability said would not hold yet is not asked again for this long - a growing
+  // tower's restore asked it for every candidate of every 400-cell scan, 80-197 scans a tick, 4-15 s a tick from minute 34)
+  // (a third of a second: a growing plate's front is held ring by ring and a 2 s hold left the plates unfinished, pw-plate-grow)
+  const HOLD_RETRY = 60;
   const SCAN_COLS = 8;            // canvas columns rescanned per damaged building per tick
   // The F2 order, by the blueprint's role classes (the user's support hierarchy): the cores'
   // main pillars and frame first - the primary support - then the floors that tie pillar to
@@ -731,6 +735,16 @@
       // on a sixty-thousand-cell blueprint was O(n^2) and froze the page (the user's crash;
       // repair's share of the performance pass).
       const q = job.queue;
+      const tick = world.tick || 0;
+      // (a job with nothing to pay a cell with scans an eighth of a window: the free work - debris recycled, a cell already
+      // standing struck off - goes on at that pace, and the pool's top-up is not waited on at 400 asks a call)
+      const broke = !(b.buildFree || !world.stock || job.pool >= 1 / CELLS_PER_HM || (job.heapCredit || 0) >= EAT_PER_CELL
+        || ((stockOf(b) || {})[resOf(b)] || 0) >= 1 || tick >= (job.heapIdleUntil || 0));
+      // (the held cells by position: a cell laid releases the hold on its four neighbours at once - a growing plate or tower lays
+      // its front cell by cell, and each next cell had just been refused; without the release every cell waited the hold out)
+      const HK = (x, y) => y * world.width + x;
+      const held = job.held || (job.held = new Map());
+      const release = (x, y) => { if (!held.size) return; for (const k of [HK(x - 1, y), HK(x + 1, y), HK(x, y - 1), HK(x, y + 1)]) { const h = held.get(k); if (h) { h.holdAt = undefined; held.delete(k); } } };
       const kill = (idx, cell) => { q[idx] = null; job.dead = (job.dead || 0) + 1; job.seen.delete(cell.back ? -cell.i - 1 : cell.i); };
       const compact = () => {
         // (the old 2048 floor let a small job sit at 1322 entries, 1321 of them dead, for ever)
@@ -773,6 +787,7 @@
           stats.backRestored += 1;
           job.built = (job.built || 0) + 1;   // (a laid back-wall cell is the job's work too - the counter read front-only)
           job.passProgress = (job.passProgress || 0) + 1;
+          release(cell.x, cell.y);
           kill(idx, cell);
           return true;
         }
@@ -786,10 +801,10 @@
         // (STAGE 3, a building growing into its next canvas: only a cell PS's wouldHold says would
         // stand is laid - the rest wait their support. One ask a placed cell, no notify on the way:
         // the hold set made once follows the grown cells - PS's review)
-        if (b.accrete && openish && !force && PW.stability && PW.stability.wouldHold && !PW.stability.wouldHold(world, cell.x, cell.y, b.id)) return 'skip';
+        if (b.accrete && openish && !force && PW.stability && PW.stability.wouldHold && !PW.stability.wouldHold(world, cell.x, cell.y, b.id)) { cell.holdAt = tick; held.set(HK(cell.x, cell.y), cell); return 'held'; }
         // (a GROWING PLATE's cell going into the open stands only where PS's plateHolds says it would - joined
         // to ground or its own laid cells and spanned; a cell replacing ground passes at once - PS's review (b))
-        if (b.plateGrow && !b.plateGrow.done && openish && !force && PW.stability && PW.stability.plateHolds && !PW.stability.plateHolds(world, cell.x, cell.y, b.id)) return 'skip';
+        if (b.plateGrow && !b.plateGrow.done && openish && !force && PW.stability && PW.stability.plateHolds && !PW.stability.plateHolds(world, cell.x, cell.y, b.id)) return 'skip';   // (a plate's refusals are not held: its growth is read cell by cell - pw-plate-grow's 'rise over time' - and plateHolds was never the stall)
         // (nor over the ground its root comes up through to its tap's foot - pw-roots-tap with
         // GROW_ACCRETE on, s3; the lines lay the tap again round the body - see clearAccreted)
         // ('fenced', not 'skip': a fenced cell is never the fallback the forced lap takes - taken as the fallback it skipped again,
@@ -836,27 +851,32 @@
         if (particles && F && (stats.restored & 3) === 0) {
           particles.spawn(cell.x + 0.5, cell.y + 0.5, (((PW.hash2(cell.x, cell.y) & 63) - 32) * 0.6) / SCALE_K, -26 / SCALE_K, M.DEBRIS | 3 << 6, 0, 0, 3);
         }
+        release(cell.x, cell.y);
         kill(idx, cell);
         return true;
       };
-      const SCAN_CAP = 400;
-      let scanned = 0, fallbackIdx = -1, fallbackCell = null;
+      const SCAN_CAP = 400, cap = broke ? SCAN_CAP >> 3 : SCAN_CAP;
+      let scanned = 0, fallbackIdx = -1, fallbackCell = null, n = 0, heldSkips = 0;
       const start = q.length - 1 - (job.rot || 0);
       // (the window walks down the queue and wraps at its foot: the same slots in the same order
       // as ((start - n) mod length), one subtraction a slot instead of two modulos - the hottest
       // line of repair's storm cost, PS's profile)
       let idx = q.length ? ((start % q.length) + q.length) % q.length : 0;
-      for (let n = 0; n < q.length && scanned < SCAN_CAP; n += 1, idx = idx > 0 ? idx - 1 : q.length - 1) {
+      for (; n < q.length && scanned < cap; n += 1, idx = idx > 0 ? idx - 1 : q.length - 1) {
         const cell = q[idx];
         if (!cell) continue;
+        // (a candidate stability held lately is passed over without the ask, a few seconds; the walk itself is bounded)
+        if (cell.holdAt !== undefined && tick - cell.holdAt < HOLD_RETRY) { heldSkips += 1; if (n > SCAN_CAP * 4) break; continue; }
         scanned += 1;
         const r = attempt(idx, cell, false);
         if (r === true) { job.sinceReady = 0; compact(); return true; }
         if (r === false) return false;
-        if (r === 'skip' && fallbackIdx < 0) { fallbackIdx = idx; fallbackCell = cell; }   // (a 'fenced' cell is passed over, never the fallback)
+        if ((r === 'skip' || r === 'held') && fallbackIdx < 0) { fallbackIdx = idx; fallbackCell = cell; }   // (a 'fenced' cell is passed over, never the fallback)
       }
-      job.rot = ((job.rot || 0) + SCAN_CAP) % Math.max(1, q.length);
-      job.sinceReady = (job.sinceReady || 0) + scanned;
+      // (the window advances by the cap as it always did - by the slots walked it covered the queue in another order and a
+      // capital on seed 3 appended a lot it should not have, pw-energy-prices; a broke job advances by its eighth)
+      job.rot = ((job.rot || 0) + cap) % Math.max(1, q.length);
+      job.sinceReady = (job.sinceReady || 0) + scanned + heldSkips;   // (a held cell passed over was looked at and found not ready, as before: the forced lap comes no later)
       // A whole lap found nothing touching: take the best candidate anyway, so an island cut
       // off in the blueprint never stalls the work.
       if (fallbackCell && job.sinceReady > q.length + SCAN_CAP) {
