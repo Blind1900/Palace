@@ -1215,6 +1215,10 @@
   for (const id of [M.RUBBLE, M.DEBRIS, M.LOOSE_SOIL, M.LOOSE_STONE, M.ASH]) if (id !== undefined) SLUMPS[id] = 1;
   // (and WRECK - a burnt-out hull, ground to it before (N77) - shoved as heavy rubble, a cell of it two of the push's: the user's 12-21
   // ruling (a), board/TANK-DROPS-PLAN-ps.md. Tanks held for good at faces of debris and wreck where towns had been, s7, 12-21)
+  // (PW.TANK_RAMP: the blade at a hold - wreck shoved, the slump from its nose, a held tank dozing; flags=TANK_RAMP:0 as before)
+  if (PW.TANK_RAMP === undefined) PW.TANK_RAMP = true;
+  const SLUMPS_OLD = new Uint8Array(64);
+  for (const id of [M.RUBBLE, M.DEBRIS, M.LOOSE_SOIL, M.LOOSE_STONE, M.ASH]) if (id !== undefined) SLUMPS_OLD[id] = 1;
   if (M.WRECK !== undefined) SLUMPS[M.WRECK] = 2;
   const SLUMP_W = sci(16), STOPS = new Int32Array(64);
   function slumpAt(world, t) {
@@ -1222,7 +1226,7 @@
     const d = Math.sign(sx - t.x) || t.facing || 1;
     // (from its nose on - the brink may lie well back of where the drop was read, its stop a dozen columns out past the edge of a
     // block it stands on: read from there, the edge was never in reach and it stood on top for good, the user's 12-21 report)
-    const nose = Math.round(t.x + d * bxi(56) * Math.cos(t.angle)), near = d > 0 ? Math.min(sx, nose) : Math.max(sx, nose);
+    const nose = Math.round(t.x + d * bxi(56) * Math.cos(t.angle)), near = PW.TANK_RAMP === false ? sx : d > 0 ? Math.min(sx, nose) : Math.max(sx, nose);
     const a = Math.max(1, Math.min(near - d * sci(3), sx + d * SLUMP_W)), b = Math.min(W - 2, Math.max(near - d * sci(3), sx + d * SLUMP_W));
     const n = Math.min(STOPS.length, b - a + 1);
     const solid = (i) => { const id = mat[i] & ID_MASK; return PW.mat.phase[id] >= PW.PHASE.POWDER && !PW.mat.passable[id]; };
@@ -1240,7 +1244,7 @@
         if (STOPS[lo] - STOPS[hi] <= 1) continue;
         const hx = a + hi, lx = a + lo, i = STOPS[hi] * W + hx, j = (STOPS[lo] - 1) * W + lx;
         const m = mat[i];
-        if (!SLUMPS[m & ID_MASK] || PW.getOwner(world, hx, STOPS[hi]) || (PW.getFlags(world, hx, STOPS[hi]) & PW.FLAG.TUNNEL) || (PW.boreAt && PW.boreAt(world, i))) continue;
+        if (!(PW.TANK_RAMP === false ? SLUMPS_OLD : SLUMPS)[m & ID_MASK] || PW.getOwner(world, hx, STOPS[hi]) || (PW.getFlags(world, hx, STOPS[hi]) & PW.FLAG.TUNNEL) || (PW.boreAt && PW.boreAt(world, i))) continue;
         if ((mat[j] & ID_MASK) !== M.AIR || PW.getOwner(world, lx, STOPS[lo] - 1) || (PW.boreAt && PW.boreAt(world, j))) continue;
         const paint = PW.getLayer(world, 'paint', hx, STOPS[hi]);
         PW.set(world, hx, STOPS[hi], M.AIR);
@@ -1272,7 +1276,7 @@
     const nx = Math.round(t.x + nu * c), ny = Math.round(t.y + nu * s);
     const loose = (x, y) => {
       const i = y * W + x;
-      return SLUMPS[mat[i] & ID_MASK] > 0 && !PW.getOwner(world, x, y) && !(PW.getFlags(world, x, y) & PW.FLAG.TUNNEL) && !(PW.boreAt && PW.boreAt(world, i));
+      return (PW.TANK_RAMP === false ? SLUMPS_OLD : SLUMPS)[mat[i] & ID_MASK] > 0 && !PW.getOwner(world, x, y) && !(PW.getFlags(world, x, y) & PW.FLAG.TUNNEL) && !(PW.boreAt && PW.boreAt(world, i));
     };
     // (where it goes: the lowest top over the columns on past what it clears, each top found from far up)
     let n = 0;
@@ -1674,7 +1678,7 @@
       // (driving at it, or HELD there - its side's computer given up on it: pw-game's advance holds a tank stopped by ground no tank
       // takes and asks again every 25 s, and held, it moved nothing, so the face it held at never changed and it held for good -
       // board/TANK-DROPS-PLAN-ps.md, the user's 12-21 report. A player's own hold, no stuck reason, it still leaves be)
-      if (!slumpAt(world, t) && t.stopAt[2] === 'too steep' && (t.drive || (t.game && t.game.stuck))) doze(world, t);
+      if (!slumpAt(world, t) && t.stopAt[2] === 'too steep' && (t.drive || (PW.TANK_RAMP !== false && t.game && t.game.stuck))) doze(world, t);
     }
     if (t.drive) t.rear = -t.drive;
     wade(world, t);
