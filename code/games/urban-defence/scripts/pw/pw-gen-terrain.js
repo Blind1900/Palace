@@ -1666,6 +1666,21 @@
           const id = mat[index] & 63;
           if (y < ground || id === M.GRASS || id === M.TOPSOIL) mat[index] = M.SAND | (PW.hash2(x, y) & 3) << 6;
         }
+        // THE FORD (the Checklist's lake decision under the standing go, 12-22; W1 of the passages plan): the bed under the water is
+        // held at the wading cap and CRATER-PROOF - a skin of sand over a course of BEDROCK, so a blast in the lake throws up the
+        // sand and stops in the rock instead of digging past the cap (measured, s7, four heavy blasts at one spot: a hole 6 rows
+        // under the start's bed on bedrock, 13-20 on stone - hardness 0.7, cut nearly as fast as sand - or sand). By minute 20 s3's lake had
+        // 10-11-row holes and pits 30 rows down in its sand. In a world seen side-on the whole lake is the crossing, so the whole
+        // bed is the ford. The sinkholes below are cut after, through it (their pits and shelves are clay, as designed); the way
+        // crew (pw-way-crew) silts what a blast still opens. PW.LAKE_FORD = false: the bed as before, sand down.
+        if (PW.LAKE_FORD !== false && !lake.river) {
+          const SKIN = 4, FORD = 12;   // old-grid rows: 2 of sand, then 6 of bedrock, at the game scale
+          for (let y = bed + SKIN; y < bed + SKIN + FORD && y < world.height - 2; y += 1) {
+            const index = y * W + x, id = mat[index] & 63;
+            if (id === M.WATER || id === M.AIR || id === M.BEDROCK) continue;
+            mat[index] = M.BEDROCK | (PW.hash2(x, y) & 3) << 6;
+          }
+        }
       }
       // Sinkholes round the lake's centre (the user's, 2026-12-06 late): narrow pits in the bed
       // a wading trooper must JUMP - over-waist water inside, so falling in means swimming up.
