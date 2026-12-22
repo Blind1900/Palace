@@ -47,7 +47,9 @@ function site(len) {
     for (let d = -sci(20); d <= len + sci(20) && !wet; d += 2) for (let y = world.groundTop[x + d] - sci(20); y < world.groundTop[x + d] + sci(80) && !wet; y += 2) if ((PW.get(world, x + d, y) & PW.ID_MASK) === M.WATER) wet = true;
     if (wet) continue;
     // (nor in a mountain's span, nor over any dug tunnel: the tunnels' own crew digs a bore's fill back out - the labyrinth road's did)
-    if ((layout.mountains || []).some((m) => x + len > m.x - m.half - sci(100) && x < m.x + m.half + sci(100) && m.centre)) continue;
+    // (nor in or by ANY mountain's span: on the head with WGM's passages stack s11's pit fell at 13263, by side range 12834's flank - out of the
+    // pit, its man met the range rising beyond the wall's top and no way on to his mark, 12-22)
+    if ((layout.mountains || []).some((m) => x + len > m.x - m.half - sci(100) && x < m.x + m.half + sci(100))) continue;
     let dug = false;
     for (let d = -sci(40); d <= len + sci(40) && !dug; d += 3) for (let y = world.groundTop[x + d] - sci(200); y < world.groundTop[x + d] + sci(120) && !dug; y += 3) if (PW.getFlags(world, x + d, y) & PW.FLAG.TUNNEL) dug = true;
     if (dug) continue;
