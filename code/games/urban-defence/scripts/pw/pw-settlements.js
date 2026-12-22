@@ -1960,11 +1960,19 @@
     const W = world.width, gt = world.groundTop, PAD_W = Li(200), RAMP = Li(40), FAR = Li(1400);
     const roads = (world.roadTunnels || []).map((t) => [t.a - Li(120), t.b + Li(120)]);
     const plates = (world.mounts || []).map((m) => [m.base.x0 - Li(30), m.base.x1 + Li(30)]);
+    // (and the towns' own works out on the land: a defence line's sandbags, hedgehogs and wire, a runway, a farm's field - the
+    // first pad on seed 7 ramped into the east town's defence line, soil over its props and ground cut from under its hedgehogs)
+    const works = [];
+    for (const st of world.settlements || []) {
+      for (const line of st.defences || []) if (line && line.span) works.push([line.span[0] - Li(20), line.span[1] + Li(20)]);
+      if (st.runway) works.push([Math.min(st.runway.from, st.runway.to) - Li(20), Math.max(st.runway.from, st.runway.to) + Li(20)]);
+    }
+    for (const b of world.buildings || []) if (b && b.field) works.push([b.field.x0 - Li(20), b.field.x1 + Li(20)]);
     const surfaceBad = (x) => {
       const g = gt[x], id = PW.get(world, x, g) & PW.ID_MASK;
       if (id === M.WATER || (PW.get(world, x, g - 1) & PW.ID_MASK) === M.WATER || PW.getOwner(world, x, g)) return true;
       if (PW.getFlags(world, x, g) & (FLAG.ROAD | FLAG.TUNNEL)) return true;
-      return roads.some((r) => x >= r[0] && x <= r[1]) || plates.some((r) => x >= r[0] && x <= r[1]);
+      return roads.some((r) => x >= r[0] && x <= r[1]) || plates.some((r) => x >= r[0] && x <= r[1]) || works.some((r) => x >= r[0] && x <= r[1]);
     };
     // (nothing to cut into: no line, no bore, nobody's cells, from over the stretch's top to well under its bottom)
     const deepBad = (x, lo, hi) => {
@@ -1976,8 +1984,12 @@
     };
     for (const st of world.settlements || []) {
       if (st.side !== 'neutral' || !Number.isFinite(st.streetLeft) || !Number.isFinite(st.streetRight)) continue;
-      const dir = Math.sign(summit - (st.streetLeft + st.streetRight) / 2) || 1, edge = dir > 0 ? st.streetRight : st.streetLeft;
+      // (the massif's side first; where the town's own works fill that side - seeds 3 and 11 - its far side)
+      const toward = Math.sign(summit - (st.streetLeft + st.streetRight) / 2) || 1;
       let best = null;
+      for (const dir of [toward, -toward]) {
+      if (best) break;
+      const edge = dir > 0 ? st.streetRight : st.streetLeft;
       for (let d = Li(140); d <= FAR; d += 2) {
         const a = edge + dir * d, x0 = dir > 0 ? a : a - PAD_W, x1 = x0 + PAD_W;
         if (x0 - RAMP < 10 || x1 + RAMP > W - 10) break;
@@ -1993,6 +2005,7 @@
         for (let x = x0 - RAMP; x <= x1 + RAMP && !deep; x += 2) deep = deepBad(x, Math.min(lo, gt[x]), Math.max(hi, gt[x]));
         if (!deep) best = { x0, x1, lo, hi, score };
       }
+      }
       if (!best || best.hi - best.lo > Li(40)) continue;
       const rows = []; for (let x = best.x0; x <= best.x1; x += 1) rows.push(gt[x]); rows.sort((p, q) => p - q);
       const Y = rows[rows.length >> 1];
@@ -2002,7 +2015,8 @@
         const T = out ? Math.round(Y + (g - Y) * (out / RAMP)) : Y;
         for (let y = Math.min(g, T) - Li(240); y < Math.min(g, T); y += 1) if (y > 0) PW.setLayer(world, 'deco', x, y, 0);
         if (T > g) for (let y = g; y < T; y += 1) { PW.set(world, x, y, M.AIR, { quiet: true }); PW.setLayer(world, 'deco', x, y, 0); }
-        if (T < g) for (let y = T; y < g; y += 1) PW.set(world, x, y, M.SOIL | ((PW.hash2(x, y) & 3) << 6), { quiet: true });
+        if (T < g) for (let y = T; y < g; y += 1) { PW.set(world, x, y, M.SOIL | ((PW.hash2(x, y) & 3) << 6), { quiet: true }); PW.setLayer(world, 'deco', x, y, 0); }
+        PW.setLayer(world, 'deco', x, T, 0);
         if (!out) {
           PW.set(world, x, Y, M.ASPHALT, { quiet: true });
           PW.set(world, x, Y + 1, M.ROADBED, { quiet: true });
