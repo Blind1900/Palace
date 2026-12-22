@@ -206,6 +206,10 @@
         // never above the surface)
         const y0 = Math.max(2, top - 2, region.atSurface ? Math.min(region.y0, region.y1 - MAX_TALL) : region.y0), y1 = Math.min(H - 3, region.y1);
         const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+        // (a box with nothing in it - a disturbance off the world's edge, or one whose top the surface has come down past (a blast
+        // that dug its column below the box's bottom): nothing to look at. Made anyway, its arrays' length came out negative and the
+        // whole step threw - s11 at minute 17 on 6b65013, the 45-min reruns, every tick after)
+        if (bw <= 0 || bh <= 0) { stats.emptyBoxes = (stats.emptyBoxes || 0) + 1; return 0; }
         // (rr: for the row being worked, whether each cell reaches - asked once a cell, for the
         // first pass and the last: it looks up the cell's owner, and a box is tens of thousands)
         // (and what its later stages keep on it, on it from the start: one shape - see pw-core's
