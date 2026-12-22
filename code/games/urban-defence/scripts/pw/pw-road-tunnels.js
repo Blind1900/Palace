@@ -839,7 +839,11 @@
     // 300 columns shut the gate on all of them, and a plug at one end waited on debris at the other. The passages plan W1, the
     // Checklist's order of 12-22. PW.ROAD_CREW_LOCAL = false: the one window's calm, as before)
     let open = null;
-    if (PW.workGate && PW.ROAD_CREW_LOCAL === false) { if (!PW.workGate(world, { x0, y0: lo, x1, y1: hi }).open) return 0; }
+    // (but a window a HULL is in - a tank or a mech dozing there - keeps the one gate over it all, as before: its blade is working that
+    // rubble, and read range by range the crew cleared it out from under the blade - pw-tank-ramp s7, a sheer face dozed in a road's
+    // open cut, 1,025 cells gone. Men at a plug do not count: there the ranges stand)
+    const hulled = ['tanks', 'mechs'].some((key) => (world[key] || []).some((u) => !u.dead && u.x >= x0 - Li(120) && u.x <= x1 + Li(120)));
+    if (PW.workGate && (PW.ROAD_CREW_LOCAL === false || hulled)) { if (!PW.workGate(world, { x0, y0: lo, x1, y1: hi }).open) return 0; }
     else if (PW.workGate) {
       const R = Li(40), shut = new Map();
       open = (x) => { const r = Math.floor((x - x0) / R); if (!shut.has(r)) { const a = x0 + r * R; shut.set(r, !PW.workGate(world, { x0: a, y0: lo, x1: Math.min(x1, a + R - 1), y1: hi }).open); } return !shut.get(r); };
