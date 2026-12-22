@@ -290,6 +290,10 @@
           }
           const id = PW.get(world, x, y) & ID_MASK;
           if (id === M.PIPE) continue;   // the bundle's socket stays
+          // (and its live bore - the open lane, HOLLOW, the line's: refound's gift stamp spares it - isBundle - and so does the re-seat now. Set
+          // back over it, the cradle's steel closed a line's lane under a refounded tower - #8 on s7 under the bottom cut, 78 ticks after its
+          // refound had threaded the lane clear: the root that came to join stopped at the steel, WGM's trace, 12-22. PW.SETTLE_SPARES_BORE, on)
+          if (PW.SETTLE_SPARES_BORE !== false && (PW.getFlags(world, x, y) & PW.FLAG.HOLLOW)) continue;
           // (THE FLIP, 12-12: the works-owned footing and street bed standing in the middle's
           // vault box give way to the re-seat, as homeOpen and sink let them by)
           const paving = id === M.FILL || id === M.COURSE || id === M.SLAB || id === M.ROADBED || id === M.ASPHALT;
