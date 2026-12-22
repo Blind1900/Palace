@@ -60,10 +60,12 @@ else {
   const sent0 = brain.mountSent || 0;
   brain.mountAt = 0;
   let onIt = 0;
-  for (let t = 0; t < 15; t += 1) { step(1); onIt = G.unitsOf(m, 'right').filter((u) => !u.dead && u.game && u.game.order.core && ids.has(u.game.order.core.building)).length; }
+  // (the fix's item 4: its men wait at the foot till a blockhouse is open or its garrison down - drawn into the detachment, sent there)
+  for (let t = 0; t < 15; t += 1) { step(1); onIt = G.unitsOf(m, 'right').filter((u) => !u.dead && u.game && u.game.detached === 'mountain' && ((u.game.order.core && ids.has(u.game.order.core.building)) || u.game.order.type === 'move')).length; }
   const army = G.unitsOf(m, 'right').filter((u) => !u.dead && u.game && u.kind !== 'jet' && u.kind !== 'defence' && !u.building && !u.mount).length;
   info(`detachment: sent ${(brain.mountSent || 0) - sent0}; extra men's orders ${JSON.stringify(extra.slice(0, 6).map((u) => u.game.order.type + (u.game.order.core ? '@' + u.game.order.core.building : '')))}`);
-  check(onIt >= Math.min(12, Math.max(4, Math.round(army * A.MOUNT_SHARE))) - 1 && (brain.mountSent || 0) > sent0, `a computer side of ${army} field units sends a detachment at the blockhouses' cores: ${onIt} on them (a quarter, 4-12), the rest kept on its way`);
+  void sent0;
+  check(onIt >= Math.min(12, Math.max(4, Math.round(army * A.MOUNT_SHARE))) - 1, `a computer side of ${army} field units draws a detachment from its units near the massif: ${onIt} sent (a quarter, 4-12) - its men to the foot till a blockhouse is open, the rest kept on their way`);
   for (const u of extra) u.dead = true;
   step(1);
 }
@@ -77,10 +79,25 @@ else {
     for (let i = 0; i < 3; i += 1) { const x = Math.round(k.x - PW.sc(70) - i * PW.sc(10)), u = PW.troops.create(world, { x: x + 0.5, y: world.groundTop[x] - 1, side: 'left', style, facing: 1 }); if (u) { u.game = { side: 'left', kind: 'trooper', base: 0, order: { type: 'auto' }, goal: null, born: m.clock }; men.push(u); } }
     if (PW.vision && PW.vision.grant) { PW.vision.grant(world, 'left', 'neutral', 3); PW.vision.refresh(world, 'left'); }
     const lb = m.sides.left.ai && m.sides.left.ai.brain; if (lb) lb.bareAt = 0;
-    let sent = 0; for (let t = 0; t < 6 && !sent; t += 1) { step(1); sent = men.filter((u) => !u.dead && u.game.order.core && u.game.order.core.building === b.id).length; }
+    // (sent at it - counted when the order is given: on the summit the garrison and the other side's guns may kill a man the next moment)
+    const ever = new Set(); for (let t = 0; t < 6 && !ever.size; t += 1) { step(1); for (const u of men) if (u.game.order.core && u.game.order.core.building === b.id) ever.add(u); }
+    const sent = ever.size;
     info(`laid open: core ${Math.round(k.x)},${Math.round(k.y)} breach ${k.breach} b.coresOpen ${b.coresOpen}; left sees it ${PW.vision ? PW.vision.sees(world, 'left', k.x, k.y) : '-'}; men at ${men.map((u) => Math.round(u.x) + ',' + Math.round(u.y)).join(' ')}; their orders ${men.map((u) => u.game.order.type).join(',')}; left brain ${!!lb}`);
     check(sent >= 1, `a blockhouse core laid open is taken at once by the men near it: ${sent} of ${men.length} sent at it`);
   }
+}
+// 6. the fix's item 2: a detachment's tank does not climb - it takes a firing spot on the plain and its rounds reach a blockhouse
+if (brain) {
+  const mx = F.x(world), style = (m.sides.right && m.sides.right.style) || 'modern', tanks = [];
+  for (let i = 0; i < 2; i += 1) { const x = Math.round(mx + PW.sc(1300) + i * PW.sc(80)), u = PW.tanks.create(world, { x, side: 'right', style, facing: -1 }); if (u) { u.game = { side: 'right', kind: 'tank', base: 0, order: { type: 'auto' }, goal: null, born: m.clock, detached: 'mountain' }; tanks.push(u); } }
+  const hp = () => posts.map((p) => { const b = F.record(world, p); return b ? (b.health ?? 1) : 1; });
+  const hp0 = hp(), chips0 = (PW.shots.stats.vaultChips || 0) + (PW.shots.stats.coresHit || 0), fired0 = tanks.map((u) => u.firedAt || 0);
+  const everOn = new Set();
+  for (let t = 0; t < 90; t += 1) { brain.mountAt = 0; step(1); for (const u of tanks) if (!u.dead && u.game.order.type === 'attack') everOn.add(u); }
+  const hp1 = hp(), chips1 = (PW.shots.stats.vaultChips || 0) + (PW.shots.stats.coresHit || 0);
+  const onCore = everOn.size, held = tanks.filter((u) => u.game.stuck).length;
+  const hurt = hp1.some((v, i) => v < hp0[i] - 0.001) || chips1 > chips0;
+  check(tanks.length === 2 && onCore >= 1 && hurt, `a detachment's tanks take a firing spot on the plain and shell the blockhouses (${onCore} of 2 firing from their spot, ${held} held on the climb; blockhouse health ${hp0.map((v) => v.toFixed(2)).join('/')} -> ${hp1.map((v) => v.toFixed(2)).join('/')}, vault chips and core hits ${chips0} -> ${chips1})`);
 }
 info(`fort ${JSON.stringify(F.state(world)).slice(0, 200)}; garrison men mustered ${m.garrisonMen || 0}`);
 return { checks, shots };

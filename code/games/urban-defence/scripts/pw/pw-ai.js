@@ -68,6 +68,14 @@
   // DETACHMENT at the fortress's blockhouse cores (WGM's PW.centreFort, S1) till it is taken; the main army keeps its strike at the
   // starting capital. Not on a person's side: the player decides
   const MOUNT_FROM = 12, MOUNT_SHARE = 0.25, MOUNT_MIN = 4, MOUNT_MAX = 12;
+  // (the fix, board/CENTRE-FORT-S2-FIX-PLAN-ps.md, the user's approval 12-22 - the trace: 302 sent, 99 dead on the PLAIN on the march,
+  // the rest shot on the flank by the garrison, the tanks held at the foot with no line to a blockhouse, no core scratched):
+  //   1. drawn only from units within MOUNT_NEAR of the massif - no march across the map through the enemy's army;
+  //   2. its TANKS do not climb: each takes a firing spot on the plain on its side - its gun's line to the nearest blockhouse open,
+  //      within its core reach - and shells the blockhouse from there till its vault is laid open;
+  //   3. its side's LAUNCHERS lay a salvo on the nearest standing blockhouse every MOUNT_SALVO s while the detachment is on it;
+  //   4. its MEN wait at the massif's foot on their side till a blockhouse's vault is open or its garrison is down to MEN_GO - then go
+  const MOUNT_NEAR = PW.sc(2000), MOUNT_SALVO = 60, MEN_GO = 1;
   const SIEGE_MAX = 10;         // units sent at one core at a time
   const SIEGE_STALL = 30;       // s a unit on a core may get no nearer it before it is let go (see siege)
   const SIEGE_GAIN = PW.sc(16);        // cells nearer that count as getting nearer
@@ -688,29 +696,97 @@
       if (!F || PW.CENTRE_FORT === false || match.clock < (brain.mountAt || 0)) return false;
       brain.mountAt = match.clock + between(SIEGE_EVERY);
       if (F.taken(world)) return false;
-      const cores = [];
+      const forts = [];
       for (const p of F.posts(world)) {
         const b = F.record(world, p);
         if (!b || p.lost || !b.cores || !G.livingCore(b, world)) continue;
-        for (const k of b.cores) if (!k.dead && !k.lost) cores.push({ b, k });
+        // (its core laid open first, if one of its cores is - else its first living one)
+        const k = b.cores.find((c) => !c.dead && !c.lost && (c.free || c.breach)) || b.cores.find((c) => !c.dead && !c.lost);
+        if (!k) continue;
+        const open = !!(k.free || k.breach || b.coresOpen), men = p.garrison ? p.garrison.men.filter((u) => !u.dead).length : 0;
+        forts.push({ p, b, k, open, ready: open || men <= MEN_GO });
       }
-      if (!cores.length) return false;
+      if (!forts.length) return false;
+      const mx = F.x(world), d = dir();
       const army = G.unitsOf(match, side).filter((u) => !u.dead && u.game && u.kind !== 'jet' && u.kind !== 'defence' && !u.building && !u.mount);
       if (army.length < MOUNT_FROM) return false;
       const want = Math.max(MOUNT_MIN, Math.min(MOUNT_MAX, Math.round(army.length * MOUNT_SHARE)));
-      const ids = new Set(cores.map((c) => c.b.id));
-      const onIt = army.filter((u) => u.game.order.type === 'attack' && u.game.order.core && ids.has(u.game.order.core.building)).length;
-      if (onIt >= want) return false;
-      const mx = F.x(world);
-      const free = army.filter((u) => u.game.order.type === 'auto' && !u.game.order.core && !u.inside && !u.riding && !u.liftPlan)
-        .sort((p, q) => Math.abs(p.x - mx) - Math.abs(q.x - mx)).slice(0, want - onIt);
-      for (const u of free) {
-        const t = cores.reduce((a, c) => (Math.abs(c.k.x - u.x) < Math.abs(a.k.x - u.x) ? c : a));
-        G.order(match, [u], { type: 'attack', core: { building: t.b.id, x: t.k.x, y: t.k.y } });
-        u.game.detached = 'mountain';
+      // (the massif's foot on its side: the first column out from the middle where the ground is down to the plain's)
+      const plain = world.groundTop[Math.max(0, Math.min(world.width - 1, Math.round(mx - d * PW.sc(1800))))];
+      let footX = mx; for (let x = mx; Math.abs(x - mx) < PW.sc(1800); x -= d * PW.sci(8)) { footX = x; if (world.groundTop[x] >= plain - PW.sc(30)) break; }
+      const near = (u) => Math.abs(u.x - mx) <= MOUNT_NEAR;
+      const mine = army.filter((u) => u.game.detached === 'mountain');
+      const free = army.filter((u) => u.game.order.type === 'auto' && !u.game.order.core && !u.inside && !u.riding && !u.liftPlan && !u.game.detached && near(u))
+        .sort((p, q) => Math.abs(p.x - mx) - Math.abs(q.x - mx)).slice(0, Math.max(0, want - mine.filter((u) => !u.dead).length));
+      for (const u of free) u.game.detached = 'mountain';
+      let sent = 0;
+      for (const u of mine.concat(free)) {
+        if (u.dead) continue;
+        const f = forts.reduce((a, q) => (Math.abs(q.k.x - u.x) < Math.abs(a.k.x - u.x) ? q : a));
+        if (u.kind === 'tank') {
+          // (2: a firing spot on the plain - the line from its gun to the blockhouse open but for the blockhouse itself)
+          const spot = fireSpot(f, u, footX);
+          if (spot === null) continue;
+          // (open: at its core, as any; shut: to its spot, then at what it sees of the blockhouse)
+          if (f.open) { if (!(u.game.order.core && u.game.order.core.building === f.b.id)) { G.order(match, [u], { type: 'attack', core: { building: f.b.id, x: f.k.x, y: f.k.y } }); sent += 1; } continue; }
+          // (a spot its tracks do not take it to after all - stopped short, 'no room', a tunnel's mouth (s3, s11) - is struck off, and the
+          // next one out looked for)
+          if (Math.abs(u.x - spot.x) > PW.sc(30) && u.game.order.type === 'move' && (u.stuckFor || 0) > 6) { (brain.badSpots || (brain.badSpots = [])).push(spot.x); brain.fireSpots.delete(`${f.b.id}`); continue; }
+          if (Math.abs(u.x - spot.x) > PW.sc(30)) { if (!(u.game.order.type === 'move' && Math.abs(u.game.order.x - spot.x) < 2)) G.order(match, [u], { type: 'move', x: spot.x, y: world.groundTop[spot.x] }); }
+          else if (!(u.game.order.type === 'attack' && Math.abs((u.game.order.x || 0) - spot.aim.x) < 2)) { G.order(match, [u], { type: 'attack', x: spot.aim.x, y: spot.aim.y }); sent += 1; }
+          continue;
+        }
+        // (4: the men and mechs wait at the foot till a blockhouse is ready for them)
+        const ready = forts.filter((q) => q.ready);
+        if (!ready.length) {
+          if (Math.abs(u.x - footX) > PW.sc(60) && !(u.game.order.type === 'move' && Math.abs(u.game.order.x - footX) < PW.sc(20))) G.order(match, [u], { type: 'move', x: footX, y: world.groundTop[footX] });
+          continue;
+        }
+        const g = ready.reduce((a, q) => (Math.abs(q.k.x - u.x) < Math.abs(a.k.x - u.x) ? q : a));
+        if (!(u.game.order.core && u.game.order.core.building === g.b.id)) { G.order(match, [u], { type: 'attack', core: { building: g.b.id, x: g.k.x, y: g.k.y } }); sent += 1; }
       }
-      brain.mountSent = (brain.mountSent || 0) + free.length;
-      return free.length > 0;
+      // (3: the launchers' salvo on the nearest standing blockhouse, once a MOUNT_SALVO)
+      if (mine.length && match.clock >= (brain.mountSalvoAt || 0)) {
+        brain.mountSalvoAt = match.clock + MOUNT_SALVO;
+        const launchers = G.unitsOf(match, side).filter((u) => u.kind === 'defence' && u.type === 'launcher' && !u.hold && !u.dead);
+        for (const L of launchers) {
+          const f = forts.reduce((a, q) => (Math.abs(q.k.x - L.x) < Math.abs(a.k.x - L.x) ? q : a));
+          const s = PW.units.supportSpot ? PW.units.supportSpot(f.b, L.x, random(), random()) : { x: f.k.x, y: f.k.y };
+          G.order(match, [L], { type: 'attack', x: Math.round(s.x), y: Math.round(s.y), spread: 0.6 });
+          brain.mountSalvos = (brain.mountSalvos || 0) + 1;
+        }
+      }
+      brain.mountSent = (brain.mountSent || 0) + sent;
+      return sent > 0;
+    }
+    // (a tank's firing spot at a blockhouse: on the plain on its side, within its core reach, from which a round from its gun - a hull's
+    // height over the ground - meets the blockhouse itself first: its top, its corners, its middle. Its core sits behind the summit's
+    // shoulder from every spot on the plain (s7's trace); its walls and roof do not - brought down, its vault lies open. Kept a while)
+    function fireSpot(f, u, footX) {
+      const key = `${f.b.id}`, c = (brain.fireSpots || (brain.fireSpots = new Map())).get(key);
+      if (c && match.clock - c.at < 60) return c.spot;
+      const R = (PW.units.CORE_RANGE && PW.units.CORE_RANGE.tank) || PW.sc(1100), d = dir(), W = world.width, B = f.b.body;
+      const aims = [[B.left, B.top + PW.sc(4)], [(B.left + B.right) / 2, B.top + PW.sc(4)], [B.right, B.top + PW.sc(4)], [(B.left + B.right) / 2, (B.top + (f.b.ground || B.bottom)) / 2]];
+      let spot = null;
+      // (where its tracks take it from the massif's foot on its side - up the flank as far as it drives (PW.tanks.drivable, its own
+      // climb rules), not where it stops 'no room' (s3); from the plain beyond the foot the summit is out of its reach on every seed)
+      const drives = (x) => !PW.tanks || !PW.tanks.drivable || Math.abs(x - footX) < PW.sc(20) || PW.tanks.drivable(world, footX, world.groundTop[footX], Math.sign(x - footX), Math.abs(x - footX), { side, style: (match.sides[side] && match.sides[side].style) || 'modern' }).ok;
+      for (let r = PW.sc(200); r <= R * 0.95 && spot === null; r += PW.sc(20)) {
+        const x = Math.round((B.left + B.right) / 2 - d * r);
+        if (x < 4 || x > W - 4) break;
+        const gy = world.groundTop[x] - PW.sc(16);
+        for (const [ax, ay] of aims) {
+          const n = Math.ceil(Math.hypot(ax - x, ay - gy) / PW.sci(3));
+          let hit = null;
+          for (let k = 1; k <= n && hit === null; k += 1) {
+            const px = Math.round(x + (ax - x) * k / n), py = Math.round(gy + (ay - gy) * k / n), id = PW.get(world, px, py) & PW.ID_MASK;
+            if (PW.mat.phase[id] >= PW.PHASE.POWDER && !PW.mat.passable[id]) hit = PW.getOwner(world, px, py);
+          }
+          if ((hit === null || hit === f.b.id) && !(brain.badSpots || []).some((bx) => Math.abs(bx - x) < PW.sc(40)) && drives(x)) { spot = { x, aim: { x: Math.round(ax), y: Math.round(ay) } }; break; }
+        }
+      }
+      brain.fireSpots.set(key, { at: match.clock, spot });
+      return spot;
     }
     function siege() {
       if (match.clock < (brain.siegeAt || 0)) return false;
