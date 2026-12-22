@@ -758,12 +758,16 @@
     for (let y = yBottom; y > yTop; y -= 1) {
       const [c, l] = at(y), [c2, l2] = at(y - 1);
       mat[y * W + x] = mat[(y - 1) * W + x];
-      for (const name of SINKS) copyCell(world[name], c, l, c2, l2, name !== 'owner');
+      for (const name of SINKS) {
+        // (W3: the owner through PW.setOwner, so what watches owners - WGM's lane guard - sees it move; as before with PW.LOOSE_FREE off)
+        if (name === 'owner' && PW.LOOSE_FREE !== false) { const o = getOwner(world, x, y - 1); if (o !== getOwner(world, x, y)) PW.setOwner(world, x, y, o); continue; }
+        copyCell(world[name], c, l, c2, l2, name !== 'owner');
+      }
       if (!plantAt(c, l) && !plantAt(c2, l2)) { copyCell(world.deco, c, l, c2, l2, true); copyCell(world.flags, c, l, c2, l2, true); }
     }
     const [c, l] = at(yTop);
     mat[yTop * W + x] = M.AIR;
-    for (const name of SINKS) if (world[name][c]) world[name][c][l] = 0;
+    for (const name of SINKS) if (world[name][c]) { if (name === 'owner' && PW.LOOSE_FREE !== false) { if (world.owner[c][l]) PW.setOwner(world, x, yTop, 0); } else world[name][c][l] = 0; }
     if (!plantAt(c, l)) { if (world.deco[c]) world.deco[c][l] = 0; if (world.flags[c]) world.flags[c][l] = 0; }
     // (a bore sunk with its ground: its bits go down with it, a row)
     if (world.boreBits) {
@@ -1167,6 +1171,22 @@
   PW.DIRTY_BASE = DIRTY_BASE;
   PW.DIRTY_DECO = DIRTY_DECO;
   PW.FLAG = FLAG;
+  // LOOSE IS FREE (W3, board/NO-WINNER-PASSAGES-PLAN-ps-wgm.md, the user's approval 12-22; PW.LOOSE_FREE, off = as before). A cell
+  // falls into the owner of the cell it lands in (swapCells moves no owner), and a road's bore - its air - is its network's, tunnel-
+  // flagged: rubble come down into the labyrinth road lay there as #50002's, and the blade, the slump and the way's mending, all of
+  // which leave owned and tunnel cells be, could never move it - s3's left army stood at such a plug, x 9,818-9,842, from minute 20.
+  // The owner and the flag there mark the SPACE, not what lies in it. looseFree(world, x, y): the cell is no one's to the blade, the
+  // slump, a man's dig and a crew - no owner and no tunnel flag; or, with LOOSE_FREE on, a line's or a network's (50000 on), not a
+  // supply line's own bore. What the cell holds - loose or not - is the caller's to ask.
+  if (PW.LOOSE_FREE === undefined) PW.LOOSE_FREE = true;
+  const LINE_FROM = 50000;
+  function looseFree(world, x, y) {
+    const o = getOwner(world, x, y);
+    if (!o && !(getFlags(world, x, y) & FLAG.TUNNEL)) return true;
+    if (PW.LOOSE_FREE === false || (o && o < LINE_FROM)) return false;
+    return !boreAt(world, y * world.width + x);
+  }
+  PW.looseFree = looseFree;
   PW.pipeShows = pipeShows;
   PW.HIDES_PIPE = HIDES_PIPE;
   Object.assign(PW, {

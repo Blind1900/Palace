@@ -201,7 +201,10 @@
           }
           if (backs) backs[l] = 0;
           if (decos) decos[l] = 0;
-          if (owners) owners[l] = 0;
+          // (W3: the owner goes only where the cell went - its stuff lifted out - or where it was the piece's own building's; a line's
+          // or a lane's owner on a cell the piece passes over stays: a blast's piece over a pipe lane wiped its owner, WGM's s3 lane, 12-22.
+          // Through PW.setOwner, so a wrap of it sees it. PW.LOOSE_FREE off: as before)
+          if (owners) { if (PW.LOOSE_FREE === false) owners[l] = 0; else if (owners[l] && (heavy || owners[l] === spec.owner)) PW.setOwner(world, x, y, 0); }
         }
         // Re-raster every chunk the piece left (both layers, its whole area).
         for (const c of touched) {

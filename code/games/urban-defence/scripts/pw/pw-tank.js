@@ -1221,6 +1221,8 @@
   for (const id of [M.RUBBLE, M.DEBRIS, M.LOOSE_SOIL, M.LOOSE_STONE, M.ASH]) if (id !== undefined) SLUMPS_OLD[id] = 1;
   if (M.WRECK !== undefined) SLUMPS[M.WRECK] = 2;
   const SLUMP_W = sci(16), STOPS = new Int32Array(64), ORDER = new Int32Array(64);
+  // (no one's to the blade: no owner, no tunnel - or a line's or network's space, PW.looseFree (W3): a road's roof come down into it)
+  const free = (world, x, y) => (PW.looseFree ? PW.looseFree(world, x, y) : !PW.getOwner(world, x, y) && !(PW.getFlags(world, x, y) & PW.FLAG.TUNNEL));
   // (PW.TANK_RAMP: a heap's weathered crust - pw-life turns an old heap's top to topsoil and soil, a cell or two over its rubble - is
   // the heap's to a blade: held at old towns' heaps the blade had met land and stood. Land itself - soil on soil - it leaves be)
   const CRUST = new Uint8Array(64); for (const id of [M.TOPSOIL, M.SOIL, M.GRASS]) if (id !== undefined) CRUST[id] = 1;
@@ -1258,8 +1260,8 @@
         if (STOPS[lo] - STOPS[hi] <= 1) continue;
         const hx = a + hi, lx = a + lo, i = STOPS[hi] * W + hx, j = (STOPS[lo] - 1) * W + lx;
         const m = mat[i];
-        if (!((PW.TANK_RAMP === false ? SLUMPS_OLD : SLUMPS)[m & ID_MASK] || crust(world, hx, STOPS[hi])) || PW.getOwner(world, hx, STOPS[hi]) || (PW.getFlags(world, hx, STOPS[hi]) & PW.FLAG.TUNNEL) || (PW.boreAt && PW.boreAt(world, i))) continue;
-        if ((mat[j] & ID_MASK) !== M.AIR || PW.getOwner(world, lx, STOPS[lo] - 1) || (PW.boreAt && PW.boreAt(world, j))) continue;
+        if (!((PW.TANK_RAMP === false ? SLUMPS_OLD : SLUMPS)[m & ID_MASK] || crust(world, hx, STOPS[hi])) || !free(world, hx, STOPS[hi]) || (PW.boreAt && PW.boreAt(world, i))) continue;
+        if ((mat[j] & ID_MASK) !== M.AIR || (PW.getOwner(world, lx, STOPS[lo] - 1) && !free(world, lx, STOPS[lo] - 1)) || (PW.boreAt && PW.boreAt(world, j))) continue;
         const paint = PW.getLayer(world, 'paint', hx, STOPS[hi]);
         PW.set(world, hx, STOPS[hi], M.AIR);
         PW.set(world, lx, STOPS[lo] - 1, m);
@@ -1354,7 +1356,7 @@
     const nx = Math.round(t.x + nu * c), ny = Math.round(t.y + nu * s);
     const loose = (x, y) => {
       const i = y * W + x;
-      return ((PW.TANK_RAMP === false ? SLUMPS_OLD : SLUMPS)[mat[i] & ID_MASK] > 0 || crust(world, x, y)) && !PW.getOwner(world, x, y) && !(PW.getFlags(world, x, y) & PW.FLAG.TUNNEL) && !(PW.boreAt && PW.boreAt(world, i));
+      return ((PW.TANK_RAMP === false ? SLUMPS_OLD : SLUMPS)[mat[i] & ID_MASK] > 0 || crust(world, x, y)) && free(world, x, y) && !(PW.boreAt && PW.boreAt(world, i));
     };
     // (where it goes: the lowest top over the columns on past what it clears, each top found from far up - with PW.TANK_RAMP, at or past
     // the column where it stopped: dropped short of it, on the low ripples before the step, the face's slump brought them straight back
