@@ -2112,7 +2112,7 @@
         if (mm.centre && Math.abs(x - mm.x) <= (mm.half || 0)) return { ok: false, note: 'the centre mountains are neutral ground' };
       }
       if (!opts.start && onRoadWay(x)) return { ok: false, note: 'a road tunnel runs here' };
-      if (kind === 'capital' && !opts.start && pitAt(x)) return { ok: false, note: 'a blasted pit: the war has dug the land out here - a capital takes root on the land' };
+      if (kind === 'capital' && !opts.start && PW.PIT_RULE !== false && pitAt(x)) return { ok: false, note: 'a blasted pit: the war has dug the land out here - a capital takes root on the land' };
       // (a fallen city's ground is its CONQUEROR's while the takeover runs - the loser's own seed dropped back on
       // its ruins first, s3's farm 10 on farm 5's, 12-19)
       if (!opts.start && !opts.takeover) { const res = reservedFor(x); if (res && res !== faction) return { ok: false, note: `the ruins are ${res.toUpperCase()}'s to take` }; }
@@ -2170,7 +2170,7 @@
         if (mm.centre && Math.abs(x - mm.x) <= (mm.half || 0)) return { ok: false, note: 'the centre mountains are neutral ground' };
       }
       if (!opts.start && onRoadWay(x)) return { ok: false, note: 'a road tunnel runs here' };
-      if (kind === 'capital' && !opts.start && pitAt(x)) return { ok: false, note: 'a blasted pit: the war has dug the land out here - a capital takes root on the land' };
+      if (kind === 'capital' && !opts.start && PW.PIT_RULE !== false && pitAt(x)) return { ok: false, note: 'a blasted pit: the war has dug the land out here - a capital takes root on the land' };
       // (a fallen city's ground is its CONQUEROR's while the takeover runs - the loser's own seed dropped back on
       // its ruins first, s3's farm 10 on farm 5's, 12-19)
       if (!opts.start && !opts.takeover) { const res = reservedFor(x); if (res && res !== faction) return { ok: false, note: `the ruins are ${res.toUpperCase()}'s to take` }; }
@@ -4801,7 +4801,7 @@
     // forward-capital site at x 3,948 changed hands nine times in 45 minutes, each fall deepening the pit
     // (its floor 80-100 rows down), and the men inside could not climb out toward the enemy (PS's trace).
     // The takeover then tries its next place along; nature and the way crew fill the pit meanwhile.
-    // (a function, not consts: a drop can come before this line runs)
+    // (PW.PIT_RULE = false: the rule off - capitals planted as before. A function, not consts: a drop can come before this line runs)
     function pitAt(cx) {
       const made = world.terrainTop, look = Li(60), deep = Li(76);
       if (!made) return false;

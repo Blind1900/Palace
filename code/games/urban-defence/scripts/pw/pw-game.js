@@ -676,7 +676,7 @@
   const LEG = Li(320);             // cells a unit on its own goes at a time when it sees nothing to go for
   const IMPASSABLE = { 'too steep': 1, drop: 1, 'deep water': 1 };   // (PS's tank stop reasons no leg gets past)
   const HELD_RELOOK = 25;   // s: a held tank's look at the ground ahead again (PS's ask, 12-16)
-  const ROUTE_STALL = 5;    // looks (AUTO_EVERY s each): a man with a route but no gain toward the front this long is stalled (W, 12-22)
+  const ROUTE_STALL = 5;    // looks (AUTO_EVERY s each): a man with a route but no gain toward the front this long is stalled (W, 12-22; PW.ROUTE_STALL = false: off)
   const SPREAD = Li(14);           // cells between the men of a group sent to one spot
 
   const standing = (b) => b && b.body && !b.coresOpen && !b.dismantled && (b.health ?? 1) > 0.25;
@@ -1702,7 +1702,7 @@
         // 12-22 - was never re-legged, as only a man with no route counted. Gain is read against a mark moved
         // on each time he is Li(8) further on, so pacing back and forth is no gain)
         if (g.markX === undefined || (u.x - g.markX) * dir >= Li(8)) { g.markX = u.x; g.noGain = 0; } else g.noGain = (g.noGain || 0) + 1;
-        const stalled = g.lastX !== undefined && ((Math.abs(u.x - g.lastX) < Li(8) && !u.route) || g.noGain >= ROUTE_STALL);
+        const stalled = g.lastX !== undefined && ((Math.abs(u.x - g.lastX) < Li(8) && !u.route) || (PW.ROUTE_STALL !== false && g.noGain >= ROUTE_STALL));
         if (stalled && g.noGain >= ROUTE_STALL) g.noGain = 0;   // (re-legged: the next ROUTE_STALL looks are his new leg's)
         g.stalls = stalled ? (g.stalls || 0) + 1 : 0;
         g.lastX = u.x;

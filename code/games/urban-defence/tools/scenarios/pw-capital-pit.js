@@ -6,7 +6,8 @@
 //   2. a pit dug there two and a half storeys deep: pitAt true, a capital refused with the reason, over the ruins too (a takeover's
 //      overRuins drop), while a military seed is not refused for it;
 //   3. a pit one storey deep (a crater, a cellar): not a pit by the rule, the seed takes;
-//   4. a starting capital is never refused for it.
+//   4. a starting capital is never refused for it;
+//   5. PW.PIT_RULE = false: the rule off.
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
 const { world } = pwApp;
@@ -42,6 +43,11 @@ check(CG.pitAt(X) && !pit.ok && /pit/.test(pit.note || '') && !ruins.ok && /pit/
 check(!/pit/.test(mil.note || ''), `   a military seed is not refused for the pit (${mil.ok} ${mil.note || ''})`);
 const start = CG.canDrop(X, 'capital', 'modern', 'left', { start: true });
 check(!/pit/.test(start.note || ''), `4. a starting capital is not refused for it (${start.ok} ${start.note || ''})`);
+const was = PW.PIT_RULE;
+PW.PIT_RULE = false;
+const off = CG.canDrop(X, 'capital', 'modern', 'left');
+PW.PIT_RULE = was;
+check(!/pit/.test(off.note || ''), `5. PW.PIT_RULE off: the capital is not refused for the pit (${off.ok} ${off.note || ''})`);
 // fill it back to one storey under the made line: a crater, not a pit
 for (let x = X - sci(160); x <= X + sci(160); x += 1) for (let y = world.terrainTop[x] + storey; y < world.height - 2 && (PW.get(world, x, y) & 63) === M.AIR; y += 1) PW.set(world, x, y, M.SOIL);
 const shallow = CG.canDrop(X, 'capital', 'modern', 'left');
