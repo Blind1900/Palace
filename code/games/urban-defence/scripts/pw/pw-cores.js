@@ -426,6 +426,7 @@
       const sorted = [...tops].sort((p, q) => p - q);
       return { G: sorted[sorted.length >> 1], lo: sorted[0], hi: sorted[sorted.length - 1], wet, tops };
     }
+    if (PW.REFOUND_THREAD_FIRST === undefined) PW.REFOUND_THREAD_FIRST = true;
     function refound(b, G) {
       const dy = G - b.ground;
       const c = b.canvas;
@@ -481,6 +482,35 @@
         b.base.G = (b.base.G ?? G - dy) + dy;
         if (b.base.cores) b.base.cores = b.base.cores.map((q) => ({ x: q.x, y: q.y + dy }));
       }
+      // 5. The bundle lets go of the old beds and threads the new ones.
+      // (PW.REFOUND_THREAD_FIRST, on: BEFORE the gift is set - 3 - and the ground packed - 4 - both of which already leave the bundle's cells
+      // be. Threaded after, the gift's base steel was stamped into the soil where the route then ran, and the line SLEEVED through it -
+      // a lane cell left solid steel of the building's own (HOLLOW+LANE flags on it): the root that came to join the line stopped at that
+      // steel two cells short of it. WGM's trace, pw-root-joins s7 on S1+dc6944a, building #74 at minute 9.7, 12-22. Threaded first, the
+      // route is carved through the ground as anywhere, and the gift is set round it as round any line already there)
+      const thread = () => {
+        const P = world.pipes;
+        // (N100: let go by the line's side - releaseBuilding(side, id); called with the id alone it
+        // let go of nothing, and the beds were threaded twice)
+        const sides = new Set();
+        if (P && P.releaseBuilding && P.lines) for (const l of P.lines) if (l.cores.some((q) => q.building === b.id)) sides.add(l.side);
+        // (a refound whose cores already left the line - dropped by an earlier release, or
+        // their x moved with the new seat - found no side here and was never threaded again:
+        // two population towers flickered unthreaded roll after roll. The town's nearest
+        // line is the fallback; releaseBuilding on it is a no-op if nothing was held.)
+        if (P && P.releaseBuilding && !sides.size && P.lines) {
+          for (const l of P.lines) { if (l.settlement && l.settlement.buildings && l.settlement.buildings.includes(b)) { sides.add(l.side); break; } }
+        }
+        for (const side of sides) {
+          P.releaseBuilding(side, b.id);
+          const taps = P.TAPS && P.TAPS[b.type];
+          for (const core of b.cores) {
+            if (core.standing || !(core.vault || core.orb)) continue;
+            P.connectCore(core.x, threadY(core, b), side, taps, b.id);
+          }
+        }
+      };
+      if (PW.REFOUND_THREAD_FIRST !== false) thread();
       // 3. The gift below the ground line is set whole at the new level, the cradle with it (the
       // bed the ball comes down onto) - only the ball's own place and its grating left open.
       for (let ly = Math.max(0, c.ground - Li(2)); ly < c.height; ly += 1) {
@@ -571,27 +601,7 @@
       const was = b.mound;
       b.mound = { x0: Math.max(1, x0), x1: Math.min(world.width - 2, x1) };
       if (was) { b.mound.x0 = Math.min(b.mound.x0, was.x0); b.mound.x1 = Math.max(b.mound.x1, was.x1); }
-      // 5. The bundle lets go of the old beds and threads the new ones.
-      const P = world.pipes;
-      // (N100: let go by the line's side - releaseBuilding(side, id); called with the id alone it
-      // let go of nothing, and the beds were threaded twice)
-      const sides = new Set();
-      if (P && P.releaseBuilding && P.lines) for (const l of P.lines) if (l.cores.some((q) => q.building === b.id)) sides.add(l.side);
-      // (a refound whose cores already left the line - dropped by an earlier release, or
-      // their x moved with the new seat - found no side here and was never threaded again:
-      // two population towers flickered unthreaded roll after roll. The town's nearest
-      // line is the fallback; releaseBuilding on it is a no-op if nothing was held.)
-      if (P && P.releaseBuilding && !sides.size && P.lines) {
-        for (const l of P.lines) { if (l.settlement && l.settlement.buildings && l.settlement.buildings.includes(b)) { sides.add(l.side); break; } }
-      }
-      for (const side of sides) {
-        P.releaseBuilding(side, b.id);
-        const taps = P.TAPS && P.TAPS[b.type];
-        for (const core of b.cores) {
-          if (core.standing || !(core.vault || core.orb)) continue;
-          P.connectCore(core.x, threadY(core, b), side, taps, b.id);
-        }
-      }
+      if (PW.REFOUND_THREAD_FIRST === false) thread();
       // 6. The crews start over from the new placement; the judges look again.
       // (N100: the packed heap is no credit any more - the crews spend the heap itself, cell by cell)
       if (world.repair && world.repair.refit) world.repair.refit(b.id, 0);
