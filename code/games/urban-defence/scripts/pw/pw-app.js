@@ -74,6 +74,8 @@
         // (THE BOTTOM CUT, the user's 12-22 ruling - 'do not make the world flatter, reduce the ground below': rows taken off
         // the world's bottom, the base line kept where it is from the top (pw-gen-terrain's baseY). The grid is 128-row
         // chunks, so the cut is whole chunks: flags=BOTTOM_CUT:128 takes 1,152 to 1,024 at the game scale. Off: 0.)
+        // (ON by default, the Checklist's 12-22 approval: the cut in the live game; flags=BOTTOM_CUT:0 gives the 1,152-row world as before)
+        if (PW.BOTTOM_CUT === undefined) PW.BOTTOM_CUT = 128;
         const cut = SC.world > 1 && Number.isFinite(PW.BOTTOM_CUT) && PW.BOTTOM_CUT > 0 ? Math.round(PW.BOTTOM_CUT / PW.CHUNK) * PW.CHUNK : 0;
         PW.BOTTOM_CUT_ROWS = cut;
         world = SC.world > 1 ? PW.createWorld(chunks((opts.width || LARGE) / SC.world), chunks(4032 / SC.world) - cut)
