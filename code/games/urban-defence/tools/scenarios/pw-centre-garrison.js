@@ -89,13 +89,22 @@ else {
     const spots = [];
     for (let d = PW.sc(40); d <= PW.sc(160) && spots.length < 3; d += PW.sc(10)) for (const s2 of [-1, 1]) { const x = Math.round(k.x + s2 * d); if (spots.length < 3 && x > 2 && x < world.width - 2 && seesCore(x) && !spots.some((q) => Math.abs(q - x) < PW.sc(8))) spots.push(x); }
     for (let i = 0; i < 3; i += 1) { const x = spots[i] ?? Math.round(k.x - PW.sc(70) - i * PW.sc(10)), u = PW.troops.create(world, { x: x + 0.5, y: world.groundTop[x] - 1, side: 'left', style, facing: Math.sign(k.x - x) || 1 }); if (u) { u.game = { side: 'left', kind: 'trooper', base: 0, order: { type: 'auto' }, goal: null, born: m.clock }; men.push(u); } }
-    if (PW.vision && PW.vision.grant) { PW.vision.grant(world, 'left', 'neutral', 3); PW.vision.refresh(world, 'left'); }
+    // (the left's eyes on the fortress the whole time it is asked - 30 s: granted for 3 it ran out before the brain's look on s11 without
+    // WGM's cut, and the men there saw nothing, 12-22)
+    // (and alive the while: under the summit's guns the garrison shot all three before the brain's look on s11 without WGM's cut - the
+    // rule asked is the sending, not their surviving the walk, 12-22)
+    for (const u of men) u.hp = 1e6;
+    if (PW.vision && PW.vision.grant) { PW.vision.grant(world, 'left', 'neutral', 30); PW.vision.refresh(world, 'left'); }
     const lb = m.sides.left.ai && m.sides.left.ai.brain; if (lb) lb.bareAt = 0;
     // (sent at it - counted when the order is given: on the summit the garrison and the other side's guns may kill a man the next moment)
-    const ever = new Set(); for (let t = 0; t < 6 && !ever.size; t += 1) { step(1); for (const u of men) if (u.game.order.core && u.game.order.core.building === b.id) ever.add(u); }
-    const sent = ever.size;
+    // (taken by ANY of the left's units near it - the brain sends BARE_MAX (3) at a laid-open core, counting those already on it: without
+    // WGM's cut on s11 three others were on it first, and these three got no place, rightly; counted, they were not, 12-22)
+    const leftUnits = () => (G.unitsOf(m, 'left') || []).filter((u) => !u.dead && u.game);
+    const onIt = (u) => u.game.order && u.game.order.core && u.game.order.core.building === b.id && Math.abs(u.game.order.core.x - k.x) < 2;
+    const ever = new Set(); for (let t = 0; t < 6 && !ever.size; t += 1) { step(1); for (const u of leftUnits()) if (onIt(u)) ever.add(u); }
+    const sent = ever.size, ofMen = men.filter((u) => ever.has(u)).length;
     info(`laid open: core ${Math.round(k.x)},${Math.round(k.y)} breach ${k.breach} b.coresOpen ${b.coresOpen}; left sees it ${PW.vision ? PW.vision.sees(world, 'left', k.x, k.y) : '-'}; men at ${men.map((u) => Math.round(u.x) + ',' + Math.round(u.y)).join(' ')}; their orders ${men.map((u) => u.game.order.type).join(',')}; left brain ${!!lb}`);
-    check(sent >= 1, `a blockhouse core laid open is taken at once by the men near it: ${sent} of ${men.length} sent at it`);
+    check(sent >= 1, `a blockhouse core laid open is taken at once by the units near it: ${sent} of the left's on it (${ofMen} of the ${men.length} set by it)`);
   }
 }
 // 6. the fix's item 2: a detachment's tank does not climb - it takes a firing spot on the plain and its rounds reach a blockhouse
