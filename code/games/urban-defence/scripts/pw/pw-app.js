@@ -789,6 +789,8 @@
       if (PW.mounts && gameMode) PW.mounts.step(world, { armed: !!match });
       // N104: the mountain road tunnels' bores go on; their barricades are kept
       if (PW.roadTunnels) PW.roadTunnels.step(world, DT * devSpeed);
+      // (W1, the passages plan 12-22: the neutral way crew keeps the side ranges' grade and the lakes as the match began)
+      if (PW.wayCrew && gameMode) PW.wayCrew.step(world, DT * devSpeed);
       if (growth) growth.step(DT);
       // (seed cities grow at the dev speed, like the lab's controllable speeds)
       if (capital) capital.step(DT * devSpeed * build);
