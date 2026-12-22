@@ -14,12 +14,16 @@ const L = pwApp.layout, W = world.width;
 const K = (PW.SCALE && PW.SCALE.k) || 1, sci = (n) => Math.max(1, Math.round(n / K));
 const T = PW.FLAG.TUNNEL;
 let sky = 0; const where = [];
+const posts = (world.outposts || []).filter((p) => p && p.terrace && p.benchY);
+const benchAt = (x) => { let y = Infinity; for (const p of posts) if (x >= p.terrace.x0 && x <= p.terrace.x1) y = Math.min(y, p.benchY); return y; };
 const S = L.surface || world.surface0 || world.groundTop;
 for (const m of L.mountains || []) {
   const x0 = Math.max(2, Math.round(m.x - m.half * 1.4)), x1 = Math.min(W - 3, Math.round(m.x + m.half * 1.4));
   for (let x = x0; x <= x1; x += 1) {
     // (over the land's OWN line as generated - a cut or a shaft opens below it; only a box claimed in the sky stands over it)
-    const g = Math.round(S[x]);
+    // (a mountain OUTPOST's bench is the land line over its terrace: the centre fortress's benches are built out over the flank,
+    // and the works dug under such a bench lie above the line the world was made with)
+    const g = Math.min(Math.round(S[x]), benchAt(x));
     for (let y = Math.max(2, g - sci(120)); y < g - 1; y += 1) if ((PW.getFlags(world, x, y) & T) && PW.getLayer(world, 'back', x, y)) { sky += 1; if (where.length < 6) where.push(`${x},${y}`); }
   }
 }

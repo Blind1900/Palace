@@ -1839,7 +1839,8 @@
       for (let k = 0; k < 2; k += 1) {
         let post = null;
         // (the fortress's OUTER post: its bench pre-cut as rock at its row before it is placed - built up over the pad's stepped edge
-        // as its own fill, the planner seated it on the surface under the fill, 11-16 rows down)
+        // as its own fill, the planner seated it on the surface under the fill, 11-16 rows down. Moved clear of the summit cut onto
+        // untouched rock instead, it found no flank it could bench on seeds 3 and 11 before the maze's top gallery ended)
         if (padY !== null && k === 1) { const h = Li(62), sx = edge + dir * h, Yo = padY + Li(120); rockBench(world, Math.min(sx - h - Li(8), sx + h + Li(8)), Math.max(sx - h - Li(8), sx + h + Li(8)), Yo, style); }
         for (let tries = 0; tries < (padY !== null ? 14 : 8) && !post; tries += 1) {
           post = placeOutpost(world, seed, random, 'neutral', style, { maze, facing: dir, xOf: (half) => {
@@ -1849,9 +1850,6 @@
             if (padY !== null) { innerY = padY; return padY; }
             if (innerY === null) innerY = Math.max(Y0, naturalY(Math.round(2 * summit - x), half));
             return Math.max(innerY, Y0);
-          // (the fortress: an OUTER post stands just past the pad's stepped edge; its bench is held within Li(120) rows under the
-          // pad, so its uphill back-wall onto the pad's treads can still be benched - cut to its own ground's rule it stood 100
-          // rows under the treads, the cutter refused, and the post was pushed 185 cells down the east flank. The flag off, the old rule)
           } : padY !== null && k === 1 ? (Y0) => Math.min(Y0, padY + Li(120)) : null });
         }
         if (!post) break;
@@ -1909,7 +1907,10 @@
     }
   }
   function centreFortWorks(world, sited, innerY, style, summit) {
-    const W = world.width, SHELF = Li(140);   // (the gun shelf outside an outer blockhouse: two plates at its ends, SPACING apart)
+    // (the gun shelf outside an outer blockhouse: two plates SPACING apart; the inner one held Li(16) off the terrace - the
+    // blockhouse claims the air over its terrace's last cells, and at Li(140) with the inner plate at the shelf's end the west
+    // shelf had no room for it on seed 7)
+    const W = world.width, SHELF = Li(160);
     const L = sited.find((p) => p.dir === -1 && p.inner), R = sited.find((p) => p.dir === 1 && p.inner);
     world.helipads = world.helipads || [];
     if (L && R && innerY !== null) {
@@ -1941,10 +1942,78 @@
       if (!PW.foundations.rockTerrace(world, s0, s1, Y, style, 0)) continue;
       pave(world, s0, s1, Y);
       refreshTop(world, s0 - Li(100), s1 + Li(100), Y);
-      const inner = dir > 0 ? [s0, s0 + Li(50)] : [s1 - Li(50), s1], outer = dir > 0 ? [s1 - Li(50), s1] : [s0, s0 + Li(50)];
+      const inner = dir > 0 ? [s0 + Li(16), s0 + Li(70)] : [s1 - Li(70), s1 - Li(16)], outer = dir > 0 ? [s1 - Li(50), s1] : [s0, s0 + Li(50)];
       for (const [q0, q1] of [outer, inner]) {
         PW.mounts.place(world, q0, q1, { near: (q0 + q1) / 2, side: 'neutral', style, facing: dir, at: 'crest', road: true });   // (road: the shelf is paved)
       }
+    }
+    townPads(world, summit);
+  }
+  // THE TOWNS' LANDING PADS (plan section 5, approved 12-22): a paved, level plate PAD_W wide past each neutral town's street
+  // edge on the massif's side - out where the world's own turret plates stand for the same reason: a town grades and builds
+  // over its own span as it grows and would take a pad laid in it. The flattest stretch in reach (nearest among equals), clear of
+  // water, roads, tunnels and the highway's approaches, with no line or anyone's cells within a few rows of the surface; levelled
+  // at its median row - cut and filled with the land's own soil, blended into the land over RAMP cells either side (no step a man
+  // or a hull balks at) - and paved. Recorded in world.helipads as kind 'pad' with its town's span; pw-centre-fort keeps its
+  // `live` - the town standing - each second. Its use (land, reload, board, a side taking it over) is PS's H5.
+  function townPads(world, summit) {
+    const W = world.width, gt = world.groundTop, PAD_W = Li(200), RAMP = Li(40), FAR = Li(1400);
+    const roads = (world.roadTunnels || []).map((t) => [t.a - Li(120), t.b + Li(120)]);
+    const plates = (world.mounts || []).map((m) => [m.base.x0 - Li(30), m.base.x1 + Li(30)]);
+    const surfaceBad = (x) => {
+      const g = gt[x], id = PW.get(world, x, g) & PW.ID_MASK;
+      if (id === M.WATER || (PW.get(world, x, g - 1) & PW.ID_MASK) === M.WATER || PW.getOwner(world, x, g)) return true;
+      if (PW.getFlags(world, x, g) & (FLAG.ROAD | FLAG.TUNNEL)) return true;
+      return roads.some((r) => x >= r[0] && x <= r[1]) || plates.some((r) => x >= r[0] && x <= r[1]);
+    };
+    // (nothing to cut into: no line, no bore, nobody's cells, from over the stretch's top to well under its bottom)
+    const deepBad = (x, lo, hi) => {
+      for (let y = Math.max(1, lo - Li(4)); y <= Math.min(world.height - 2, hi + Li(24)); y += 1) {
+        if ((PW.get(world, x, y) & PW.ID_MASK) === M.PIPE || PW.getOwner(world, x, y)) return true;
+        if (PW.getFlags(world, x, y) & (FLAG.TUNNEL | FLAG.HOLLOW)) return true;
+      }
+      return false;
+    };
+    for (const st of world.settlements || []) {
+      if (st.side !== 'neutral' || !Number.isFinite(st.streetLeft) || !Number.isFinite(st.streetRight)) continue;
+      const dir = Math.sign(summit - (st.streetLeft + st.streetRight) / 2) || 1, edge = dir > 0 ? st.streetRight : st.streetLeft;
+      let best = null;
+      for (let d = Li(140); d <= FAR; d += 2) {
+        const a = edge + dir * d, x0 = dir > 0 ? a : a - PAD_W, x1 = x0 + PAD_W;
+        if (x0 - RAMP < 10 || x1 + RAMP > W - 10) break;
+        let lo = Infinity, hi = -Infinity, ok = true;
+        for (let x = x0 - RAMP; x <= x1 + RAMP && ok; x += 1) {
+          if (surfaceBad(x)) ok = false;
+          else if (x >= x0 && x <= x1) { lo = Math.min(lo, gt[x]); hi = Math.max(hi, gt[x]); }
+        }
+        if (!ok) continue;
+        const score = (hi - lo) * 10 + d / Li(20);   // (the flattest first; among equals the nearest)
+        if (best && score >= best.score) continue;
+        let deep = false;
+        for (let x = x0 - RAMP; x <= x1 + RAMP && !deep; x += 2) deep = deepBad(x, Math.min(lo, gt[x]), Math.max(hi, gt[x]));
+        if (!deep) best = { x0, x1, lo, hi, score };
+      }
+      if (!best || best.hi - best.lo > Li(40)) continue;
+      const rows = []; for (let x = best.x0; x <= best.x1; x += 1) rows.push(gt[x]); rows.sort((p, q) => p - q);
+      const Y = rows[rows.length >> 1];
+      const dash = PW.abgr(58, 60, 58, 255), yellow = PW.abgr(196, 172, 70, 255);
+      for (let x = best.x0 - RAMP; x <= best.x1 + RAMP; x += 1) {
+        const g = gt[x], out = x < best.x0 ? best.x0 - x : x > best.x1 ? x - best.x1 : 0;
+        const T = out ? Math.round(Y + (g - Y) * (out / RAMP)) : Y;
+        for (let y = Math.min(g, T) - Li(240); y < Math.min(g, T); y += 1) if (y > 0) PW.setLayer(world, 'deco', x, y, 0);
+        if (T > g) for (let y = g; y < T; y += 1) { PW.set(world, x, y, M.AIR, { quiet: true }); PW.setLayer(world, 'deco', x, y, 0); }
+        if (T < g) for (let y = T; y < g; y += 1) PW.set(world, x, y, M.SOIL | ((PW.hash2(x, y) & 3) << 6), { quiet: true });
+        if (!out) {
+          PW.set(world, x, Y, M.ASPHALT, { quiet: true });
+          PW.set(world, x, Y + 1, M.ROADBED, { quiet: true });
+          PW.setLayer(world, 'paint', x, Y, ((x - best.x0) % Li(20)) < Li(6) && x > best.x0 + Li(10) && x < best.x1 - Li(10) ? dash : yellow);
+        } else if (T !== g) {
+          const top = PW.get(world, x, T) & PW.ID_MASK;
+          if (top === M.SOIL || top === M.STONE || top === M.CLAY || top === M.GRAVEL) PW.set(world, x, T, M.TOPSOIL | ((PW.hash2(x, T) & 3) << 6), { quiet: true });
+        }
+      }
+      refreshTop(world, best.x0 - RAMP, best.x1 + RAMP, Math.min(Y, best.lo) - Li(4));
+      world.helipads.push({ x0: best.x0, x1: best.x1, y: Y, kind: 'pad', side: 'neutral', town: null, site: { x0: st.streetLeft, x1: st.streetRight }, live: true });
     }
   }
   // C2 (your update): the base is IN the mountain, not perched on it. Under the bench two

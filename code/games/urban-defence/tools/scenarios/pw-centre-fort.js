@@ -38,6 +38,14 @@ if (pad) {
   const lift = ((lay.labyrinth && lay.labyrinth.lifts) || []).find((L) => !L.why && L.x >= pad.x0 && L.x <= pad.x1);
   info(`the maze's middle lift ${lift ? `comes up through the pad at x${lift.x}` : 'does not reach the pad'}`);
 }
+// 3b. the towns' landing pads (plan section 5): one past each neutral town on the massif's side, level, paved, live
+const tpads = (world.helipads || []).filter((h) => h.kind === 'pad');
+const nTowns = (world.settlements || []).filter((q) => q.side === 'neutral').length;
+check(tpads.length === nTowns && tpads.every((h) => h.x1 - h.x0 + 1 >= Li(190)), `3b. a landing pad past each neutral town (${tpads.length} of ${nTowns}: ${tpads.map((h) => `${h.x0}-${h.x1}@${h.y}`).join(' ')})`);
+check(tpads.every((h) => { let lo = Infinity, hi = -Infinity; for (let x = h.x0; x <= h.x1; x += 1) { const g = world.groundTop[x]; lo = Math.min(lo, g); hi = Math.max(hi, g); } return hi - lo <= 1 && (PW.get(world, h.x0 + 5, h.y) & 63) === PW.M.ASPHALT; }), 'each level and paved');
+step(2);
+check(tpads.length > 0 && tpads.every((h) => h.live && h.town), `each live with its town standing (${tpads.map((h) => `town ${h.town} live ${h.live}`).join('; ')})`);
+if (tpads[0]) await view('centre-fort-townpad', Math.round((tpads[0].x0 + tpads[0].x1) / 2), tpads[0].y - Li(20), 4);
 // 4. the lifts
 const lifts = (lay.labyrinth && lay.labyrinth.lifts) || [];
 const owned = lifts.filter((L) => !L.why && L.owner);
@@ -71,6 +79,7 @@ const kill = (b) => {
 for (const c of CF.feeders(world)) for (const b of G.buildingsOf(c, ids)) kill(b);
 step(3);
 check(CF.fed(world) === false, `7. both towns ruined: the fortress is UNFED (feeders ${CF.feeders(world).length})`);
+check(tpads.every((h) => !h.live), `and their landing pads are dead (${tpads.map((h) => h.live).join(' ')})`);
 const alive = seatedUnits();
 if (alive.length) {
   const u = alive[0], key = u.mount;

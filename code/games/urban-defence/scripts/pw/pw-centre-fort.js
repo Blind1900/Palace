@@ -23,6 +23,7 @@
   const PW = window.PW;
   if (PW.CENTRE_FORT === undefined) PW.CENTRE_FORT = true;
   const on = () => PW.CENTRE_FORT !== false;
+  const Li = (n) => Math.max(1, Math.round(n / ((PW.SCALE && PW.SCALE.k) || 1)));
 
   const posts = (world) => (world.outposts || []).filter((p) => p && p.centre && p.side === 'neutral' && p.building);
   const massif = (world) => { const lay = world && world.layout; return lay && lay.mountains ? lay.mountains.find((m) => m.centre) || null : null; };
@@ -58,8 +59,21 @@
   // (a blockhouse whose last core dies while the fortress is UNFED is LOST for good: its city is marked fallen - the 12-18 rule's
   // own machinery, which every regrow path respects - so nothing re-raises it or casts its cores anew (killed unfed in the suite,
   // all four stood whole again within 3 s). Fed, a dead blockhouse is the engine's to rebuild: the fortress replenishes)
+  // (a neutral town's landing pad lives while its town stands - a city of the neutral towns whose span meets the pad's town
+  // site, not fallen, with a living core: the moment its last core goes the pad is dead, as the town stops feeding the fortress)
+  function padsLive(world) {
+    const pads = (world.helipads || []).filter((h) => h.kind === 'pad' && h.side === 'neutral' && h.site);
+    if (!pads.length) return;
+    const eng = world.capitalGrowth, alive = new Set(feeders(world));
+    for (const h of pads) {
+      const c = eng && (eng.cities || []).find((q) => q.edge && (!q.faction || q.faction === 'neutral') && q.kind !== 'junction' && q.edge.left <= h.site.x1 + Li(200) && q.edge.right >= h.site.x0 - Li(200));
+      h.town = c ? c.id : null;
+      h.live = !!c && alive.has(c);
+    }
+  }
   function step(world) {
     if (!on() || !world) return;
+    padsLive(world);
     const tick = world.tick || 0, eng = world.capitalGrowth;
     let isFed = null;
     for (const p of posts(world)) {

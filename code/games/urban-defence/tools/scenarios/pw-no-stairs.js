@@ -17,7 +17,11 @@ for (const b of world.buildings || []) {
   ladderRecs += (b.ladders || []).length;
   for (let y = b.body.top; y <= b.body.bottom; y += 1) {
     for (let x = b.body.left; x <= b.body.right; x += 1) {
-      if ((PW.getFlags(world, x, y) & L) && y < S0[x] - 8) ladderCells += 1;
+      // (a mountain OUTPOST stands on a bench cut or built into the summit: its bench is its surface, and the works ladder
+      // under it is the mines' - on the centre fortress's benches, built out over the flank, the ladder's top rows lay above the
+      // land the world was made with)
+      const natural = b.variant === 'outpost' && b.ground ? b.ground : S0[x];
+      if ((PW.getFlags(world, x, y) & L) && y < natural - 8) ladderCells += 1;
     }
   }
 }
