@@ -1957,7 +1957,10 @@
   // or a hull balks at) - and paved. Recorded in world.helipads as kind 'pad' with its town's span; pw-centre-fort keeps its
   // `live` - the town standing - each second. Its use (land, reload, board, a side taking it over) is PS's H5.
   function townPads(world, summit) {
-    const W = world.width, gt = world.groundTop, PAD_W = Li(200), RAMP = Li(40), FAR = Li(1400);
+    // (the ramp either side blends the level pad into the land over twice the stretch's height range - Li(40) at least, Li(120) at
+    // most - so even a stretch sloping Li(100) rows meets the land at under 30 degrees: no step a man or a hull balks at)
+    const W = world.width, gt = world.groundTop, PAD_W = Li(200), RAMP_MIN = Li(40), RAMP_MAX = Li(120), FAR = Li(1400);
+    const rampOf = (range) => Math.max(RAMP_MIN, Math.min(RAMP_MAX, 2 * range));
     const roads = (world.roadTunnels || []).map((t) => [t.a - Li(120), t.b + Li(120)]);
     const plates = (world.mounts || []).map((m) => [m.base.x0 - Li(30), m.base.x1 + Li(30)]);
     // (and the towns' own works out on the land: a defence line's sandbags, hedgehogs and wire, a runway, a farm's field - the
@@ -1974,9 +1977,10 @@
       if (PW.getFlags(world, x, g) & (FLAG.ROAD | FLAG.TUNNEL)) return true;
       return roads.some((r) => x >= r[0] && x <= r[1]) || plates.some((r) => x >= r[0] && x <= r[1]) || works.some((r) => x >= r[0] && x <= r[1]);
     };
-    // (nothing to cut into: no line, no bore, nobody's cells, from over the stretch's top to well under its bottom)
+    // (nothing to cut into: no line, no bore, nobody's cells in the rows the pad touches - from over the stretch's top to its two
+    // paving rows under its bottom; a check Li(24) deep found the towns' shallow supply trunks under every stretch on seeds 3 and 11)
     const deepBad = (x, lo, hi) => {
-      for (let y = Math.max(1, lo - Li(4)); y <= Math.min(world.height - 2, hi + Li(24)); y += 1) {
+      for (let y = Math.max(1, lo - Li(4)); y <= Math.min(world.height - 2, hi + 3); y += 1) {
         if ((PW.get(world, x, y) & PW.ID_MASK) === M.PIPE || PW.getOwner(world, x, y)) return true;
         if (PW.getFlags(world, x, y) & (FLAG.TUNNEL | FLAG.HOLLOW)) return true;
       }
@@ -1987,29 +1991,32 @@
       // (the massif's side first; where the town's own works fill that side - seeds 3 and 11 - its far side)
       const toward = Math.sign(summit - (st.streetLeft + st.streetRight) / 2) || 1;
       let best = null;
+      const tally = { surface: 0, deep: 0, steep: 0, ok: 0 };
       for (const dir of [toward, -toward]) {
       if (best) break;
       const edge = dir > 0 ? st.streetRight : st.streetLeft;
       for (let d = Li(140); d <= FAR; d += 2) {
         const a = edge + dir * d, x0 = dir > 0 ? a : a - PAD_W, x1 = x0 + PAD_W;
-        if (x0 - RAMP < 10 || x1 + RAMP > W - 10) break;
+        if (x0 - RAMP_MAX < 10 || x1 + RAMP_MAX > W - 10) break;
         let lo = Infinity, hi = -Infinity, ok = true;
-        for (let x = x0 - RAMP; x <= x1 + RAMP && ok; x += 1) {
-          if (surfaceBad(x)) ok = false;
-          else if (x >= x0 && x <= x1) { lo = Math.min(lo, gt[x]); hi = Math.max(hi, gt[x]); }
-        }
-        if (!ok) continue;
+        for (let x = x0; x <= x1 && ok; x += 1) { if (surfaceBad(x)) ok = false; else { lo = Math.min(lo, gt[x]); hi = Math.max(hi, gt[x]); } }
+        const RAMP = ok ? rampOf(hi - lo) : 0;
+        for (let x = x0 - RAMP; x <= x1 + RAMP && ok; x += 1) if ((x < x0 || x > x1) && surfaceBad(x)) ok = false;
+        if (!ok) { tally.surface += 1; continue; }
+        tally.ok += 1;
         const score = (hi - lo) * 10 + d / Li(20);   // (the flattest first; among equals the nearest)
         if (best && score >= best.score) continue;
         let deep = false;
         for (let x = x0 - RAMP; x <= x1 + RAMP && !deep; x += 2) deep = deepBad(x, Math.min(lo, gt[x]), Math.max(hi, gt[x]));
-        if (!deep) best = { x0, x1, lo, hi, score };
+        if (!deep) best = { x0, x1, lo, hi, score, ramp: RAMP }; else tally.deep += 1;
       }
       }
-      if (!best || best.hi - best.lo > Li(40)) continue;
+      // (a town left without a pad says why, for the suites and the helicopters: world.padsMissing)
+      if (!best || best.hi - best.lo > Li(100)) { (world.padsMissing || (world.padsMissing = [])).push({ site: [st.streetLeft, st.streetRight], tally, best: best && { x0: best.x0, range: best.hi - best.lo } }); continue; }
       const rows = []; for (let x = best.x0; x <= best.x1; x += 1) rows.push(gt[x]); rows.sort((p, q) => p - q);
       const Y = rows[rows.length >> 1];
       const dash = PW.abgr(58, 60, 58, 255), yellow = PW.abgr(196, 172, 70, 255);
+      const RAMP = best.ramp;
       for (let x = best.x0 - RAMP; x <= best.x1 + RAMP; x += 1) {
         const g = gt[x], out = x < best.x0 ? best.x0 - x : x > best.x1 ? x - best.x1 : 0;
         const T = out ? Math.round(Y + (g - Y) * (out / RAMP)) : Y;

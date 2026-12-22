@@ -60,6 +60,10 @@ await view('heli-unload', h.x, h.y - sc(20), 6);
 {
   const mid = Math.round(world.width / 2);
   let px = mid; for (let x = mid - sci(1500); x <= mid + sci(1500); x += 4) if (world.groundTop[x] < world.groundTop[px]) px = x;
+  // (the centre fortress S1, WGM's: the summit's DROP ZONE between the blockhouses is where a rope goes down - with the fortress
+  // the highest column is the bench under a blockhouse, and the men came down inside it; WGM's edit to PS's test, flagged to PS)
+  const dz = (world.helipads || []).find((q) => q.kind === 'drop');
+  if (dz) px = Math.round((dz.x0 + dz.x1) / 2);
   U.order(world, h, { type: 'pickUp', units: out });
   run(15);
   const roped = (h.cabin || []).slice();
