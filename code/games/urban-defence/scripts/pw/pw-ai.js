@@ -63,6 +63,11 @@
   const BARE_EVERY = 2;         // s between looks for exposed cores
   const BARE_NEAR = PW.sc(1200);       // cells a unit is sent at an exposed core from at most, either way
   const BARE_MAX = 3;           // units sent at one exposed core (any hit kills a freed ball)
+  // THE CENTRE MOUNTAIN, THE SECOND OBJECTIVE (the user's 12-22; board/CENTRE-FORT-S2-PLAN-ps.md, approved with its four answers): once
+  // a computer side holds MOUNT_FROM field units, MOUNT_SHARE of them (MOUNT_MIN-MOUNT_MAX), the free ones nearest the massif, are a
+  // DETACHMENT at the fortress's blockhouse cores (WGM's PW.centreFort, S1) till it is taken; the main army keeps its strike at the
+  // starting capital. Not on a person's side: the player decides
+  const MOUNT_FROM = 12, MOUNT_SHARE = 0.25, MOUNT_MIN = 4, MOUNT_MAX = 12;
   const SIEGE_MAX = 10;         // units sent at one core at a time
   const SIEGE_STALL = 30;       // s a unit on a core may get no nearer it before it is let go (see siege)
   const SIEGE_GAIN = PW.sc(16);        // cells nearer that count as getting nearer
@@ -641,7 +646,9 @@
       brain.bareAt = match.clock + BARE_EVERY;
       const foe = G.other(side), open = [];
       for (const b of world.buildings || []) {
-        if (!b || !b.body || !b.cores || b.plate || (b.faction || b.side) !== foe) continue;
+        // (and the centre fortress's blockhouses - neutral, every side's to take: the plan's answer 2, the massif only)
+        const fort = !!b && (b.faction || b.side) === 'neutral' && PW.centreFort && PW.CENTRE_FORT !== false && PW.centreFort.isPost(world, b);
+        if (!b || !b.body || !b.cores || b.plate || ((b.faction || b.side) !== foe && !fort)) continue;
         for (const k of b.cores) {
           if (k.dead || k.lost || (PW.vision && !PW.vision.sees(world, side, k.x, k.y))) continue;
           // (out in the open: a freed ball or a vault laid open - any hit kills it - first; then a ruin's, an orb in its open pit, a
@@ -674,6 +681,36 @@
       }
       brain.bareSent = (brain.bareSent || 0) + sent;
       return sent > 0;
+    }
+    // (the detachment at the centre fortress - see MOUNT_FROM)
+    function mountain() {
+      const F = PW.centreFort;
+      if (!F || PW.CENTRE_FORT === false || match.clock < (brain.mountAt || 0)) return false;
+      brain.mountAt = match.clock + between(SIEGE_EVERY);
+      if (F.taken(world)) return false;
+      const cores = [];
+      for (const p of F.posts(world)) {
+        const b = F.record(world, p);
+        if (!b || p.lost || !b.cores || !G.livingCore(b, world)) continue;
+        for (const k of b.cores) if (!k.dead && !k.lost) cores.push({ b, k });
+      }
+      if (!cores.length) return false;
+      const army = G.unitsOf(match, side).filter((u) => !u.dead && u.game && u.kind !== 'jet' && u.kind !== 'defence' && !u.building && !u.mount);
+      if (army.length < MOUNT_FROM) return false;
+      const want = Math.max(MOUNT_MIN, Math.min(MOUNT_MAX, Math.round(army.length * MOUNT_SHARE)));
+      const ids = new Set(cores.map((c) => c.b.id));
+      const onIt = army.filter((u) => u.game.order.type === 'attack' && u.game.order.core && ids.has(u.game.order.core.building)).length;
+      if (onIt >= want) return false;
+      const mx = F.x(world);
+      const free = army.filter((u) => u.game.order.type === 'auto' && !u.game.order.core && !u.inside && !u.riding && !u.liftPlan)
+        .sort((p, q) => Math.abs(p.x - mx) - Math.abs(q.x - mx)).slice(0, want - onIt);
+      for (const u of free) {
+        const t = cores.reduce((a, c) => (Math.abs(c.k.x - u.x) < Math.abs(a.k.x - u.x) ? c : a));
+        G.order(match, [u], { type: 'attack', core: { building: t.b.id, x: t.k.x, y: t.k.y } });
+        u.game.detached = 'mountain';
+      }
+      brain.mountSent = (brain.mountSent || 0) + free.length;
+      return free.length > 0;
     }
     function siege() {
       if (match.clock < (brain.siegeAt || 0)) return false;
@@ -1023,6 +1060,7 @@
       guard();
       bare();   // (the foe's exposed cores before all - see BARE_EVERY)
       siege();
+      mountain();   // (the second objective - see MOUNT_FROM)
       cross();
       // (the stalemate's missile next to rebuilding, in every posture)
       const order = brain.posture === 'fortify' ? [rebuild, strike, defend, bombard, arm, upgrade, hack]
@@ -1043,7 +1081,61 @@
   // side he meets on the way (a neutral man is every side's enemy, and every side's his - pw-units' sight).
   // Paid for by no one; a town fallen or its base down sends no more. PS's numbers, under the standing orders.
   const NEUTRAL_FIRST = 120, NEUTRAL_EVERY = 45, NEUTRAL_CAP = 4;
+  // THE FORTRESS'S GARRISON (the user's 12-22, the centre mountain; board/CENTRE-FORT-S2-PLAN-ps.md): each centre blockhouse with a
+  // living core keeps GARRISON neutral men at their POSTS - two on its terrace outside its door, one on the summit bench toward the
+  // middle, one in the maze's top gallery under it (WGM's post records: summit, half, dir, maze). They HOLD: a man off his post by
+  // more than HOLD_SLACK walks back. Mustered at once; a man lost is replaced, one every REFILL s, only while the fortress is FED (a
+  // neutral town round the middle keeps a living core - WGM's PW.centreFort.fed). Its core dead, no more come; those left fight on
+  const GARRISON = 4, REFILL = 45, HOLD_SLACK = PW.sc(40);
+  function slotsOf(world, p) {
+    const W = world.width, at = (x) => { const xx = Math.max(2, Math.min(W - 3, Math.round(x))); return { x: xx, y: world.groundTop[xx] - 1 }; };
+    const dir = p.dir || 1, half = p.half || PW.sc(40), out = [];
+    out.push(at(p.summit + dir * (half + PW.sc(14))), at(p.summit + dir * (half + PW.sc(34))));
+    out.push(at(p.summit - dir * (half + PW.sc(14))));
+    if (p.maze && Number.isFinite(p.maze.floor)) out.push({ x: Math.round(p.maze.x + dir * PW.sc(16)), y: p.maze.floor - 1, hall: true });
+    else out.push(at(p.summit - dir * (half + PW.sc(30))));
+    return out;
+  }
+  function garrison(match) {
+    const F = PW.centreFort, world = match.world, G = PW.game;
+    if (!F || PW.CENTRE_FORT === false || !G || !G.livingCore || !world || match.neutralHold) return;
+    let fed = null;
+    for (const p of F.posts(world)) {
+      const b = F.record(world, p);
+      const g = p.garrison || (p.garrison = { men: [], slots: slotsOf(world, p), mustered: false, refillAt: 0 });
+      g.men = g.men.filter((u) => u && !u.dead);
+      // (each man at his post: back to it if pushed or drawn off)
+      for (const u of g.men) {
+        const s = g.slots[u.game.slot], o = u.game.order;
+        if (!s) continue;
+        const off = Math.abs(u.x - s.x);
+        if (o.type === 'move' && off <= PW.sci(6)) { u.game.order = { type: 'hold' }; PW.units.order(world, u, { type: 'hold' }); }
+        else if (o.type !== 'move' && off > HOLD_SLACK) { u.game.order = { type: 'move', x: s.x }; PW.units.order(world, u, { type: 'move', x: s.x, y: s.y }); g.returns = (g.returns || 0) + 1; }
+      }
+      if (!b || p.lost || !G.livingCore(b, world)) continue;
+      const missing = g.slots.map((s, i) => i).filter((i) => !g.men.some((u) => u.game.slot === i)).slice(0, GARRISON);
+      if (!missing.length) { g.refillAt = 0; continue; }
+      if (g.mustered) {
+        if (fed === null) fed = F.fed(world);
+        if (!fed) continue;
+        if (!g.refillAt) { g.refillAt = match.clock + REFILL; continue; }
+        if (match.clock < g.refillAt) continue;
+      }
+      for (const i of g.mustered ? missing.slice(0, 1) : missing) {
+        const s = g.slots[i], q = PW.units.spawnPoint ? PW.units.spawnPoint(world, 'trooper', s.x, s.y) : s;
+        if (!q) continue;
+        const u = PW.troops.create(world, { x: q.x + 0.5, y: q.y, side: 'neutral', style: (world.styles && world.styles.neutral) || 'modern', facing: i < 2 ? p.dir || 1 : -(p.dir || 1) });
+        if (!u) continue;
+        u.game = { side: 'neutral', kind: 'trooper', garrison: b.id, slot: i, order: { type: 'hold' }, born: match.clock, guard: true };
+        PW.units.order(world, u, { type: 'hold' });
+        g.men.push(u);
+        match.garrisonMen = (match.garrisonMen || 0) + 1;
+      }
+      g.mustered = true; g.refillAt = 0;
+    }
+  }
   function neutral(match) {
+    garrison(match);
     const G = PW.game, world = match.world, eng = world.capitalGrowth;
     if (!eng || !G || !PW.troops || !PW.units || match.neutralHold) return;
     let ids = null;
@@ -1083,5 +1175,5 @@
     }
   }
 
-  PW.ai = { create, neutral };
+  PW.ai = { create, neutral, garrison, GARRISON, REFILL, HOLD_SLACK, MOUNT_FROM, MOUNT_SHARE };
 })();
