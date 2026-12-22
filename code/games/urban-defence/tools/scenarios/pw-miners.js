@@ -39,6 +39,9 @@ const mine = (u) => u.mine === rec.id && !u.dead;
 // 1. its miners ride down the shaft and reach the face
 const st0 = { ...MN.stats }, b = world.buildings[rec.building - 1];
 const ms = () => s.mines.get(rec.id);
+// (its veins worked out - every front spent: a mine with nothing left to drill stands idle, no man down it - the bottom cut's s7, its
+// one smaller vein spent before the water scene. Said so; the scene needs a working mine, and s3 and s11 have one)
+const workedOut = () => { const f = ms() && ms().fronts; return !!f && f.size > 0 && [...f.values()].every((q) => q.spent); };
 let deepest = 0, atFace = 0, rode = false;
 const ore0 = rec.drifts.filter((d) => d.face).reduce((n, d) => n + (d.face.node ? d.face.node.amount : 0), 0);
 for (let t = 0; t < 90 && !(MN.stats.ore - st0.ore >= 10); t += 1) {
@@ -73,7 +76,8 @@ let wetDone = false;
 {
   for (let t = 0; t < 120 && !s.list.some((u) => mine(u) && (u.state === 'drill' || u.state === 'in')); t += 1) step(1);
   const u = s.list.find((q) => mine(q) && (q.state === 'drill' || q.state === 'in'));
-  if (!u) check(false, 'a miner in a drift, to flood');
+  if (!u && workedOut()) checks.push('INFO the mine vein is worked out - no miner down it to flood');
+  else if (!u) check(false, 'a miner in a drift, to flood');
   else {
     const fl0 = MN.stats.floods, p0 = MN.stats.pumped, pe0 = MN.stats.pumpEnergy;
     // (a pocket's water let in between him and the shaft: a pool on his drift's floor, the first open stretch from him toward the shaft)
@@ -102,7 +106,8 @@ let wetDone = false;
 {
   let u = s.list.find((q) => mine(q) && q.state !== 'rest');
   for (let t = 0; t < 120 && !u; t += 1) { step(1); u = s.list.find((q) => mine(q) && q.state !== 'rest'); }
-  if (!u) check(false, 'a miner down the mine, to bring down');
+  if (!u && workedOut()) checks.push('INFO the mine vein is worked out - no miner down it to bring down');
+  else if (!u) check(false, 'a miner down the mine, to bring down');
   else {
     const d0 = MN.stats.died, t0 = world.tick;
     PW.explode(world, world.particles, { x: u.x, y: u.y - 4, radius: PW.sc(5), power: 0.4 });

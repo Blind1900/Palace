@@ -135,7 +135,11 @@
     if (PW.heatAt && PW.heatAt(world, x, y) > BURNS) return 'fire';
     if (isWater(world, x, y - H + 2)) return 'water';
     const inDrift = u.state === 'drill';
-    u.shut = inDrift && blocks(world, x, y - Math.floor(H / 2)) && blocks(world, x, y - H + 1) ? (u.shut || 0) + dt : 0;
+    // (shut in by what came down - not by the ORE of the face he stands in: a drift driven through a vein keeps its ore in place (the
+    // tunnels' keepOre), and a man at work in it stands with ore about him - the bottom cut's s3, six men 'buried' at one face, each
+    // in his first second there. What came down on him is anything else)
+    const shuts = (cx, cy) => blocks(world, cx, cy) && (PW.get(world, cx, cy) & ID_MASK) !== M.ORE;
+    u.shut = inDrift && shuts(x, y - Math.floor(H / 2)) && shuts(x, y - H + 1) ? (u.shut || 0) + dt : 0;
     return u.shut > 1 ? 'buried' : null;
   }
   // (each cell of a drift's way, a man's height over its floor: along each leg between its points - a drive's step apart - its floor
@@ -273,7 +277,10 @@
         if (ms.hopper + HM_PER[3] > HOPPER) { u.dt = DRILL_T; stats.waited += 1; continue; }
         // (on into what is open ahead first - the front's way is his; past the vein's far side, or too long in barren rock: spent)
         const box = fr.node && fr.node.box, past = box ? (fr.dir > 0 ? u.x > box.x1 + REACH : u.x < box.x0 - REACH) : false;
-        if (past || fr.rockCols > ROCK_COLS) { fr.spent = true; stats.spent += 1; u.state = 'back'; continue; }
+        // (barren rock is rock OUTSIDE the vein's box: inside it the ore lies in stringers between rock, and counted there, the front
+        // was spent in the vein's middle with 42 of its ore left - the bottom cut's s7, its smaller vein - and the mine stood idle)
+        const inBox = box && u.x >= box.x0 && u.x <= box.x1;
+        if (past || (fr.rockCols > ROCK_COLS && !inBox)) { fr.spent = true; stats.spent += 1; u.state = 'back'; continue; }
         const hm = drill(world, u, fr, net);
         if (hm === null) {
           if (advance(world, u, fr)) { fr.rockCols += 1; u.dt = 0; continue; }
