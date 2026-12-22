@@ -50,6 +50,7 @@ const SUITES = [
   { name: 'pw-grow-stand', page: 'capital-lab.html', ready: 'window.pwLab && pwLab.ready', params: 'det=1&flags=BACK_GRID:1,GROW_ACCRETE:1', limit: 600 },   // stage 3, PS's stage check: a building growing into its next canvas, its crews stopped at each quarter, stands 10 s
   { name: 'pw-tunnel-rule', params: 'det=1&flags=BACK_GRID:1', limit: 600 },   // the user's 12-14 tunnel rule: a forced road bore adds, never re-digs or cuts the land open
   { name: 'pw-warzones', params: 'det=1&flags=BACK_GRID:1', limit: 600 },   // the user's 12-13 warzones: no pop/farm seed on scarred land till nature grows back; military and the winner's capital exempt   // the growth engine (12-13, item 13): a placed lot never moves, no re-seat take-ups, towns still grow   // the user's 12-12: a town's plates connect - every plate edge walkable from the streets
+  { name: 'pw-capital-pit', params: 'det=1&flags=BACK_GRID:1' },   // W2 of the passages plan (12-22): no capital planted in a blasted pit - two storeys under the made ground line
   { name: 'pw-conduit-ends', params: 'det=1' },   // the user's 12-12 item 1: no conduit end dangles in open air - every end meets a node, a bed, its ground or another conduit
   { name: 'pw-layer-rules', params: 'det=1&flags=BACK_GRID:1' },   // the user's 12-12 layer rules per type: defences front, military/pop/farmhouse back, crops middle
   { name: 'pw-debris-water', params: 'det=1' },   // the user's 12-18 turn 273: debris falling into a lake pushes its water aside and up, none lost, the level rising (PS)

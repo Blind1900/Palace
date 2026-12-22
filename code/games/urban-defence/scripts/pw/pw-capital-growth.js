@@ -2112,6 +2112,7 @@
         if (mm.centre && Math.abs(x - mm.x) <= (mm.half || 0)) return { ok: false, note: 'the centre mountains are neutral ground' };
       }
       if (!opts.start && onRoadWay(x)) return { ok: false, note: 'a road tunnel runs here' };
+      if (kind === 'capital' && !opts.start && pitAt(x)) return { ok: false, note: 'a blasted pit: the war has dug the land out here - a capital takes root on the land' };
       // (a fallen city's ground is its CONQUEROR's while the takeover runs - the loser's own seed dropped back on
       // its ruins first, s3's farm 10 on farm 5's, 12-19)
       if (!opts.start && !opts.takeover) { const res = reservedFor(x); if (res && res !== faction) return { ok: false, note: `the ruins are ${res.toUpperCase()}'s to take` }; }
@@ -2169,6 +2170,7 @@
         if (mm.centre && Math.abs(x - mm.x) <= (mm.half || 0)) return { ok: false, note: 'the centre mountains are neutral ground' };
       }
       if (!opts.start && onRoadWay(x)) return { ok: false, note: 'a road tunnel runs here' };
+      if (kind === 'capital' && !opts.start && pitAt(x)) return { ok: false, note: 'a blasted pit: the war has dug the land out here - a capital takes root on the land' };
       // (a fallen city's ground is its CONQUEROR's while the takeover runs - the loser's own seed dropped back on
       // its ruins first, s3's farm 10 on farm 5's, 12-19)
       if (!opts.start && !opts.takeover) { const res = reservedFor(x); if (res && res !== faction) return { ok: false, note: `the ruins are ${res.toUpperCase()}'s to take` }; }
@@ -4793,6 +4795,22 @@
     }
     // (a lot's warzone look: its body and one lot gap either side)
     const warLot = (cx, w) => warzone(cx - w / 2 - L(24), cx + w / 2 + L(24));
+    // NO CAPITAL IN A BLASTED PIT (W2, the passages plan approved 12-22): a capital other than a side's
+    // starting one is not planted where the war has dug the land out - the ground over its site lying, by
+    // its median column, more than two storeys (Li(76)) under the line the world was made with. s7's
+    // forward-capital site at x 3,948 changed hands nine times in 45 minutes, each fall deepening the pit
+    // (its floor 80-100 rows down), and the men inside could not climb out toward the enemy (PS's trace).
+    // The takeover then tries its next place along; nature and the way crew fill the pit meanwhile.
+    // (a function, not consts: a drop can come before this line runs)
+    function pitAt(cx) {
+      const made = world.terrainTop, look = Li(60), deep = Li(76);
+      if (!made) return false;
+      const d = [];
+      for (let x = Math.max(2, Math.round(cx - look)); x <= Math.min(world.width - 3, Math.round(cx + look)); x += 1) d.push(world.groundTop[x] - made[x]);
+      if (!d.length) return false;
+      d.sort((a, b) => a - b);
+      return d[d.length >> 1] > deep;
+    }
     let stepTick = 0;
     // N129 (the user's, 2026-11-24): a city's tunnel grows from the centre bottom of its core - a
     // lined neck through the hatch in the core's casing, then a shaft straight down, a box at a time
@@ -5545,6 +5563,7 @@
 
     const api = { cities, barriers, drop, adoptSettlements, step, draw, describe, dbg, regrades: () => regradeCount, requestBridge, bridgesBuilt,
       warzone,             // (the user's 12-13 WARZONES: is this span scarred land - see warzone)
+      pitAt,               // (W2: does a capital's site here lie in a blasted pit - see pitAt)
       isMain: (id) => cities.some((c) => c.main && c.main.owner === id),   // (a city's own main building)
       // (a building of a FALLEN city - the ruins a winner's capital is raised over)
       ofFallen: (id) => cities.some((c) => c.fallen && ((c.main && c.main.owner === id) || [...c.rings.left, ...c.rings.right].some((l) => l && l.owner === id))),
