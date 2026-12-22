@@ -229,9 +229,34 @@
       sys.sinkSig = sig;
       sys.port = port;
       const kind = conductKind(sys);
-      if (pairs) { for (let q = 0; q < pairs.length; q += 2) PW.conduct.junction(world, [pairs[q], pairs[q + 1]], kind, sys.key); return; }
-      if (port >= 0) { PW.conduct.junction(world, [end, port], kind, sys.key); return; }
+      if (pairs) { for (let q = 0; q < pairs.length; q += 2) PW.conduct.junction(world, [bridge(sys, pairs[q], pairs[q + 1]), pairs[q + 1]], kind, sys.key); return; }
+      if (port >= 0) { PW.conduct.junction(world, [bridge(sys, end, port), port], kind, sys.key); return; }
       for (const i of near) PW.conduct.sink(world, i, kind, (w, side, kd, c, amount) => credit(sys, kd, side, amount), sys.key);
+    }
+    // THE ROOT LAID TO ITS LINE (the user's 'have the pipes/roots seamlessly connect'; WGM's measure on 5c87d22, s7 m8-16): the hop
+    // from its end to its line's cell was a jump through the ground between, 5-19 cells of soil and made ground, nothing laid along it
+    // (i10ps/root-gap.js). Its conduit is laid on along the straight run from `from` to the line cell `to`, a root's 8-way step at a
+    // time, through ground it may take - its own bores' rules (stepOK, lay) - till it stands beside the line or the next cell is not its
+    // to take (the line's casing, another's cells, water, a tunnel); the hop then joins that cell to the line. Laid again where the hop
+    // is set anew. Returns the cell the hop leaves from
+    function bridge(sys, from, to) {
+      const tx = to % W, ty = (to / W) | 0;
+      let x = from % W, y = (from / W) | 0, last = from, laid = 0;
+      for (let n = 0; n < ANCHOR * 2 && Math.max(Math.abs(tx - x), Math.abs(ty - y)) > 1; n += 1) {
+        const nx = x + Math.sign(tx - x), ny = y + Math.sign(ty - y), i = ny * W + nx;
+        if (!sys.cells.has(i)) {
+          // (the run between two points under the ground - its end and its line, each at its own depth - is no shallower than the
+          // shallower of them: the COVER rows a tip keeps under the ground are not kept along it, as at its tap's foot (atFoot) - over a
+          // shallow line, 12 rows under the ground on s7, the run stood 9 short of it. Anyone's cells, a tunnel, water, a road's
+          // clearance still stop it)
+          const ok = stepOK(sys, nx, ny) ? lay(sys, nx, ny) : sys.run && (growable(nx, ny, -H) || ownCasing(sys, nx, ny)) && ringOK(sys, nx, ny, true) ? stampAt(sys, nx, ny) : 0;
+          if (!ok) break;
+          laid += 1;
+        }
+        x = nx; y = ny; last = i;
+      }
+      if (laid) { stats.bridged = (stats.bridged || 0) + laid; sys.bodyAt = -1; }
+      return sys.cells.has(last) ? last : from;
     }
     // (room for a root to grow out from (x, y): ROOM cells it may take, joined to it)
     function roomAt(sys, x, y) {

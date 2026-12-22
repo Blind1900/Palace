@@ -83,6 +83,7 @@ const SUITES = [
   { name: 'pw-bare-cores', params: 'mode=game&start=watch&det=1' },   // the user's 12-21 report: exposed cores first, either way, by the computer's units and the person's free ones
   { name: 'pw-core-hunt', params: 'mode=game&start=watch&det=1' },   // the user's 12-19 turn 300, item 30: free men and mechs by an enemy territory with a living core are sent at its cores, as its tanks are (PS)
   { name: 'pw-cores-group', params: 'det=1' },   // one core per building (PS): a core as tough as its old group - scaled rounds/grenades, noBreach death blasts
+  { name: 'pw-root-joins', params: 'mode=game&start=watch&det=1', limit: 480 },   // the user's 12-22: the roots seamlessly connect - each root's conduit laid on to its line, no hop through the ground
   { name: 'pw-roots-tap', params: 'det=1' },   // the user's 12-12 item 1 (PS half): with b.rootPort the root's origin meets the tap's foot and the junction hop is dropped
   { name: 'pw-tap', params: 'det=1' },   // the user's 12-12 item 1 (WGM half): the TAP laid through the bed's sockets - P a live lane cell, 4-connected to the line, the root's casing meeting it
   // (pw-collapse studies the wreck itself: its beds stay where they were - N87's re-founding
