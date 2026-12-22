@@ -39,7 +39,14 @@ step(A.REFILL + 4);
 // 3. a man pushed off his post walks back to it
 {
   const u = menOf(live[1] || p0)[0], s = (live[1] || p0).garrison.slots[u.game.slot];
-  u.x = s.x + (s.x > world.width / 2 ? -1 : 1) * A.HOLD_SLACK * 2.5;
+  // (drawn off along ground he can walk: to the end of a stand-in's way out from his post - set by his x alone, on the final summit he
+  // stood where no way led back, s11 12-22)
+  const away = Math.round(s.x + (s.x > world.width / 2 ? -1 : 1) * A.HOLD_SLACK * 2.5);
+  const sti = PW.troops.create(world, { x: s.x + 0.5, y: s.y, side: u.side, style: 'modern', facing: Math.sign(away - s.x) || 1 });
+  const way = PW.troops.goTo(world, sti, away, world.groundTop[away] - 1);
+  sti.dead = true; { const k = world.troops.indexOf(sti); if (k >= 0) world.troops.splice(k, 1); }
+  const end = way && way.legs.length ? way.legs[way.legs.length - 1] : null;
+  if (end) { u.x = end.x; u.y = end.y; u.route = null; u.onGround = true; u.fallFrom = end.y; }
   const d0 = Math.abs(u.x - s.x);
   step(20);
   check(!u.dead && Math.abs(u.x - s.x) < d0 * 0.5, `a man drawn off his post (${Math.round(d0)} cells) walks back to it (${Math.round(Math.abs(u.x - s.x))} cells off, 20 s on)`);
@@ -76,7 +83,12 @@ else {
   if (!k || !world.cores || !world.cores.open || !world.cores.open(b, k)) check(false, `a blockhouse core to lay open (${!!k})`);
   else {
     const style = (m.sides.left && m.sides.left.style) || 'modern', men = [];
-    for (let i = 0; i < 3; i += 1) { const x = Math.round(k.x - PW.sc(70) - i * PW.sc(10)), u = PW.troops.create(world, { x: x + 0.5, y: world.groundTop[x] - 1, side: 'left', style, facing: 1 }); if (u) { u.game = { side: 'left', kind: 'trooper', base: 0, order: { type: 'auto' }, goal: null, born: m.clock }; men.push(u); } }
+    // (where they SEE the core: on the ground within sc(160) either side, the line from a man's eyes to it clear but for the blockhouse's own
+    // cells - 70 cells off on s11's final summit they stood 27 rows under it behind its wall, and saw nothing, 12-22)
+    const seesCore = (x) => { const ey = world.groundTop[x] - PW.sc(10), n = Math.ceil(Math.hypot(k.x - x, k.y - ey) / 2); for (let q = 1; q < n; q += 1) { const px = Math.round(x + (k.x - x) * q / n), py = Math.round(ey + (k.y - ey) * q / n), id = PW.get(world, px, py) & PW.ID_MASK; if (PW.mat.phase[id] >= PW.PHASE.POWDER && !PW.mat.passable[id] && PW.getOwner(world, px, py) !== b.id) return false; } return true; };
+    const spots = [];
+    for (let d = PW.sc(40); d <= PW.sc(160) && spots.length < 3; d += PW.sc(10)) for (const s2 of [-1, 1]) { const x = Math.round(k.x + s2 * d); if (spots.length < 3 && x > 2 && x < world.width - 2 && seesCore(x) && !spots.some((q) => Math.abs(q - x) < PW.sc(8))) spots.push(x); }
+    for (let i = 0; i < 3; i += 1) { const x = spots[i] ?? Math.round(k.x - PW.sc(70) - i * PW.sc(10)), u = PW.troops.create(world, { x: x + 0.5, y: world.groundTop[x] - 1, side: 'left', style, facing: Math.sign(k.x - x) || 1 }); if (u) { u.game = { side: 'left', kind: 'trooper', base: 0, order: { type: 'auto' }, goal: null, born: m.clock }; men.push(u); } }
     if (PW.vision && PW.vision.grant) { PW.vision.grant(world, 'left', 'neutral', 3); PW.vision.refresh(world, 'left'); }
     const lb = m.sides.left.ai && m.sides.left.ai.brain; if (lb) lb.bareAt = 0;
     // (sent at it - counted when the order is given: on the summit the garrison and the other side's guns may kill a man the next moment)
@@ -93,7 +105,7 @@ if (brain) {
   const hp = () => posts.map((p) => { const b = F.record(world, p); return b ? (b.health ?? 1) : 1; });
   const hp0 = hp(), chips0 = (PW.shots.stats.vaultChips || 0) + (PW.shots.stats.coresHit || 0), fired0 = tanks.map((u) => u.firedAt || 0);
   const everOn = new Set();
-  for (let t = 0; t < 90; t += 1) { brain.mountAt = 0; step(1); for (const u of tanks) if (!u.dead && u.game.order.type === 'attack') everOn.add(u); }
+  for (let t = 0; t < 90; t += 1) { brain.mountAt = 0; step(1); for (const u of tanks) if (!u.dead && (u.game.order.type === 'shell' || u.game.order.type === 'attack')) everOn.add(u); }
   const hp1 = hp(), chips1 = (PW.shots.stats.vaultChips || 0) + (PW.shots.stats.coresHit || 0);
   const onCore = everOn.size, held = tanks.filter((u) => u.game.stuck).length;
   const hurt = hp1.some((v, i) => v < hp0[i] - 0.001) || chips1 > chips0;

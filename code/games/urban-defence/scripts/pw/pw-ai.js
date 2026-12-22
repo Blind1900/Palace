@@ -733,7 +733,9 @@
           // next one out looked for)
           if (Math.abs(u.x - spot.x) > PW.sc(30) && u.game.order.type === 'move' && (u.stuckFor || 0) > 6) { (brain.badSpots || (brain.badSpots = [])).push(spot.x); brain.fireSpots.delete(`${f.b.id}`); continue; }
           if (Math.abs(u.x - spot.x) > PW.sc(30)) { if (!(u.game.order.type === 'move' && Math.abs(u.game.order.x - spot.x) < 2)) G.order(match, [u], { type: 'move', x: spot.x, y: world.groundTop[spot.x] }); }
-          else if (!(u.game.order.type === 'attack' && Math.abs((u.game.order.x || 0) - spot.aim.x) < 2)) { G.order(match, [u], { type: 'attack', x: spot.aim.x, y: spot.aim.y }); sent += 1; }
+          // (there: it SHELLS the blockhouse - PW.units' 'shell', holding and firing at the point; an 'attack' on a point fired only at a foe
+          // in sight, and none was from the spot on WGM's cut, s7 - 12-22)
+          else if (!(u.game.order.type === 'shell' && Math.abs((u.game.order.x || 0) - spot.aim.x) < 2)) { G.order(match, [u], { type: 'shell', x: spot.aim.x, y: spot.aim.y }); sent += 1; }
           continue;
         }
         // (4: the men and mechs wait at the foot till a blockhouse is ready for them)

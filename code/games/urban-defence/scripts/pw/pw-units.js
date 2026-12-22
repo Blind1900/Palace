@@ -528,6 +528,19 @@
   }
   function tank(world, t, o) {
     const T = PW.tanks, f = t.foe;
+    // (SHELL - the centre mountain S2's, board/CENTRE-FORT-S2-FIX-PLAN-ps.md, the Checklist's go 12-22: it holds where it stands, lays its
+    // gun on the point and fires when laid and loaded - a blockhouse shelled from a firing spot below it. An 'attack' on a point drives at
+    // it and fires only at a foe in sight: from the spot no man of the garrison was in sight on WGM's cut, and no round left the gun)
+    if (o.type === 'shell' && Number.isFinite(o.x) && Number.isFinite(o.y)) {
+      T.drive(t, 0);
+      T.aimAt(t, o.x, o.y);
+      if (t.reload > 0) return;
+      const m = T.muzzle(t), want = Math.atan2(o.y - m.y, o.x - m.x), have = Math.atan2(m.dy, m.dx);
+      let dd = Math.abs(want - have);
+      if (dd > Math.PI) dd = 2 * Math.PI - dd;
+      if (dd < 0.04 + LAID / Math.max(LAID_NEAR, Math.hypot(o.x - m.x, o.y - m.y)) && T.fire(world, t)) stats.shelled = (stats.shelled || 0) + 1;
+      return;
+    }
     if (o.type === 'move' || (o.type === 'attack' && !t.foeInSight)) {
       const gx = o.type === 'attack' && o.target && !o.target.dead ? o.target.x : o.x;
       const dir = Number.isFinite(gx) ? (Math.abs(gx - t.x) < THERE ? 0 : Math.sign(gx - t.x)) : 0;
