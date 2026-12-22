@@ -142,6 +142,8 @@
       if (o.type === 'attack' && !o.target && Number.isFinite(o.x)) headFor(world, u, o.x, o.y, true);
       return true;
     }
+    // (a helicopter - H3: PW.helis carries out its orders, its own besides - land, pickUp, unload)
+    if (u.kind === 'heli') return PW.helis ? PW.helis.command(world, u, o) : false;
     if (u.kind === 'tank' && (o.type === 'hold' || o.type === 'auto')) PW.tanks.drive(u, 0);
     if (u.kind === 'mech' && (o.type === 'hold' || o.type === 'auto')) PW.mechs.walk(u, 0);
     // (a mech told to lift a stuck tank of its side - the user's 12-14: see PW.mechs' liftTank. A lift

@@ -13,7 +13,8 @@
 (function () {
   const PW = window.PW;
   const { ID_MASK } = PW;
-  if (PW.HELIS === undefined) PW.HELIS = false;
+  // (on with H3 - the user's 12-22 answer 4: bought as an offer, the player's side only till H5)
+  if (PW.HELIS === undefined) PW.HELIS = true;
   const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
   // (its body over the unit scale, as the troopers' and the drone's: PW.SCALE.unit; its speeds and heights the world's)
   const KU = K * ((PW.SCALE && PW.SCALE.unit) || 1), uc = (n) => n / KU;
@@ -43,6 +44,14 @@
   const SLIDE = 4 * METRE;      // cells/s a man slides down, braking (real: about 4 m/s)
   const ROPE_GAP = 1;           // s between men on the rope
   const HANDS = uc(20);         // design cells from a man's hands on the rope to his feet
+  // ---- H3: boarding from the ground, unloading, the door gunners, the attack hover (board/HELICOPTERS-H3-PLAN-ps.md) ----
+  const BOARD_REACH = uc(40);   // cells from its door a man on the ground climbs in from
+  const BOARD_EVERY = 1;        // s a man takes to climb in, or step out
+  const DOOR_GUNS = 2;          // men firing out of its door at once
+  const GUN_REACH = sc(420);    // a trooper's reach (pw-units SIGHT.trooper)
+  const ATTACK_AT = 0.7;        // the share of its gunners' reach it hovers off its mark, broadside
+  const ATTACK_OVER = sc(70);   // and this high over the ground there, at the least
+  const ATTACK_UP = sc(240);    // cells it climbs over that at most for its gunners' line to its mark
   let current = null;
 
   // ---- Made ----
@@ -102,7 +111,10 @@
       if (standsAt(world, u.x, u.y) || u.slide.s >= PW.rope.length(f.rope) - METRE) {
         let yy = Math.round(feet); while (yy > 1 && solid(world, u.x, yy)) yy -= 1;
         while (yy < world.height - 2 && !solid(world, u.x, yy + 1)) yy += 1;
-        u.y = yy; u.slide = null; u.heli = null; u.onGround = true; u.fallFrom = u.y; stats.roped += 1;
+        u.y = yy;
+        // (where a man stands - his body's room clear over it: let go against a bunker's wall, he steps clear of it - PW.units' spawn point)
+        { const q = PW.units && PW.units.spawnPoint ? PW.units.spawnPoint(world, 'trooper', Math.round(u.x), u.y) : null; if (q) { u.x = q.x + 0.5; u.y = q.y; } }
+        u.slide = null; u.heli = null; u.onGround = true; u.fallFrom = u.y; stats.roped += 1;
         if (PW.units && PW.units.order) PW.units.order(world, u, { type: 'hold' });
         if (u.game) u.game.order = { type: 'hold' };
       }
@@ -111,21 +123,120 @@
     // (all down: the rope let go, falling from the door; it hovers on)
     if (!f.queue.length && !f.sliding.length) { PW.rope.release(world, f.rope); h.fastRope = null; }
   }
-  // (its cabin's men carried with it - for the rounds and the eyes that look for them, where it is)
-  function carry(h) { for (const u of h.cabin || []) if (!u.dead) { u.x = h.x; u.y = Math.round(h.y - uc(16)); } }
+  // (its cabin's men carried with it - for the rounds and the eyes that look for them, where it is; the door gunners at its door)
+  function carry(h) {
+    const [dx, dy] = door(h), guns = new Set(h.doorMen || []);
+    for (const u of h.cabin || []) if (!u.dead) { if (guns.has(u)) { u.x = dx; u.y = Math.round(dy); } else { u.x = h.x; u.y = Math.round(h.y - uc(16)); } }
+  }
+  // (its door gunners: the first DOOR_GUNS of its cabin, at its door, firing their own rifles at the nearest foe in their reach they see
+  // from there - its mark first - while it is in the air; landed, or nobody aboard, none)
+  const foeOf = (h, u) => u && !u.dead && u.side && u.side !== h.side && !u.heli && !u.inside;
+  function doorGuns(world, h, dt) {
+    const cabin = (h.cabin || []).filter((u) => !u.dead);
+    h.doorMen = h.onGround || h.down || !PW.troops ? [] : cabin.slice(0, DOOR_GUNS);
+    if (!h.doorMen.length) return;
+    const [dx, dy] = door(h), m = h.mark;
+    let foe = m && m.target && foeOf(h, m.target) ? m.target : null;
+    if (!foe) {
+      let bd = GUN_REACH;
+      for (const list of [world.troops, world.tanks, world.mechs, world.defence]) for (const u of list || []) {
+        if (!foeOf(h, u)) continue;
+        const d = Math.hypot(u.x - dx, u.y - dy);
+        if (d < bd) { bd = d; foe = u; }
+      }
+    }
+    for (const u of h.doorMen) {
+      u.facing = Math.sign((foe ? foe.x : h.x + h.facing) - dx) || h.facing;
+      if (!foe || Math.hypot(foe.x - dx, foe.y - dy) > GUN_REACH) continue;
+      if (PW.units && PW.units.sees && !PW.units.sees(world, u, foe)) continue;
+      u.aim = { x: foe.x, y: foe.y - uc(12) };
+      if (PW.troops.fire(world, u)) stats.doorRounds = (stats.doorRounds || 0) + 1;
+    }
+  }
+  // (men to pick up: it lands by them; each walks to its door and climbs in, one a BOARD_EVERY; full, or none left to come, done)
+  function pickUp(h, men) {
+    const world = current;
+    h.pickUp = { men: men.filter((u) => u && !u.dead && !u.heli && u.side === h.side && u.kind === 'trooper'), at: 0 };
+    if (!h.pickUp.men.length) { h.pickUp = null; return false; }
+    const mx = h.pickUp.men.reduce((a, u) => a + u.x, 0) / h.pickUp.men.length;
+    // (down by them already: it stays where it is; else it sets down by them)
+    if (!(h.onGround && Math.abs(mx - h.x) < sc(80))) land(h, mx);
+    void world;
+    return true;
+  }
+  function pickUpStep(world, h, dt) {
+    const p = h.pickUp, cabin = h.cabin || (h.cabin = []);
+    p.men = p.men.filter((u) => !u.dead && !u.heli);
+    if (!p.men.length || cabin.length >= CARRY) { h.pickUp = null; return; }
+    if (!h.onGround) return;
+    const [dx] = door(h);
+    for (const u of p.men) if (!u.route && Math.abs(u.x - dx) > BOARD_REACH * 0.5 && PW.troops && PW.troops.goTo) PW.troops.goTo(world, u, Math.round(dx), Math.round(h.y));
+    p.at -= dt;
+    if (p.at > 0) return;
+    const u = p.men.find((q) => Math.abs(q.x - dx) <= BOARD_REACH && Math.abs(q.y - h.y) <= BOARD_REACH);
+    if (u && board(h, u)) { p.at = BOARD_EVERY; stats.boarded = (stats.boarded || 0) + 1; }
+  }
+  // (landed: its men step out of its door one a BOARD_EVERY, beside it; in the air over the ground: down the rope)
+  function unload(h) {
+    if (!h.cabin || !h.cabin.length) return false;
+    if (h.onGround) { h.unloading = { at: 0, n: 0 }; return true; }
+    return fastRope(h);
+  }
+  function unloadStep(world, h, dt) {
+    const u0 = h.unloading;
+    if (!h.onGround || !h.cabin || !h.cabin.length) { h.unloading = null; return; }
+    u0.at -= dt;
+    if (u0.at > 0) return;
+    const u = h.cabin.shift(), [dx] = door(h);
+    u.heli = null;
+    let x = Math.round(dx + h.facing * (u0.n % 3) * sci(8) - h.facing * Math.floor(u0.n / 3) * sci(8)), y = Math.round(h.y);
+    while (y > 1 && solid(world, x, y)) y -= 1;
+    while (y < world.height - 2 && !solid(world, x, y + 1)) y += 1;
+    { const q = PW.units && PW.units.spawnPoint ? PW.units.spawnPoint(world, 'trooper', x, y) : null; if (q) { x = q.x; y = q.y; } }
+    u.x = x + 0.5; u.y = y; u.onGround = true; u.fallFrom = y;
+    if (PW.units && PW.units.order) PW.units.order(world, u, { type: 'hold' });
+    if (u.game) u.game.order = { type: 'hold' };
+    u0.n += 1; u0.at = BOARD_EVERY; stats.unloaded = (stats.unloaded || 0) + 1;
+  }
+  // (its orders - PW.units.order's: move - fly there and hover; hold - hover here (or sit, landed); attack - its mark, broadside, its
+  // door gunners on it; auto - hover where it is; and its own: land, pickUp (men), unload)
+  function command(world, h, o) {
+    current = current || world;
+    if (!h || h.dead || h.down || !o) return false;
+    if (o.type !== 'attack') h.mark = null;
+    if (o.type === 'move' && Number.isFinite(o.x)) { flyTo(h, o.x); return true; }
+    if (o.type === 'attack') { h.mark = { target: o.target || null, x: Number.isFinite(o.x) ? o.x : o.target ? o.target.x : h.x }; h.mode = 'attack'; return true; }
+    if (o.type === 'land') { land(h, Number.isFinite(o.x) ? o.x : h.x); return true; }
+    if (o.type === 'pickUp') return pickUp(h, o.units || []);
+    if (o.type === 'unload') return unload(h);
+    if ((o.type === 'hold' || o.type === 'auto') && !h.onGround && h.mode !== 'land') { hover(h, h.x, h.y); return true; }
+    return true;
+  }
+  // (the player's keys on the one selected: R down the rope here, L land here, U unload here)
+  function key(world, h, k) {
+    const c = String(k || '').toLowerCase();
+    if (c === 'r') return fastRope(h);
+    if (c === 'l') { land(h, h.x); return true; }
+    if (c === 'u') return unload(h);
+    return false;
+  }
   const flyTo = (h, x) => { h.mode = 'to'; h.tx = x; };
   // (land: on the flattest ground within LAND_LOOK of where it is told - its rotor's width of it level within half its hub's height,
 // or the levellest there is: a pilot does not set down on a slope its blades would strike)
-const LAND_LOOK = sc(400);
+const LAND_LOOK = sc(400), LAND_RISE = HUB_UP * 0.3, LAND_MARGIN = sc(16);   // (cells of room past its blades' tips, either side)
 function land(h, x) {
   const world = current, x0 = Math.round(x ?? h.x);
+  // (the nearest spot its blades have room on - its disc's width level within LAND_RISE, dry, nothing over it - out to LAND_LOOK,
+  // then three times as far; none, the levellest found: there it hovers low and lets its men down the rope - see unload)
   let best = x0, bestRise = Infinity;
-  if (world) for (let d = 0; d <= LAND_LOOK; d += sci(8)) for (const s of d ? [1, -1] : [1]) {
-    const cx = x0 + s * d; let lo = Infinity, hi = -Infinity, wet = false;
-    for (let u = -ROTOR / 2; u <= ROTOR / 2; u += sci(4)) { const g = groundAt(world, cx + u); lo = Math.min(lo, g); hi = Math.max(hi, g); if (!solid(world, cx + u, g)) wet = true; }
-    if (wet) continue;   // (never on water: a lake's flat face is no ground)
-    if (hi - lo < bestRise - 1) { bestRise = hi - lo; best = cx; }
-    if (bestRise <= HUB_UP * 0.25) break;
+  if (world) search: for (const reach of [LAND_LOOK, LAND_LOOK * 3]) {
+    for (let d = 0; d <= reach; d += sci(8)) for (const s of d ? [1, -1] : [1]) {
+      const cx = x0 + s * d; let lo = Infinity, hi = -Infinity, wet = false;
+      for (let u = -ROTOR / 2 - LAND_MARGIN; u <= ROTOR / 2 + LAND_MARGIN; u += sci(4)) { const g = topAt(world, cx + u); lo = Math.min(lo, g); hi = Math.max(hi, g); if (!solid(world, cx + u, groundAt(world, cx + u)) || g < groundAt(world, cx + u) - 1) wet = true; }
+      if (wet) continue;   // (never on water - a lake's flat face is no ground - nor under anything)
+      if (hi - lo < bestRise) { bestRise = hi - lo; best = cx; }
+      if (bestRise <= LAND_RISE) break search;
+    }
   }
   h.mode = 'land'; h.tx = best;
 }
@@ -137,10 +248,28 @@ function land(h, x) {
     return [y < top ? (world.wind || 0) : 0, 0];
   }
   const groundAt = (world, x) => world.groundTop[Math.max(0, Math.min(world.width - 1, Math.round(x)))];
+  // (what stands highest at column x - the ground, or anything solid over it: the ground's top reads through the buildings, which
+  // stand behind the street for the men but are walls and roofs to a rotor, and through an overhang, a road tunnel's lining over its
+  // mouth - a blockhouse's foundations on the summit, s11; a portal's lining over where it had landed, s3. Read up from the ground
+  // TOP_LOOK, kept a second a column)
+  const TOP_LOOK = sc(400);
+  const tops = new WeakMap();
+  function topAt(world, x) {
+    const xi = Math.max(0, Math.min(world.width - 1, Math.round(x)));
+    let c = tops.get(world);
+    if (!c) { c = { at: new Int32Array(world.width).fill(-1e9), top: new Int32Array(world.width) }; tops.set(world, c); }
+    const now = world.tick || 0;
+    if (now - c.at[xi] < 60) return c.top[xi];
+    const g = world.groundTop[xi];
+    let y = g;
+    for (let yy = g - 1; yy > Math.max(1, g - TOP_LOOK); yy -= 1) if (solid(world, xi, yy)) y = yy;
+    c.at[xi] = now; c.top[xi] = y;
+    return y;
+  }
   // (the highest ground under its way the next LOOK cells, the way it goes)
   function highAhead(world, h, dir) {
-    let hi = groundAt(world, h.x);
-    for (let d = 0; d <= LOOK; d += sci(16)) hi = Math.min(hi, groundAt(world, h.x + dir * d));
+    let hi = topAt(world, h.x);
+    for (let d = 0; d <= LOOK; d += sci(16)) hi = Math.min(hi, topAt(world, h.x + dir * d));
     return hi;
   }
   const solid = (world, x, y) => {
@@ -158,13 +287,35 @@ function land(h, x) {
     let txv = 0, tyv = 0;
     if (h.mode === 'hover') {
       txv = Math.max(-CRUISE, Math.min(CRUISE, (h.tx - h.x) * 0.8));
-      tyv = Math.max(-sc(80), Math.min(sc(80), (h.ty - h.y) * 1.0));
+      // (a hover some way off: there over the ground between, as a flight is - only over its point down to its height)
+      const far = Math.abs(h.tx - h.x) > sc(60), ty = far ? Math.min(h.ty, highAhead(world, h, Math.sign(h.tx - h.x) || h.facing) - CRUISE_H * 0.5) : h.ty;
+      tyv = Math.max(-sc(80), Math.min(sc(80), (ty - h.y) * 1.0));
+      // (up first, on after: off the ground in a pit or a valley, its blades clear the walls round it before it goes - s3's take-off
+      // under a portal's lining)
+      if (far) txv *= Math.max(0.05, 1 - Math.max(0, h.y - ty) / sc(60));
+    } else if (h.mode === 'attack') {
+      // (broadside to its mark, ATTACK_AT of its gunners' reach off it on the side it comes from, ATTACK_OVER over the ground there at
+      // the least and over the ground between: its door gunners' shot)
+      const m = h.mark, mx = m.target && !m.target.dead ? m.target.x : m.x;
+      // (in closer, too, while the line is shut - to half its gunners' reach: over a rim the mark below it comes into view nearer)
+      const side = Math.sign(h.x - mx) || -h.facing, sx = mx + side * GUN_REACH * (ATTACK_AT - 0.35 * (h.attackIn || 0));
+      let hi = groundAt(world, sx); for (let x = Math.min(sx, mx); x <= Math.max(sx, mx); x += sci(16)) hi = Math.min(hi, groundAt(world, x));
+      // (and higher while its gunners' line to the mark is shut - a rim between them, a tree's crown, the ground falling away under the mark: up till it
+      // opens, ATTACK_UP at most)
+      const [ddx, ddy] = door(h), tx = mx, ty = (m.target && !m.target.dead ? m.target.y : groundAt(world, mx)) - uc(12);
+      let shut = false;
+      for (let k = 1, n = Math.ceil(Math.hypot(tx - ddx, ty - ddy) / sci(4)); k < n && !shut; k += 1) { const x = ddx + (tx - ddx) * k / n, y = ddy + (ty - ddy) * k / n; if (solid(world, x, y) || (PW.getFlags(world, Math.round(x), Math.round(y)) & PW.FLAG.FLORA)) shut = true; }   // (a tree's crown too: the rounds stop in it)
+      h.attackUp = Math.max(0, Math.min(ATTACK_UP, (h.attackUp || 0) + (shut ? sc(20) : -sc(5)) * dt));
+      h.attackIn = Math.max(0, Math.min(1, (h.attackIn || 0) + (shut ? 0.15 : -0.03) * dt));
+      const want = Math.min(groundAt(world, sx) - ATTACK_OVER, hi - sc(30)) - h.attackUp;
+      txv = Math.max(-CRUISE, Math.min(CRUISE, (sx - h.x) * 0.6));
+      tyv = Math.max(-sc(90), Math.min(sc(90), (want - h.y) * 0.9));
     } else if (h.mode === 'to') {
       const dir = Math.sign(h.tx - h.x) || h.facing;
       const want = highAhead(world, h, dir) - CRUISE_H;
       // (slower on while it has far to climb - a pilot does not fly into a mountain's flank at cruise)
       const climb = Math.max(0, h.y - want);
-      txv = Math.max(-CRUISE, Math.min(CRUISE, (h.tx - h.x) * 0.6)) * Math.max(0.12, 1 - climb / sc(240));
+      txv = Math.max(-CRUISE, Math.min(CRUISE, (h.tx - h.x) * 0.6)) * Math.max(Math.max(0, groundAt(world, h.x) - h.y) < ROTOR ? 0.05 : 0.12, 1 - climb / sc(240));
       tyv = Math.max(-sc(90), Math.min(sc(90), (want - h.y) * 0.9));
       if (Math.abs(h.tx - h.x) < ARRIVE) hover(h, h.tx, h.y);
     } else {
@@ -182,6 +333,10 @@ function land(h, x) {
       const yy = h.y + Math.max(sci(6), Math.max(0, h.vy) * PILOT_LAG * 1.5 + tyv * 0.4) - HUB_UP;   // (as far down as it will sink before his hands catch it)
       for (let u = -ROTOR / 2; u <= ROTOR / 2; u += sci(3)) if (solid(world, h.x + u, yy)) { tyv = Math.min(tyv, -sc(4)); break; }
     }
+    // (a wall within its blades' sweep over its hub - in a pit, beside a bank - straight up and no other way till it is clear: s3, s11,
+    // taking off from a hollow under a portal)
+    { let wall = Infinity; for (let u = -ROTOR / 2 - sc(6); u <= ROTOR / 2 + sc(6); u += sci(4)) wall = Math.min(wall, topAt(world, h.x + u));
+      if (wall < h.y - HUB_UP + sc(10)) { txv = 0; tyv = Math.min(tyv, -sc(30)); } }
     // (the pull it needs: to bring its velocity to the wanted in a second - against gravity and the drag of the air going by)
     const rvx = h.vx - wx, rvy = h.vy - wy, rv = Math.hypot(rvx, rvy);
     const ax = (txv - h.vx) * 1.2 + DRAG * rv * rvx, ay = (tyv - h.vy) * 1.2 + DRAG * rv * rvy - g;
@@ -195,7 +350,8 @@ function land(h, x) {
     const k = Math.min(1, dt / PILOT_LAG);
     h.cmdTilt += (tilt - h.cmdTilt) * k;
     h.cmdColl += (Math.min(TMAX, pull) - h.cmdColl) * k;
-    if (Math.abs(txv) > sc(10)) h.facing = Math.sign(txv);
+    if (Math.abs(txv) > sc(10) && h.mode !== 'attack') h.facing = Math.sign(txv);
+    if (h.mode === 'attack') { const m = h.mark, mx = m.target && !m.target.dead ? m.target.x : m.x; h.facing = Math.sign(mx - h.x) || h.facing; }
   }
 
   // ---- Its flight a tick ----
@@ -216,6 +372,9 @@ function land(h, x) {
     pilot(world, h, dt);
     if (h.fastRope) ropeStep(world, h, dt);
     carry(h);
+    if (h.pickUp) pickUpStep(world, h, dt);
+    if (h.unloading) unloadStep(world, h, dt);
+    doorGuns(world, h, dt);
     // (its controls move only so fast)
     h.tilt += Math.max(-TILT_RATE * dt, Math.min(TILT_RATE * dt, h.cmdTilt - h.tilt));
     h.coll += Math.max(-COLL_RATE * dt, Math.min(COLL_RATE * dt, h.cmdColl - h.coll));
@@ -277,7 +436,8 @@ function land(h, x) {
       let best = null;
       const sx = x1 - x0, sy = y1 - y0, n = Math.max(1, Math.ceil(Math.hypot(sx, sy) / 2));
       for (const h of list) {
-        if (h.dead || h === s.from) continue;
+        // (not by its own: its door gunners' rounds leave through its door, past its own skin)
+        if (h.dead || h === s.from || (s.from && s.from.heli === h)) continue;
         for (let q = 0; q <= n; q += 1) {
           const f = q / n;
           if (best && f >= best.f) break;
@@ -295,6 +455,8 @@ function land(h, x) {
   }
   function bodyAt(h, x, y) {
     const [u, v] = toBody(h, x, y);
+    // (its open door with a gunner in it: a round there meets him, not the hull - see the door gunners)
+    if (h.doorMen && h.doorMen.length && u > uc(10) && u < uc(52) && v > uc(14) && v < uc(46)) return false;
     return Math.abs(u + uc(30)) < LENGTH / 2 - uc(10) && v > uc(8) && v < uc(50) && (u > -uc(40) || v > uc(26));
   }
 
@@ -360,6 +522,6 @@ function land(h, x) {
   const before = PW.drawUnitsHook;
   PW.drawUnitsHook = (renderer) => { if (before) before(renderer); draw(renderer); };
 
-  PW.helis = { create, step, draw, hover, flyTo, land, hurt, blast, target, stats, windAt, board, fastRope, door, CARRY, ROPE_MIN, ROPE_MAX, SLIDE, METRE,
+  PW.helis = { create, step, draw, hover, flyTo, land, hurt, blast, target, stats, windAt, board, fastRope, door, command, key, pickUp, unload, CARRY, ROPE_MIN, ROPE_MAX, SLIDE, METRE, GUN_REACH, DOOR_GUNS,
     LENGTH, ROTOR, TALL, HUB_UP, CRUISE, TILT_MAX, TMAX, PILOT_LAG, CRUISE_H };
 })();
