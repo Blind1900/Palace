@@ -961,6 +961,20 @@
   const PIT_MOST = 4 * HEIGHT;  // rows he digs up at most
   const PIT_AGAIN = 30;         // s before he tries again where he could not dig
   const PIT_WALK = 5;           // s walking at the face no nearer it before the dig is given up
+  // (W4, board/NO-WINNER-PASSAGES-PLAN-ps-wgm.md, the user's approval 12-22 - PW.LOOSE_DIG, off = as before: the trace found men held
+  // for the rest of the match by LOOSE stuff they could not dig - s3's left army at a plug of fallen rubble filling the labyrinth road,
+  // the road network's own (#50002); s7's left army in a blasted pit whose rubble lay in a pipe lane's space (#60002, #60003). So:
+  //   - loose stuff - rubble, debris, loose soil and stone, ash, sand - lying in a line's or a network's space is his to dig as any
+  //     other rubble is (PW.looseFree); a line's casing, stone, a plate, a building standing stay not his;
+  //   - and where the step up is barred - a bore's roof over a plug that fills it - he digs on LEVEL at his own height, a cell a
+  //     DIG_EVERY as before, LEVEL_MOST at most)
+  if (PW.LOOSE_DIG === undefined) PW.LOOSE_DIG = true;
+  const LEVEL_MOST = sci(160);
+  // (what is LOOSE: rubble - a settled heap, SOLID by phase - debris, loose soil and stone, ash, sand; as a tank's blade has it)
+  const LOOSE_OF = new Uint8Array(64);
+  for (const id of [M.RUBBLE, M.DEBRIS, M.LOOSE_SOIL, M.LOOSE_STONE, M.ASH, M.SAND]) if (id !== undefined) LOOSE_OF[id] = 1;
+  // (and up a pit's wall of loose stuff, LOOSE_MOST rows: a blasted pit by s7's side range was 75-100 rows deep, PIT_MOST about 50 at k2)
+  const LOOSE_MOST = 8 * HEIGHT;
   // (the face he would dig up, `dir` of him: the first column within PIT_REACH whose ground stands over
   // his feet - higher than he scrambles: a face to dig; no higher, he walks out that way: none)
   function pitFace(world, t, dir) {
@@ -1004,7 +1018,7 @@
     }
     t.walk = 0; t.vx = 0;
     // (out: the ground ahead at his feet's level open over his height and bearing him - the top)
-    if (P.rows > 0 && !atFace && bears(world, t, t.x + dir, t.y)) { t.pitDig = null; t.noWay = null; stats.pitDugOut = (stats.pitDugOut || 0) + 1; return false; }
+    if (P.rows + (P.flat || 0) > 0 && !atFace && bears(world, t, t.x + dir, t.y)) { t.pitDig = null; t.noWay = null; stats.pitDugOut = (stats.pitDugOut || 0) + 1; return false; }
     P.t += dt;
     if (P.t < DIG_EVERY) return true;
     P.t = 0;
@@ -1017,14 +1031,30 @@
       const o = PW.getOwner(world, xx, yy);
       if (!(o > 0)) return true;
       const id = world.mat[yy * world.width + xx] & ID_MASK;
-      if (o >= 50000) return false;
+      if (o >= 50000) return PW.LOOSE_DIG !== false && LOOSE_OF[id] === 1 && !!PW.looseFree && PW.looseFree(world, xx, yy);
       if (id === M.RUBBLE || id === M.DEBRIS) return true;
       const b = world.buildings ? world.buildings[o - 1] : null;
       return !b || (!!b.ruined && !b.plate);
     };
-    let owned = false;
-    for (let yy = ny - h + 1; yy <= ny && !owned; yy += 1) for (let xx = Math.floor(nx) - HALF; xx < Math.floor(nx) + HALF && !owned; xx += 1) if (blocks(world, xx, yy) && !broken(xx, yy)) owned = true;
-    if (P.rows >= PIT_MOST || owned || !diggable(world, nx, ny, h)) { t.pitDig = null; if (t.noWay) t.noWay.for = -PIT_AGAIN; stats.pitDigsStopped = (stats.pitDigsStopped || 0) + 1; pocketed(world, t); return false; }
+    const ownedAt = (x, y) => { for (let yy = y - h + 1; yy <= y; yy += 1) for (let xx = Math.floor(x) - HALF; xx < Math.floor(x) + HALF; xx += 1) if (blocks(world, xx, yy) && !broken(xx, yy)) return true; return false; };
+    const owned = ownedAt(nx, ny);
+    // (W4: nothing left in his step to dig - off the face, no ground ahead to bear him - the dig is done: his walking takes him on. Kept
+    // at it, he dug the open air and fell back each step, a dig that never ended - s3, pw-loose-dig's pit)
+    if (PW.LOOSE_DIG !== false && !atFace) { let any = false; for (let yy = ny - h + 1; yy <= ny && !any; yy += 1) for (let xx = Math.floor(nx) - HALF; xx < Math.floor(nx) + HALF; xx += 1) if (blocks(world, xx, yy)) { any = true; break; } if (!any) { t.pitDig = null; t.noWay = null; stats.pitDigAir = (stats.pitDigAir || 0) + 1; return false; } }
+    // (all loose, every cell he has cut and this one - he digs on up past PIT_MOST, to LOOSE_MOST)
+    const most = PW.LOOSE_DIG !== false && !P.hard ? LOOSE_MOST : PIT_MOST;
+    // (W4: the step up barred - he digs on level at his height; and in a bore - a tunnel's floor under him - level FIRST: a plug
+    // across a road is dug through, not climbed to its roof and dug along under it)
+    const inBore = PW.LOOSE_DIG !== false && P.rows === 0 && (PW.getFlags(world, Math.floor(t.x), t.y - 1) & PW.FLAG.TUNNEL) !== 0;
+    if (PW.LOOSE_DIG !== false && (inBore || P.rows >= most || owned || !diggable(world, nx, ny, h)) && (P.flat || 0) < LEVEL_MOST && !ownedAt(nx, t.y) && diggable(world, nx, t.y, h)) {
+      carve(world, t, nx, t.y, h, dir);
+      t.x = nx; t.onGround = true; t.vy = 0; t.fallFrom = t.y;
+      P.flat = (P.flat || 0) + 1;
+      stats.pitDugLevel = (stats.pitDugLevel || 0) + 1;
+      return true;
+    }
+    if (P.rows >= most || owned || !diggable(world, nx, ny, h)) { t.pitDig = null; if (t.noWay) t.noWay.for = -PIT_AGAIN; stats.pitDigsStopped = (stats.pitDigsStopped || 0) + 1; pocketed(world, t); return false; }
+    if (!P.hard) for (let yy = ny - h + 1; yy <= ny && !P.hard; yy += 1) for (let xx = Math.floor(nx) - HALF; xx < Math.floor(nx) + HALF; xx += 1) { const id = world.mat[yy * world.width + xx] & ID_MASK; if (blocks(world, xx, yy) && !LOOSE_OF[id]) { P.hard = true; break; } }
     carve(world, t, nx, ny, h, dir);
     t.x = nx; t.y = ny; t.onGround = true; t.vy = 0; t.fallFrom = ny;
     P.rows += 1;
