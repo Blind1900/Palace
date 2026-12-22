@@ -1268,6 +1268,55 @@
   const DOZE_W = sci(4);          // columns ahead of its nose it clears a push
   const DOZE_CELLS = Math.max(8, Math.round(60 / (K * K)));   // cells it shoves a push, at most
   const DOZE_TOPS = new Int32Array(PLOW_SPREAD + 1);
+  // (a HELD tank's blade, the retry - board/TANK-RAMP-RETRY-PLAN-ps.md, the user's approval 12-22. The trace, s3: 6-7 held tanks at
+  // one town's rubble moved 31,033 cells in 9 minutes and none got free - each dozed on the rubble before it, and where another stood
+  // there it was ITS face, dozed back. So, held:
+  //   1. DOZE_TRIES pushes that move something to open its way; still shut, its blade is still for RETRY_AFTER s - or till the ground
+  //      before it comes down (a blast, a heap settling: its tops there lower by more than a push - less what its own blade let down
+  //      there, else its face slumping back at it would start it over and over). Held that long a mech of its side
+  //      comes to lift it as before (PW.mechs, its stuckFor);
+  //   2. none while another tank - either side's, held or going - stands within a hull's length on from its blade: the one in front
+  //      goes first. Driving at a face it dozes as before)
+  const DOZE_TRIES = 12, RETRY_AFTER = 30, DOZE_CLEAR = bxi(120);
+  // (the sum of the tops over the columns on from its nose - lower ground, a bigger sum)
+  function faceSum(world, t, dir) {
+    const { mat, width: W, height: H } = world, c = Math.cos(t.angle), s = Math.sin(t.angle), nu = dir * bxi(56);
+    const nx = Math.round(t.x + nu * c), ny = Math.round(t.y + nu * s);
+    let sum = 0;
+    for (let d = 1; d <= DOZE_W + PLOW_SPREAD; d += 1) {
+      const x = Math.max(1, Math.min(W - 2, nx + dir * d));
+      let y = Math.max(1, ny - sci(80));
+      while (y < H - 1 && !isSupport(mat[y * W + x])) y += 1;
+      sum += y;
+    }
+    return sum;
+  }
+  function tankBefore(world, t, dir) {
+    const nose = t.x + dir * bxi(56) * Math.cos(t.angle);
+    for (const o of world.tanks || []) {
+      if (o === t || o.dead || o.carriedBy) continue;
+      const u = (o.x - nose) * dir;
+      if (u > -bxi(56) && u < DOZE_CLEAR + bxi(56) && Math.abs(o.y - t.y) < sci(60)) return o;
+    }
+    return null;
+  }
+  function heldDoze(world, t) {
+    const dir = (t.stopAt ? Math.sign(t.stopAt[0] - t.x) : 0) || t.facing || 1, h = t.dozeHold || (t.dozeHold = { tries: 0, wait: 0, sum: 0, slumped: 0, x: t.x });
+    // (moved off where it gave up - a lift, let go and stopped again elsewhere: a new hold)
+    if (Math.abs(t.x - h.x) > DOZE_CLEAR) { h.tries = 0; h.wait = 0; h.x = t.x; }
+    if (h.wait > 0) {
+      if (faceSum(world, t, dir) - h.sum <= DOZE_CELLS + (t.slumped || 0) - h.slumped) { stats.dozeWaits = (stats.dozeWaits || 0) + 1; return 0; }
+      h.wait = 0; h.tries = 0; stats.dozeFaceDown = (stats.dozeFaceDown || 0) + 1;
+    }
+    if (tankBefore(world, t, dir)) { stats.dozeBehind = (stats.dozeBehind || 0) + 1; return 0; }
+    const moved = doze(world, t);
+    if (!moved) return 0;
+    h.tries += 1; h.x = t.x;
+    // (its way open after the push: its side's next look lets it go - pw-game's HELD_RELOOK)
+    if (!ahead(world, t, dir)) { h.tries = 0; return moved; }
+    if (h.tries >= DOZE_TRIES) { h.wait = RETRY_AFTER; h.sum = faceSum(world, t, dir); h.slumped = t.slumped || 0; stats.dozeGaveUp = (stats.dozeGaveUp || 0) + 1; }
+    return moved;
+  }
   function doze(world, t) {
     const { mat, width: W, height: H } = world;
     // (driving: its way; held at a face - see stepOne - the way to where it stopped)
@@ -1670,6 +1719,7 @@
     // (how long it has been stuck: wanting to go and not going, something stopping it - or given up by
     // its side's computer, holding where it is stopped: what a mech's lift looks for, see PW.mechs)
     if ((t.drive && t.blocked && Math.abs(t.v) < sc(1)) || (t.game && t.game.stuck)) t.stuckFor = (t.stuckFor || 0) + dt;
+    if (t.dozeHold && t.dozeHold.wait > 0) { t.dozeHold.wait -= dt; if (t.dozeHold.wait <= 0) { t.dozeHold.wait = 0; t.dozeHold.tries = 0; } }
     else if (Math.abs(t.v) > sc(4)) t.stuckFor = 0;
     // (stopped at a face or a drop of loose stuff, its blade at it brings it down - see slumpAt)
     if (t.stopAt && (t.stopAt[2] === 'too steep' || t.stopAt[2] === 'drop') && Math.abs(t.v) < sc(1) && PW.TANK_PLOW !== false && ((world.tick || 0) + t.seed) % SLUMP_EVERY === 0) {
@@ -1678,7 +1728,10 @@
       // (driving at it, or HELD there - its side's computer given up on it: pw-game's advance holds a tank stopped by ground no tank
       // takes and asks again every 25 s, and held, it moved nothing, so the face it held at never changed and it held for good -
       // board/TANK-DROPS-PLAN-ps.md, the user's 12-21 report. A player's own hold, no stuck reason, it still leaves be)
-      if (!slumpAt(world, t) && t.stopAt[2] === 'too steep' && (t.drive || (PW.TANK_RAMP !== false && t.game && t.game.stuck))) doze(world, t);
+      if (!slumpAt(world, t) && t.stopAt[2] === 'too steep') {
+        if (t.drive) doze(world, t);
+        else if (PW.TANK_RAMP !== false && t.game && t.game.stuck) heldDoze(world, t);
+      }
     }
     if (t.drive) t.rear = -t.drive;
     wade(world, t);
@@ -2838,7 +2891,7 @@
     return true;
   }
 
-  PW.tanks = { create, step, draw, drive, aimAt, muzzle, settle, ahead, explain, drivable,tool, key, click, release, hold, held: () => held, reach, gatesOf, STYLES: Object.keys(STYLES),
+  PW.tanks = { DOZE_TRIES, RETRY_AFTER, DOZE_CLEAR, create, step, draw, drive, aimAt, muzzle, settle, ahead, explain, drivable,tool, key, click, release, hold, held: () => held, reach, gatesOf, STYLES: Object.keys(STYLES),
     fire, hurt, blast, target, stats, poseOf, pixel, part: () => PART, PARTS: { GUN, TURRET, HULL, RUNNING }, touches, struck, seatAt, gunnerAt, hullCatch, dropLoad, RIDERS, DEEP, dropSpot, setDown, DROP_SAFE,
     turretFrame: (style, f) => turnFrame(artOf(style), f), TURN_FRAMES,
     VMAX, ACCEL, GUN_UP, GUN_DOWN, MAX_SLOPE, STEP, STEP_BUILT, SLOPE_FLOOR, DROP, MAX_DESCENT, TRENCH, SPRING_UP, SPRING_DOWN, TURN, RELOAD, ARMOUR, KX, KY, PACK,

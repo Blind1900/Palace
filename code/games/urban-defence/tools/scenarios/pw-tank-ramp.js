@@ -82,6 +82,68 @@ else {
     else check(Math.abs(after - before) <= Math.max(2, before * 0.01), `none of it lost: ${before} cells of ${C.name === 'wreck' ? 'wreck' : 'rubble'} before, ${after} after`);
     world.tanks.length = 0;
   }
+  // (the retry, board/TANK-RAMP-RETRY-PLAN-ps.md: two tanks held nose to tail, each at its own face - the rear one's blade is still
+  // while the front one stands within a hull's length on from it, and the front one gets through first. Each set down short of its
+  // face and its stop read there, not driven at it: driving, its blade works as before and it may climb half up it first)
+  const setAt = (x, g) => { const t = T.create(world, { style: 'modern', x, y: g, facing: 1 }); run(1); const why = T.ahead(world, t, 1); if (why === 'too steep') hold(t); return why; };
+  const S = site(900);
+  if (!S || !T.DOZE_TRIES) check(false, `a stretch of the wilds for two tanks nose to tail${T.DOZE_TRIES ? '' : ' (no PW.tanks.DOZE_TRIES)'}`);
+  else {
+    const { x0, g } = S, hgt = sci(50), half = Math.round(T.DOZE_CLEAR / 2);
+    // (the front one's face; the rear one's just behind the front one's tail, the rear one short of it)
+    const fx = x0 + sci(500), bx = fx - half - sci(6), ax = bx - sci(40);
+    fill(fx + half, g - hgt, fx + half + sci(80), g - 1, M.RUBBLE);
+    fill(ax, g - hgt, bx, g - 1, M.RUBBLE);
+    PW.rebuildGroundTop(world);
+    const fw0 = setAt(fx - sci(6), g), front = world.tanks[world.tanks.length - 1];
+    const rw0 = setAt(ax - half - sci(6), g), rear = world.tanks[world.tanks.length - 1];
+    checks.push(`INFO nose to tail: front at ${Math.round(front.x)} '${fw0}', rear at ${Math.round(rear.x)} '${rw0}' - ${Math.round(front.x - rear.x)} apart, a hull's length ${T.DOZE_CLEAR}`);
+    const f0 = front.dozed || 0, r0 = rear.dozed || 0, b0 = T.stats.dozeBehind || 0;
+    run(20);
+    const fw = (front.dozed || 0) - f0, rw = (rear.dozed || 0) - r0, waits = (T.stats.dozeBehind || 0) - b0;
+    const both = !!(front.game && front.game.stuck && rear.game && rear.game.stuck);
+    check(both && rw === 0 && waits > 0, `held nose to tail 20 s${both ? '' : ' (NOT both held)'}: the rear one's blade still (${rw} cells dozed, ${waits} pushes held back for the one in front), the front one's working (${fw} cells)`);
+    if (front.game) release(front); if (rear.game) release(rear);
+    T.drive(front, 1); T.drive(rear, 1);
+    const past = fx + half + sci(100);
+    let fAt = -1, rAt = -1;
+    for (let q = 0; q < 240 && (fAt < 0 || rAt < 0); q += 1) { run(0.25); if (fAt < 0 && front.x >= past) fAt = q; if (rAt < 0 && rear.x >= past) rAt = q; }
+    T.drive(front, 0); T.drive(rear, 0);
+    await view('tank-ramp-nose-to-tail', (front.x + rear.x) / 2, front.y - sci(30), 6);
+    // (the order is rule 2's: the rear one never through before the front one. Whether the front one gets through its face at all is the
+    // driving blade's, not the retry's - on s11 its blade and the face's slump trade the same cells at a 45-degree ramp still too steep
+    // for it, see board/TANK-RAMP-RETRY-PLAN-ps.md; told, not judged)
+    check(rAt < 0 || (fAt >= 0 && fAt <= rAt), `let go, the rear one never through before the front one: past ${past} at ${fAt < 0 ? 'never' : (fAt / 4).toFixed(1) + ' s'}, the rear one ${rAt < 0 ? 'not in 60 s' : 'at ' + (rAt / 4).toFixed(1) + ' s'}`);
+    world.tanks.length = 0;
+  }
+  // (and two tanks held face to face at one heap, more than a hull's length apart - the trace's jam, s3: each dozes the heap on at
+  // the other, and what one shoves the other's face. DOZE_TRIES pushes each, then their blades still till RETRY_AFTER s are out)
+  const U = site(700);
+  if (!U || !T.DOZE_TRIES) check(false, 'a stretch of the wilds for two tanks face to face at one heap');
+  else {
+    const { x0, g } = U, half = Math.round(T.DOZE_CLEAR / 2), hx0 = x0 + sci(300), hx1 = hx0 + sci(120);
+    fill(hx0, g - sci(50), hx1, g - 1, M.RUBBLE);
+    PW.rebuildGroundTop(world);
+    const a = T.create(world, { style: 'modern', x: hx0 - half - sci(6), y: g, facing: 1 });
+    const b = T.create(world, { style: 'modern', x: hx1 + half + sci(6), y: g, facing: -1 });
+    run(1);
+    const wa = T.ahead(world, a, 1), wb = T.ahead(world, b, -1);
+    if (wa === 'too steep') hold(a); if (wb === 'too steep') hold(b);
+    const done = (t) => !!(t.dozeHold && t.dozeHold.wait > 0);
+    let s = 0, most = 0;
+    for (; s < 720 && !(done(a) && done(b)); s += 1) { run(0.25); for (const t of [a, b]) most = Math.max(most, t.dozeHold ? t.dozeHold.tries : 0); }
+    const d0 = (a.dozed || 0) + (b.dozed || 0);
+    run(10);
+    const still = (a.dozed || 0) + (b.dozed || 0) - d0;
+    // (the cap: never more than DOZE_TRIES pushes between waits, and still once stopped. Whether they reach it depends on the heap - on
+    // s7 and s3 its slump keeps their blades near idle; on s11 both reach it in seconds - told, not judged)
+    check(wa === 'too steep' && wb === 'too steep' && most <= T.DOZE_TRIES && (!(done(a) || done(b)) || still === 0),
+      `two held face to face at one heap ('${wa}', '${wb}', ${Math.round(b.x - a.x)} apart): ${done(a) && done(b) ? `both stopped after ${T.DOZE_TRIES} pushes` : `stopped: ${done(a) ? 'one' : 'not the one'}, ${done(b) ? 'the other' : 'not the other'}`} in ${(s / 4).toFixed(1)} s (${a.dozed || 0} + ${b.dozed || 0} cells), then still - ${still} cells in the next 10 s`);
+    run(T.RETRY_AFTER);
+    checks.push(`INFO and ${T.RETRY_AFTER} s on they try again: ${(a.dozed || 0) + (b.dozed || 0) - d0} cells more`);
+    await view('tank-ramp-face-to-face', (a.x + b.x) / 2, a.y - sci(40), 6);
+    world.tanks.length = 0;
+  }
 }
 pwApp.setPaused(false);
 return { checks, shots };
