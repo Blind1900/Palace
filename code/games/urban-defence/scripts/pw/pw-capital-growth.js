@@ -4256,7 +4256,8 @@
           // (N147: the cavern's roof is rough - the well sunk over its deep middle, to the roof
           // over that column)
           const wx = best ? Math.max(best.wx0, Math.min(best.wx1, bx)) : 0;
-          const to = best ? (best.roofs ? best.roofs[wx - best.x0] : best.roof) - Li(3) : 0;
+          // (the bottom cut, PS's belt-and-braces: a well never drills under the pipes' own floor, 22 rows over the world's bottom)
+          const to = best ? Math.min(world.height - Li(44), (best.roofs ? best.roofs[wx - best.x0] : best.roof) - Li(3)) : 0;
           w = lake ? { by: 'lake', done: true } : best ? { by: 'well', x: wx, to, y: null, at: now, done: false } : { by: 'none' };
           wells.set(b.id, w);
           if (w.by === 'well') noteFarm(b, 'dry: its well is drilling');
