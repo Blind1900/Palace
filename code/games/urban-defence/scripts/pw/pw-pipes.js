@@ -1731,8 +1731,11 @@
       if (!line.brokenCount && line.hurt) {
         // (the fittings kept off the break while it was open are laid across the whole healed
         // span now it has closed - a step a few columns from the last column to heal was left
-        // bare otherwise)
-        layWells(line, Math.max(1, line.hurt.k0 - FIT), Math.min(line.ys.length - 1, line.hurt.k1 + FIT));
+        // bare otherwise - and as far round it as the sweep combs: the regrowth re-reads its path as
+        // it goes, and a column healed a while before can take a new level then, outside the hurt
+        // span the last column left - the bottom cut's s7, a 9-row step 5 columns off a one-column
+        // hurt, no well, pw-pipes 4 runs in 5)
+        layWells(line, Math.max(1, line.hurt.k0 - Li(44)), Math.min(line.ys.length - 1, line.hurt.k1 + Li(44)));
         sweepAround(line, line.hurt.k0, line.hurt.k1);
         line.tidy = { k0: line.hurt.k0, k1: line.hurt.k1, at: tick + 10 * 60 };
         line.hurt = null;
