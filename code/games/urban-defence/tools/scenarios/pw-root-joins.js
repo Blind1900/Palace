@@ -18,7 +18,12 @@ for (const s of (R && R.systems) || []) {
   if (s.kind !== 'ore' || !(s.port >= 0) || !s.cells || !s.cells.size) continue;
   n += 1;
   const px = s.port % W, py = (s.port / W) | 0, own = s.run && s.run.owner;
-  const casing = (x, y) => (PW.get(world, x, y) & 63) === M.PIPE && PW.getOwner(world, x, y) >= 60000 && PW.getOwner(world, x, y) !== own;
+  const isCasing = (x, y) => (PW.get(world, x, y) & 63) === M.PIPE && PW.getOwner(world, x, y) >= 60000 && PW.getOwner(world, x, y) !== own;
+  // (a line BLASTED at its line cell - no casing left within 3 of it, only the line's own air and debris (owner 60000+): s7 on WGM's
+  // lake head, right@16051 at 16023,712 - has no casing to meet; there the root met its line when it touches the line's own cells)
+  let blasted = true;
+  for (let dy = -3; dy <= 3 && blasted; dy += 1) for (let dx = -3; dx <= 3 && blasted; dx += 1) if (isCasing(px + dx, py + dy)) blasted = false;
+  const casing = (x, y) => isCasing(x, y) || (blasted && PW.getOwner(world, x, y) >= 60000 && PW.getOwner(world, x, y) !== own);
   let touch = false;
   for (const i of s.cells) {
     const cx = i % W, cy = (i / W) | 0;

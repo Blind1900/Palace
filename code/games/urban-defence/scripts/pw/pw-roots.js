@@ -77,6 +77,7 @@
   const ROOM = 300;             // cells a new root must have to grow into from its tap's foot, or it starts under its core
   const SHUT_FEW = 40;          // cells: a root this small shut in where it stands is started again under its core (see sprout)
   const DIRS = [[0, 1], [1, 1], [-1, 1], [1, 0], [-1, 0], [0, -1], [1, -1], [-1, -1]];
+  const BRIDGE_BOX = sci(24), BRIDGE_LOOK = 3000;   // (the bridge's way round: cells past the two ends' box it may look over; places at most)
 
   function createRoots(world) {
     const { mat, width: W, height: H } = world;
@@ -254,6 +255,40 @@
           laid += 1;
         }
         x = nx; y = ny; last = i;
+      }
+      // (ROUND, PW.BRIDGE_ROUND - pw-root-joins s7 on WGM's lake head, 12-23: the straight run stopped at another's cell - a building's
+      // pipe at 5206,921-922 lying between the neutral root's end and its line 3 rows over - and the root stood short of its line for good.
+      // Stopped short, it looks for a way ROUND: a short search over the cells it may take (BRIDGE_LOOK at most, within BRIDGE_BOX of
+      // the two ends) to a cell beside the line cell, and lays that way, cell by cell, by the same rules - anyone's cells still stop it)
+      if (PW.BRIDGE_ROUND !== false && Math.max(Math.abs(tx - x), Math.abs(ty - y)) > 1) {
+        const may = (cx, cy) => sys.cells.has(cy * W + cx) || stepOK(sys, cx, cy) || (sys.run && (growable(cx, cy, -H) || ownCasing(sys, cx, cy)));
+        const bx0 = Math.min(x, tx) - BRIDGE_BOX, bx1 = Math.max(x, tx) + BRIDGE_BOX, by0 = Math.min(y, ty) - BRIDGE_BOX, by1 = Math.max(y, ty) + BRIDGE_BOX;
+        const start = y * W + x, prev = new Map([[start, -1]]), queue = [start];
+        let end = -1;
+        for (let q = 0; q < queue.length && queue.length < BRIDGE_LOOK && end < 0; q += 1) {
+          const cx = queue[q] % W, cy = (queue[q] / W) | 0;
+          for (const [dx, dy] of DIRS) {
+            const nx = cx + dx, ny = cy + dy, j = ny * W + nx;
+            if (nx < bx0 || nx > bx1 || ny < by0 || ny > by1 || prev.has(j) || !may(nx, ny)) continue;
+            prev.set(j, queue[q]); queue.push(j);
+            if (Math.max(Math.abs(tx - nx), Math.abs(ty - ny)) <= 1) { end = j; break; }
+          }
+        }
+        if (end >= 0) {
+          const path = [];
+          for (let i = end; i !== start; i = prev.get(i)) path.push(i);
+          path.reverse();
+          for (const i of path) {
+            const nx = i % W, ny = (i / W) | 0;
+            if (!sys.cells.has(i)) {
+              const ok = stepOK(sys, nx, ny) ? lay(sys, nx, ny) : sys.run && (growable(nx, ny, -H) || ownCasing(sys, nx, ny)) && ringOK(sys, nx, ny, true) ? stampAt(sys, nx, ny) : 0;
+              if (!ok) break;
+              laid += 1;
+            }
+            last = i;
+          }
+          stats.bridgedRound = (stats.bridgedRound || 0) + 1;
+        }
       }
       if (laid) { stats.bridged = (stats.bridged || 0) + laid; sys.bodyAt = -1; }
       return sys.cells.has(last) ? last : from;
