@@ -1217,10 +1217,12 @@
     // (a foundation PLATE is ground, not a building - pw-no-stairs' belt counts the buildings only, and a pit in a plate's deck gets the
     // plates' own ladders (pw-plates ruinLadders). Counting a plate's box here left the face at s7 town 1's deck edge (5,636, 14 rows into
     // the plate's fill), s3's 5,450 at home #62 and s11's 13,256 at ruined plate #118 without a way up, 12-23. PW.FACE_UNDER_BODY = false: as before)
-    const inAnyBody = (x, y) => (world.buildings || []).some((q) => q && q.body && !q.dismantled && !q.takenUp
+    // (and a RUINED building is no building either - pw-no-stairs passes ruins too; its lifts are gone with it: s11 town 1's west end,
+    // three ruined records and a 31-row ruin field the legs stopped at, 12-23)
+    const inAnyBody = (x, y) => (world.buildings || []).some((q) => q && q.body && !q.dismantled && !q.takenUp && !(q.ruined && PW.FACE_UNDER_BODY !== false)
       && (q.plate ? PW.FACE_UNDER_BODY === false && x >= q.body.left && x <= q.body.right && y >= q.body.top && y <= q.body.bottom
         : x >= q.body.left - 1 && x <= q.body.right + 1 && y >= q.body.top - 1 && y <= Math.max(q.ground ?? q.body.bottom, q.body.bottom)));
-    const inBodyStrict = (x, y) => (world.buildings || []).some((q) => q && q.body && !q.dismantled && !q.takenUp && !q.plate
+    const inBodyStrict = (x, y) => (world.buildings || []).some((q) => q && q.body && !q.dismantled && !q.takenUp && !q.plate && !q.ruined
       && x >= q.body.left && x <= q.body.right && y >= q.body.top && y <= Math.max(q.ground ?? q.body.bottom, q.body.bottom));
     function faceLadders(city) {
       if (!city.edge) return 0;
@@ -1310,10 +1312,10 @@
         // home #62's edge (5,450) and s7's 13-row asphalt step in town 1 (5,636), the proof round 12-23. PW.FACE_UNDER_BODY = false: the old rule)
         // (made ground: the record's ground row and below - its body box may count its ground row)
         const groundRow = (q) => (Number.isFinite(q.ground) ? q.ground : q.body.bottom + 1);
-        if (rec && !rec.plate && (PW.FACE_UNDER_BODY === false || !rec.body || top < groundRow(rec))) continue;
+        if (rec && !rec.plate && (PW.FACE_UNDER_BODY === false || !rec.body || (!rec.ruined && top < groundRow(rec)))) continue;
         // (under a body the low column is the one beside the building - inside the belt's one-column margin - so the margin is dropped there: the ladder
         // stands outside the building's own columns, never in them)
-        const underBody = !!(rec && !rec.plate && rec.body && top >= groundRow(rec));
+        const underBody = !!(rec && !rec.plate && rec.body && (rec.ruined || top >= groundRow(rec)));
         if ((PW.get(world, lowX, foot) & 63) === M.WATER) continue;
         for (let y = top - Li(6); y < foot; y += 1) {
           // (it stops at the first solid it meets on the way down - a bridge's deck laid across the
