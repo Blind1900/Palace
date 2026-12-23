@@ -13,7 +13,7 @@
 //     buildings, plates, roads, pipes, owned cells, bedrock - are never moved, nor the ground under a standing building; water
 //     columns are the lake keeper's.
 //  2. THE LAKES as they were at the start (generated to the user's wading cap, 5.5 rows; PS's planner wades to 6): water standing
-//     over the lake's level drains off once a real share of it stands high; junk lying where the start had water (rubble, debris,
+//     over the lake's level drains off wherever it stands (12-23; before: once a quarter of the lake stood high); junk lying where the start had water (rubble, debris,
 //     a wreck) is hauled out, the water closing over it; a hole under the start's bed silts up - the designed sinkholes (the
 //     user's 12-06: pits a wading man must jump) were the start's bed and stay. By minute 20 s3's lake had 10-11-row holes and
 //     pits 30 rows down, s11's a bed of rubble with the water 2 rows up, and both armies stood at the two ends of a broken bridge.
@@ -32,7 +32,10 @@
   const EVERY = 1;              // s between passes
   const RATE = 40;              // cells a second, each way (the road crew clears 120 a second of loose stuff; this one moves it)
   const GRADE = Math.tan((43 - 5) * Math.PI / 180);   // the generator's walkable slope on mountains (LAND_SLOPE 43 less its margin 5)
-  const HIGH_SHARE = 0.25;      // a lake drains once this share of its columns has water over its level
+  // (no share threshold since 12-23: s7's lake east of the massif stood 1 row over its level along its east end - 6 rows of water,
+  // over the 5.5-row wading cap - on 16% of its columns, under the 25% the outflow asked, and the left army stood in it from minute 20 to
+  // 45; water over the rim runs off wherever it stands, at the outflow's own pace. PW.LAKE_OUTFLOW_SHARE sets it back for a test)
+  const HIGH_SHARE = Number.isFinite(PW.LAKE_OUTFLOW_SHARE) ? PW.LAKE_OUTFLOW_SHARE : 0;
   const SKIP_FOR = 20;          // s a step the crew could not move is passed over
   const DRAIN_X = 3;            // the outflow over a lake's rim runs at this many times the crew's pace, on its own count
   const STANDOFF = 60;          // s of battle at a lake column before its bed silts back regardless (see keepLake)
