@@ -39,6 +39,14 @@
   // field units, not a forerunner) not on by STALE_GAIN in STALE_FOR s, it saves for the MISSILE (pinned: its reserve) and fires it at
   // the enemy's nearest seen standing core, a main bunker's first
   const STALE_FOR = 180, STALE_GAIN = PW.sc(300);
+  // THE STANDOFF BREAK (PW.STANDOFF_BREAK, on - board/WINNER-FORT-RELEASE-STANDOFF-PLAN-ps.md fix 2, the Checklist's go 12-23): the proof
+  // round on b995dcd ended with each army HOLDING at the other's line - s3 a troop front and a tank front 223 apart for 15 minutes on
+  // open ground the game's legs cross both ways, s11 both sides' tanks 13 apart in the lake. A STANDOFF: its body (as the stalemate's)
+  // not on by STALE_GAIN in STANDOFF_FOR s with the enemy's body facing it within FACE. It breaks by a SURGE: every field unit within
+  // SURGE_NEAR of its body ordered at once to attack on toward the enemy's starting seat - the line goes as one, not a man at a time
+  // into the other's fire - for SURGE_FOR s, then back to 'auto' (its sieges and core hunts take 'auto' units); again after
+  // STANDOFF_AGAIN s while it holds. The missile rule stays as it is.
+  const STANDOFF_FOR = 180, FACE = PW.sc(1600), SURGE_NEAR = PW.sc(1200), SURGE_FOR = 90, STANDOFF_AGAIN = 240;
   const TANK_SHARE = [0.15, 0.5];   // its tanks' share of its men and tanks (a squad 3 men) against an enemy all armour .. all men
   const WAVE = 6;               // gathered units that make a wave
   const HACK_EVERY = [70, 110]; // s between hack attempts
@@ -76,6 +84,7 @@
   //   3. its side's LAUNCHERS lay a salvo on the nearest standing blockhouse every MOUNT_SALVO s while the detachment is on it;
   //   4. its MEN wait at the massif's foot on their side till a blockhouse's vault is open or its garrison is down to MEN_GO - then go
   const MOUNT_NEAR = PW.sc(2000), MOUNT_SALVO = 60, MEN_GO = 1;
+  const NO_SPOT_FOR = 180;   // (SPOT_REACH: a tank released for want of a spot it reaches is not drawn to the mountain again this long)
   const SIEGE_MAX = 10;         // units sent at one core at a time
   const SIEGE_STALL = 30;       // s a unit on a core may get no nearer it before it is let go (see siege)
   const SIEGE_GAIN = PW.sc(16);        // cells nearer that count as getting nearer
@@ -273,6 +282,36 @@
       if (!xs.length) return null;
       const q = xs.slice(0, Math.ceil(xs.length / 4));
       return q[Math.floor(q.length / 2)] * dir();
+    }
+    // (the enemy's body, read as its own: the median x of the forward quarter of its field units, forward its way)
+    function foeBody() {
+      const foe = G.other(side), fd = match.sides[foe] ? match.sides[foe].dir : -dir();
+      const xs = G.unitsOf(match, foe).filter((u) => field(u) && u.kind !== 'jet').map((u) => u.x * fd).sort((a, b) => b - a);
+      if (!xs.length) return null;
+      const q = xs.slice(0, Math.ceil(xs.length / 4));
+      return q[Math.floor(q.length / 2)] * fd;
+    }
+    // (THE STANDOFF - see STANDOFF_FOR: its own mark, kept whether or not the offers are on)
+    function standoff() {
+      if (PW.STANDOFF_BREAK === false) return false;
+      // (a surge done: its units back to 'auto')
+      for (const u of G.unitsOf(match, side)) if (u.game && u.game.surge && match.clock >= u.game.surge) { u.game.surge = 0; if (!u.dead && u.game.order.type === 'attack' && !u.game.order.core) G.order(match, [u], { type: 'auto' }); }
+      const x = body(), mk = brain.standMark;
+      if (x === null) return false;
+      if (!mk || (x - mk.x) * dir() >= STALE_GAIN) { brain.standMark = { x, at: match.clock }; return false; }
+      if (match.clock - mk.at < STANDOFF_FOR || match.clock < (brain.surgeAt || 0)) return false;
+      const fx = foeBody();
+      if (fx === null || Math.abs(fx - x) > FACE) return false;
+      const foe = G.other(side), cap = (world.capitalGrowth && world.capitalGrowth.cities || []).find((c) => c.kind === 'capital' && c.faction === foe && c.start);
+      const tx = cap ? Math.round(cap.x) : Math.round(fx + dir() * PW.sc(2000));
+      const go = G.unitsOf(match, side).filter((u) => field(u) && u.kind !== 'jet' && u.game && !u.inside && !u.riding && !u.liftPlan && !u.game.order.core && u.game.order.type !== 'hack' && Math.abs(u.x - x) <= SURGE_NEAR);
+      if (!go.length) return false;
+      G.order(match, go, { type: 'attack', x: tx, y: world.groundTop[Math.max(0, Math.min(world.width - 1, tx))] - 1 });
+      for (const u of go) u.game.surge = match.clock + SURGE_FOR;
+      brain.surgeAt = match.clock + STANDOFF_AGAIN; brain.standMark = { x, at: match.clock };
+      brain.surges = (brain.surges || 0) + 1; brain.surged = (brain.surged || 0) + go.length;
+      brain.last = `standoff: surge of ${go.length} at ${Math.round(x)} (the enemy's body at ${Math.round(fx)})`;
+      return true;
     }
     // (stalled: the body not on by STALE_GAIN since its mark, STALE_FOR s - its army dead or gone home counts the time on)
     function stalled() {
@@ -738,7 +777,7 @@
       let footX = mx; for (let x = mx; Math.abs(x - mx) < PW.sc(1800); x -= d * PW.sci(8)) { footX = x; if (world.groundTop[x] >= plain - PW.sc(30)) break; }
       const near = (u) => Math.abs(u.x - mx) <= MOUNT_NEAR;
       const mine = army.filter((u) => u.game.detached === 'mountain');
-      const free = army.filter((u) => u.game.order.type === 'auto' && !u.game.order.core && !u.inside && !u.riding && !u.liftPlan && !u.game.detached && near(u))
+      const free = army.filter((u) => u.game.order.type === 'auto' && !(match.clock < (u.game.noSpot || 0)) && !u.game.order.core && !u.inside && !u.riding && !u.liftPlan && !u.game.detached && near(u))
         .sort((p, q) => Math.abs(p.x - mx) - Math.abs(q.x - mx)).slice(0, Math.max(0, want - mine.filter((u) => !u.dead).length));
       for (const u of free) u.game.detached = 'mountain';
       let sent = 0;
@@ -747,13 +786,15 @@
         const f = forts.reduce((a, q) => (Math.abs(q.k.x - u.x) < Math.abs(a.k.x - u.x) ? q : a));
         if (u.kind === 'tank') {
           // (2: a firing spot on the plain - the line from its gun to the blockhouse open but for the blockhouse itself)
-          const spot = fireSpot(f, u, footX);
-          if (spot === null) continue;
+          const reach = PW.SPOT_REACH !== false;
+          const spot = reach ? reachSpot(f, u) : fireSpot(f, u, footX);
+          // (SPOT_REACH: no spot this tank's tracks reach from where it stands - it is not left on the climb: back to the side's strike)
+          if (spot === null) { if (reach && !f.open) { u.game.detached = null; u.game.noSpot = match.clock + NO_SPOT_FOR;   /* (not drawn back to the mountain for NO_SPOT_FOR s: on s11 one pair was released and re-drawn 70 times in 90 s) */ G.order(match, [u], { type: 'auto' }); brain.spotLost = (brain.spotLost || 0) + 1; } continue; }
           // (open: at its core, as any; shut: to its spot, then at what it sees of the blockhouse)
           if (f.open) { if (!(u.game.order.core && u.game.order.core.building === f.b.id)) { G.order(match, [u], { type: 'attack', core: { building: f.b.id, x: f.k.x, y: f.k.y } }); sent += 1; } continue; }
           // (a spot its tracks do not take it to after all - stopped short, 'no room', a tunnel's mouth (s3, s11) - is struck off, and the
           // next one out looked for)
-          if (Math.abs(u.x - spot.x) > PW.sc(30) && u.game.order.type === 'move' && (u.stuckFor || 0) > 6) { (brain.badSpots || (brain.badSpots = [])).push(spot.x); brain.fireSpots.delete(`${f.b.id}`); continue; }
+          if (Math.abs(u.x - spot.x) > PW.sc(30) && u.game.order.type === 'move' && (u.stuckFor || 0) > 6) { (brain.badSpots || (brain.badSpots = [])).push(spot.x); if (brain.fireSpots) brain.fireSpots.delete(`${f.b.id}`); u.game.spot = null; continue; }
           if (Math.abs(u.x - spot.x) > PW.sc(30)) { if (!(u.game.order.type === 'move' && Math.abs(u.game.order.x - spot.x) < 2)) G.order(match, [u], { type: 'move', x: spot.x, y: world.groundTop[spot.x] }); }
           // (there: it SHELLS the blockhouse - PW.units' 'shell', holding and firing at the point; an 'attack' on a point fired only at a foe
           // in sight, and none was from the spot on WGM's cut, s7 - 12-22)
@@ -801,6 +842,52 @@
     // (a tank's firing spot at a blockhouse: on the plain on its side, within its core reach, from which a round from its gun - a hull's
     // height over the ground - meets the blockhouse itself first: its top, its corners, its middle. Its core sits behind the summit's
     // shoulder from every spot on the plain (s7's trace); its walls and roof do not - brought down, its vault lies open. Kept a while)
+    // (SPOT_REACH - board/FORT-TANK-SPOT-REACH-PLAN-ps.md, the Checklist's 12-23: S2's spot was ONE a blockhouse for every tank, its
+    // reach tried from the massif's FOOT, looked for outward from the blockhouse - the highest up the flank first; on s11 with the town
+    // crew the two tanks stuck on the climb at 10,191 under it, their struck spots creeping a sc(40) at a time. Now each tank's own:
+    // from where it stands if its gun has a line there; else of the spots with a line, the NEAREST IT, taken only where PW.tanks.drivable
+    // says its tracks get there from where it stands; kept 60 s; none - null, and it goes back to the strike)
+    function lineFrom(f, x) {
+      const B = f.b.body, gy = world.groundTop[x] - PW.sc(16);
+      const aims = [[B.left, B.top + PW.sc(4)], [(B.left + B.right) / 2, B.top + PW.sc(4)], [B.right, B.top + PW.sc(4)], [(B.left + B.right) / 2, (B.top + (f.b.ground || B.bottom)) / 2]];
+      for (const [ax, ay] of aims) {
+        const n = Math.ceil(Math.hypot(ax - x, ay - gy) / PW.sci(3));
+        let hit = null;
+        for (let k = 1; k <= n && hit === null; k += 1) {
+          const px = Math.round(x + (ax - x) * k / n), py = Math.round(gy + (ay - gy) * k / n), id = PW.get(world, px, py) & PW.ID_MASK;
+          if (PW.mat.phase[id] >= PW.PHASE.POWDER && !PW.mat.passable[id]) hit = PW.getOwner(world, px, py);
+        }
+        if (hit === null || hit === f.b.id) return { x: Math.round(ax), y: Math.round(ay) };
+      }
+      return null;
+    }
+    function reachSpot(f, u) {
+      const c = u.game.spot;
+      if (c && c.b === f.b.id && match.clock - c.at < 60) return c.spot;
+      const R = (PW.units.CORE_RANGE && PW.units.CORE_RANGE.tank) || PW.sc(1100), d = dir(), W = world.width, B = f.b.body, mid = (B.left + B.right) / 2;
+      const struck = (x) => (brain.badSpots || []).some((bx) => Math.abs(bx - x) < PW.sc(40));
+      const ux = Math.round(u.x);
+      let spot = null;
+      if (Math.abs(ux - mid) <= R * 0.95 && !struck(ux)) { const aim = lineFrom(f, ux); if (aim) spot = { x: ux, aim }; }
+      if (!spot) {
+        const cand = [];
+        for (let r = PW.sc(200); r <= R * 0.95; r += PW.sc(20)) { const x = Math.round(mid - d * r); if (x < 4 || x > W - 4) break; if (!struck(x)) cand.push(x); }
+        cand.sort((p, q) => Math.abs(p - ux) - Math.abs(q - ux));
+        const style = (match.sides[side] && match.sides[side].style) || 'modern';
+        let tried = 0;
+        for (const x of cand) {
+          const aim = lineFrom(f, x);
+          if (!aim) continue;
+          if (Math.abs(x - ux) >= PW.sc(20) && PW.tanks && PW.tanks.drivable) {
+            if ((tried += 1) > 8) break;   // (each is a drive simulated: 8 at most a look)
+            if (!PW.tanks.drivable(world, u.x, u.y, Math.sign(x - ux), Math.abs(x - ux), { side, style }).ok) continue;
+          }
+          spot = { x, aim }; break;
+        }
+      }
+      u.game.spot = { b: f.b.id, at: match.clock, spot };
+      return spot;
+    }
     function fireSpot(f, u, footX) {
       const key = `${f.b.id}`, c = (brain.fireSpots || (brain.fireSpots = new Map())).get(key);
       if (c && match.clock - c.at < 60) return c.spot;
@@ -1176,6 +1263,7 @@
       bare();   // (the foe's exposed cores before all - see BARE_EVERY)
       siege();
       mountain();   // (the second objective - see MOUNT_FROM)
+      standoff();   // (a line held at the enemy's line breaks by a surge - see STANDOFF_FOR)
       cross();
       // (the stalemate's missile next to rebuilding, in every posture)
       const order = brain.posture === 'fortify' ? [rebuild, strike, defend, bombard, arm, upgrade, hack]

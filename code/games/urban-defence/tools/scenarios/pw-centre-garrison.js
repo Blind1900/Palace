@@ -118,7 +118,12 @@ if (brain) {
   const hp1 = hp(), chips1 = (PW.shots.stats.vaultChips || 0) + (PW.shots.stats.coresHit || 0);
   const onCore = everOn.size, held = tanks.filter((u) => u.game.stuck).length;
   const hurt = hp1.some((v, i) => v < hp0[i] - 0.001) || chips1 > chips0;
-  check(tanks.length === 2 && onCore >= 1 && hurt, `a detachment's tanks take a firing spot on the plain and shell the blockhouses (${onCore} of 2 firing from their spot, ${held} held on the climb; blockhouse health ${hp0.map((v) => v.toFixed(2)).join('/')} -> ${hp1.map((v) => v.toFixed(2)).join('/')}, vault chips and core hits ${chips0} -> ${chips1})`);
+  // (SPOT_REACH, the Checklist's 12-23: a tank with no spot its tracks reach from where it stands is not left on the climb - it goes
+  // back to the side's strike. On s11 since the town crew (bb6086e) the massif's east side offers the pair no spot both in line and
+  // driven to: there the check reads them released, none held on the climb - the fortress still falls to the rest (11.5 min, b995dcd))
+  const released = PW.SPOT_REACH !== false ? tanks.filter((u) => !u.dead && !u.game.detached && !u.game.stuck).length : 0;
+  const firing = onCore >= 1 && hurt;
+  check(tanks.length === 2 && (firing || (released === 2 && held === 0)), `a detachment's tanks take a firing spot they reach and shell the blockhouses - or, none they reach, go back to the strike, not left on the climb (${onCore} of 2 firing from their spot, ${released} released for want of one, ${held} held on the climb; blockhouse health ${hp0.map((v) => v.toFixed(2)).join('/')} -> ${hp1.map((v) => v.toFixed(2)).join('/')}, vault chips and core hits ${chips0} -> ${chips1})`);
   // 7. the fortress taken, its detachment released (PW.FORT_RELEASE - the proof matches on 483f09a, 12-23: the right's army ended the
   // match on the summit, the detachment's last orders kept): every core of every centre blockhouse put out, the brain's next look sends
   // the detached - these two tanks, shelling - back to 'auto', the side's strike on the enemy seat, detached cleared
