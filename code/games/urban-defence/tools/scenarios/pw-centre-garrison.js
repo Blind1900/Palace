@@ -119,6 +119,25 @@ if (brain) {
   const onCore = everOn.size, held = tanks.filter((u) => u.game.stuck).length;
   const hurt = hp1.some((v, i) => v < hp0[i] - 0.001) || chips1 > chips0;
   check(tanks.length === 2 && onCore >= 1 && hurt, `a detachment's tanks take a firing spot on the plain and shell the blockhouses (${onCore} of 2 firing from their spot, ${held} held on the climb; blockhouse health ${hp0.map((v) => v.toFixed(2)).join('/')} -> ${hp1.map((v) => v.toFixed(2)).join('/')}, vault chips and core hits ${chips0} -> ${chips1})`);
+  // 7. the fortress taken, its detachment released (PW.FORT_RELEASE - the proof matches on 483f09a, 12-23: the right's army ended the
+  // match on the summit, the detachment's last orders kept): every core of every centre blockhouse put out, the brain's next look sends
+  // the detached - these two tanks, shelling - back to 'auto', the side's strike on the enemy seat, detached cleared
+  if (PW.FORT_RELEASE !== false) {
+    // (alive for the look: on s7 and s3 both were shot dead by the summit's guns within the minute before the brain's look - the rule
+    // asked is the release, not their surviving, as check 5's men)
+    const live = tanks.filter((u) => !u.dead);
+    for (const u of live) u.hp = 1e6;
+    // (held out every second the check waits: put out once, a core of s3's came back before the brain's look - its repair at work)
+    const putOut = () => { for (const p of posts) { const r = F.record(world, p); for (const c of (r && r.cores) || []) c.dead = true; } };
+    putOut();
+    const taken = F.taken(world);
+    // (the brain's next look: it thinks on its own beat, the mountain's turn in it - up to 60 s, as check 6 steps it)
+    brain.mountReleased = false;
+    const freedNow = () => live.filter((u) => u.game.order.type === 'auto' && !u.game.detached).length;
+    for (let s = 0; s < 60 && freedNow() < live.length; s += 1) { putOut(); brain.mountAt = 0; step(1); }
+    const freed = freedNow();
+    check(taken && live.length > 0 && freed === live.length, `the fortress taken (${taken}), its detachment goes back to the side's strike: ${freed} of the ${live.length} detached tanks on 'auto', detached cleared (the brain released ${brain.mountBack || 0})`);
+  }
 }
 info(`fort ${JSON.stringify(F.state(world)).slice(0, 200)}; garrison men mustered ${m.garrisonMen || 0}`);
 return { checks, shots };

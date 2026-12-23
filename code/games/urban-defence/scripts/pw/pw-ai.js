@@ -717,7 +717,7 @@
       const F = PW.centreFort;
       if (!F || PW.CENTRE_FORT === false || match.clock < (brain.mountAt || 0)) return false;
       brain.mountAt = match.clock + between(SIEGE_EVERY);
-      if (F.taken(world)) return false;
+      if (F.taken(world)) { if (!brain.mountReleased && PW.FORT_RELEASE !== false) releaseMountain(F); return false; }   // (flags=FORT_RELEASE:0 the old way)
       const forts = [];
       for (const p of F.posts(world)) {
         const b = F.record(world, p);
@@ -782,6 +782,21 @@
       }
       brain.mountSent = (brain.mountSent || 0) + sent;
       return sent > 0;
+    }
+    // (THE FORTRESS TAKEN, ITS DETACHMENT RELEASED - the proof matches on 483f09a, 12-23: on s7 and s3 the right's army ended the match on
+    // the summit, 82 men at ruined blockhouse #15 / 195 at x 9,761, its push on the left's seat stalled 2,700-2,900 short from the minute
+    // the fortress fell. Taken, mountain() looked no further, and what it had sent kept its last order: the tanks SHELLING the ruin from
+    // their spots, the men and mechs MOVED to the massif's foot to wait, all still detached. Now, once taken, every unit of the side
+    // detached to it, or with an order on a fortress building, goes back to 'auto' - the side's own strike on the enemy's seat. Once)
+    function releaseMountain(F) {
+      brain.mountReleased = true;
+      const posts = new Set();
+      for (const p of F.posts(world)) { const b = F.record(world, p); if (b) posts.add(b.id); }
+      const onPost = (o) => !!o && ((o.core && posts.has(o.core.building)) || (o.target && o.target.building && posts.has(o.target.building.id || o.target.building)));
+      const back = G.unitsOf(match, side).filter((u) => !u.dead && u.game && (u.game.detached === 'mountain' || onPost(u.game.order)));
+      for (const u of back) u.game.detached = null;
+      if (back.length) G.order(match, back, { type: 'auto' });
+      brain.mountBack = back.length;
     }
     // (a tank's firing spot at a blockhouse: on the plain on its side, within its core reach, from which a round from its gun - a hull's
     // height over the ground - meets the blockhouse itself first: its top, its corners, its middle. Its core sits behind the summit's
