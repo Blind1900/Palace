@@ -98,6 +98,8 @@
   // count. s11 on 483f09a: a 37-row slot at plate #114's west edge (15,356-15,362), military #113 on the plate, was never filled - the crew
   // kept off the land Li(16) round both. fill: the column to be FILLED - only a standing building's own columns refuse it, backfill
   // beside a wall being no harm)
+  // (a cell of a record that is gone - ruined, dismantled, taken up: owner-tagged still, a ruin's)
+  const ruinCell = (world, x, y) => { const o = PW.getOwner(world, x, y); if (!(o > 0 && o < 60000)) return false; const b = (world.buildings || [])[o - 1]; return !!(b && (b.ruined || b.dismantled || b.takenUp)); };
   function standingNear(world, x, fill) {
     for (const b of world.buildings || []) {
       if (!b || !b.body || b.ruined || b.dismantled || b.plate) continue;
@@ -151,12 +153,17 @@
         return true;
       }
     } else {
-      if (!MOVE[id] || made(world, from, fy) || made(world, from, fy + 1) || standingNear(world, from) || standingNear(world, to, true)) return false;
-      // (never onto made ground - a street, a plate, a road: the fill would bury it - nor onto water)
-      if (idAt(world, to, gt[to]) === M.WATER || idAt(world, to, ty) !== M.AIR || made(world, to, ty) || made(world, to, gt[to]) || idAt(world, to, gt[to]) === M.ASPHALT) return false;
+      // (a RUINED record's cells on a range way - its slab, its fill, its steel, owner-tagged - are a ruin's, cleared like rubble, as the town crew
+      // has them: s11's x4225 crossing stopped at a ruined settlement at the range's foot (population #108, plate #110: loose soil over made
+      // ground and rubble) that the crew left alone as made ground, the proof round on 91bf90a, 12-23. PW.RANGE_RUINS = false: as before)
+      const ruin = PW.RANGE_RUINS !== false && ruinCell(world, from, fy);
+      if (!ruin && (!MOVE[id] || made(world, from, fy) || made(world, from, fy + 1))) return false;
+      if (standingNear(world, from) || standingNear(world, to, true)) return false;
+      // (never onto made ground - a street, a plate, a road: the fill would bury it - nor onto water; a ruin's cells may be buried)
+      if (idAt(world, to, gt[to]) === M.WATER || idAt(world, to, ty) !== M.AIR || (made(world, to, ty) && !ruinCell(world, to, ty)) || (made(world, to, gt[to]) && !ruinCell(world, to, gt[to])) || idAt(world, to, gt[to]) === M.ASPHALT) return false;
     }
-    const lay = id === M.GRASS || id === M.TOPSOIL ? M.SOIL : (way && way.kind === 'town' && !MOVE[id]) ? M.RUBBLE : id;   // (turf torn up lands as soil; a ruin's slab or steel as rubble)
-    if (way && way.kind === 'town') PW.setOwner(world, from, fy, 0);
+    const lay = id === M.GRASS || id === M.TOPSOIL ? M.SOIL : ((way && way.kind === 'town') || ruinCell(world, from, fy)) && !MOVE[id] ? M.RUBBLE : id;   // (turf torn up lands as soil; a ruin's slab or steel as rubble)
+    if ((way && way.kind === 'town') || PW.getOwner(world, from, fy)) PW.setOwner(world, from, fy, 0);
     PW.set(world, from, fy, M.AIR); PW.setLayer(world, 'deco', from, fy, 0); PW.setLayer(world, 'paint', from, fy, 0);
     PW.set(world, to, ty, lay); PW.setLayer(world, 'deco', to, ty, 0);
     return true;

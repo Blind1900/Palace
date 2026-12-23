@@ -178,5 +178,32 @@ if (lk8) {
   for (const u of men8) { u.dead = true; const i = world.troops.indexOf(u); if (i >= 0) world.troops.splice(i, 1); }
   check(w0 > 0 && w1 <= (lk8.x1 - lk8.x0) * 0.25, `8. an overfilled lake with men of both sides in it drains all the same: water over its level on ${w0} -> ${w1} columns in 60 s`);
 }
+// 12. a RUINED record's cells on a range way are a ruin's, cleared like rubble (12-23: s11's x4225 crossing stopped at a ruined settlement at the
+// range's foot the crew left alone as made ground).
+const r12 = ranges[3] || ranges[0];
+// (a spot with bare air over the ground round it: s11's flank at 14,595 carries a cover line - cover rock three rows over the grass, a
+// work the crew fills nothing through, rightly)
+const bare = (c) => { for (let x = c - Li(12); x <= c + Li(20); x += 1) for (let y = gt()[x] - 3; y < gt()[x]; y += 1) if ((PW.get(world, x, y) & 63) !== M.AIR) return false; return true; };
+let rx = -1;
+for (let from = r12.x0 + Li(200); from < r12.x1 - Li(120) && rx < 0; from += Li(40)) { const c = flankSpot(r12, from); if (c >= 0 && bare(c)) rx = c; }
+// (a stub record, dead from the start - a live record's ruined flag is the game's to set back; taken out again after)
+if (rx < 0) check(false, '12. a flank spot for a ruin');
+else {
+  world.buildings = world.buildings || [];
+  const rb = { id: world.buildings.length + 1, type: 'ruin-stub', kind: 'ruin-stub', ruined: true, plate: false, dismantled: false, takenUp: false, body: { left: rx, right: rx + Li(8) - 1, top: gt()[rx] - Li(16), bottom: gt()[rx] - 1 }, ground: gt()[rx], cores: [], placed: true };
+  world.buildings.push(rb);
+  const g0 = []; for (let x = rx; x < rx + Li(8); x += 1) g0.push(gt()[x]);
+  for (let x = rx; x < rx + Li(8); x += 1) { const top = gt()[x]; for (let y = top - Li(16); y < top; y += 1) { PW.set(world, x, y, M.SLAB); PW.setOwner(world, x, y, rb.id); } PW.refreshGroundTop && PW.refreshGroundTop(world, x); }
+  // (measured as the crew measures: a window's rise against the grade, or the start's own rise there plus one where that was steeper -
+  // the suite's worst() knows only the grade, and a flank at the start's own steepness reads 'over' to it for ever)
+  const over = (x0, x1) => { const w = Li(8), base = Math.ceil(w * PW.wayCrew.GRADE) + 1; let e = 0; for (let x = x0; x + w <= x1; x += 1) { const allow = Math.max(base, Math.abs(r12.line0[x + w - r12.x0] - r12.line0[x - r12.x0]) + 1); e = Math.max(e, Math.abs(gt()[x + w] - gt()[x]) - allow); } return e; };
+  const e0 = over(rx - Li(20), rx + Li(30));
+  let t = 0; while (t < 200 && over(rx - Li(20), rx + Li(30)) > 0) { steps(1); t += 1; }
+  const e1 = over(rx - Li(20), rx + Li(30));
+  let owned = 0; for (let x = rx; x < rx + Li(8); x += 1) for (let y = gt()[x] - Li(20); y < gt()[x] + Li(4); y += 1) if (PW.getOwner(world, x, y) === rb.id) owned += 1;
+  world.buildings[rb.id - 1] = null;
+  // (the grade is the measure - the crew grades a ruin down to the way's line, it does not erase it: what lies within the grade stays)
+  check(e0 > 0 && e1 <= 0 && owned < Li(8) * Li(16), `12. a ruin's slab (owner-tagged, ${Li(8)} x ${Li(16)} cells) on the flank at x ${rx} graded back as rubble in ${t} s (${e0} -> ${e1} rows over the crew's grade; ${Li(8) * Li(16) - owned} of its cells taken, ${owned} left within it)`);
+}
 info(`crew stats ${JSON.stringify(world.wayCrew && world.wayCrew.stats).replace(/"/g, '')}`);
 return { checks };
