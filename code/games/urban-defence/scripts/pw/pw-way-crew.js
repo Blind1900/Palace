@@ -106,6 +106,8 @@
   const calm = (world, x0, y0, x1, y1) => !PW.workGate || PW.workGate(world, { x0, y0, x1, y1 }).open;
 
   // ---- 1. the grade ----------------------------------------------------------------------------------------------------------
+  // (the line kept: a range's ground at the crew's first pass; a TOWN's, each column's ground the first time the crew saw it in the town)
+  const lineOf = (world, way, x) => (way.kind === 'town' ? (way.line.get(x) ?? world.groundTop[x]) : way.line0[x - way.x0]);
   // the steepest step over the way, as (high column, low column, excess) - a window of Li(8) columns, its rise against what it
   // may be: the generator's grade, or the start's own rise there if that was steeper
   function steepest(world, way, clock) {
@@ -115,7 +117,7 @@
       const a = gt[x], b = gt[x + w];
       const rise = Math.abs(b - a);
       if (rise <= base) continue;
-      const allow = Math.max(base, Math.abs(way.line0[x + w - way.x0] - way.line0[x - way.x0]) + 1);
+      const allow = Math.max(base, Math.abs(lineOf(world, way, x + w) - lineOf(world, way, x)) + 1);
       if (rise <= allow) continue;
       const hi = a < b ? x : x + w;
       const until = way.skip.get(hi);
@@ -127,7 +129,7 @@
   }
   // one cell from the high side onto the low side: the top cell of the highest column behind the edge, laid on the lowest column
   // below it - false when that may not move
-  function slump(world, s) {
+  function slump(world, s, way) {
     const gt = world.groundTop, dir = Math.sign(s.lo - s.hi), w = Li(8);
     let from = -1, to = -1;
     for (let k = 0; k <= w; k += 1) { const x = s.hi - dir * k; if (from < 0 || gt[x] < gt[from]) from = x; }   // (the crest behind the edge)
@@ -135,26 +137,33 @@
     if (from < 0 || to < 0 || gt[to] - gt[from] < 2) return false;
     const fy = gt[from], ty = gt[to] - 1;
     const id = idAt(world, from, fy);
-    if (!MOVE[id] || made(world, from, fy) || made(world, from, fy + 1) || standingNear(world, from) || standingNear(world, to, true)) return false;
-    // (never onto made ground - a street, a plate, a road: the fill would bury it - nor onto water)
-    if (idAt(world, to, gt[to]) === M.WATER || idAt(world, to, ty) !== M.AIR || made(world, to, ty) || made(world, to, gt[to]) || idAt(world, to, gt[to]) === M.ASPHALT) return false;
-    const lay = id === M.GRASS || id === M.TOPSOIL ? M.SOIL : id;   // (turf torn up lands as soil)
+    if (way && way.kind === 'town') {
+      if (!townTake(world, from, fy) || !townFill(world, to, ty)) return false;
+    } else {
+      if (!MOVE[id] || made(world, from, fy) || made(world, from, fy + 1) || standingNear(world, from) || standingNear(world, to, true)) return false;
+      // (never onto made ground - a street, a plate, a road: the fill would bury it - nor onto water)
+      if (idAt(world, to, gt[to]) === M.WATER || idAt(world, to, ty) !== M.AIR || made(world, to, ty) || made(world, to, gt[to]) || idAt(world, to, gt[to]) === M.ASPHALT) return false;
+    }
+    const lay = id === M.GRASS || id === M.TOPSOIL ? M.SOIL : (way && way.kind === 'town' && !MOVE[id]) ? M.RUBBLE : id;   // (turf torn up lands as soil; a ruin's slab or steel as rubble)
+    if (way && way.kind === 'town') PW.setOwner(world, from, fy, 0);
     PW.set(world, from, fy, M.AIR); PW.setLayer(world, 'deco', from, fy, 0); PW.setLayer(world, 'paint', from, fy, 0);
     PW.set(world, to, ty, lay); PW.setLayer(world, 'deco', to, ty, 0);
     return true;
   }
   function keepGrade(world, way, budget, st, at, clock) {
     let n = 0;
-    for (let k = 0; k < budget; k += 1) {
+    // (a refused step - a building's wall, a plate's edge - costs a look, not a move: a town holds many, and spent on them the budget
+    // never reached the rise to lay back. Up to 8 looks a move)
+    for (let k = 0, moves = 0; moves < budget && k < budget * 8; k += 1) {
       const s = steepest(world, way, clock);
       if (!s) break;
       const a = Math.min(s.hi, s.lo) - Li(4), b = Math.max(s.hi, s.lo) + Li(4);
       if (battle(at, a, b)) { way.skip.set(s.hi, clock + SKIP_FOR); st.held += 1; continue; }
       if (!calm(world, a, Math.min(world.groundTop[s.hi], world.groundTop[s.lo]) - Li(8), b, Math.max(world.groundTop[s.hi], world.groundTop[s.lo]))) { way.skip.set(s.hi, clock + 5); st.held += 1; continue; }
-      if (!slump(world, s)) { way.skip.set(s.hi, clock + SKIP_FOR); continue; }
-      n += 1;
+      if (!slump(world, s, way)) { way.skip.set(s.hi, clock + SKIP_FOR); continue; }
+      n += 1; moves += 1;
     }
-    st.graded += n;
+    st.graded += n; way.graded = (way.graded || 0) + n;
     return n;
   }
 
@@ -219,6 +228,62 @@
       if (way.kind === 'range') keepGrade(world, way, budget, st.stats, at, st.clock);
       else keepLake(world, way, budget, st.stats, at, st.clock);
     }
+    if (PW.TOWN_CREW !== false) for (const way of townWays(world)) keepGrade(world, way, budget, st.stats, at, st.clock);
   }
-  PW.wayCrew = { step, ways, GRADE };
+
+  // ---- 3. the towns (PW.TOWN_CREW, 12-23: board/TOWN-CREW-PLAN-wgm.md) ---------------------------------------------------------
+  // The town audit on 83d4c4c: every neutral-town crossing open at minute 0, 7 of 12 shut at minute 20 - each at the war's marks inside
+  // a town (rubble and slabs of ruined homes and plates, a rubble rise, a holed deck), never at a building standing whole. The crew keeps
+  // each neutral town's span (its edge, Li(240) past - its approaches: s11's town 2 shut 27 past a Li(60) span - read afresh as it grows) to its streets' line - each column's ground the first time
+  // the crew saw it in the town - by the grade keeper's slump, with a town's own rules of what may move.
+  const JUNK_LOOSE = new Set();
+  function townWays(world) {
+    const eng = world.capitalGrowth;
+    if (!eng || !eng.cities) return [];
+    const map = world.townWays || (world.townWays = new Map());
+    const out = [];
+    for (const c of eng.cities) {
+      if ((c.faction && c.faction !== 'neutral') || !c.edge) continue;
+      let way = map.get(c.id);
+      if (!way) { way = { kind: 'town', id: c.id, line: new Map(), skip: new Map(), x0: 0, x1: 0 }; map.set(c.id, way); }
+      way.x0 = Math.max(10, Math.round(c.edge.left) - Li(240)); way.x1 = Math.min(world.width - 11, Math.round(c.edge.right) + Li(240));
+      for (let x = way.x0; x <= way.x1; x += 1) if (!way.line.has(x)) way.line.set(x, world.groundTop[x]);
+      out.push(way);
+    }
+    return out;
+  }
+  const recordOf = (world, o) => (o > 0 && o < 60000 ? (world.buildings || [])[o - 1] || null : null);
+  const gone = (b) => !!(b && (b.ruined || b.dismantled || b.takenUp));
+  // (a standing, non-plate building whose own columns hold x)
+  const standingOver = (world, x) => (world.buildings || []).some((b) => b && b.body && !gone(b) && !b.plate && x >= b.body.left && x <= b.body.right);
+  // may the crew TAKE (x, y) in a town: loose junk whatever lies under it (not a line's, not a bore); the cells of a RUINED or dismantled
+  // building or plate - its slab, its fill, its steel - but never a core or a pipe; the land's own unowned ground, outside a standing
+  // building's columns. Never a standing building's or a standing plate's own cells, a line (60,000+), a road bed, bedrock.
+  function townTake(world, x, y) {
+    if (!JUNK_LOOSE.size) for (const id of [M.RUBBLE, M.DEBRIS, M.LOOSE_SOIL, M.LOOSE_STONE, M.ASH, M.WRECK, M.RUIN]) if (id !== undefined) JUNK_LOOSE.add(id);
+    const id = idAt(world, x, y), o = PW.getOwner(world, x, y), f = PW.getFlags(world, x, y);
+    if (f & PW.FLAG.HOLLOW) return false;
+    if (id === M.BEDROCK || id === M.CORE || id === M.PIPE || id === M.WATER || o >= 60000) return false;
+    // (a RUINED or dismantled building's or plate's own cells - its slab, its fill, its paved deck - are the ruin's, cleared like rubble)
+    if (o && gone(recordOf(world, o))) return true;
+    if (id === M.ASPHALT) return false;
+    // (junk lying on a street - its way flagged ROAD over the bed - is the street's to be cleared of; the bed itself is asphalt or road bed)
+    if (JUNK_LOOSE.has(id)) return true;
+    if (f & PW.FLAG.ROAD) return false;
+    if (o) return gone(recordOf(world, o));
+    return !!MOVE[id] && !standingOver(world, x);
+  }
+  // may the crew FILL (x, y): open air on ground that is not a standing building's or a standing plate's own, nor water or a road
+  function townFill(world, x, y) {
+    if (idAt(world, x, y) !== M.AIR || PW.getOwner(world, x, y)) return false;
+    const g = world.groundTop[x], gid = idAt(world, x, g), go = PW.getOwner(world, x, g);
+    if (gid === M.WATER || gid === M.ASPHALT || (PW.getFlags(world, x, g) & (PW.FLAG.ROAD | PW.FLAG.HOLLOW))) return false;
+    if (go && !gone(recordOf(world, go)) && !(go >= 60000)) return JUNK_LOOSE.has(gid);   // (onto a standing work's own cells: only over junk lying there)
+    // (a LINE lying bare - a crater took its cover: s11 town 2 at 14,122-14,141, its casing at the surface between two plates - is covered
+    // again: fill laid on its CASING, never into its lane - open bore air is HOLLOW and refused above - nor on a blasted casing's gap,
+    // the line's own heal's. Agreed with PS 12-23)
+    if (go >= 60000) return gid === M.PIPE;
+    return !standingOver(world, x) || JUNK_LOOSE.has(gid);
+  }
+  PW.wayCrew = { step, ways, townWays, townTake, townFill, GRADE };
 })();

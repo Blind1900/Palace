@@ -144,6 +144,7 @@ const SUITES = [
   { name: 'pw-centre-fort', params: 'mode=game&start=watch&det=1', limit: 400 },   // the centre mountain's fortress, S1 (WGM): four blockhouses, crest guns facing out, the drop zone behind them, fed by the towns, taken when the last core dies
   { name: 'pw-way-crew', params: 'mode=game&start=watch&det=1', limit: 600 },   // W1 of the passages plan (12-22): the neutral way crew lays scars and pits on the side ranges back to grade and puts the lakes back as they began - not in a battle
   { name: 'pw-lake-ford', params: 'mode=game&start=watch&det=1', limit: 900 },   // the Checklist's lake decision (12-22): every lake's bed a FORD over bedrock; a town mends its bridge where its crews work
+  { name: 'pw-town-crew', params: 'mode=game&start=watch&det=1', limit: 600 },   // the town crew (12-23): the way crew keeps the neutral towns' streets - war rubble and ruins' slabs cleared, nothing standing moved
   { name: 'pw-five-mountains', params: 'mode=game&start=watch&det=1' },   // the user's 12-19 turn 305: five mountains evenly spaced, two wide lakes by the centre, towns in the outer gaps
   { name: 'pw-gen-zones', params: 'mode=game&start=watch&det=1&towns=1' },   // the user's 12-18 ruling: neutral only in the centre, each side at its own end
   { name: 'pw-passes', params: 'mode=game&start=versus&side=left&det=1&towns=1' },   // the user's 12-18 turn 270: every side mountain crossed OVER THE TOP - no road, cut or drift; a man and a tank cross both ways

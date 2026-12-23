@@ -217,7 +217,11 @@
       job.waiting = g && !g.open ? (g.why || 'debris') : null;
       if (job.waiting) {
         if (job.gateHeldAt === undefined) job.gateHeldAt = tick;
-        if (tick - job.gateHeldAt >= GATE_GIVE_UP && coresAlive(b) > 0) { job.waiting = null; stats.gateForced = (stats.gateForced || 0) + 1; }
+        // (a PLATE has no cores: its live crew is the buildings standing on it - plateCrew. Read by its own cores, a holed plate in a town
+        // at war was held on 'debris' for good: s3's plate #1 at 5,028-5,359 on 83d4c4c, three live buildings on it, a 13-row hole in its
+        // deck all match long, the way through the town shut there - the town audit. PW.TOWN_CREW = false: as before)
+        const live = b.plate && PW.TOWN_CREW !== false ? plateCrew(b) : coresAlive(b);
+        if (tick - job.gateHeldAt >= GATE_GIVE_UP && live > 0) { job.waiting = null; stats.gateForced = (stats.gateForced || 0) + 1; }
       } else job.gateHeldAt = undefined;
       // (the calm come, the crews take up at once: the first cell's worth in hand - item 10's smaller
       // towers banked it slowly from nothing, a second or two late)
