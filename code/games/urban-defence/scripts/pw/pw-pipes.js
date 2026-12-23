@@ -2892,6 +2892,11 @@
       const sgn = r.x < core.x ? -1 : 1;
       const xP = core.x - sgn * off, xJ = core.x + sgn * off;
       if (Math.min(xP, xJ) < 3 || Math.max(xP, xJ) > W - 4) { tapWhy.set(b.id, 'map edge'); return false; }
+      // (a port out of the tap's REACH: no tap - the root hops to the line, as an untapped building's does. The tap's last leg runs flat
+      // along the join's row to the port, however far: s11 on S2's head, building #49's port lay 590 columns off and its 588-cell wire
+      // along row 693 fenced the right's root at 16183 off its line 10 rows above - pw-root-joins, PS's trace 12-22. PW.TAP_REACH = false:
+      // no limit, as before)
+      if (PW.TAP_REACH !== false && Math.abs(r.x - xJ) > Li(120)) { tapWhy.set(b.id, `port out of reach (${Math.abs(r.x - xJ)} columns)`); return false; }
       // P: down from the bed at xP to the first groundable row - natural, unowned, no pipe -
       // and UNDER THE BUNDLE: a pocket of ground with a line within reach below it fences
       // the root in for good (originUnder's own rule), so any such pocket is passed over
