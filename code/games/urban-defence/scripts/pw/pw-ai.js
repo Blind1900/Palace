@@ -47,6 +47,15 @@
   // into the other's fire - for SURGE_FOR s, then back to 'auto' (its sieges and core hunts take 'auto' units); again after
   // STANDOFF_AGAIN s while it holds. The missile rule stays as it is.
   const STANDOFF_FOR = 180, FACE = PW.sc(1600), SURGE_NEAR = PW.sc(1200), SURGE_FOR = 90, STANDOFF_AGAIN = 240;
+  // THE WIN PUSH (PW.WIN_PUSH, on - board/WIN-CLOCK-PUSH-PLAN-ps.md, the Checklist's go 12-23; the match-length rule: won by 40 min,
+  // 15-25 on average): on s3 in the proof round the left's army was gone by minute 45 and the right's front tank still 983 short of its
+  // seat, closing 1,785 -> 983 in the last five minutes - the side that had won the field still mustering, walking in groups, sieging
+  // cores on the way, its detachments off at the mountain. The enemy's field army SMALL for WIN_HOLD s - at most WIN_FOE_MAX (WIN_FOE_SHARE
+  // of this side's field units, WIN_FOE_LEAST at least) - a computer side PUSHES:
+  // every WIN_EVERY s every field unit of it at the enemy's starting seat's main core; no muster, no group walk, no sieges, hunts, mountain
+  // or standoff - the seat only (a core laid open on the way still taken: bare); the missile's pin let go, one it can pay for fired. Ends
+  // when the enemy's field army grows past twice the threshold. The person's side plays its own army: nothing of this for it.
+  const WIN_FOE_SHARE = 0.2, WIN_FOE_LEAST = 4, WIN_HOLD = 30, WIN_EVERY = 20;
   const TANK_SHARE = [0.15, 0.5];   // its tanks' share of its men and tanks (a squad 3 men) against an enemy all armour .. all men
   const WAVE = 6;               // gathered units that make a wave
   const HACK_EVERY = [70, 110]; // s between hack attempts
@@ -282,6 +291,45 @@
       if (!xs.length) return null;
       const q = xs.slice(0, Math.ceil(xs.length / 4));
       return q[Math.floor(q.length / 2)] * dir();
+    }
+    // (THE WIN PUSH - see WIN_HOLD: on, off, and the push itself at its beat)
+    function winPush() {
+      if (PW.WIN_PUSH === false) return false;
+      const foe = G.other(side), cap = (world.capitalGrowth && world.capitalGrowth.cities || []).find((c) => c.kind === 'capital' && c.faction === foe && c.start && !c.fallen);
+      if (!cap) return false;
+      const loose = (u) => field(u) && u.kind !== 'jet' && !u.inside && !u.riding;
+      const mine = G.unitsOf(match, side).filter(loose), theirs = G.unitsOf(match, foe).filter(loose);
+      const most = Math.max(WIN_FOE_LEAST, Math.round(mine.length * WIN_FOE_SHARE));
+      // (by its COUNT only: "none of it by its seat" read an army out fighting in the field as gone - in pw-standoff's test world, two armies
+      // facing at mid-map at minute 2, the right pushed on a seat the left's whole army was away from; so in any match where both armies meet)
+      const small = theirs.length <= most;
+      if (brain.winOn) {
+        if (theirs.length > 2 * most) { endPush(); return false; }
+      } else {
+        if (!small || mine.length < WIN_FOE_LEAST) { brain.winSmall = null; return false; }
+        if (brain.winSmall == null) brain.winSmall = match.clock;
+        if (match.clock - brain.winSmall < WIN_HOLD) return false;
+        brain.winOn = true; brain.winAt = 0; brain.winPushes = (brain.winPushes || 0) + 1;
+      }
+      if (match.clock >= (brain.winAt || 0)) {
+        brain.winAt = match.clock + WIN_EVERY;
+        // (the seat's main core: its main building's living core, else the capital's place)
+        const b = cap.main && cap.main.placed ? (world.buildings || [])[cap.main.owner - 1] : null;
+        const k = b && (b.cores || []).find((c) => !c.dead && !c.lost);
+        const go = mine.filter((u) => u.game && !u.liftPlan && u.game.order.type !== 'hack');
+        for (const u of go) { u.game.detached = null; u.game.surge = 0; u.pushing = true; }
+        if (k) G.order(match, go, { type: 'attack', core: { building: b.id, x: k.x, y: k.y } });
+        else G.order(match, go, { type: 'attack', x: Math.round(cap.x), y: world.groundTop[Math.round(cap.x)] - 1 });
+        // (its missile: the pin let go - the stalemate's path fires one it can pay for at a main core in its sight)
+        brain.stale = true;
+        brain.last = `win push: ${go.length} at the seat (${theirs.length} of the enemy afield, ${most} at most)`;
+      }
+      return true;
+    }
+    function endPush() {
+      brain.winOn = false; brain.winSmall = null;
+      for (const u of G.unitsOf(match, side)) if (u.pushing) { u.pushing = false; if (u.game && u.game.order.type === 'attack') u.game.order = { type: 'auto' }; }
+      brain.last = 'win push ended: the enemy has an army again';
     }
     // (the enemy's body, read as its own: the median x of the forward quarter of its field units, forward its way)
     function foeBody() {
@@ -575,7 +623,7 @@
       let want = Math.max(brain.posture === 'rush' ? WAVE_RUSH : WAVE + Math.min(6, brain.waves), PW.WAVE_MIN | 0);
       // (the muster: it goes when MUSTER_N are there, or MUSTER_WAIT s after the first came - no trickle holds the match; a side that
       // has lost a capital at half that, not holding its men back)
-      if (PW.MUSTER) {
+      if (PW.MUSTER && !brain.winOn) {   // (no muster while it pushes - see WIN_HOLD)
         const lost = (world.capitalGrowth ? world.capitalGrowth.cities : []).some((c) => c.kind === 'capital' && c.faction === side && c.fallen);
         want = lost ? Math.ceil(MUSTER_N / 2) : MUSTER_N;
         if (!gathered.length) brain.musterSince = null; else if (brain.musterSince == null) brain.musterSince = match.clock;
@@ -1259,6 +1307,8 @@
       // a full war chest never raised a city. Rich, it raises as a free action beside the look;
       // upgrade()'s own 30-55 s cadence still paces the buys.)
       if (G.purse(match, side).hm >= KEEP_HM * 4) upgrade();
+      // (the enemy's army gone or small: the seat only - see WIN_HOLD)
+      if (winPush()) { bare(); for (const act of [rebuild, strike, arm, upgrade]) if (act()) { brain.doing = act.name; break; } return; }
       guard();
       bare();   // (the foe's exposed cores before all - see BARE_EVERY)
       siege();

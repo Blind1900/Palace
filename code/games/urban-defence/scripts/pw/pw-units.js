@@ -730,7 +730,8 @@
   }
   function waitsForGroup(world, u, dir) {
     const g = groupOf(world, u);
-    if (!g || !dir) return false;
+    // (its side PUSHING on the seat - pw-ai's WIN_PUSH: the enemy's army gone or small - it drives at its own speed, no waiting for its men)
+    if (!g || !dir || u.pushing) return false;
     let lag = 0, near = false;
     const now = world.tick || 0;
     for (const v of g) {
