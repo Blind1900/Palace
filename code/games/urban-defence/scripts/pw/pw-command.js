@@ -116,7 +116,7 @@
       // helicopter board it)
       const heliSel = units.length === 1 && units[0].kind === 'heli' ? units[0] : null;
       const ownHeli = u && u.kind === 'heli' && u.side === side && !u.dead ? u : null;
-      if (heliSel && u && u.side === side && u.kind === 'trooper') ord = { type: 'pickUp', units: (world.troops || []).filter((q) => !q.dead && q.side === side && Math.abs(q.x - u.x) < 120), x: u.x, y: u.y };
+      if (heliSel && u && u.side === side && u.kind === 'trooper') ord = { type: 'pickUp', units: (world.troops || []).filter((q) => !q.dead && q.side === side && Math.abs(q.x - u.x) < PW.sc(240)), x: u.x, y: u.y };   // (H4, WGM's yes 12-22: the reach in the game's scale, as every other length - sc(240) is the 120 it was at the default scale 2, and follows the scale off it)
       else if (ownHeli && units.every((q) => q.kind === 'trooper')) { if (PW.units) PW.units.order(world, ownHeli, { type: 'pickUp', units }); return units.length; }
       else if (lift) ord = { type: 'lift', tank: u, x: u.x, y: u.y };
       else if (panel) ord = { type: 'hack', x: spot.x, y: spot.y + 1, target: { x: panel.x, y: panel.y, building: b } };

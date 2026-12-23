@@ -109,6 +109,9 @@ check(inside.length > 0 && inside.every((u) => u.dead), `shot down with ${inside
   const km = Array.from({ length: 2 }, (_, i) => man(X + sci(900) + i * 2));
   for (const u of km) H.board(k, u);
   const uOk = H.key(world, k, 'u');
+  // (H4: in a match the one press reaches both key paths, pw-app's and pw-ui's, in the same tick - taken once: the unload under way is not begun again)
+  const began = k.unloading, again = H.key(world, k, 'u');
+  check(uOk && began && again && k.unloading === began, `a key pressed once acts once: the same key on it in the same tick is the one press (unload begun once, not restarted: ${k.unloading === began})`);
   run(4);
   const stepped = km.filter((u) => !u.heli).length;
   for (const u of km) H.board(k, u);

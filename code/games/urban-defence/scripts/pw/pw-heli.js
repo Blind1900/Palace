@@ -213,8 +213,12 @@
     return true;
   }
   // (the player's keys on the one selected: R down the rope here, L land here, U unload here)
+  // (H4: once a press - in a match a key reaches both paths, pw-app's by event.key and pw-ui's by event.code, and the second
+  // acted again: the same key on the same helicopter in the same tick is the one press, taken once; the next tick's is a new one)
   function key(world, h, k) {
-    const c = String(k || '').toLowerCase();
+    const c = String(k || '').toLowerCase(), tick = world && Number.isFinite(world.tick) ? world.tick : -1;
+    if (h && h.lastKey && h.lastKey.c === c && h.lastKey.tick === tick) return true;
+    if (h) h.lastKey = { c, tick };
     if (c === 'r') return fastRope(h);
     if (c === 'l') { land(h, h.x); return true; }
     if (c === 'u') return unload(h);
