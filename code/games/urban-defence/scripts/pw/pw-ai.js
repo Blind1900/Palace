@@ -461,7 +461,29 @@
         const r = G.placeArtillery(match, side, type, x);
         if (r.ok) { brain.artillery = (brain.artillery || 0) + 1; brain.last = `${type} at ${r.mount.x}`; return true; }
         brain.last = brain.lastArt = `${type}: ${r.note}`;
+        if (!/no flat ground|beyond your vision|off the map/.test(r.note || '')) return false;   // (money, levels, the cap: no spot will do)
       }
+      return artilleryFallback(type);
+    }
+    // (THE FALL-BACK - the Checklist's 12-23 order, board/FOLLOWUP-ai-launcher-window-ps.md: none of those spots open, its whole own
+    // ground behind the front, nearest the front first, window to window with no gap (each try looks ART_STEP either side of its
+    // x) to its own end of the map. A launcher has no range limit (the user's 12-17), so one far back still fires. On S2's s3 world
+    // the right's 15 spots, 1,200 behind its front to 420 ahead, held no flat ground open to the sky, and it set no launcher - no
+    // artillery, no missile - till its front moved. Looked for at most once every ART_AGAIN s a kind: each try is a mounts search)
+    const ART_STEP = PW.sci(90) * 2, ART_AGAIN = 30;   // (pw-game's placeArtillery looks Li(90) either side of its x)
+    function artilleryFallback(type) {
+      if (PW.ART_FALLBACK === false) return false;   // (flags=ART_FALLBACK:0, the A/B's off)
+      const now = match.clock || 0;
+      brain.artTried = brain.artTried || {};
+      if (now - (brain.artTried[type] ?? -Infinity) < ART_AGAIN) return false;
+      brain.artTried[type] = now;
+      const W = match.world.width, front = G.frontOf(match, side, true);
+      for (let x = front - dir() * PW.sc(120); x > PW.sci(60) && x < W - PW.sci(60); x -= dir() * ART_STEP) {
+        const r = G.placeArtillery(match, side, type, x);
+        if (r.ok) { brain.artillery = (brain.artillery || 0) + 1; brain.artFar = (brain.artFar || 0) + 1; brain.last = `${type} at ${r.mount.x} (fall-back)`; return true; }
+        if (!/no flat ground|beyond your vision/.test(r.note || '')) { brain.last = brain.lastArt = `${type}: ${r.note}`; return false; }
+      }
+      brain.last = brain.lastArt = `${type}: no flat ground open to the sky on its own ground`;
       return false;
     }
     // (the rally point: out past the home town's gate - not the far mountain posts; and for a unit
