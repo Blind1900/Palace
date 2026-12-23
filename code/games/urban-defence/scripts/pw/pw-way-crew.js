@@ -138,7 +138,15 @@
     const fy = gt[from], ty = gt[to] - 1;
     const id = idAt(world, from, fy);
     if (way && way.kind === 'town') {
-      if (!townTake(world, from, fy) || !townFill(world, to, ty)) return false;
+      if (!townTake(world, from, fy)) return false;
+      // (junk lying inside a standing building's columns has no fill spot beside it - townFill refuses the building's own columns - so it is
+      // HAULED OFF, as the lake crew hauls: s11 town 1, plate #2's own rubble under population #5 at 5,347-5,363, skipped for ever, 12-23)
+      if (!townFill(world, to, ty)) {
+        if (PW.TOWN_HAUL === false || !JUNK_LOOSE.has(id) || !standingOver(world, from)) return false;
+        PW.setOwner(world, from, fy, 0); PW.set(world, from, fy, M.AIR); PW.setLayer(world, 'deco', from, fy, 0); PW.setLayer(world, 'paint', from, fy, 0);
+        if (world.wayCrew) world.wayCrew.stats.hauled += 1;
+        return true;
+      }
     } else {
       if (!MOVE[id] || made(world, from, fy) || made(world, from, fy + 1) || standingNear(world, from) || standingNear(world, to, true)) return false;
       // (never onto made ground - a street, a plate, a road: the fill would bury it - nor onto water)
@@ -167,6 +175,19 @@
     return n;
   }
 
+  function sweepStaleLadders(world, way) {
+    let n = 0;
+    for (let x = way.x0; x <= way.x1; x += 1) {
+      const g = world.groundTop[x];
+      for (let y = g - Li(30); y < g + Li(24); y += 1) {
+        if (!(PW.getFlags(world, x, y) & PW.FLAG.LADDER)) continue;
+        const id = idAt(world, x, y);
+        if (id === M.AIR || PW.mat.phase[id] <= PW.PHASE.GAS) continue;
+        PW.setFlag(world, x, y, PW.FLAG.LADDER, false); n += 1;
+      }
+    }
+    return n;
+  }
   // ---- 2. the lakes ----------------------------------------------------------------------------------------------------------
   function keepLake(world, way, budget, st, at, clock) {
     const held = way.held || (way.held = new Float64Array(way.x1 - way.x0 + 1).fill(-1));
@@ -229,6 +250,9 @@
       else keepLake(world, way, budget, st.stats, at, st.clock);
     }
     if (PW.TOWN_CREW !== false) for (const way of townWays(world)) keepGrade(world, way, budget, st.stats, at, st.clock);
+    // (a LADDER flag on a solid cell carries nobody and reads as a way to the planner, which refuses there: a pave or a fill laid over a
+    // ladder's air keeps the flag (PW.set keeps flags) - s7 town 1's asphalt step at 5,636-5,640, 12-23. Swept off the town's ground every 10 s)
+    if (PW.TOWN_CREW !== false && PW.TOWN_HAUL !== false && st.clock >= (st.sweepAt || 0)) { st.sweepAt = st.clock + 10; for (const way of townWays(world)) sweepStaleLadders(world, way); }
   }
 
   // ---- 3. the towns (PW.TOWN_CREW, 12-23: board/TOWN-CREW-PLAN-wgm.md) ---------------------------------------------------------

@@ -7,6 +7,8 @@
 //   3. a rubble rise piled in a street, outside any building, is laid back to the street's line;
 //   4. nothing is laid back with men of both sides at the spot;
 //   5. PW.TOWN_CREW = false: the rise stays.
+//   Round 2 (12-23, the proof round's shut town crossings): 6. junk inside a standing building's columns is hauled off; 7. a LADDER flag
+//   on a solid cell is swept; 8. the ladderway up a building's made ground, beside it (PW.FACE_UNDER_BODY); 9. a ruined plate's box bars no ladder.
 // --page=pixel-world.html --params=mode=game&start=watch&det=1&seed=N
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
@@ -92,6 +94,63 @@ else {
   const f0 = worst(sx - Li(16), sx + Li(24)); steps(20); const f1 = worst(sx - Li(16), sx + Li(24));
   PW.TOWN_CREW = was;
   check(f0 > 0 && f1 >= f0 - 1, `5. PW.TOWN_CREW off: a rise stays (${f0} -> ${f1} rows over in 20 s)`);
+}
+// 6. junk inside a standing building's columns is HAULED OFF (12-23: s11 town 1, plate #2's rubble under population #5, no fill spot beside)
+const stand = (world.buildings || []).filter((b) => b && b.body && !b.plate && !b.ruined && !b.dismantled && !b.takenUp && inTown(b) && b.body.right - b.body.left >= Li(16));
+const hb = stand[0];
+if (!hb) check(false, '6. a standing building in the town to pile junk under');
+else {
+  const hx = Math.round((hb.body.left + hb.body.right) / 2), hg = gt[hx];
+  let laid = 0;
+  for (let x = hx - 1; x <= hx + 1; x += 1) for (let y = hg - Li(16); y < gt[x]; y += 1) if ((PW.get(world, x, y) & 63) === M.AIR) { PW.set(world, x, y, M.RUBBLE); laid += 1; }
+  for (let x = hx - 1; x <= hx + 1; x += 1) PW.refreshGroundTop && PW.refreshGroundTop(world, x);
+  const h0 = (world.wayCrew && world.wayCrew.stats.hauled) || 0;
+  let t = 0; const left = () => { let n = 0; for (let x = hx - 1; x <= hx + 1; x += 1) for (let y = hg - Li(16); y < hg; y += 1) if ((PW.get(world, x, y) & 63) === M.RUBBLE) n += 1; return n; };
+  while (t < 90 && left() > 0) { steps(1); t += 1; }
+  const h1 = (world.wayCrew && world.wayCrew.stats.hauled) || 0;
+  check(laid > 0 && left() === 0 && h1 > h0, `6. rubble piled inside standing #${hb.id}'s columns at x ${hx} (${laid} cells) is hauled off in ${t} s (${left()} left, hauled ${h0} -> ${h1})`);
+}
+// 7. a LADDER flag on a solid cell is swept off the town's ground (a pave over a ladder's air keeps the flag)
+{
+  const lx = way.x0 + Li(40), ly = gt[lx] + 2;
+  PW.setFlag(world, lx, ly, PW.FLAG.LADDER);
+  const on0 = !!(PW.getFlags(world, lx, ly) & PW.FLAG.LADDER);
+  steps(12);
+  check(on0 && !(PW.getFlags(world, lx, ly) & PW.FLAG.LADDER), `7. a LADDER flag set on the solid ${PW.mat.names[PW.get(world, lx, ly) & 63]} cell ${lx},${ly} is swept off within 12 s`);
+}
+// 8. the ladderway up a building's MADE GROUND (below its body, owned): the face at its edge, the ladder in the open air beside it
+const fb = stand[1] || stand[0];
+if (!fb) check(false, '8. a standing building whose edge to cut a face into');
+else {
+  const highX = fb.body.left, lowX = highX - 1, top = gt[highX], depth = Li(20);
+  // (the pit floored with asphalt, which the town crew never fills - it filled a soil pit back in the seconds the look took)
+  // (a two-column shaft, floored with asphalt and lined with bedrock on its open side: the town crew fills no asphalt, and a soil wall
+  // avalanched into a wide pit and was hauled off while the look ran - the face to test is the building's own)
+  for (let x = highX - 2; x <= lowX; x += 1) { for (let y = top - Li(8); y < top + depth; y += 1) if (y >= 0) PW.set(world, x, y, M.AIR); PW.set(world, x, top + depth, M.ASPHALT); PW.refreshGroundTop && PW.refreshGroundTop(world, x); }
+  for (let y = top - Li(8); y <= top + depth; y += 1) if (y >= 0) PW.set(world, highX - 3, y, M.BEDROCK);
+  PW.refreshGroundTop && PW.refreshGroundTop(world, highX - 3);
+  for (let y = top; y < top + depth; y += 1) PW.setOwner(world, highX, y, fb.id);   // (the building's own made ground - as a home's fill is)
+  const foot = gt[lowX];
+  // (the face look itself, held still with the growth: a town's lane keeper fills a shaft in its street while a 10-s look runs - s11)
+  steps(1); CGT.faceSweep(highX - Li(20), highX + Li(20));
+  let rungs = 0; for (let y = top; y < foot; y += 1) if (PW.getFlags(world, lowX, y) & PW.FLAG.LADDER) rungs += 1;
+  let rim = 0; const rimX = highX - 2; for (let y = top - Li(8); y < foot; y += 1) if (PW.getFlags(world, rimX, y) & PW.FLAG.LADDER) rim += 1;
+  let airLow = 0; for (let y = top; y < foot; y += 1) if ((PW.get(world, lowX, y) & 63) === M.AIR) airLow += 1;
+  let inside = 0; for (let y = top - Li(8); y < foot; y += 1) for (let x = fb.body.left; x <= fb.body.right; x += 1) if (PW.getFlags(world, x, y) & PW.FLAG.LADDER) inside += 1;
+  check(foot - top >= Li(16) && rungs >= (foot - top) * 0.6 && inside === 0, `8. a ${foot - top}-row face cut at standing #${fb.id}'s edge (its owned ground at x ${highX}, top row ${top}; body rows ${fb.body.top}..${fb.body.bottom}, ground ${fb.ground}): ${rungs} rungs laid in the air beside it at x ${lowX} (${airLow} air cells there; the unowned west rim at x ${rimX}: ${rim} rungs), ${inside} in the building's own columns`);
+}
+// 9. a RUINED plate's box no longer bars the ladder down into its crater
+const pl = (world.buildings || []).find((b) => b && b.plate && b.body && !b.ruined && !b.dismantled && !b.takenUp && inTown(b) && b.body.right - b.body.left >= Li(40));
+if (!pl) check(false, '9. a standing plate in the town');
+else {
+  const highX = pl.body.left, lowX = highX + 1, top = gt[highX], depth = Li(20);
+  pl.ruined = true;
+  for (let x = lowX; x <= lowX + Li(14); x += 1) { for (let y = top; y < top + depth; y += 1) PW.set(world, x, y, M.AIR); PW.set(world, x, top + depth, M.ASPHALT); PW.refreshGroundTop && PW.refreshGroundTop(world, x); }
+  const foot = gt[lowX];
+  steps(1); CGT.faceSweep(highX - Li(20), highX + Li(20));
+  let rungs = 0; for (let y = top; y < foot; y += 1) if (PW.getFlags(world, lowX, y) & PW.FLAG.LADDER) rungs += 1;
+  pl.ruined = false;
+  check(foot - top >= Li(16) && rungs >= (foot - top) * 0.6, `9. a ${foot - top}-row crater cut into RUINED plate #${pl.id}'s deck at x ${lowX}: ${rungs} rungs laid down its wall inside the ruin's box`);
 }
 info(`crew ${JSON.stringify(world.wayCrew && world.wayCrew.stats).replace(/"/g, '')}`);
 if (CGT && cgStep) CGT.step = cgStep;

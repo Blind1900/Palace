@@ -1214,9 +1214,14 @@
     const FACE_UP = Li(16);
     // (any record's body, a plate's too - pw-no-stairs' belt counts them all, the user's 12-12 rule: no
     // ladder in a building. A ladder over a plate's deck stands above its body; one inside its box does not)
+    // (a foundation PLATE is ground, not a building - pw-no-stairs' belt counts the buildings only, and a pit in a plate's deck gets the
+    // plates' own ladders (pw-plates ruinLadders). Counting a plate's box here left the face at s7 town 1's deck edge (5,636, 14 rows into
+    // the plate's fill), s3's 5,450 at home #62 and s11's 13,256 at ruined plate #118 without a way up, 12-23. PW.FACE_UNDER_BODY = false: as before)
     const inAnyBody = (x, y) => (world.buildings || []).some((q) => q && q.body && !q.dismantled && !q.takenUp
-      && (q.plate ? x >= q.body.left && x <= q.body.right && y >= q.body.top && y <= q.body.bottom
+      && (q.plate ? PW.FACE_UNDER_BODY === false && x >= q.body.left && x <= q.body.right && y >= q.body.top && y <= q.body.bottom
         : x >= q.body.left - 1 && x <= q.body.right + 1 && y >= q.body.top - 1 && y <= Math.max(q.ground ?? q.body.bottom, q.body.bottom)));
+    const inBodyStrict = (x, y) => (world.buildings || []).some((q) => q && q.body && !q.dismantled && !q.takenUp && !q.plate
+      && x >= q.body.left && x <= q.body.right && y >= q.body.top && y <= Math.max(q.ground ?? q.body.bottom, q.body.bottom));
     function faceLadders(city) {
       if (!city.edge) return 0;
       const laid = faceSweep(Math.round(city.edge.left) - Li(60), Math.round(city.edge.right) + Li(60));
@@ -1299,15 +1304,23 @@
         const g0 = world.groundTop[x], g1 = world.groundTop[x + 1];
         if (Math.abs(g0 - g1) <= FACE_UP) continue;
         const lowX = g0 > g1 ? x : x + 1, highX = g0 > g1 ? x + 1 : x, top = Math.min(g0, g1), foot = Math.max(g0, g1);
-        const o = PW.getOwner(world, highX, top);
-        if (o && o < 60000 && !(world.buildings[o - 1] && world.buildings[o - 1].plate)) continue;   // (a building's wall: its own lifts and doors)
+        const o = PW.getOwner(world, highX, top), rec = o && o < 60000 ? world.buildings[o - 1] : null;
+        // (a building's WALL - the face's top within its body rows - has its own lifts and doors; its MADE GROUND below the body (the fill, the
+        // slab a crater cut into) is a face like any other, the ladderway in the open air beside it, outside the box: s3's 12-row face at
+        // home #62's edge (5,450) and s7's 13-row asphalt step in town 1 (5,636), the proof round 12-23. PW.FACE_UNDER_BODY = false: the old rule)
+        // (made ground: the record's ground row and below - its body box may count its ground row)
+        const groundRow = (q) => (Number.isFinite(q.ground) ? q.ground : q.body.bottom + 1);
+        if (rec && !rec.plate && (PW.FACE_UNDER_BODY === false || !rec.body || top < groundRow(rec))) continue;
+        // (under a body the low column is the one beside the building - inside the belt's one-column margin - so the margin is dropped there: the ladder
+        // stands outside the building's own columns, never in them)
+        const underBody = !!(rec && !rec.plate && rec.body && top >= groundRow(rec));
         if ((PW.get(world, lowX, foot) & 63) === M.WATER) continue;
         for (let y = top - Li(6); y < foot; y += 1) {
           // (it stops at the first solid it meets on the way down - a bridge's deck laid across the
           // face's foot is where the way down ENDS: carried on through it, s3's ladder at 4171 led
           // under the deck into a closed bay over the water and 10 men stood on its head, 12-15)
           if (y > top && (PW.get(world, lowX, y) & 63) !== M.AIR && PW.mat.phase[PW.get(world, lowX, y) & 63] > PW.PHASE.GAS) break;
-          if ((PW.get(world, lowX, y) & 63) !== M.AIR || (PW.getFlags(world, lowX, y) & FLAG.LADDER) || body(lowX, y)) continue;
+          if ((PW.get(world, lowX, y) & 63) !== M.AIR || (PW.getFlags(world, lowX, y) & FLAG.LADDER) || (underBody ? inBodyStrict(lowX, y) : body(lowX, y))) continue;
           PW.setFlag(world, lowX, y, FLAG.LADDER);
           laid += 1;
         }
@@ -5572,7 +5585,7 @@
       }).join(' | ');
     }
 
-    const api = { cities, barriers, drop, adoptSettlements, step, draw, describe, dbg, regrades: () => regradeCount, requestBridge, bridgesBuilt,
+    const api = { cities, barriers, drop, adoptSettlements, step, draw, describe, dbg, regrades: () => regradeCount, requestBridge, bridgesBuilt, faceSweep,   // (faceSweep: the pw-town-crew look, 12-23)
       warzone,             // (the user's 12-13 WARZONES: is this span scarred land - see warzone)
       pitAt,               // (W2: does a capital's site here lie in a blasted pit - see pitAt)
       isMain: (id) => cities.some((c) => c.main && c.main.owner === id),   // (a city's own main building)
