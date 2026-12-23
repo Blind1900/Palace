@@ -144,6 +144,31 @@ else {
   run(c2, 120);
   const q1 = plugged(c2);
   PW.ROAD_CREW_LOCAL = undefined;
+  // 6b. a HULL standing still on a plug: it kept the one gate over the whole window (its blade dozing the rubble, pw-tank-ramp), and a
+  // hull STUCK on that very rubble held the crew off for ever (s11's bore at 10,698, the proof round 12-23) - after STUCK_S (20 s) still,
+  // it holds nothing; the plug goes from under it
+  const c3 = Math.round(road.a + (road.b - road.a) * 0.5);
+  plugAt(c3); const s0 = plugged(c3);
+  const hull = PW.tanks && PW.tanks.create ? PW.tanks.create(world, { style: 'modern', side: 'left', x: c3 + Li(6), facing: 1 }) : null;
+  let s1 = -1, ts = 0, u0 = -1, u1 = -1, c4 = -1;
+  if (hull) {
+    hull.y = road.floorAt(c3 + Li(6)) - Li(16);
+    const pin = () => { hull.hp = Math.max(hull.hp || 0, 1e6); hull.dead = false; hull.x = c3 + Li(6); hull.vx = 0; if (hull.game) hull.game.order = { type: 'hold' }; else hull.order = { type: 'hold' }; hull.target = null; };
+    // (debris stirred either side as in 6: the one gate over the whole window is shut while the hull counts; once it counts as stuck the
+    // calm is read range by range again and the plug goes)
+    while (ts < 150 && plugged(c3) > 0) { for (let k = 0; k < 5; k += 1) { standDown(); pin(); stir(c3)(); pwApp.stepWorld(60); } ts += 5; }
+    s1 = plugged(c3);
+    // (the flag off: the same hull, the same stir - the plug stays)
+    PW.ROAD_CREW_STUCK = false;
+    c4 = c3 + Li(60);
+    plugAt(c4); u0 = plugged(c4); hull.x = c4 + Li(6); hull.y = road.floorAt(c4 + Li(6)) - Li(16);
+    const pin4 = () => { hull.hp = Math.max(hull.hp || 0, 1e6); hull.dead = false; hull.x = c4 + Li(6); hull.vx = 0; if (hull.game) hull.game.order = { type: 'hold' }; else hull.order = { type: 'hold' }; hull.target = null; };
+    for (let k = 0; k < 60; k += 1) { standDown(); pin4(); stir(c4)(); pwApp.stepWorld(60); }
+    u1 = plugged(c4);
+    PW.ROAD_CREW_STUCK = undefined;
+    hull.dead = true; const i = (world.tanks || []).indexOf(hull); if (i >= 0) world.tanks.splice(i, 1);
+  }
+  check(!!hull && s0 > 0 && s1 === 0 && ts >= 20 && u0 > 0 && u1 >= u0 * 0.9, `6b. a hull standing still on a plug of ${s0} rubble cells at x ${c3}, debris stirred either side: cleared from under the hull after the ${Number.isFinite(PW.ROAD_CREW_STUCK_S) ? PW.ROAD_CREW_STUCK_S : 20}-s timeout (${s1} left after ${ts} s); the flag off, at x ${c4} after 60 s ${u0} -> ${u1} left`);
   check(p0 > 0 && p1 === 0 && q0 > 0 && q1 >= q0 * 0.9, `6. a plug of ${p0} rubble cells in road #${road.id}'s bore at x ${c1}, debris moving ${Li(100)} either side: cleared in ${t} s; the flag off, at x ${c2} after 120 s ${q0} -> ${q1} left`);
 }
 // 7. a standoff in a lake: men of both sides standing over a hole in its bed - held for the first STANDOFF (60) s, then the bed

@@ -812,6 +812,7 @@
   const HAUL = new Uint8Array(64);
   for (const id of [M.RUBBLE, M.DEBRIS, M.LOOSE_SOIL, M.LOOSE_STONE, M.ASH, M.WRECK, M.RUIN, M.REINFORCED, M.LINING,
     M.GRASS, M.TOPSOIL, M.SOIL, M.CLAY, M.GRAVEL, M.STONE, M.SAND, M.FILL]) if (id !== undefined) HAUL[id] = 1;
+  const still = new WeakMap();   // (each hull's last place and how long it has stood there - the hull gate's timeout)
   function clearKeep(world, t, dt) {
     if (!t.floorAt) return 0;
     const W = world.width, bars = new Set();
@@ -842,11 +843,22 @@
     // (but a window a HULL is in - a tank or a mech dozing there - keeps the one gate over it all, as before: its blade is working that
     // rubble, and read range by range the crew cleared it out from under the blade - pw-tank-ramp s7, a sheer face dozed in a road's
     // open cut, 1,025 cells gone. Men at a plug do not count: there the ranges stand)
-    const hulled = ['tanks', 'mechs'].some((key) => (world[key] || []).some((u) => !u.dead && u.x >= x0 - Li(120) && u.x <= x1 + Li(120)));
+    // (a hull that has not moved for STUCK_S seconds is stuck ON the rubble, not dozing it - the gate waited for the hull, the hull for the
+    // crew, nobody moved: s11's bore at 10,698 in the proof round, PS's read 12-23. It no longer holds the crew off. PW.ROAD_CREW_STUCK = false: as before)
+    const STUCK_S = Number.isFinite(PW.ROAD_CREW_STUCK_S) ? PW.ROAD_CREW_STUCK_S : 20;
+    const stuck = (u) => { if (PW.ROAD_CREW_STUCK === false) return false; const s = still.get(u); return !!s && s.for >= STUCK_S; };
+    let hulled = false; const stuckXs = [];
+    for (const key of ['tanks', 'mechs']) for (const u of world[key] || []) {
+      if (u.dead || u.x < x0 - Li(120) || u.x > x1 + Li(120)) continue;
+      if (stuck(u)) stuckXs.push(u.x); else hulled = true;
+    }
+    // (and the stuck hull's own range is worked whatever the debris there does: a hull standing on rubble keeps it stirring under its
+    // tracks, so that range never reads calm and the plug under it stayed)
+    const underStuck = (x) => stuckXs.some((hx) => Math.abs(hx - x) <= Li(40));
     if (PW.workGate && (PW.ROAD_CREW_LOCAL === false || hulled)) { if (!PW.workGate(world, { x0, y0: lo, x1, y1: hi }).open) return 0; }
     else if (PW.workGate) {
       const R = Li(40), shut = new Map();
-      open = (x) => { const r = Math.floor((x - x0) / R); if (!shut.has(r)) { const a = x0 + r * R; shut.set(r, !PW.workGate(world, { x0: a, y0: lo, x1: Math.min(x1, a + R - 1), y1: hi }).open); } return !shut.get(r); };
+      open = (x) => { if (underStuck(x)) return true; const r = Math.floor((x - x0) / R); if (!shut.has(r)) { const a = x0 + r * R; shut.set(r, !PW.workGate(world, { x0: a, y0: lo, x1: Math.min(x1, a + R - 1), y1: hi }).open); } return !shut.get(r); };
     }
     const n = Math.min(cells.length / 2, Math.round(CLEAR_RATE * dt));
     let done = 0;
@@ -871,6 +883,12 @@
     for (const t of list) if (!t.done) advance(world, t, BORE_RATE * dt * PW.tunnels.paceOf(world, netOf(world, t)));
     if (world.roadClock - (world.roadKeptAt || 0) >= KEEP_EVERY) {
       world.roadKeptAt = world.roadClock;
+      // (every hull's standing time, kept each look whether a sweep window holds it or not - the hull gate's timeout, clearKeep)
+      for (const key of ['tanks', 'mechs']) for (const u of world[key] || []) {
+        if (u.dead) { still.delete(u); continue; }
+        const s = still.get(u);
+        if (!s || Math.abs(u.x - s.x) > Li(4)) still.set(u, { x: u.x, for: 0 }); else s.for += KEEP_EVERY;
+      }
       for (const t of list) if (t.done) {
         keep(world, t, world.roadClock); apron(world, t, 'a'); apron(world, t, 'b');
         bedKeep(world, t, false);

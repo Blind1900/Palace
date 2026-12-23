@@ -114,9 +114,14 @@ else {
 {
   const lx = way.x0 + Li(40), ly = gt[lx] + 2;
   PW.setFlag(world, lx, ly, PW.FLAG.LADDER);
-  const on0 = !!(PW.getFlags(world, lx, ly) & PW.FLAG.LADDER);
+  // (and a ladder on a WRECK - a cell the men walk round, which pw-plates' ruinLadders lays and keeps ladders on - stays: the sweep reads
+  // 'solid' as the men do, PS's read 12-23)
+  const wx = lx + Li(8), wy = gt[wx] - 1;
+  PW.set(world, wx, wy, M.WRECK); PW.setFlag(world, wx, wy, PW.FLAG.LADDER);
+  const on0 = !!(PW.getFlags(world, lx, ly) & PW.FLAG.LADDER) && !!(PW.getFlags(world, wx, wy) & PW.FLAG.LADDER);
   steps(12);
-  check(on0 && !(PW.getFlags(world, lx, ly) & PW.FLAG.LADDER), `7. a LADDER flag set on the solid ${PW.mat.names[PW.get(world, lx, ly) & 63]} cell ${lx},${ly} is swept off within 12 s`);
+  const wreckKept = (PW.get(world, wx, wy) & 63) !== M.WRECK || !!(PW.getFlags(world, wx, wy) & PW.FLAG.LADDER);
+  check(on0 && !(PW.getFlags(world, lx, ly) & PW.FLAG.LADDER) && wreckKept, `7. a LADDER flag set on the solid ${PW.mat.names[PW.get(world, lx, ly) & 63]} cell ${lx},${ly} is swept off within 12 s; one on a wreck at ${wx},${wy} stays (${wreckKept})`);
 }
 // 8. the ladderway up a building's MADE GROUND (below its body, owned): the face at its edge, the ladder in the open air beside it
 const fb = stand[1] || stand[0];

@@ -185,14 +185,25 @@
     return n;
   }
 
+  // (solid to a MAN - as pw-plates' solidMen() and pw-troops' blocks() read a cell: air and gases no; a WRECK he walks round; a building's
+  // own cell - a ruin's stub, its asphalt - he walks through; what PW.builtPass passes. pw-plates' ruinLadders lays and keeps ladders on
+  // such cells and the sweep took them off again every 10 s - s3 town 1 at 4,981-4,985, PS's read 12-23. One rule for both now)
+  const manSolid = (world, x, y) => {
+    const v = PW.get(world, x, y), id = v & 63;
+    if (id === M.AIR || PW.mat.phase[id] <= PW.PHASE.GAS || PW.mat.passable[id]) return false;
+    if (id === M.WRECK && PW.WRECK_PASS !== false) return false;
+    const o = PW.getOwner(world, x, y);
+    if (o > 0 && o < 60000) { const b = (world.buildings || [])[o - 1]; if (b && !b.plate) return false; }
+    if (PW.builtOn && PW.builtOn() && PW.builtPass && PW.builtPass(world, x, y, v)) return false;
+    return true;
+  };
   function sweepStaleLadders(world, way) {
     let n = 0;
     for (let x = way.x0; x <= way.x1; x += 1) {
       const g = world.groundTop[x];
       for (let y = g - Li(30); y < g + Li(24); y += 1) {
         if (!(PW.getFlags(world, x, y) & PW.FLAG.LADDER)) continue;
-        const id = idAt(world, x, y);
-        if (id === M.AIR || PW.mat.phase[id] <= PW.PHASE.GAS) continue;
+        if (!manSolid(world, x, y)) continue;
         PW.setFlag(world, x, y, PW.FLAG.LADDER, false); n += 1;
       }
     }
