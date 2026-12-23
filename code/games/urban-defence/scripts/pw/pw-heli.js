@@ -422,7 +422,9 @@ function land(h, x) {
   function hurt(world, h, amount, cause) {
     if (h.dead || h.down || !(amount > 0)) return;
     h.hp -= amount; h.hurtBy = cause;
-    if (h.hp <= 0) { h.hp = 0; h.down = true; h.vx += (Math.random() - 0.5) * sc(30); stats.shotDown += 1; }
+    // (its tumble's kick from its own seed, not Math.random: a det match came out two ways - the wreck's random fall in pw-heli-carry part 6
+    // landed or not by part 7's helicopter, whose L key then set down or hovered, red 1 run in 4 on s7 with det=1, before H4 and after)
+    if (h.hp <= 0) { h.hp = 0; h.down = true; h.vx += (PW.createRandom(PW.hash2(h.id | 0, world.tick | 0))() - 0.5) * sc(30); stats.shotDown += 1; }
   }
   // (a blast near it: its wave hurts it by how near, and the air it throws carries it - see pw-air)
   function blast(world, cx, cy, r, power = 1) {
