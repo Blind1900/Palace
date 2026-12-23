@@ -1211,7 +1211,9 @@
     // more than a man scrambles (the scramble's own height, 8 rows at k2) on ground no building stands
     // on, the low side's open air gets a ladderway up the face (N37's kind: men climb, hulls do not; the
     // ground itself untouched). Never in a building's body, never down into water.
-    const FACE_UP = Li(16);
+    // (one row under the scramble (SCRAMBLE_UP = 8 rows at k2): a face read as 8 at the sampled columns is 9 at an uneven lip - s11 town 1's
+    // soil step onto plate #118's slab at 4,865-4,869, refused by the men at minute 20 of the round-2 audit, 12-23)
+    const FACE_UP = Li(14);
     // (any record's body, a plate's too - pw-no-stairs' belt counts them all, the user's 12-12 rule: no
     // ladder in a building. A ladder over a plate's deck stands above its body; one inside its box does not)
     // (a foundation PLATE is ground, not a building - pw-no-stairs' belt counts the buildings only, and a pit in a plate's deck gets the
