@@ -225,6 +225,8 @@ function run(suite, attempt = 1) {
       const line = `${suite.name.padEnd(15)} ${result.replace('RESULT: ', '')}  (${Math.round((Date.now() - started) / 1000)} s${attempt > 1 ? ', retried' : ''})`;
       console.log(line);
       for (const f of fails) console.log(`    ${f}`);
+      // (a suite's timing budgets report as 'INFO PERF ...' - judged in the quiet perf run, not the gate: the approved tiers, 12-22)
+      for (const p of text.split('\n').filter((l) => /^\s+"INFO PERF /.test(l))) console.log(`    ${p.trim().replace(/^"|",?$/g, '')}`);
       if (error) console.log(`    error: ${error}`);
       resolve({ suite: suite.name, spec: suite, ok: /^RESULT: PASS/.test(result), line, result, fails, error, started, ended: Date.now() });
     });
