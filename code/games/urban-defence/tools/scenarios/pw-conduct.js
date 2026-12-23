@@ -17,6 +17,8 @@ const { world } = pwApp;
 const { M } = PW;
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
+// (the approved tiers, 12-22: a timing budget is told as INFO PERF and judged in the quiet perf run, not the gate)
+const perf = (ok, text, budget) => checks.push(`INFO PERF pw-conduct ${text} (budget ${budget}) ${ok ? 'ok' : 'OVER'}`);
 const info = (t) => checks.push(`INFO ${t}`);
 const K = (PW.SCALE && PW.SCALE.k) || 1;
 const C = PW.conduct;
@@ -324,7 +326,7 @@ check(C.mode === (rounds0 ? 'rounds' : 'rate'), `the rounds are the game's: the 
   const what = own ? `three lanes of its own ${L} cells long carrying ${C.inTransit(world, null, null, SIDE)}, fed every tick, one cut and mended each 10 s, beside the world's roots`
     : `the world's own lines and roots carrying (${C.inTransit(world)} in transit), a lane of a line - ${laneKind} at ${lx},${ly} - cut and mended each 10 s`;
   const line2 = `what it costs: ${what} - ${mean.toFixed(3)} ms a tick on average (${fillMean.toFixed(3)} of it filling fields), ${p95.toFixed(3)} at the 95th, ${world.conduct.stats.msMax.toFixed(2)} at most (${world.conduct.stats.fills} fields filled)`;
-  if (K > 1) check(mean <= 0.5 && p95 <= 1, line2); else info(`${line2} - scale 1, told only`);
+  if (K > 1) perf(mean <= 0.5 && p95 <= 1, line2, '0.5 ms mean, 1 ms p95'); else info(`${line2} - scale 1, told only`);
 }
 // 8. Heat (the user's rule: a wire is a line of conducting pixels inside heat-resistant ones): a bore
 // - air - in its casing and jacket of M.PIPE, in a block of rock, its end held hot 3 s. Under

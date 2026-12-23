@@ -11,6 +11,8 @@ const { world, layout } = pwApp;
 const { M } = PW;
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
+// (the approved tiers, 12-22: a timing budget is told as INFO PERF and judged in the quiet perf run, not the gate)
+const perf = (ok, text, budget) => checks.push(`INFO PERF pw-tank ${text} (budget ${budget}) ${ok ? 'ok' : 'OVER'}`);
 const shots = [];
 const view = async (name, x, y, zoomIndex) => { pwApp.focus(x, y, zoomIndex); for (let t = 0; t < 8; t += 1) await sleep(100); shots.push(await shot(name)); };
 if (!PW.tanks) {
@@ -950,7 +952,7 @@ else {
       for (let k = 0; k < 10; k += 1) T.draw(r);
       ms[zoom] = best(5, 12, () => T.draw(r));
     }
-    check(stepMs < 0.15 && ms[2] < 1.5, `a tank costs little: ${stepMs.toFixed(3)} ms a tick, ${ms[1].toFixed(2)} / ${ms[2].toFixed(2)} / ${ms[4].toFixed(2)} ms to draw at 1x / 2x / 4x`);
+    perf(stepMs < 0.15 && ms[2] < 1.5, `a tank costs little: ${stepMs.toFixed(3)} ms a tick, ${ms[1].toFixed(2)} / ${ms[2].toFixed(2)} / ${ms[4].toFixed(2)} ms to draw at 1x / 2x / 4x`, '0.15 ms tick, 1.5 ms draw at 2x');
     world.tanks.length = 0;
   }
 }

@@ -7,6 +7,8 @@ const { world, layout } = pwApp;
 const { M } = PW;
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
+// (the approved tiers, 12-22: a timing budget is told as INFO PERF and judged in the quiet perf run, not the gate)
+const perf = (ok, text, budget) => checks.push(`INFO PERF pw-troops ${text} (budget ${budget}) ${ok ? 'ok' : 'OVER'}`);
 const shots = [];
 const view = async (name, x, y, zoomIndex) => { pwApp.focus(x, y, zoomIndex); for (let t = 0; t < 6; t += 1) await sleep(80); shots.push(await shot(name)); };
 const load = (src) => new Promise((resolve, reject) => { const s = document.createElement('script'); s.src = src; s.onload = resolve; s.onerror = () => reject(new Error(`${src} did not load`)); document.head.appendChild(s); });
@@ -811,7 +813,7 @@ const fresh = () => { world.troops = []; world.grenades = []; };
     const ms = best(5, 30, () => U.step(world, DT));
     const r = { ctx: document.createElement('canvas').getContext('2d'), world, camera: { x: S.x0, y: S.g - sc(200), zoom: 2 }, view: { width: 1600, height: 900 } };
     const drawMs = best(5, 10, () => U.draw(r));
-    check(ms < 0.5 && drawMs < 2, `twenty troopers cost little: ${ms.toFixed(3)} ms a tick, ${drawMs.toFixed(2)} ms to draw`);
+    perf(ms < 0.5 && drawMs < 2, `twenty troopers cost little: ${ms.toFixed(3)} ms a tick, ${drawMs.toFixed(2)} ms to draw`, '0.5 ms tick, 2 ms draw');
   }
 }
 // 8. Up a tower whose shaft's top rows are not yet raised (unowned, no back layer - a tower mid-repair):

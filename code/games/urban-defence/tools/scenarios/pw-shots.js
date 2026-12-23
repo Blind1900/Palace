@@ -15,6 +15,8 @@ const { M } = PW;
 const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
+// (the approved tiers, 12-22: a timing budget is told as INFO PERF and judged in the quiet perf run, not the gate)
+const perf = (ok, text, budget) => checks.push(`INFO PERF pw-shots ${text} (budget ${budget}) ${ok ? 'ok' : 'OVER'}`);
 const shots = [];
 const view = async (name, x, y, zoomIndex) => { pwApp.focus(x, y, zoomIndex); for (let t = 0; t < 6; t += 1) await sleep(60); shots.push(await shot(name)); };
 const load = (src) => new Promise((resolve, reject) => { const s = document.createElement('script'); s.src = src; s.onload = resolve; s.onerror = () => reject(new Error(`${src} did not load`)); document.head.appendChild(s); });
@@ -345,7 +347,7 @@ let duel = null;
     for (let b = 0; b < 4; b += 1) { volley(); const t0 = performance.now(); S.step(world, DT); ms = Math.min(ms, performance.now() - t0); }
     const hitMs = best(4, 50, () => T.target.hit(world, { from: null }, x0 + sc(20), g - sc(16), x0 + sc(700), g - sc(16)));
     world.shots = [];
-    check(ms < 2 && hitMs < 0.5, `rounds cost little: 300 in flight ${ms.toFixed(2)} ms a tick; one looked for against six tanks ${hitMs.toFixed(3)} ms`);
+    perf(ms < 2 && hitMs < 0.5, `rounds cost little: 300 in flight ${ms.toFixed(2)} ms a tick; one looked for against six tanks ${hitMs.toFixed(3)} ms`, '2 ms tick, 0.5 ms hit');
     world.tanks.length = 0;
   }
 }

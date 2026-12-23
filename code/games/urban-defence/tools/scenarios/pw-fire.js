@@ -6,6 +6,8 @@ const { M, FLAG } = PW;
 const K = (PW.SCALE && PW.SCALE.k) || 1, sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n);
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
+// (the approved tiers, 12-22: a timing budget is told as INFO PERF and judged in the quiet perf run, not the gate)
+const perf = (ok, text, budget) => checks.push(`INFO PERF pw-fire ${text} (budget ${budget}) ${ok ? 'ok' : 'OVER'}`);
 const shots = [];
 const view = async (name, x, y, zoomIndex) => { pwApp.focus(x, y, zoomIndex); for (let t = 0; t < 8; t += 1) await sleep(100); shots.push(await shot(name)); };
 pwApp.setPaused(true);
@@ -77,7 +79,7 @@ check(burnt >= sc(20), `the fire spreads along the meadow (${burnt} columns burn
 check(maxSmoke > 100 / (K * K), `burning gives off smoke that rises above the fire (${maxSmoke} smoke cells at most)`);
 heatTimes.sort((a, b) => a - b);
 const heatP95 = heatTimes[Math.floor(heatTimes.length * 0.95)];
-check(heatP95 < 3, `heat and fire step under budget (p95 ${heatP95.toFixed(2)} ms, max ${heatMs.toFixed(2)} ms)`);
+perf(heatP95 < 3, `heat and fire step (p95 ${heatP95.toFixed(2)} ms, max ${heatMs.toFixed(2)} ms)`, '3 ms p95');
 let scorched = 0; for (let x = left; x <= right; x += 1) if (PW.getFlags(world, x, world.groundTop[x]) & FLAG.SCORCH) scorched += 1;
 check(scorched > burnt * 0.5, `burnt grass leaves scorched soil (${scorched} scorched columns)`);
 await view('fire-after', fx, fy - sci(40), 5);
@@ -321,7 +323,7 @@ check(world.heatList.length < 6, `cold chunks drop their heat arrays (${world.he
     // (the game's scale's budget - a burning block at ?scale=2; at scale 1, four times the cells to a
     // building and its smoke, the cost is told, not judged: scale 1 is the informational one)
     const costLine = `a block on fire (${block.length} buildings, ${HS.stats.roomsEngulfed} rooms engulfed) costs at most 1 ms a tick more to step (+${dS.toFixed(2)} ms) and 1 ms more to draw (+${dD.toFixed(2)} ms)`;
-    if (K > 1) check(dS <= 1 && dD <= 1, costLine); else checks.push(`INFO ${costLine} - scale 1, told only`);
+    if (K > 1) perf(dS <= 1 && dD <= 1, costLine, '1 ms step, 1 ms draw'); else checks.push(`INFO ${costLine} - scale 1, told only`);
     await view('fire-room-block', (bx0 + bx1) / 2, A.body.top + sci(60), 2);
   }
   for (const [s, step] of held) s.step = step;

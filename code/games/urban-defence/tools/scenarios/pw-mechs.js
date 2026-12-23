@@ -16,6 +16,8 @@ const sc = PW.sc || ((n) => n), sci = PW.sci || ((n) => n), mci = PW.mci || ((n)
 const K = (PW.SCALE && PW.SCALE.k) || 1, KM = (PW.SCALE && PW.SCALE.mech) || 1;
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
+// (the approved tiers, 12-22: a timing budget is told as INFO PERF and judged in the quiet perf run, not the gate)
+const perf = (ok, text, budget) => checks.push(`INFO PERF pw-mechs ${text} (budget ${budget}) ${ok ? 'ok' : 'OVER'}`);
 const shots = [];
 const view = async (name, x, y, zoomIndex) => { pwApp.focus(x, y, zoomIndex); for (let t = 0; t < 6; t += 1) await sleep(80); shots.push(await shot(name)); };
 const load = (src) => new Promise((resolve, reject) => { const s = document.createElement('script'); s.src = src; s.onload = resolve; s.onerror = () => reject(new Error(`${src} did not load`)); document.head.appendChild(s); });
@@ -571,7 +573,7 @@ if (PW.units && PW.units.order && PW.units.step && X.steer) {
     const ms = best(5, 30, () => X.step(world, DT));
     // (the hopper stands 1.25 times as large since 9d6ab74 - its footing looked over that much more: 0.5 ms
     // for four, and a side keeps two at most - N142)
-    check(ms < 0.5 && drawMs < 3, `four mechs cost little: ${ms.toFixed(3)} ms a tick, ${drawMs.toFixed(2)} ms to draw at 2x`);
+    perf(ms < 0.5 && drawMs < 3, `four mechs cost little: ${ms.toFixed(3)} ms a tick, ${drawMs.toFixed(2)} ms to draw at 2x`, '0.5 ms tick, 3 ms draw');
   } else check(false, 'a stretch of the wilds for the cost');
   fresh();
 }
