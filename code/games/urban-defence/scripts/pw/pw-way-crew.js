@@ -41,7 +41,9 @@
     if (M) return;
     M = PW.M;
     MOVE = new Uint8Array(64);   // what the grade keeper may move
-    for (const id of [M.RUBBLE, M.DEBRIS, M.LOOSE_SOIL, M.LOOSE_STONE, M.ASH, M.GRASS, M.TOPSOIL, M.SOIL, M.CLAY, M.GRAVEL, M.SAND, M.FILL, M.STONE])
+    // (and the war's wrecks and ruin lying on a slope: s11's range 6,356 west flank on 483f09a, steps of 6-11 rows the crew left - their
+    // top cells WRECK, not on this list; the lakes' hauling already takes them)
+    for (const id of [M.RUBBLE, M.DEBRIS, M.LOOSE_SOIL, M.LOOSE_STONE, M.ASH, M.GRASS, M.TOPSOIL, M.SOIL, M.CLAY, M.GRAVEL, M.SAND, M.FILL, M.STONE, M.WRECK, M.RUIN])
       if (id !== undefined) MOVE[id] = 1;
     JUNK = new Uint8Array(64);   // what is hauled out of where the lake stood
     for (const id of [M.RUBBLE, M.DEBRIS, M.LOOSE_SOIL, M.LOOSE_STONE, M.ASH, M.WRECK, M.RUIN, M.GRAVEL, M.SOIL, M.TOPSOIL, M.STONE, M.FILL, M.SAND, M.CLAY, M.GRASS])
@@ -88,9 +90,17 @@
   }
   const near = (xs, a, b) => { let lo = 0, hi = xs.length; while (lo < hi) { const m = (lo + hi) >> 1; if (xs[m] < a) lo = m + 1; else hi = m; } return lo < xs.length && xs[lo] <= b; };
   const battle = (at, a, b) => { const r = Li(160); return near(at.left, a - r, b + r) && near(at.right, a - r, b + r); };
-  // (a standing building over or beside a column: the ground under it is its own)
-  function standingNear(world, x) {
-    for (const b of world.buildings || []) if (b && b.body && !b.ruined && !b.dismantled && x >= b.body.left - Li(16) && x <= b.body.right + Li(16)) return true;
+  // (a standing building over or beside a column: the ground under it is its own. A PLATE is no such building - its own cells are made
+  // ground, never moved - and a building ON a plate stands on the plate, not on the land beside it: for those only their own columns
+  // count. s11 on 483f09a: a 37-row slot at plate #114's west edge (15,356-15,362), military #113 on the plate, was never filled - the crew
+  // kept off the land Li(16) round both. fill: the column to be FILLED - only a standing building's own columns refuse it, backfill
+  // beside a wall being no harm)
+  function standingNear(world, x, fill) {
+    for (const b of world.buildings || []) {
+      if (!b || !b.body || b.ruined || b.dismantled || b.plate) continue;
+      const m = fill || b.onPlate ? 0 : Li(16);
+      if (x >= b.body.left - m && x <= b.body.right + m) return true;
+    }
     return false;
   }
   const calm = (world, x0, y0, x1, y1) => !PW.workGate || PW.workGate(world, { x0, y0, x1, y1 }).open;
@@ -125,7 +135,7 @@
     if (from < 0 || to < 0 || gt[to] - gt[from] < 2) return false;
     const fy = gt[from], ty = gt[to] - 1;
     const id = idAt(world, from, fy);
-    if (!MOVE[id] || made(world, from, fy) || made(world, from, fy + 1) || standingNear(world, from) || standingNear(world, to)) return false;
+    if (!MOVE[id] || made(world, from, fy) || made(world, from, fy + 1) || standingNear(world, from) || standingNear(world, to, true)) return false;
     // (never onto made ground - a street, a plate, a road: the fill would bury it - nor onto water)
     if (idAt(world, to, gt[to]) === M.WATER || idAt(world, to, ty) !== M.AIR || made(world, to, ty) || made(world, to, gt[to]) || idAt(world, to, gt[to]) === M.ASPHALT) return false;
     const lay = id === M.GRASS || id === M.TOPSOIL ? M.SOIL : id;   // (turf torn up lands as soil)
