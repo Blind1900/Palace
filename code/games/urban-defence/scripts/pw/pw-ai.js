@@ -1378,8 +1378,12 @@
       if (PW.CROSS_WAIT !== false) {
         const wait = new Map(), since = brain.crossWait || (brain.crossWait = new Map());
         for (const u of G.unitsOf(match, side)) {
-          if (u.dead || u.kind !== 'trooper' || !u.game || u.inside || u.riding || !u.noWay || !Number.isFinite(u.noWay.goalX)) continue;
-          const w = deepWater(u.x, u.noWay.goalX, wade);
+          // (waiting: noWay, or standing with no route where the last one ended short - LAKE_WAIT's way ends on the bank, reached false -
+          // its goal the noWay's, or its order's point, or the advance's heading)
+          if (u.dead || u.kind !== 'trooper' || !u.game || u.inside || u.riding || u.heli || (u.route && !u.noWay)) continue;
+          const gx = u.noWay && Number.isFinite(u.noWay.goalX) ? u.noWay.goalX : Number.isFinite(u.game.order.x) ? u.game.order.x : u.game.heading;
+          if (!Number.isFinite(gx) || Math.abs(gx - u.x) < CROSS_WAIT_NEAR) continue;
+          const w = deepWater(u.x, gx, wade);
           if (w === null || Math.abs(w - u.x) > CROSS_WAIT_NEAR) continue;
           const key = Math.round(w / PW.sc(80)), e = wait.get(key) || { w, n: 0 };
           e.n += 1; wait.set(key, e);
