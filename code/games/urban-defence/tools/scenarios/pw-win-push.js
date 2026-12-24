@@ -32,9 +32,14 @@ else {
   check(on && onSeat.length >= Math.ceil(right.length * 0.9), `the enemy's army gone, the right PUSHES on its seat: ${onSeat.length} of its ${right.length} field units on the left seat's main core, group walk off (${brain.last})`);
   // 2. the left fields an army again by its seat: the push ends; that one gone, it starts again
   if (on) {
-    const most = Math.max(4, Math.round(right.length * 0.2)), wave = [];
+    // (the threshold as the rule counts it: the right's WHOLE army - riders and men in buildings too, pw-ai's winPush since the 12-23 levy
+    // fix - and the wave well past twice it: a wave of twice the LOOSE count + 2 (16, against 2 x 8 once the right's whole army reached 38
+    // as it built) stood at or under the line and the push held on s3 at d7f29857 - the test's margin, not the rule)
+    const whole = G.unitsOf(m, 'right').filter((u) => !u.dead && !u.building && !u.mount && u.kind !== 'defence' && u.kind !== 'jet');
+    const most = Math.max(4, Math.round(whole.length * 0.2)), wave = [];
+    info(`the right's army: ${right.length} loose, ${whole.length} whole; the threshold ${most}, the wave ${3 * most + 4}`);
     const lx = Math.round(cap.x + sc(200));
-    for (let i = 0; i < 2 * most + 2; i += 1) { const x = lx + i * sc(6), u = PW.troops.create(world, { x: x + 0.5, y: world.groundTop[x] - 1, side: 'left', style: m.sides.left.style || 'modern', facing: 1 }); if (u) { u.game = { side: 'left', kind: 'trooper', base: 0, order: { type: 'hold' }, goal: null, born: m.clock }; u.hp = 1e6; wave.push(u); } }
+    for (let i = 0; i < 3 * most + 4; i += 1) { const x = lx + i * sc(6), u = PW.troops.create(world, { x: x + 0.5, y: world.groundTop[x] - 1, side: 'left', style: m.sides.left.style || 'modern', facing: 1 }); if (u) { u.game = { side: 'left', kind: 'trooper', base: 0, order: { type: 'hold' }, goal: null, born: m.clock }; u.hp = 1e6; wave.push(u); } }
     // (a levy that stands under WIN_HOLD does NOT end it - 15 s on the push is still on - one that stands past it does)
     for (let s = 0; s < 15; s += 1) step(1);
     const brief = !!brain.winOn;
