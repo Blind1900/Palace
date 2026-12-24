@@ -710,6 +710,13 @@
         const a0 = worldX + canvas.body.left - Li(10), a1 = worldX + canvas.body.right + Li(10);
         if ((world.buildings || []).some((b) => b && b.field && !b.ruined && !b.dismantled && !b.takenUp && b.field.x1 >= a0 && b.field.x0 <= a1)) return false;
       }
+      // (S4, 12-24 - a side's HOME PAD is no lot's ground either: the capital's rings grew straight onto it - s11's population #39
+      // seated at 2,265-2,320 on the left pad 2,259-2,359 - and the levelled strip drew the lots. The pad's span + Li(10) is kept
+      // clear of every lot of every city; the pad is laid free beside the seat and stays the helicopters'. PW.HOME_PADS = false: as before)
+      if (PW.HOME_PADS !== false && world.helipads && world.helipads.length) {
+        const p0 = worldX + canvas.body.left - Li(10), p1 = worldX + canvas.body.right + Li(10);
+        if (world.helipads.some((h) => h && h.kind === 'pad' && h.base && h.x1 >= p0 && h.x0 <= p1)) return false;
+      }
       // (turn 275: never on a side range's slope - its plate's margin too)
       // (a MILITARY base is the one thing that digs into a mountain - N130's shafts, adits and spawn cores, the
       // only work the side ranges took before turn 270; its own side passes its works, the enemy breaks them)
