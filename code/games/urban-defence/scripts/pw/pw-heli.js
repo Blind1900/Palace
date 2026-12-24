@@ -34,7 +34,7 @@
   const ARRIVE = sc(30);        // cells from its mark it is there
   const CRASH_V = sc(60);       // cells/s into the ground that wrecks it
   const HP = 300;
-  const DAMAGE = { bullet: 2, cannon: 25, he: 120, ap: 120, missile: 300, rocket: 150, interceptor: 120, patriot: 300, lrm: 400 };
+  const DAMAGE = { bullet: 2, cannon: 25, he: 120, ap: 120, missile: 300, rocket: 150, interceptor: 120, patriot: 300, lrm: 400, hrocket: 100 };
   const WRECKED = { radius: sc(18), power: 1.2, ignite: 0.5 };
   const stats = { created: 0, crashed: 0, shotDown: 0, downwash: 0, roped: 0, ropeDrops: 0 };
   // ---- H2: the cabin and the fast-rope (the user's 12-21: troops dropped in by a dangling rope, sliding down it) ----
@@ -52,6 +52,23 @@
   const ATTACK_AT = 0.7;        // the share of its gunners' reach it hovers off its mark, broadside
   const ATTACK_OVER = sc(70);   // and this high over the ground there, at the least
   const ATTACK_UP = sc(240);    // cells it climbs over that at most for its gunners' line to its mark
+  // ---- H4: its rocket pods and its flares (board/HELICOPTERS-PLAN-ps.md 4 and 5, approved with its recommendations) ----
+  // Two pods of 7 unguided 70 mm rockets (an M260's), fired in pairs at what it has in front of it - a tank, a mech, a gun, men in the
+  // open - within ROCKET_REACH, its nose pitched down on it; filled again only set down by a military building of its own side.
+  const POD_ROCKETS = 7, ROCKETS = 2 * POD_ROCKETS;
+  const ROCKET_REACH = sc(900);   // cells to its mark at most (close fire: a tank sees sc(1400), a man sc(420))
+  const PAIR_EVERY = 1.2;       // s between its pairs
+  const ROCKET_SPREAD = 0.035;  // rad a rocket leaves its tube within, either side
+  const DIVE_MAX = 55 * Math.PI / 180, CLIMB_MAX = 8 * Math.PI / 180;   // its line to the mark: at most this far under the level, or over it
+  const REARM_NEAR = sc(400), REARM_SECS = 20;   // set down this near a military building of its own: its pods full again in this
+  // Flares, on their own: a guided round coming for IT and FLARE_WARN s or less from it - FLARE_PAIRS pairs, FLARE_GAP apart, then
+  // FLARE_WAIT before the next; FLARES in all. A flare: a hot, bright pellet thrown out sideways and down at FLARE_SPEED, slowed by the
+  // air, burning FLARE_BURN s as it falls, its smoke on the wind. Each round on it rolls once a salvo: FLARE_DECOY of them take a flare
+  // for it (the plan's answer (a): every guided round, for play) - and burst on it, or lose it.
+  const FLARES = 30, FLARE_PAIRS = 3, FLARE_GAP = 0.25, FLARE_WAIT = 4, FLARE_WARN = 2, FLARE_BURN = 4, FLARE_DECOY = 0.6;
+  const FLARE_SPEED = 30 * uc(13.9);   // 30 m/s
+  const FLARE_DRAG = 1.6;       // of its speed lost a second to the air
+  const HELI_SHAKE = 20, HELI_BLOW = 3, HELI_DUST = 0.8;   // (HELI_BLOW: each column's top grain blown off this often a second)   // (D2: its rotor's wash sheds its load - hops a second; at least this share as dust)
   let current = null;
 
   // ---- Made ----
@@ -66,6 +83,7 @@
       // (the pilot: 'hover' at (tx, ty), 'to' (tx) at its height over the ground, or 'land' at tx; his commands a moment late)
       mode: spec.y !== undefined && spec.y < gy - 2 ? 'hover' : 'land', tx: x, ty: spec.y ?? gy - 1, cmdTilt: 0, cmdColl: spec.y !== undefined && spec.y < gy - 2 ? 1 : 0,
       onGround: !(spec.y !== undefined && spec.y < gy - 2),
+      rockets: ROCKETS, rocketAt: 0, flares: FLARES, flareAt: 0, flareQ: 0, flareNext: 0, rearmT: 0,
     };
     list.push(h);
     return h;
@@ -152,6 +170,118 @@
       u.aim = { x: foe.x, y: foe.y - uc(12) };
       if (PW.troops.fire(world, u)) stats.doorRounds = (stats.doorRounds || 0) + 1;
     }
+  }
+  // (H4: what its rockets go for - its mark's unit if a tank, a mech, a gun or a man in the open; else the nearest tank, mech or gun of
+  // the enemy's in front of it within ROCKET_REACH; men only as its mark)
+  const ROCKET_ON = { tank: true, mech: true, defence: true };
+  const bodyOf = (u) => (PW.units && PW.units.body ? PW.units.body(u) : { x: u.x, y: u.y - sc(10) });
+  function rocketMark(world, h, px, py) {
+    const m = h.mark && h.mark.target;
+    if (m && foeOf(h, m) && (ROCKET_ON[m.kind] || (m.kind === 'trooper' && !m.inside)) && lineFor(world, h, px, py, m)) return m;
+    let best = null, bd = ROCKET_REACH;
+    for (const list of [world.tanks, world.mechs, world.defence]) for (const u of list || []) {
+      if (!foeOf(h, u)) continue;
+      const p = bodyOf(u), d = Math.hypot(p.x - px, p.y - py);
+      if (d < bd && lineFor(world, h, px, py, u)) { bd = d; best = u; }
+    }
+    return best;
+  }
+  // (its line to u: in front of it, within ROCKET_REACH, no steeper down than DIVE_MAX nor up than CLIMB_MAX, nothing solid on the way)
+  function lineFor(world, h, px, py, u) {
+    const p = bodyOf(u), dx = p.x - px, dy = p.y - py, d = Math.hypot(dx, dy);
+    if (d > ROCKET_REACH || d < sc(40) || Math.sign(dx) !== h.facing) return false;
+    const fall = Math.atan2(dy, Math.abs(dx));
+    if (fall > DIVE_MAX || -fall > CLIMB_MAX) return false;
+    for (let q = sci(6); q < d - sc(12); q += sci(4)) if (solid(world, px + dx * q / d, py + dy * q / d)) return false;
+    return true;
+  }
+  // (its pods: a pair every PAIR_EVERY at its mark, led for its way; empty, filled again set down by its own side's military building -
+  // or a helipad of its side's (H5, WGM's) - in REARM_SECS)
+  function pod(h) {
+    const c = Math.cos(h.tilt), s = Math.sin(h.tilt), bu = uc(8) * h.facing, bv = -uc(10);
+    return [h.x + bu * c - bv * s, h.y + bu * s + bv * c];
+  }
+  function pods(world, h, dt) {
+    h.rocketAt = Math.max(0, (h.rocketAt || 0) - dt);
+    if (h.onGround) {
+      if (h.rockets < ROCKETS || h.flares < FLARES) {
+        const own = (world.buildings || []).some((b) => b && b.body && !b.ruined && b.type === 'military' && (b.faction || b.side) === h.side && h.x > b.body.left - REARM_NEAR && h.x < b.body.right + REARM_NEAR)
+          || (world.helipads || []).some((p) => p && p.side === h.side && p.live !== false && h.x > p.x0 - REARM_NEAR && h.x < p.x1 + REARM_NEAR);
+        h.rearmT = own ? (h.rearmT || 0) + dt : 0;
+        if (h.rearmT >= REARM_SECS) { h.rockets = ROCKETS; h.flares = FLARES; h.rearmT = 0; stats.rearmed = (stats.rearmed || 0) + 1; }
+      }
+      return;
+    }
+    if (h.rockets <= 0 || h.rocketAt > 0 || !PW.shots) return;
+    const [px, py] = pod(h), u = rocketMark(world, h, px, py);
+    if (!u) return;
+    const p = bodyOf(u), vx = Number.isFinite(u.vx) ? u.vx : (u.v || 0) * Math.cos(u.angle || 0);
+    const tau = Math.hypot(p.x - px, p.y - py) / KINDS_HROCKET_SPEED();
+    const tx = p.x + vx * tau, ty = p.y;
+    for (let k = 0; k < 2 && h.rockets > 0; k += 1) {
+      const oy = py + (k ? sci(3) : 0);
+      PW.shots.fire(world, { kind: 'hrocket', x: px, y: oy, dx: tx - px, dy: ty - oy, side: h.side, from: h, spread: ROCKET_SPREAD, vx0: h.vx, vy0: h.vy });
+      h.rockets -= 1; stats.rockets = (stats.rockets || 0) + 1;
+    }
+    if (PW.shots.report) PW.shots.report(world, px, py, h.facing, 0, 2);
+    h.rocketAt = PAIR_EVERY;
+  }
+  const KINDS_HROCKET_SPEED = () => (PW.shots && PW.shots.KINDS.hrocket ? PW.shots.KINDS.hrocket.speed : sc(1900));
+  // (its flares: a guided round coming for it FLARE_WARN s off or less - a salvo, FLARE_PAIRS pairs FLARE_GAP apart, then FLARE_WAIT;
+  // each round on it rolls once a salvo, FLARE_DECOY of them turned on a flare)
+  function flareWatch(world, h, dt) {
+    h.flareCool = Math.max(0, (h.flareCool || 0) - dt);
+    if (h.flareQ > 0) {
+      h.flareAt -= dt;
+      if (h.flareAt > 0) return;
+      const tail = toWorldOf(h, -uc(60), uc(20)), made = [];
+      for (const side of [-1, 1]) {
+        if (h.flares <= 0) break;
+        const f = { flare: true, side: h.side, x: tail[0], y: tail[1], vx: h.vx + side * FLARE_SPEED * 0.7, vy: h.vy + FLARE_SPEED * 0.7, life: FLARE_BURN, dead: false };
+        (world.flares || (world.flares = [])).push(f); made.push(f); h.flares -= 1; stats.flares = (stats.flares || 0) + 1;
+      }
+      if (h.flareQ === FLARE_PAIRS && made.length) for (const s of world.shots || []) {
+        if (s.done || s.target !== h) continue;
+        const roll = (PW.hash3(s.id | 0, h.id | 0, world.tick | 0) & 1023) / 1023;
+        if (roll < FLARE_DECOY) { s.target = made[(s.id | 0) % made.length]; s.los = undefined; stats.decoyed = (stats.decoyed || 0) + 1; }
+      }
+      h.flareQ -= 1; h.flareAt = FLARE_GAP;
+      return;
+    }
+    if (h.flares <= 0 || h.flareCool > 0 || (world.tick % 4) !== 0) return;
+    for (const s of world.shots || []) {
+      if (s.done || s.target !== h || !s.k || !s.k.missile || !(s.k.turn > 0)) continue;
+      const rx = h.x - s.x, ry = h.y - uc(30) - s.y, d = Math.hypot(rx, ry) || 1;
+      const closing = ((s.vx - h.vx) * rx + (s.vy - h.vy) * ry) / d;
+      if (d / Math.max(closing, sc(200)) > FLARE_WARN) continue;
+      h.flareQ = FLARE_PAIRS; h.flareAt = 0; h.flareCool = FLARE_PAIRS * FLARE_GAP + FLARE_WAIT; stats.flareSalvos = (stats.flareSalvos || 0) + 1;
+      return;
+    }
+  }
+  function toWorldOf(h, u, v) {
+    const c = Math.cos(h.tilt), s = Math.sin(h.tilt), bu = u * h.facing, bv = -v;
+    return [h.x + bu * c - bv * s, h.y + bu * s + bv * c];
+  }
+  // (the flares in the air: slowed by it, falling, burning white-hot with their smoke on the wind; on the ground they lie and burn out)
+  const FLARE_TONE = [255, 244, 214], FLARE_SMOKE = [214, 210, 204];
+  function flaresStep(world, dt) {
+    const list = world.flares;
+    if (!list || !list.length) return;
+    const g = G(), particles = world.particles, fl = PW.PARTICLE;
+    for (const f of list) {
+      if (f.dead) continue;
+      f.life -= dt;
+      if (f.life <= 0) { f.dead = true; continue; }
+      const keep = Math.max(0, 1 - FLARE_DRAG * dt);
+      f.vx *= keep; f.vy = f.vy * keep + g * 0.5 * dt;
+      const nx = f.x + f.vx * dt, ny = f.y + f.vy * dt;
+      if (solid(world, nx, ny)) { f.vx = 0; f.vy = 0; } else { f.x = nx; f.y = ny; }
+      if (particles && fl) {
+        particles.spawn(f.x, f.y, 0, 0, 0, PW.abgr(FLARE_TONE[0], FLARE_TONE[1], FLARE_TONE[2]), fl.GLOW, 0.06, 0, 1500);
+        if ((world.tick & 1) === 0) particles.spawn(f.x, f.y, 0, -sc(6), 0, PW.abgr(FLARE_SMOKE[0], FLARE_SMOKE[1], FLARE_SMOKE[2], 170), fl.SMOKE | fl.THIN, 1.6);
+      }
+    }
+    for (let q = list.length - 1; q >= 0; q -= 1) if (list[q].dead) list.splice(q, 1);
   }
   // (men to pick up: it lands by them; each walks to its door and climbs in, one a BOARD_EVERY; full, or none left to come, done)
   function pickUp(h, men) {
@@ -379,6 +509,10 @@ function land(h, x) {
     if (h.pickUp) pickUpStep(world, h, dt);
     if (h.unloading) unloadStep(world, h, dt);
     doorGuns(world, h, dt);
+    pods(world, h, dt);   // (H4: its rockets - and, set down by its own, filled again)
+    flareWatch(world, h, dt);   // (H4: its flares)
+    // (D2: its load - what falls on its cabin roof, shed at once by its rotor's wash, most of it as dust - PW.tanks.carry)
+    if (PW.tanks && PW.tanks.carry) PW.tanks.carry(world, h, { x0: h.x - uc(40), x1: h.x + uc(40), top: h.y - uc(54), depth: uc(8), shake: HELI_SHAKE, blow: HELI_BLOW, dust: HELI_DUST, vx: h.vx, vy: h.vy }, dt);
     // (its controls move only so fast)
     h.tilt += Math.max(-TILT_RATE * dt, Math.min(TILT_RATE * dt, h.cmdTilt - h.tilt));
     h.coll += Math.max(-COLL_RATE * dt, Math.min(COLL_RATE * dt, h.cmdColl - h.coll));
@@ -416,12 +550,14 @@ function land(h, x) {
   }
   function wreck(world, h) {
     if (h.dead) return;
+    if (PW.tanks && PW.tanks.dropCarried) PW.tanks.dropCarried(world, h);
     h.dead = true;
     if (PW.explode) PW.explode(world, world.particles, { x: h.x, y: h.y - uc(20), ...WRECKED });
   }
   function hurt(world, h, amount, cause) {
     if (h.dead || h.down || !(amount > 0)) return;
     h.hp -= amount; h.hurtBy = cause;
+    if (PW.tanks && PW.tanks.knockCarried) PW.tanks.knockCarried(world, h, 0.8);   // (D3: struck, its load jolted off)
     // (its tumble's kick from its own seed, not Math.random: a det match came out two ways - the wreck's random fall in pw-heli-carry part 6
     // landed or not by part 7's helicopter, whose L key then set down or hovered, red 1 run in 4 on s7 with det=1, before H4 and after)
     if (h.hp <= 0) { h.hp = 0; h.down = true; h.vx += (PW.createRandom(PW.hash2(h.id | 0, world.tick | 0))() - 0.5) * sc(30); stats.shotDown += 1; }
@@ -468,6 +604,7 @@ function land(h, x) {
 
   function step(world, dt) {
     if (PW.shots && PW.shots.addTarget && !target.added) { PW.shots.addTarget(target); target.added = true; }
+    flaresStep(world, dt);   // (H4: the flares in the air outlive what threw them)
     const list = world.helis;
     if (!list || !list.length) return;
     current = world;
@@ -529,5 +666,5 @@ function land(h, x) {
   PW.drawUnitsHook = (renderer) => { if (before) before(renderer); draw(renderer); };
 
   PW.helis = { create, step, draw, hover, flyTo, land, hurt, blast, target, stats, windAt, board, fastRope, door, command, key, pickUp, unload, CARRY, ROPE_MIN, ROPE_MAX, SLIDE, METRE, GUN_REACH, DOOR_GUNS,
-    LENGTH, ROTOR, TALL, HUB_UP, CRUISE, TILT_MAX, TMAX, PILOT_LAG, CRUISE_H };
+    LENGTH, ROTOR, TALL, HUB_UP, CRUISE, TILT_MAX, TMAX, PILOT_LAG, CRUISE_H, ROCKETS, ROCKET_REACH, FLARES, FLARE_DECOY, FLARE_WARN, REARM_SECS };
 })();

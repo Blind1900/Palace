@@ -80,6 +80,7 @@ await view('heli-unload', h.x, h.y - sc(20), 6);
 // 4. its door gunners kill a man from a broadside hover
 const gx0 = X - sci(600), g = H.create(world, { x: gx0, y: Math.min(...[0, 20, 40, 60, 80].flatMap((d) => [world.groundTop[gx0 - d], world.groundTop[gx0 + d]])) - sc(150), side: 'left', facing: 1 });   // (150 over the highest ground under its blades)
 H.hover(g, g.x, g.y);
+g.rockets = 0;   // (H4: its pods empty - its rockets go for a man it is sent at too, and killed him first on s3; this part is its door gunners')
 const gm = Array.from({ length: 3 }, (_, i) => man(X - sci(600) + i * 2));
 run(1);
 for (const u of gm) H.board(g, u);

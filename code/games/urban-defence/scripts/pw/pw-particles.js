@@ -735,7 +735,7 @@
       // moves in its own step, not in this one - asked once, not of every particle)
       const air = world.air || null, airBusy = air !== null && air.busy();
       // (the columns over the tanks' hulls - a grain falling into one is caught on its deck: PW.tanks' THE HULL'S LOAD)
-      const hullCols = PW.tanks && PW.tanks.hullCatch && world.hullCols && world.tanks && world.tanks.length ? world.hullCols : null;
+      const hullCols = PW.tanks && PW.tanks.hullCatch && world.hullCols && ((world.tanks && world.tanks.length) || (world.mechs && world.mechs.length) || (world.helis && world.helis.length)) ? world.hullCols : null;   // (D2: the mechs' and helicopters' decks too)
       airWind = air !== null && air.wind ? air.wind : null;
       { const f = PW.ducts ? PW.ducts.of(world) : null; ducts = f !== null && f.list.length ? f : null; }
       // (one particle's tick - matter's, then the effects', each pool from its last down, as one pool

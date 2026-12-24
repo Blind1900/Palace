@@ -64,6 +64,9 @@
     // it 4 and 6)
     // (and bigger again - the user's 12-19, turn 301: radius 44 -> 56, power 1.2 -> 1.35)
     rocket: { speed: sc(1100), launch: sc(1100), thrust: 0, burn: 0.8, turn: 0, drag: 0.004, blast: [sc(56), 1.35], ignite: 0.4, damage: 40, len: sc(6), life: 30, missile: true },
+    // a helicopter's 70 mm rocket from its pods (H4 - board/HELICOPTERS-PLAN-ps.md 4): off its tube fast, its motor a moment holding it
+    // flat, unguided, a little scatter, a burst well under an artillery rocket's - close fire on a tank, a gun, men in the open
+    hrocket: { speed: sc(1900), launch: sc(1500), thrust: sc(2400), burn: 0.6, turn: 0, drag: 0.01, blast: [sc(14), 0.9], ignite: 0.3, damage: 30, len: sc(5), life: 6, missile: true },
     // THE LONG-RANGE MISSILE (the user's 12-19 prompted options: an offer, fired only from a missile launcher - PW.defence.lrm): a launcher's
     // rocket's high arc, slower and further, a blast about twice a tank shell's that opens every sealed core in its reach (the one core
     // rule) - and tough: it takes HITS interceptor bursts to bring down. All along its path an ORANGE trail of light and smoke, both sides see

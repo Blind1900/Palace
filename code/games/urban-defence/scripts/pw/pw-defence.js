@@ -408,6 +408,11 @@
       if (j.dead || j.down || j.pod || !j.side || j.side === u.side || Math.hypot(j.x - u.x, j.y - u.y) > T.range) continue;
       if ((u.engaged.get(j) || 0) < T.perThreat) threats.push({ s: j, soon: Math.hypot(j.x - u.x, j.y - u.y) / sc(1000) });
     }
+    // (H4: and the enemy's helicopters in the air - a Patriot takes them as it takes jets; their flares are their answer, PW.helis)
+    if (T.jets && PW.HELI_SAM !== false) for (const h of world.helis || []) {
+      if (h.dead || h.down || h.onGround || !h.side || h.side === u.side || Math.hypot(h.x - u.x, h.y - u.y) > T.range) continue;
+      if ((u.engaged.get(h) || 0) < T.perThreat) threats.push({ s: h, soon: Math.hypot(h.x - u.x, h.y - u.y) / sc(1000) });
+    }
     // (what will strike soonest first, one at a time, its interceptors a moment apart)
     threats.sort((a, b) => a.soon - b.soon);
     for (const { s } of threats) {
@@ -430,7 +435,7 @@
   }
 
   // ---- Struck ---------------------------------------------------------------------------------------------
-  const DAMAGE = { bullet: 2, cannon: 12, he: 70, ap: 70, missile: 100, rocket: 60, interceptor: 30, patriot: 100, lrm: 160 };
+  const DAMAGE = { bullet: 2, cannon: 12, he: 70, ap: 70, missile: 100, rocket: 60, interceptor: 30, patriot: 100, lrm: 160, hrocket: 45 };
   function hurt(world, u, amount, cause) {
     if (u.dead || !(amount > 0)) return;
     u.hp -= amount; u.hurtBy = cause;

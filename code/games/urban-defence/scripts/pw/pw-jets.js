@@ -49,7 +49,7 @@
   const LOOK_AHEAD = sc(1600);  // cells ahead it looks at the ground (a mountain's flank, climbed in time)
   const EDGE = sc(500);         // cells from the world's end it turns about
   const ARMOUR = 60;
-  const DAMAGE = { bullet: 3, cannon: 12, he: 60, ap: 60, missile: 100, rocket: 60, interceptor: 60, patriot: 100 };
+  const DAMAGE = { bullet: 3, cannon: 12, he: 60, ap: 60, missile: 100, rocket: 60, interceptor: 60, patriot: 100, hrocket: 60 };
   // (ignite: its share of what sets a room on fire - Q17, the user's 2026-12-08: a jet's strike more
   // than a missile's; its burning wreck the like of a rocket's)
   const WARHEAD = { radius: sc(32), power: 1.4, ignite: 0.6 };   // what it brings down on what it strikes (N142: the medium blast)

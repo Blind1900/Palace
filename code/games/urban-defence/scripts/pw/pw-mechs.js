@@ -148,7 +148,11 @@
   const REACH = sc(700), CLOSE = sc(300);
   const MAG = 60, BURST = 8, ROF = 1 / 10, RELOAD = 3, MISSILES = 2;
   const LOFT = Math.PI / 3, LOFT_FAR = sc(900);   // its missile's launch over the level, and from how far off it is lofted all the way
-  const DAMAGE = { bullet: 0.5, cannon: 6, he: 40, ap: 55, missile: 45, rocket: 40, interceptor: 15, patriot: 45 };
+  const DAMAGE = { bullet: 0.5, cannon: 6, he: 40, ap: 55, missile: 45, rocket: 40, interceptor: 15, patriot: 45, hrocket: 25 };
+  // (D2 - its load, PW.tanks.carry: a deck over its folded wings' top, its walk shaking it hard, its leaps and jets harder; D3: a hit jolts it)
+  const MECH_SHAKE = 8, MECH_SHAKE_AIR = 14, HIT_HOP = 0.8;
+  const deckOf = (m) => ({ x0: m.x - HALF * 0.8, x1: m.x + HALF * 0.8, top: m.y - HEIGHT + 1, depth: mci(8), vx: m.vx || 0, vy: m.vy || 0,
+    shake: !m.onGround || m.boosting ? MECH_SHAKE_AIR : MECH_SHAKE * Math.min(1, Math.abs(m.vx || 0) / sc(80)) });
   const BURN_OUT = 14;          // s its wreck burns (see PW.tanks' wrecks)
 
   const G = () => PW.GRAVITY || sc(260);
@@ -1294,6 +1298,7 @@
   function hurt(world, m, amount, cause) {
     if (m.dead || !(amount > 0)) return;
     m.hp -= amount; m.hurtBy = cause;
+    if (PW.tanks && PW.tanks.knockCarried) PW.tanks.knockCarried(world, m, HIT_HOP);   // (D3: struck, its load jolted off)
     if (m.hp <= 0) destroy(world, m);
   }
   // A blast throws it a little and hurts it - less for the cover between.
@@ -1340,6 +1345,7 @@
   const burnt = (c, x, y) => { const h = PW.hash2(x, y), k = 0.3 + ((h >>> 3) & 7) / 45; return PW.abgr(Math.min(255, (c & 255) * k + 14), Math.min(255, (c >>> 8 & 255) * k + 12), Math.min(255, (c >>> 16 & 255) * k + 10)); };
   function destroy(world, m) {
     if (m.dead) return;
+    if (PW.tanks && PW.tanks.dropCarried) PW.tanks.dropCarried(world, m);   // (D2: what it carried comes off as it falls)
     m.hp = 0; m.dead = true; m.burst = 0; m.boosting = false;
     stats.destroyed += 1;
     if (held === m) held = null;
@@ -1398,7 +1404,7 @@
     const list = world.mechs;
     if (!list || !list.length) return;
     current = world;
-    for (const m of list) if (!m.dead) { passing = m.side || null; stepOne(world, m, dt); }
+    for (const m of list) if (!m.dead) { passing = m.side || null; stepOne(world, m, dt); if (!m.dead && PW.tanks && PW.tanks.carry) PW.tanks.carry(world, m, deckOf(m), dt); }
     passing = null;
     for (let q = list.length - 1; q >= 0; q -= 1) if (list[q].dead) list.splice(q, 1);
   }

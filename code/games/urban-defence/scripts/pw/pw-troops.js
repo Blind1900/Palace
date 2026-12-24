@@ -97,7 +97,7 @@
   // highway placement measured first, then the winner reruns: armies through the neutral towns and onto the bases); flags=CANNON_CAP:0
   // turns it off - 90, one hit kills, as before 0741833)
   if (PW.CANNON_CAP === undefined) PW.CANNON_CAP = true;
-  const DAMAGE = { bullet: 34, ap: 200, he: 160, cannon: 90, missile: 200 };   // of its 100, by what strikes it
+  const DAMAGE = { bullet: 34, ap: 200, he: 160, cannon: 90, missile: 200, hrocket: 160 };   // of its 100, by what strikes it
 
   const G = () => PW.GRAVITY || sc(260);
   const stats = { created: 0, killed: 0, buried: 0, dugOut: 0, thrown: 0, fired: 0, hurtFalling: 0, steppedOut: 0 };

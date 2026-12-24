@@ -125,7 +125,19 @@
   const FOCUS_LOOK = 8;         // s a man in hand may stand not firing before he is let go to his own way
   const SKIP_FOR = 20;          // s the target he could not reach is not given him again
   // (its first launcher early: N114's artillery is placed on its bases, a work of the defence)
-  const MIX = ['trooper', 'trooper', 'launcher', 'trooper', 'tank', 'trooper', 'trooper', 'trooper', 'tank', 'dome', 'trooper', 'mech', 'jet', 'patriot'];
+  const MIX = ['trooper', 'trooper', 'launcher', 'trooper', 'tank', 'trooper', 'trooper', 'trooper', 'tank', 'dome', 'trooper', 'mech', 'jet', 'patriot', 'heli'];
+  // (H5 - ITS HELICOPTERS: board/HELICOPTERS-PLAN-ps.md 6, the user's yes 12-24. Bought in its mix, HELI_MAX at once; flown by air(). flags=HELI_AI:0 - none bought, none flown)
+  if (PW.HELI_AI === undefined) PW.HELI_AI = true;
+  const HELI_MAX = 2;           // its helicopters at once
+  const HELI_LOOK = 3;          // s between its looks at each
+  const HELI_HURT = 0.4;        // of its armour: under it, home
+  const HELI_LIFT = PW.sc(500), HELI_LIFT_MIN = 3;   // cells its own men stand off it to be taken aboard; the fewest worth a lift
+  const HELI_REACH = PW.sc(7000);   // cells to an open enemy core it lifts men to at most
+  const HELI_FIELD = PW.sc(3000);   // cells of its army's body the enemy's armour it rockets lies within
+  const HELI_FLARES_SAFE = 6;   // flares it needs to go into an enemy Patriot's reach
+  const HELI_HOME_NEAR = PW.sc(400);   // cells off its home it fills its pods within (PW.helis' REARM_NEAR)
+  const HELI_BOARD_FOR = 60;    // s a man given to a lift may take to board before he is let go
+  const HELI_BACK = PW.sc(300), HELI_THERE = PW.sc(60), HELI_DOWN = PW.sc(240);   // (cells off its drop it begins to let down)   // cells behind its army's body it waits; cells off a mark it is there
 
   // (opts.builder - the user's 12-19 prompted options, WGM's auto-builder for the PERSON's side: a brain that only builds - seeds,
   // the capital over enemy ruins, turrets and artillery - and nothing else: no fight, attack, arm, siege, guard, hack, bombard or
@@ -303,6 +315,127 @@
       const q = xs.slice(0, Math.ceil(xs.length / 4));
       return q[Math.floor(q.length / 2)] * dir();
     }
+    // (H5 - ITS HELICOPTERS, see HELI_MAX: each looked at every HELI_LOOK s, on its own order 'air' - never 'auto', so the sieges, the
+    // core hunts and the advance pass it over - and given the first of: home, to fill its pods (hurt, or its rockets spent); a LIFT -
+    // men of its own by it, an enemy core lying open or the centre fortress not yet taken: aboard, flown there, down; its ROCKETS on the
+    // enemy's armour by its army's front - not into an enemy Patriot's reach with its flares low; else over its army's body)
+    function air() {
+      if (!PW.helis || PW.HELI_AI === false) return;
+      const foe = G.other(side), now = match.clock;
+      // (its men given to a lift: aboard, marked so; out of it again - set down, or its helicopter lost under them, or never boarded in
+      // HELI_BOARD_FOR s - each on to its business: the open core it was lifted to, or its own way)
+      const waiting = new Set();
+      for (const h of G.unitsOf(match, side)) if (h.kind === 'heli' && h.pickUp) for (const u of h.pickUp.men) waiting.add(u);
+      for (const u of G.unitsOf(match, side)) {
+        const lo = u.heliLift;   // (kept on the man: set down, pw-heli gives him 'hold')
+        if (!lo || u.kind === 'heli' || u.dead) continue;
+        if (u.heli || u.slide) { lo.aboard = true; continue; }
+        if (!lo.aboard && waiting.has(u) && now - lo.at < HELI_BOARD_FOR) continue;
+        u.heliLift = null;
+        if (lo.core && lo.aboard) G.order(match, [u], { type: 'attack', core: lo.core }); else G.order(match, [u], { type: 'auto' });
+        if (lo.aboard) brain.heliMenOut = (brain.heliMenOut || 0) + 1;
+      }
+      for (const h of G.unitsOf(match, side)) {
+        if (h.kind !== 'heli' || h.dead || h.down) continue;
+        const g = h.game || (h.game = { side, kind: 'heli', order: { type: 'air' }, goal: null, born: now });
+        if (g.order.type !== 'air') g.order = { type: 'air', task: null };
+        const o = g.order;
+        o.hp0 = o.hp0 || h.hp;
+        // (its men all set down: the lift done - see the men's own release above)
+        if (o.men && o.men.length && !(h.cabin && h.cabin.length) && !h.fastRope) { o.men = null; o.core = null; o.task = null; brain.heliDrops = (brain.heliDrops || 0) + 1; }
+        if (now < (o.next || 0)) continue;
+        o.next = now + HELI_LOOK;
+        const cmd = (c) => PW.units.order(world, h, c);
+        const cabin = (h.cabin || []).filter((u) => !u.dead).length;
+        // (a lift on its way: flown there, then down - by its door on the ground, or the rope where it cannot set down)
+        if (o.task === 'lift' && cabin) {
+          // (over it - HELI_DOWN of it: let down there, once - set down, its men out of its door; or, low over ground it cannot set down
+          // on, down the rope)
+          if (!o.down && Math.abs(h.x - o.dropX) > HELI_DOWN) { if (h.mode !== 'to' || Math.abs((h.tx || 0) - o.dropX) > 2) cmd({ type: 'move', x: o.dropX }); }
+          else if (!o.down) { o.down = true; cmd({ type: 'land', x: o.dropX }); }
+          else if (!h.fastRope && !h.unloading) PW.helis.unload(h);
+          continue;
+        }
+        if (o.task === 'board') {
+          if (cabin >= PW.helis.CARRY || (!h.pickUp && cabin)) { o.task = 'lift'; o.men = h.cabin.slice(); cmd({ type: 'move', x: o.dropX }); }
+          else if (!h.pickUp) o.task = null;
+          continue;
+        }
+        // (home: hurt, or its pods empty - set down by its base till they are full)
+        const home = homeOf(h);
+        if (home !== null && (h.hp < o.hp0 * HELI_HURT || h.rockets <= 0 || o.task === 'home')) {
+          if (o.task !== 'home') { o.task = 'home'; cmd({ type: 'land', x: home }); brain.heliHome = (brain.heliHome || 0) + 1; }
+          else if (h.onGround && h.rockets >= PW.helis.ROCKETS) o.task = null;
+          else if ((!h.onGround && h.mode !== 'land') || (h.onGround && Math.abs(h.x - home) > HELI_HOME_NEAR)) cmd({ type: 'land', x: home });   // (set down away from it: up and home again)
+          if (o.task === 'home') continue;
+        }
+        // (a lift: men of its own by it on the ground, and somewhere to take them)
+        if (h.onGround && !cabin) {
+          const drop = liftTarget(h);
+          const men = drop && G.unitsOf(match, side).filter((u) => u.kind === 'trooper' && !u.dead && u.game && !u.inside && !u.riding && !u.heli && (u.game.order.type === 'auto' || u.game.order.type === 'gather') && Math.abs(u.x - h.x) < HELI_LIFT)
+            .sort((a, b) => Math.abs(a.x - h.x) - Math.abs(b.x - h.x)).slice(0, PW.helis.CARRY);
+          if (drop && men.length >= HELI_LIFT_MIN) {
+            o.task = 'board'; o.dropX = drop.x; o.core = drop.core || null; o.down = false;
+            for (const u of men) { u.game.order = { type: 'air' }; u.heliLift = { core: o.core, at: now, aboard: false }; }   // (theirs for now: the helicopter's)
+            cmd({ type: 'pickUp', units: men }); brain.heliLifts = (brain.heliLifts || 0) + 1; brain.last = `helicopter lift: ${men.length} to ${drop.x}`;
+            continue;
+          }
+        }
+        // (its rockets on the enemy's armour by its army's front)
+        if (h.rockets > 0) {
+          const fx = body() ?? h.x;
+          let best = null, bd = HELI_FIELD;
+          for (const list of [world.tanks, world.mechs, world.defence]) for (const u of list || []) {
+            if (u.dead || u.side !== foe || u.inside || (u.kind === 'defence' && u.type === 'patriot')) continue;
+            const d = Math.abs(u.x - fx);
+            const d2 = Math.min(d, Math.abs(u.x - h.x));   // (by its army's front, or by itself)
+            if (d2 >= bd || (h.flares < HELI_FLARES_SAFE && underPatriot(u.x, u.y))) continue;
+            bd = d2; best = u;
+          }
+          if (best) {
+            if (o.target !== best || o.task !== 'attack') { o.task = 'attack'; o.target = best; cmd({ type: 'attack', target: { unit: best } }); brain.heliStrikes = (brain.heliStrikes || 0) + 1; }
+            continue;
+          }
+        }
+        // (nothing for it: over its army's body, a little behind it)
+        o.task = 'over'; o.target = null;
+        const bx = body();
+        if (bx !== null && (h.mode !== 'to' || Math.abs((h.tx || 0) - (bx - dir() * HELI_BACK)) > HELI_THERE)) cmd({ type: 'move', x: Math.round(bx - dir() * HELI_BACK) });
+      }
+    }
+    // (where it fills its pods: a helipad of its side's - WGM's, world.helipads kind 'base' - else its military building nearest it)
+    function homeOf(h) {
+      let best = null, bd = Infinity;
+      for (const p of world.helipads || []) if (p && p.side === side && p.live !== false) { const x = (p.x0 + p.x1) / 2, d = Math.abs(x - h.x); if (d < bd) { bd = d; best = x; } }
+      if (best !== null) return Math.round(best);
+      for (const b of world.buildings || []) {
+        if (!b || !b.body || b.ruined || b.type !== 'military' || G.ownerOf(b) !== side) continue;
+        const x = (b.body.left + b.body.right) / 2, d = Math.abs(x - h.x);
+        if (d < bd) { bd = d; best = x - dir() * ((b.body.right - b.body.left) / 2 + PW.helis.ROTOR); }
+      }
+      return best === null ? null : Math.round(best);
+    }
+    // (where a lift goes: the nearest enemy core lying open, else the centre fortress's drop pad while it is not taken)
+    function liftTarget(h) {
+      const foe = G.other(side);
+      let best = null, bd = HELI_REACH;
+      for (const b of world.buildings || []) {
+        if (!b || !b.body || b.ruined || G.ownerOf(b) !== foe) continue;
+        for (const k of b.cores || []) {
+          if (k.dead || k.lost || !(k.free || k.breach || b.coresOpen)) continue;
+          const d = Math.abs(k.x - h.x);
+          if (d < bd) { bd = d; best = { x: Math.round(k.x - dir() * PW.sc(80)), core: { building: b.id, x: k.x, y: k.y } }; }
+        }
+      }
+      if (best) return best;
+      const st = PW.centreFort && PW.centreFort.state ? PW.centreFort.state(world) : null;
+      if (st && st.posts && !st.taken && st.alive) {
+        const pad = (world.helipads || []).find((p) => p && p.kind === 'drop' && p.live !== false);
+        if (pad) return { x: Math.round((pad.x0 + pad.x1) / 2), core: null };
+      }
+      return null;
+    }
+    const underPatriot = (x, y) => (world.defence || []).some((d) => !d.dead && d.type === 'patriot' && d.side === G.other(side) && Math.hypot(d.x - x, d.y - y) < ((PW.defence && PW.defence.TYPES && PW.defence.TYPES.patriot.range) || PW.sc(4500)));
     // (THE BREACH - see BREACH_WAIT: each of its tanks held at a standing neutral building shells it down, or lets it go)
     function breach() {
       if (PW.TANK_BREACH === false) return false;
@@ -564,14 +697,16 @@
         }
         // (offering: bought as the person buys it - the tank, drone and mech offers are these deploys, no cooldown of their own; a
         // tank from a chosen base past a jam by the deploy itself)
-        const key = { tank: 'tank', jet: 'drone', mech: 'mech' }[kind];
+        // (H5: its helicopters HELI_MAX at once - those built and those in its bays' queues)
+        if (kind === 'heli' && (PW.HELI_AI === false || !PW.helis || G.unitsOf(match, side).filter((u) => u.kind === 'heli' && !u.dead).length + (world.buildings || []).reduce((n, b) => n + (b && b.bay && G.ownerOf(b) === side ? (b.bay.building && b.bay.building.kind === 'heli' ? 1 : 0) + b.bay.queue.filter((q) => q.kind === 'heli').length : 0), 0) >= HELI_MAX)) continue;
+        const key = { tank: 'tank', jet: 'drone', mech: 'mech', heli: 'heli' }[kind];
         const r = from ? G.deploy(match, side, kind, from) : offering() && key ? G.buyOffer(match, side, key) : G.deploy(match, side, kind);
         if (!r.ok) continue;
         brain.mixN = (brain.mixN + k + 1) % mix.length;
         brain.deployed += 1;
         if (offering() && key) bought(key);
         // (fresh units gather at the rally point; a drone flies its own way)
-        if (kind !== 'jet') gather([r.unit]);
+        if (kind !== 'jet' && kind !== 'heli') gather([r.unit]);
         return true;
       }
       return false;
@@ -747,7 +882,7 @@
       if (match.clock < brain.hackAt) return false;
       brain.hackAt = match.clock + between(HACK_EVERY);
       const foe = G.other(side);
-      const troops = G.unitsOf(match, side).filter((u) => u.kind === 'trooper' && u.game && u.game.order.type !== 'hack');
+      const troops = G.unitsOf(match, side).filter((u) => u.kind === 'trooper' && u.game && u.game.order.type !== 'hack' && u.game.order.type !== 'air' && !u.heli);   // (H5: never a man its helicopter has)
       if (!troops.length) return false;
       let best = null;
       for (const b of world.buildings || []) {
@@ -1246,7 +1381,7 @@
     //   rush    - it outguns what it sees: small early waves, men and tanks, few seeds;
     //   build   - neither: seeds and levels, the army gathered for a big wave.
     const powerOf = (u) => POWER[G.kindOf(u)] || 1;
-    const field = (u) => !u.dead && !u.building && !u.mount && u.kind !== 'defence';
+    const field = (u) => !u.dead && !u.building && !u.mount && u.kind !== 'defence' && u.kind !== 'heli';   // (H5: a helicopter is flown by air(), never the field army's orders)
     function sizeUp() {
       const foe = G.other(side), front = G.frontOf(match, side, true);
       const mine = G.unitsOf(match, side).filter(field);
@@ -1368,6 +1503,7 @@
       fight();   // (its hands in the fight - every look, beside the one thing it does)
       adopt();   // (and the vehicles its bays have built since, to the rally)
       breach();   // (its tanks held at a standing neutral building in their way shell it down - see BREACH_WAIT)
+      air();   // (its helicopters - see HELI_MAX)
       // (one thing a look, the most pressing first - in the order its posture puts them)
       // (N139 exposed: with 11-second builds arm and attack have something to do at EVERY look,
       // and the one-thing-a-look chain starved upgrade for whole matches - a commander sitting on

@@ -1,7 +1,7 @@
 // HELICOPTERS H3 - THE OFFER (the user's 12-22 answers: 180 HM + 30 ENERGY, built in a base's bay in 25 s, beside the base till H5's
 // pads; the person's only, the computer buys none till H5; PS, with pw-game's part for WGM's review; run with mode=game&start=watch&det=1):
 // bought, its HM taken at the order, it comes out beside the base when the bay has built it, set down on the ground there; the
-// computer, rich, buys none.
+// computer, rich, buys 2 at most (H5 - it bought none before the user's yes of 12-24).
 const checks = [];
 const check = (ok, text) => checks.push(`${ok ? 'PASS' : 'FAIL'} ${text}`);
 const info = (t) => checks.push(`INFO ${t}`);
@@ -35,5 +35,6 @@ if (made) {
 }
 step(180);
 const theirs = (world.helis || []).filter((h) => h.side === 'right').length;
-check(theirs === 0, `the computer, rich, buys none (${theirs} of its own after 3 min)`);
+// (H5, the user's yes 12-24: the computer buys its own now - HELI_MAX (2) at most, alive and in its bays)
+check(theirs <= 2, `the computer, rich, buys its own - 2 at most (${theirs} of its own after 3 min)`);
 return { checks, shots };
