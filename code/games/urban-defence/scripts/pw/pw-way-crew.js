@@ -110,6 +110,7 @@
     return false;
   }
   const calm = (world, x0, y0, x1, y1) => !PW.workGate || PW.workGate(world, { x0, y0, x1, y1 }).open;
+  const nearGrowing = (world, a, b) => (world.buildings || []).some((q) => q && q.body && (q.growing || q.site || q.siteWanted) && !q.ruined && q.body.right + Li(40) >= a && q.body.left - Li(40) <= b);   // (the build gate's own side margin, GATE_SIDE Li(24), plus the slump's reach Li(8))
 
   // ---- 1. the grade ----------------------------------------------------------------------------------------------------------
   // (the line kept: a range's ground at the crew's first pass; a TOWN's, each column's ground the first time the crew saw it in the town)
@@ -186,6 +187,9 @@
       if (!s) break;
       const a = Math.min(s.hi, s.lo) - Li(4), b = Math.max(s.hi, s.lo) + Li(4);
       if (battle(at, a, b)) { way.skip.set(s.hi, clock + SKIP_FOR); st.held += 1; continue; }
+      // (a town way keeps off a lot that is going up - a building growing or a site wanted: the crew's own moves read as moving debris to
+      // the work gate and the build waited for a calm the crew never gave - pw-game-upgrade on rule 3's first gate, 12-24)
+      if (way.kind === 'town' && nearGrowing(world, a, b)) { way.skip.set(s.hi, clock + 5); st.held += 1; continue; }
       if (!calm(world, a, Math.min(world.groundTop[s.hi], world.groundTop[s.lo]) - Li(8), b, Math.max(world.groundTop[s.hi], world.groundTop[s.lo]))) { way.skip.set(s.hi, clock + 5); st.held += 1; continue; }
       if (!slump(world, s, way)) { way.skip.set(s.hi, clock + SKIP_FOR); continue; }
       n += 1; moves += 1;
