@@ -1711,11 +1711,17 @@
     // The two mini cores on the banks: a steel cradle with the core's glow, on the ground at each end.
     function plantMiniCores(br) {
       br.cores = [];
+      for (const dir of [-1, 1]) br.cores.push(plantMiniCore(br, dir));
+      clearSimAround(br.x0 - Li(20), br.y - Li(20), br.x1 + Li(20), deckLow(br) + Li(20));
+    }
+    // (one cradle, on the bank the core's dir points to - the pair's planting, and a dead core's replanting on its own (fix A, 12-24))
+    function plantMiniCore(br, dir) {
       // (set back past the approach ramp's foot where a deck end will stand over its bank - the ramp comes down at
       // DECK_GRADE, one column a row - so the cradle never stands in the hulls' way up: seed 2's west cradle sat exactly
       // where the ramp landed, 12-20)
       const setBack = (xe, out) => { const top = bankTop(xe, out), row = deckRowAt(br, xe); return Math.max(0, top - row) + Li(2); };
-      for (const [x, dir] of [[br.x0 - Li(12) - setBack(br.x0, -1), -1], [br.x1 + Li(12) + setBack(br.x1, 1), 1]]) {
+      {
+        const x = dir < 0 ? br.x0 - Li(12) - setBack(br.x0, -1) : br.x1 + Li(12) + setBack(br.x1, 1);
         const g = world.groundTop[Math.max(0, Math.min(world.width - 1, x))];
         const cells = [];
         for (let h = 1; h <= MINI_H; h += 1) for (let dx = -Li(3); dx <= Li(3); dx += 1) {
@@ -1726,9 +1732,8 @@
           PW.setLayer(world, 'paint', cx, cy, PW.abgr ? PW.abgr(...(glow ? [96, 214, 236] : edge ? [110, 114, 120] : [64, 68, 74]), 255) : 0);
           cells.push(cy * world.width + cx);
         }
-        br.cores.push({ x, y: g - 1, cells, dir });
+        return { x, y: g - 1, cells, dir };
       }
-      clearSimAround(br.x0 - Li(20), br.y - Li(20), br.x1 + Li(20), deckLow(br) + Li(20));
     }
     const coreAlive = (k) => k.cells.length > 0 && k.cells.filter((i) => (world.mat[i] & 63) === M.STEEL).length >= k.cells.length * 0.5;
     // The deck over column x: still there?
@@ -1770,8 +1775,17 @@
         const local = PW.BRIDGE_MEND_LOCAL !== false;
         if (!local && !calmSpan(br.x0, br.x1)) { br.waiting = 'debris'; continue; }
         br.waiting = null;
-        const alive = br.cores.filter(coreAlive);
+        let alive = br.cores.filter(coreAlive);
         if (!alive.length) { plantMiniCores(br); continue; }
+        // (FIX A, 12-24 - PW.BRIDGE_CORE_REPLANT: a dead core beside a living one is replanted on its own, once a look (5 s) - the pair
+        // was replanted only when BOTH were dead, and s11's lake bridge lay frozen at 351 of 745 columns for twenty minutes with a 29%
+        // west core and a whole east one, the west gate open the while. = false: as before)
+        if (PW.BRIDGE_CORE_REPLANT !== false && alive.length < br.cores.length && (world.tick || 0) >= (br.replantAt || 0)) {
+          br.replantAt = (world.tick || 0) + 300;
+          br.cores = br.cores.map((k) => (coreAlive(k) ? k : plantMiniCore(br, k.dir)));
+          br.replanted = (br.replanted || 0) + 1;
+          alive = br.cores.filter(coreAlive);
+        }
         // from each living core's end inward, the first missing columns
         const relaid = [];   // (the columns laid this sweep - the completion pass works on these alone)
         for (const k of alive) {

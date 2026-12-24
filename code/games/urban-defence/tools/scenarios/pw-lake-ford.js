@@ -77,4 +77,26 @@ steps(60, stir);
 const h1 = gap(m2);
 PW.BRIDGE_MEND_LOCAL = was;
 check(g0 > 0 && g1 === 0 && h0 > 0 && h1 > 0, `3. cut mid-span with debris moving at its west end: mended in ${tm} s (${g0} -> ${g1} columns open); the flag off, after 60 s ${h0} -> ${h1} open - the whole span never calm`);
+// 4. FIX A (12-24, PW.BRIDGE_CORE_REPLANT): the west mini core killed (its cradle cut to air) and the deck cut again - the dead core is
+// replanted on its own within a look while its twin lives, and the mend runs from both ends; the flag off, the dead core stays dead
+// (s11's lake bridge lay frozen 20 minutes with a 29% west core and a whole east one)
+{
+  const W = world.width;
+  const coreOf = (dir) => (br.cores || []).find((c) => c.dir === dir);
+  const health = (c) => (c && c.cells.length ? c.cells.filter((i) => (world.mat[i] & 63) === M.STEEL).length / c.cells.length : 0);
+  const kill = (c) => { for (const i of c.cells) PW.set(world, i % W, Math.floor(i / W), M.AIR); };
+  while (!br.built && gap(m2) > 0) steps(5);
+  kill(coreOf(-1)); const dead0 = health(coreOf(-1));
+  const r0 = br.replanted || 0; const m4 = cut();
+  steps(15);
+  const w1 = coreOf(-1), live1 = health(w1), r1 = br.replanted || 0, g4 = gap(m4);
+  // (the flag off)
+  while (!br.built && gap(m4) > 0) steps(5);
+  PW.BRIDGE_CORE_REPLANT = false;
+  kill(coreOf(-1)); const m5 = cut(); steps(15);
+  const live2 = health(coreOf(-1)), r2 = br.replanted || 0, g5 = gap(m5);
+  PW.BRIDGE_CORE_REPLANT = undefined;
+  check(dead0 < 0.5 && live1 >= 0.5 && r1 > r0 && g4 === 0 && live2 < 0.5 && r2 === r1,
+    `4. the west core killed (${Math.round(dead0 * 100)}% steel) and the deck cut: replanted on its own in 15 s (${Math.round(live1 * 100)}% steel, replants ${r0} -> ${r1}), the gap mended (${g4} open); the flag off, killed again: stays dead (${Math.round(live2 * 100)}%, replants ${r2}), the east end mends alone (${g5} open after 15 s)`);
+}
 return { checks };
