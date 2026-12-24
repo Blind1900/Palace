@@ -44,6 +44,10 @@ else {
   if (r1 && r1.shelled) { step(60); info(`over the 60 s: shells fired ${((PW.units.stats && PW.units.stats.shelled) || 0) - sh0}; the order ${JSON.stringify(r1.t.game.order)}; tank at ${Math.round(r1.t.x)},${Math.round(r1.t.y)} gun ${JSON.stringify(r1.t.gun && { a: r1.t.gunAngle, laid: r1.t.laid })} reload ${r1.t.reload}; building cells hit? health ${B.health}`); check(B.ruined || (B.health ?? 1) < h0 - 0.01, `its shells bring the building down: health ${h0.toFixed(2)} -> ${(B.health ?? 1).toFixed(2)}${B.ruined ? ', RUINED' : ''}`); }
   if (r1) drop(r1.t);
   await view('tank-breach', B.body.right, world.groundTop[B.body.right] - 30, 4);
+  // (brought down by check 2 - a smaller building, as on s3 with the left town laid round its home pad (WGM's 12-24): checks 3-5 on the
+  // next standing candidate, never skipped - they read 5 of 11 checks on b84/b85, the rest silently passed over)
+  if (B.ruined) { const next = cands.find((c) => c !== B && !c.ruined); if (next) { info(`#${B.id} ruined by check 2: checks 3-5 on #${next.id} ${next.kind || next.type} body ${next.body.left}..${next.body.right}`); B = next; } }
+  check(!B.ruined, `a standing neutral building left for checks 3-5 (#${B.id})`);
   // 3. a hand-played unit inside: never shelled
   if (!B.ruined) {
     const was = m.human; m.human = 'left';
