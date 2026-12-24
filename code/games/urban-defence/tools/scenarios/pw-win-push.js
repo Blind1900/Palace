@@ -33,7 +33,10 @@ else {
   // handed back to 'auto' by the siege till the push's next order - on it. WGM's b79 on s3: 26 of 30, 3 such at the seat and 1 on a lift)
   const mb = cap.main && cap.main.placed ? (world.buildings || [])[cap.main.owner - 1] : null;
   const atSeat = (u) => (mb && mb.body ? u.x > mb.body.left - sc(400) && u.x < mb.body.right + sc(400) : Math.abs(u.x - cap.x) <= sc(400));
-  const right = G.unitsOf(m, 'right').filter(loose).filter((u) => !u.liftPlan && u.game.order.type !== 'hack' && !u.game.breach);
+  // (and a unit come since its last order - bought, out of a bay - is not in it till its next, WIN_EVERY (20 s) on: s7 on 73ef3bda, a
+  // squad bought at 352, the push's order at 352, its next at 372 - 21 of 24 at the sample)
+  const lastOrder = (brain.winAt || 0) - 20;
+  const right = G.unitsOf(m, 'right').filter(loose).filter((u) => !u.liftPlan && u.game.order.type !== 'hack' && !u.game.breach && !((u.game.born ?? -Infinity) >= lastOrder));
   const onSeat = right.filter((u) => u.pushing && ((u.game.order.type === 'attack' && u.game.order.core) || atSeat(u)));
   check(on && onSeat.length >= Math.ceil(right.length * 0.9), `the enemy's army gone, the right PUSHES on its seat: ${onSeat.length} of its ${right.length} field units on the left seat's main core or at the seat (${onSeat.filter((u) => !(u.game.order.type === 'attack' && u.game.order.core)).length} there, their core reached), group walk off (${brain.last})`);
   // 2. the left fields an army again by its seat: the push ends; that one gone, it starts again
