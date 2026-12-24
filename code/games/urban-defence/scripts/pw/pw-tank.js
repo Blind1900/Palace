@@ -640,10 +640,17 @@
     // the lips, not from the trench's bottom - a trench being a gap whose far lip, TRENCH on at most,
     // is back up at the wheel. Hanging over the far side of a crest, or a ledge it drives off, the
     // ground goes on down: looked at from there, as before)
+    // (HANG_LIP, the Checklist's 12-24: the far lip found by the trench rule's own test - no more than a DROP below the wheel (and no
+    // more than a STEP over it), and over the pit's floor under it by more than its springs, so a ledge going on down is still looked
+    // at from below. s7, minute 35
+    // on 90bc22f3: 14 tanks pitched on neutral capital #109's ruin at 14,336, the lead wheel at row 892.7 over a slot 12 wide filled
+    // with debris (pressed down, no ground to it) to a floor at 925; the far lip, rubble at 14,317 row 908, 15 under the wheel, was
+    // out of the springs' reach: read from the floor, 925 -> 908 'too steep', all 14 held. flags=TANK_HANG_LIP:0: the springs only)
     if (prev - ly > SPRING_DOWN + bc(2)) {
+      const hang = PW.TANK_HANG_LIP !== false;
       for (let m = 1; m <= TRENCH; m += 1) {
         const y = surface(world, x + dir * m, ly, t);
-        if (y >= 0 && Math.abs(y - ly) <= SPRING_DOWN + bc(2)) { prev = Math.round(ly); break; }
+        if (y >= 0 && (Math.abs(y - ly) <= SPRING_DOWN + bc(2) || (hang && y - ly <= DROP && ly - y <= STEP && y < prev - (SPRING_DOWN + bc(2))))) { prev = Math.round(ly); break; }
       }
     }
     const tanMax = Math.tan(MAX_SLOPE * deg), tanDown = Math.tan(MAX_DESCENT * deg);
