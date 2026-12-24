@@ -2728,8 +2728,14 @@
       if (!placeLot(city, lot, center)) {
         world.buildings.pop();
         refund(city, 'lot');
+        // (S4, 12-24: a side's HOME PAD in the way - placeLot keeps every lot off it - is passed in ONE step, the edge set to the
+        // pad's far side: stepping Li(12) a try, the 110-column strip beside the seat held the capital at one lot for eighteen rounds -
+        // pw-game-test red on b84, seeds 7 and 11. The street is then paved across the pad to the next lot.)
+        const padWay = PW.HOME_PADS !== false && (world.helipads || []).find((h) => h && h.kind === 'pad' && h.base
+          && h.x1 + Li(10) >= Math.min(cursor, far) && h.x0 - Li(10) <= Math.max(cursor, far));
+        if (padWay) city.edge[side] = dir > 0 ? padWay.x1 + Li(14) : padWay.x0 - Li(14);
         // too steep for a lot right here: step past the rough patch next attempt
-        city.edge[side] += dir * Li(12);
+        else city.edge[side] += dir * Li(12);
         return false;
       }
       // N51: if the newcomer's works reached back and swallowed the gap, re-seat it further out.
