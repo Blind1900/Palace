@@ -1804,6 +1804,15 @@
             n += 1;
           }
         }
+        // (FIX C, 12-24 - PW.BRIDGE_REDRIVE: a pier whose legs lost their footing is RE-DRIVEN at the mend, once a look - the legs laid
+        // again down through the loose bed to firm ground (layBridgeColumn's pile, PILE_MAX) - before the deck is completed. Without it
+        // the mend relaid the deck over a footless span and the finished deck sagged, snapped and was relaid round and round: s7's
+        // 11,338..12,031 fourteen minutes with both gates open (laid 681>683>680>670>691...), the sandbox scene 3 snaps and 7
+        // completions in 150 s with two adjacent piers on sand. A pier that still finds no footing is left as today. = false: as before)
+        if (PW.BRIDGE_REDRIVE !== false && br.piers && br.piers.length && (world.tick || 0) >= (br.redriveAt || 0)) {
+          br.redriveAt = (world.tick || 0) + 300;
+          for (const px of br.piers) if (!pierHolds(br, px)) { layBridgeColumn(br, px, { redrive: true }); br.redriven = (br.redriven || 0) + 1; }
+        }
         if (br.laid.every(Boolean)) {
           br.built = true; br.broken = false;
           // (the completion pass is INCREMENTAL (#8, 12-22): a deck hit in battle and relaid every sweep ran the whole pass each
@@ -1909,7 +1918,7 @@
         }
       }
     }
-    function layBridgeColumn(br, x) {
+    function layBridgeColumn(br, x, opts = {}) {
       const b = { x0: br.x0 + Li(2), x1: br.x1 - Li(2) }, strong = br.strong, deckTop = deckRowAt(br, x), rows = br.rows, legGap = br.legGap, piers = br.piers;
       // (piers a third as often as they were: each leg displaces the lake it stands in - water kept,
       // never deleted (N153) - and over a wide, deep lake 18 apart they raised it 14 rows over the
@@ -1986,6 +1995,9 @@
             let pile = 0;
             for (let y = deckTop + rows; y < world.height - 30; y += 1) {
               const id = PW.get(world, px, y) & 63;
+              // (fix C, 12-24: a standing leg's own cells are walked THROUGH, not stopped at - a RE-DRIVE of a pier whose foot stands on
+              // sand carries its pile on down to firm ground; stopping at the first pillar cell laid nothing: 58 re-drives, no footing)
+              if (opts.redrive && (id === M.PILLAR || id === M.WOOD) && (PW.getFlags(world, px, y) & FLAG.BRIDGE)) { bottom = Math.max(bottom, y); continue; }
               const loose = id === M.SAND || id === M.LOOSE_SOIL || id === M.LOOSE_STONE || id === M.DEBRIS || id === M.RUBBLE || id === M.ASH;
               if (id !== M.AIR && id !== M.WATER && !(loose && pile < PILE_MAX)) break;
               if (loose) pile += 1;
@@ -4447,7 +4459,7 @@
       };
       launch(deckCells(span.a + 1, cut - 2), -1);
       launch(deckCells(cut + 2, span.b - 1), 1);
-      br.dead = true;
+      br.dead = true; br.snaps = (br.snaps || 0) + 1;   // (counted: a test reads snaps without racing the mend's reset of dead)
       note(city, 'the bridge gives: it bends, snaps, and falls');
     }
 

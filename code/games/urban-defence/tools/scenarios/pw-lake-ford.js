@@ -116,4 +116,36 @@ check(g0 > 0 && g1 === 0 && h0 > 0 && h1 > 0, `3. cut mid-span with debris movin
   PW.BRIDGE_GATE_DECK = undefined;
   check(u0 > 0 && u1 === 0 && v0 > 0 && v1 > 0, `5. cut with debris moving under the deck (the lake bed): mended in ${t6} s (${u0} -> ${u1} open); the flag off, after 30 s ${v0} -> ${v1} open - the general box reads the bed`);
 }
+// 6. FIX C (12-24, PW.BRIDGE_REDRIVE): two adjacent piers' footing turned to sand and the deck cut over them - a run longer than
+// SAG_SPAN - is mended AND the piers re-driven to firm ground: the deck stands 60 s without a snap; the flag off, it sags and snaps
+// (the s7 war's loop: a finished deck relaid round and round over a footless span)
+{
+  while (!br.built) steps(5);
+  const legRead = (px) => { for (let y = deckRow(px) + (br.rows || 2); y < world.height - Li(28); y += 1) { const id = PW.get(world, px, y) & 63; if (id === M.PILLAR || id === M.WOOD || id === M.BRIDGE) continue; return { y, holds: !(id === M.AIR || id === M.WATER || PW.mat.phase[id] === PW.PHASE.GAS || id === M.DEBRIS || id === M.RUBBLE || id === M.SAND || id === M.ASH || id === M.LOOSE_SOIL || id === M.LOOSE_STONE) }; } return { y: -1, holds: false }; };
+  const piers = (br.piers || []).slice().sort((a, b) => a - b);
+  const unfoot = (px) => { let n = 0; for (const lx of [px, px + 1, px + (br.legGap || 0), px + (br.legGap || 0) + 1]) { const r = legRead(lx); if (r.y < 0) continue; for (let y = r.y; y < r.y + Li(8); y += 1) { const id = PW.get(world, lx, y) & 63; if (id !== M.AIR && id !== M.WATER) { PW.set(world, lx, y, M.SAND); n += 1; } } } return n; };
+  const cutOver = (a, b) => { let n = 0; for (let x = a - Li(10); x <= b + (br.legGap || 0) + Li(10); x += 1) for (let d = -1; d <= (br.rows || 2) + 1; d += 1) if (PW.getFlags(world, x, deckRow(x) + d) & PW.FLAG.BRIDGE) { PW.set(world, x, deckRow(x) + d, M.AIR); n += 1; } return n; };
+  // (snaps read from br.snaps, counted in snapBridge: the dead flag is reset by the mend within half a second and a 1-s sample raced it)
+  const watch = (secs) => { const n0 = br.snaps || 0; steps(secs); return (br.snaps || 0) - n0; };
+  if (piers.length < 4) check(false, `6. a bridge with four piers or more to unfoot two (${piers.length})`);
+  else {
+    const i = Math.floor(piers.length / 2), p1 = piers[i], p2 = piers[i + 1];
+    const r0 = br.redriven || 0;
+    const sanded = unfoot(p1) + unfoot(p2); const cutN = cutOver(p1, p2);
+    const snapsOn = watch(90);   // (a sag-snap cycle takes 25-45 s: 90 s with the fix must show none)
+    const holdOn = legRead(p1).holds || legRead(p1 + (br.legGap || 0)).holds, holdOn2 = legRead(p2).holds || legRead(p2 + (br.legGap || 0)).holds;
+    const r1 = br.redriven || 0;
+    // (the flag off: unfooted again, cut again - it snaps)
+    while (!br.built) steps(5);
+    PW.BRIDGE_REDRIVE = false;
+    const sanded2 = unfoot(p1) + unfoot(p2); cutOver(p1, p2);
+    // (the flag off: no re-drive, the piers stay unfooted, and the deck SNAPS - the loop the fix ends, counted by br.snaps)
+    const snapsOff = watch(150);   // (the loop needs up to two sag-snap cycles to show: 150 s, as the scene)
+    const r2 = br.redriven || 0;
+    const holdOff = legRead(p1).holds || legRead(p1 + (br.legGap || 0)).holds, holdOff2 = legRead(p2).holds || legRead(p2 + (br.legGap || 0)).holds;
+    PW.BRIDGE_REDRIVE = undefined;
+    check(sanded > 0 && cutN > 0 && snapsOn === 0 && holdOn && holdOn2 && r1 > r0 && r2 === r1 && !holdOff && !holdOff2 && snapsOff >= 1,
+      `6. piers ${p1} and ${p2} on sand (${sanded} cells) and the deck cut (${cutN} cells): re-driven (${r0} -> ${r1}), both hold again (${holdOn}/${holdOn2}), no snap in 90 s (${snapsOn}); the flag off, unfooted again (${sanded2}): no re-drive (${r1} -> ${r2}), the piers stay unfooted (${!holdOff}/${!holdOff2}) and the deck snaps: ${snapsOff} snap(s) in 150 s`);
+  }
+}
 return { checks };
