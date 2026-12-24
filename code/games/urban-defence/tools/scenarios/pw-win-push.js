@@ -47,9 +47,11 @@ else {
     const ended = !brain.winOn;
     for (const u of wave) { u.hp = 0; u.dead = true; }
     let again = false;
-    for (let s = 0; s < 90 && !again; s += 1) { killLeft(); step(1); again = !!brain.winOn; }
+    // (or the match won by it meanwhile - its seat taken: the brain looks no more, the clock stops. s11 on WGM's 6c0ea780: the left's
+    // army 0, its capital over the ruins at clock 422, the push never "again" - the push had won; the test's margin, not the rule)
+    for (let s = 0; s < 90 && !again; s += 1) { killLeft(); step(1); again = !!brain.winOn || (m.over && m.winner === 'right'); }
     check(brief, `a counter-wave by the seat standing under the hold (15 s) does not end the push: on ${brief}`);
-    check(ended && again, `a counter-wave of ${wave.length} by the seat ends the push (${ended}); that wave gone, the push starts again (${again}) - pushes ${brain.winPushes}`);
+    check(ended && again, `a counter-wave of ${wave.length} by the seat ends the push (${ended}); that wave gone, the push starts again (${again}${m.over ? ', the match won by ' + m.winner : ''}) - pushes ${brain.winPushes}`);
   }
   await view('win-push', X - sc(200), world.groundTop[X] - 30, 3);
   // 3. off: PW.WIN_PUSH = false - no push however small the enemy
