@@ -99,4 +99,21 @@ check(g0 > 0 && g1 === 0 && h0 > 0 && h1 > 0, `3. cut mid-span with debris movin
   check(dead0 < 0.5 && live1 >= 0.5 && r1 > r0 && g4 === 0 && live2 < 0.5 && r2 === r1,
     `4. the west core killed (${Math.round(dead0 * 100)}% steel) and the deck cut: replanted on its own in 15 s (${Math.round(live1 * 100)}% steel, replants ${r0} -> ${r1}), the gap mended (${g4} open); the flag off, killed again: stays dead (${Math.round(live2 * 100)}%, replants ${r2}), the east end mends alone (${g5} open after 15 s)`);
 }
+// 5. FIX B (12-24, PW.BRIDGE_GATE_DECK): the deck cut with debris kept moving UNDER it - in the water and the bed, Li(24) to Li(60)
+// rows below the deck - is mended: the bridge crews' gate box ends under the deck, not 12 rows under the lake's surface; the flag off,
+// the general box reads the bed and the cut stays open (s11's east end 'debris' twenty minutes with nobody there)
+{
+  while (!br.built && gap(m5) > 0) steps(5);
+  const stirUnder = (mm) => { if (PW.debris && PW.debris.stampBox) PW.debris.stampBox(world, mm - Li(20), deckRow(mm) + Li(24), mm + Li(20), deckRow(mm) + Li(60)); };
+  const m6 = cut(); const u0 = gap(m6);
+  let t6 = 0; while (t6 < 60 && gap(m6) > 0) { steps(5, () => stirUnder(m6)); t6 += 5; }
+  const u1 = gap(m6);
+  while (!br.built && gap(m6) > 0) steps(5);
+  PW.BRIDGE_GATE_DECK = false;
+  const m7 = cut(); const v0 = gap(m7);
+  steps(30, () => stirUnder(m7));
+  const v1 = gap(m7);
+  PW.BRIDGE_GATE_DECK = undefined;
+  check(u0 > 0 && u1 === 0 && v0 > 0 && v1 > 0, `5. cut with debris moving under the deck (the lake bed): mended in ${t6} s (${u0} -> ${u1} open); the flag off, after 30 s ${v0} -> ${v1} open - the general box reads the bed`);
+}
 return { checks };

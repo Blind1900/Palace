@@ -1773,7 +1773,7 @@
         // stood calm end to end again: it lay broken over the lake the armies stood either side of. PW.BRIDGE_MEND_LOCAL = false:
         // the whole span's calm, as before)
         const local = PW.BRIDGE_MEND_LOCAL !== false;
-        if (!local && !calmSpan(br.x0, br.x1)) { br.waiting = 'debris'; continue; }
+        if (!local && !calmDeck(br, br.x0, br.x1)) { br.waiting = 'debris'; continue; }
         br.waiting = null;
         let alive = br.cores.filter(coreAlive);
         if (!alive.length) { plantMiniCores(br); continue; }
@@ -1795,7 +1795,7 @@
             let first = from;
             while (first >= br.x0 && first <= br.x1 && br.laid[first - br.x0]) first += step;
             const a = Math.min(first, first + step * BRIDGE_COLS), b = Math.max(first, first + step * BRIDGE_COLS);
-            if (first >= br.x0 && first <= br.x1 && !calmSpan(a - Li(10), b + Li(10))) { br.waiting = 'debris'; continue; }
+            if (first >= br.x0 && first <= br.x1 && !calmDeck(br, a - Li(10), b + Li(10))) { br.waiting = 'debris'; continue; }
           }
           for (let x = from; x >= br.x0 && x <= br.x1 && n < BRIDGE_COLS; x += step) {
             if (br.laid[x - br.x0]) continue;
@@ -4806,6 +4806,21 @@
       for (let x = a; x <= z; x += Li(8)) { const g = world.groundTop[x]; if (g < top) top = g; if (g > bot) bot = g; }
       if (!Number.isFinite(top)) return true;
       const g = PW.workGate(world, { x0: a, y0: Math.max(0, top - GATE_ABOVE), x1: z, y1: Math.min(world.height - 1, bot + Li(24)) });
+      return !g || g.open;
+    };
+    // (FIX B, 12-24 - PW.BRIDGE_GATE_DECK: a BRIDGE crew's box. The general box runs from GATE_ABOVE over the ground down to
+    // groundTop + 12, and over a lake groundTop is the water's surface - so the box reached 12 rows under it, and every powder cell
+    // shifting in a sandy bed stamped it: s11's east end read 'debris' twenty minutes with nobody there (bridges-s11.log). The deck's
+    // box ends at the deck's lowest row + its thickness + Li(6): what falls ON the work gates it, the bed under the water does not.
+    // = false: the general box, as before)
+    const calmDeck = (br, x0, x1) => {
+      if (PW.BRIDGE_GATE_DECK === false) return calmSpan(x0, x1);
+      if (!PW.workGate) return true;
+      const a = Math.max(0, Math.round(Math.min(x0, x1)) - GATE_SIDE), z = Math.min(world.width - 1, Math.round(Math.max(x0, x1)) + GATE_SIDE);
+      let top = Infinity;
+      for (let x = a; x <= z; x += Li(8)) { const g = Math.min(world.groundTop[x], deckRowAt(br, Math.max(br.x0, Math.min(br.x1, x)))); if (g < top) top = g; }
+      if (!Number.isFinite(top)) return true;
+      const g = PW.workGate(world, { x0: a, y0: Math.max(0, top - GATE_ABOVE), x1: z, y1: Math.min(world.height - 1, deckLow(br) + (br.rows || 2) + Li(6)) });
       return !g || g.open;
     };
     // (a city's whole span, looked at once a half second for the work that may land anywhere in it -
