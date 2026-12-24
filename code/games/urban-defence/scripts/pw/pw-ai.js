@@ -110,6 +110,8 @@
   const SIEGE_GAIN = PW.sc(16);        // cells nearer that count as getting nearer
   const SIEGE_REACH = PW.sc(220);      // cells off its core within which a unit is at it, not on its way
   const SIEGE_BAR = 90;         // s a unit let go is not sent at that building again
+  const CROSS_WAIT_MEN = 4, CROSS_WAIT_FOR = 60, CROSS_WAIT_NEAR = PW.sc(160);   // (CROSS_WAIT: men waiting at one water, s, cells off it)
+  if (PW.CROSS_WAIT === undefined) PW.CROSS_WAIT = true;
   const CROSS_EVERY = [6, 10];  // s between looks at its men's ways meeting deep water (the user's 12-13 lake ruling)
   const CROSS_LOOK = PW.sc(600);       // cells ahead of a man on his way it looks for water too deep to wade
   const CROSS_RETRY = 45;       // s before it asks again where a bridge was refused it (its war chest short)
@@ -1368,6 +1370,35 @@
         asks.set(key, { at: match.clock, ok: r.ok, note: r.note });
         brain.last = `bridge at ${w}: ${r.note}`;
         if (r.ok) { brain.bridges = (brain.bridges || 0) + 1; asked += 1; }
+      }
+      // (CROSS_WAIT, the Checklist's 12-24: the men WAITING at a lake's bank ask too - noWay, deep water within CROSS_WAIT_NEAR of them
+      // on the way to their goal. They have no route to look along, so the stalled men's ask above never saw them: s7 at 7,000 on
+      // b0239d7e, 27 men in the water there at minute 30 and no bridge ever asked; with LAKE_WAIT they wait dry on the bank. CROSS_WAIT_MEN
+      // of them at one water for CROSS_WAIT_FOR s - one ask, as above. flags=CROSS_WAIT:0 - the stalled men's ask only)
+      if (PW.CROSS_WAIT !== false) {
+        const wait = new Map(), since = brain.crossWait || (brain.crossWait = new Map());
+        for (const u of G.unitsOf(match, side)) {
+          if (u.dead || u.kind !== 'trooper' || !u.game || u.inside || u.riding || !u.noWay || !Number.isFinite(u.noWay.goalX)) continue;
+          const w = deepWater(u.x, u.noWay.goalX, wade);
+          if (w === null || Math.abs(w - u.x) > CROSS_WAIT_NEAR) continue;
+          const key = Math.round(w / PW.sc(80)), e = wait.get(key) || { w, n: 0 };
+          e.n += 1; wait.set(key, e);
+        }
+        for (const key of [...since.keys()]) if (!wait.has(key) || wait.get(key).n < CROSS_WAIT_MEN) since.delete(key);
+        for (const [key, e] of wait) {
+          if (e.n < CROSS_WAIT_MEN) continue;
+          if (!since.has(key)) since.set(key, match.clock);
+          if (match.clock - since.get(key) < CROSS_WAIT_FOR || looked.has(key)) continue;
+          looked.add(key);
+          const was = asks.get(key);
+          if (was && (was.ok || match.clock < was.at + CROSS_RETRY)) continue;
+          if (eng.bridgesBuilt && eng.bridgesBuilt().some((b) => b.x0 <= e.w && b.x1 >= e.w)) continue;
+          const r = eng.requestBridge(side, e.w);
+          asks.set(key, { at: match.clock, ok: r.ok, note: r.note });
+          brain.last = `bridge at ${e.w} for ${e.n} waiting: ${r.note}`;
+          brain.waitAsks = (brain.waitAsks || 0) + 1;
+          if (r.ok) { brain.bridges = (brain.bridges || 0) + 1; asked += 1; }
+        }
       }
       return asked > 0;
     }
