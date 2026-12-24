@@ -297,14 +297,18 @@
       if (PW.WIN_PUSH === false) return false;
       const foe = G.other(side), cap = (world.capitalGrowth && world.capitalGrowth.cities || []).find((c) => c.kind === 'capital' && c.faction === foe && c.start && !c.fallen);
       if (!cap) return false;
+      // (the ARMIES counted whole - riders on their tanks too, men in a building: the stall read on 3467adc, s3, had the push ended by
+      // the left's levy of 43 against a threshold counted on the right's loose men only, its riders left out; the ORDERS go to the loose ones)
       const loose = (u) => field(u) && u.kind !== 'jet' && !u.inside && !u.riding;
-      const mine = G.unitsOf(match, side).filter(loose), theirs = G.unitsOf(match, foe).filter(loose);
-      const most = Math.max(WIN_FOE_LEAST, Math.round(mine.length * WIN_FOE_SHARE));
+      const army = (s) => G.unitsOf(match, s).filter((u) => field(u) && u.kind !== 'jet');
+      const mine = army(side).filter(loose), theirs = army(foe), mineAll = army(side);
+      const most = Math.max(WIN_FOE_LEAST, Math.round(mineAll.length * WIN_FOE_SHARE));
       // (by its COUNT only: "none of it by its seat" read an army out fighting in the field as gone - in pw-standoff's test world, two armies
       // facing at mid-map at minute 2, the right pushed on a seat the left's whole army was away from; so in any match where both armies meet)
       const small = theirs.length <= most;
       if (brain.winOn) {
-        if (theirs.length > 2 * most) { endPush(); return false; }
+        // (it ends only when the enemy's army has stood over twice the threshold for WIN_HOLD s - the start's own hold - not on one levy)
+        if (theirs.length > 2 * most) { if (brain.winBig == null) brain.winBig = match.clock; if (match.clock - brain.winBig >= WIN_HOLD) { endPush(); return false; } } else brain.winBig = null;
       } else {
         if (!small || mine.length < WIN_FOE_LEAST) { brain.winSmall = null; return false; }
         if (brain.winSmall == null) brain.winSmall = match.clock;
@@ -327,7 +331,7 @@
       return true;
     }
     function endPush() {
-      brain.winOn = false; brain.winSmall = null;
+      brain.winOn = false; brain.winSmall = null; brain.winBig = null;
       for (const u of G.unitsOf(match, side)) if (u.pushing) { u.pushing = false; if (u.game && u.game.order.type === 'attack') u.game.order = { type: 'auto' }; }
       brain.last = 'win push ended: the enemy has an army again';
     }

@@ -35,11 +35,15 @@ else {
     const most = Math.max(4, Math.round(right.length * 0.2)), wave = [];
     const lx = Math.round(cap.x + sc(200));
     for (let i = 0; i < 2 * most + 2; i += 1) { const x = lx + i * sc(6), u = PW.troops.create(world, { x: x + 0.5, y: world.groundTop[x] - 1, side: 'left', style: m.sides.left.style || 'modern', facing: 1 }); if (u) { u.game = { side: 'left', kind: 'trooper', base: 0, order: { type: 'hold' }, goal: null, born: m.clock }; u.hp = 1e6; wave.push(u); } }
-    for (let s = 0; s < 30 && brain.winOn; s += 1) step(1);
+    // (a levy that stands under WIN_HOLD does NOT end it - 15 s on the push is still on - one that stands past it does)
+    for (let s = 0; s < 15; s += 1) step(1);
+    const brief = !!brain.winOn;
+    for (let s = 0; s < 60 && brain.winOn; s += 1) step(1);
     const ended = !brain.winOn;
     for (const u of wave) { u.hp = 0; u.dead = true; }
     let again = false;
     for (let s = 0; s < 90 && !again; s += 1) { killLeft(); step(1); again = !!brain.winOn; }
+    check(brief, `a counter-wave by the seat standing under the hold (15 s) does not end the push: on ${brief}`);
     check(ended && again, `a counter-wave of ${wave.length} by the seat ends the push (${ended}); that wave gone, the push starts again (${again}) - pushes ${brain.winPushes}`);
   }
   await view('win-push', X - sc(200), world.groundTop[X] - 30, 3);
