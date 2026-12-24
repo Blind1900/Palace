@@ -203,6 +203,23 @@ if (lk8) {
   for (const u of men8) { u.dead = true; const i = world.troops.indexOf(u); if (i >= 0) world.troops.splice(i, 1); }
   check(w0 > 0 && w1 <= (lk8.x1 - lk8.x0) * 0.25, `8. an overfilled lake with men of both sides in it drains all the same: water over its level on ${w0} -> ${w1} columns in 60 s`);
 }
+// 8b. ONE row over the level along the lake's east end, 15% of its columns - under the quarter the outflow once asked for before it
+// drained anything: s7's lake east of the massif stood so from minute 20 to 45 with the left army in it (6 rows of water, over the
+// 5.5-row wading cap). It drains now (05dad359); the old quarter set back (PW.LAKE_OUTFLOW_SHARE = 0.25), it stays
+const lk9 = lakes.slice().sort((p, q) => (q.x1 - q.x0) - (p.x1 - p.x0))[0];
+if (lk9) {
+  const n9 = Math.round((lk9.x1 - lk9.x0) * 0.15), a9 = lk9.x1 - n9;
+  const raise = () => { for (let x = a9; x <= lk9.x1; x += 1) if (lk9.bed0[x - lk9.x0] > lk9.level) PW.set(world, x, lk9.level - 1, M.WATER); };
+  const high9 = () => { let c = 0; for (let x = lk9.x0; x <= lk9.x1; x += 1) if ((PW.get(world, x, lk9.level - 1) & 63) === M.WATER) c += 1; return c; };
+  raise(); const v0 = high9();
+  let t9 = 0; while (t9 < 150 && high9() > Math.ceil(v0 * 0.1)) { steps(1); t9 += 1; }
+  const v1 = high9();
+  PW.LAKE_OUTFLOW_SHARE = 0.25;
+  raise(); const u0 = high9(); steps(30); const u1 = high9();
+  PW.LAKE_OUTFLOW_SHARE = undefined;
+  // (a few columns slosh back over the level as the lake settles - s3 keeps 10 of 108 high by the shelf; within 12% is drained)
+  check(v0 > 0 && v1 <= Math.ceil(v0 * 0.12) && u0 > 0 && u1 >= u0 * 0.8, `8b. one row over the level along the east end of lake ${lk9.x0}-${lk9.x1} (${v0} columns, 15%): drained in ${t9} s (${v1} left); the old quarter share set back, ${u0} -> ${u1} columns still high after 30 s`);
+}
 // 12. a RUINED record's cells on a range way are a ruin's, cleared like rubble (12-23: s11's x4225 crossing stopped at a ruined settlement at the
 // range's foot the crew left alone as made ground).
 const r12 = ranges[3] || ranges[0];

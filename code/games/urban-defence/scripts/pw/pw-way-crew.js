@@ -35,7 +35,7 @@
   // (no share threshold since 12-23: s7's lake east of the massif stood 1 row over its level along its east end - 6 rows of water,
   // over the 5.5-row wading cap - on 16% of its columns, under the 25% the outflow asked, and the left army stood in it from minute 20 to
   // 45; water over the rim runs off wherever it stands, at the outflow's own pace. PW.LAKE_OUTFLOW_SHARE sets it back for a test)
-  const HIGH_SHARE = Number.isFinite(PW.LAKE_OUTFLOW_SHARE) ? PW.LAKE_OUTFLOW_SHARE : 0;
+  const highShare = () => (Number.isFinite(PW.LAKE_OUTFLOW_SHARE) ? PW.LAKE_OUTFLOW_SHARE : 0);   // (read at each pass, so a test can set it)
   const SKIP_FOR = 20;          // s a step the crew could not move is passed over
   const DRAIN_X = 3;            // the outflow over a lake's rim runs at this many times the crew's pace, on its own count
   const STANDOFF = 60;          // s of battle at a lake column before its bed silts back regardless (see keepLake)
@@ -215,7 +215,7 @@
     const lvl = way.level;
     let n = 0, dn = 0, high = 0;   // (dn: the outflow's own count - DRAIN_X times the crew's budget, beside it)
     for (let x = way.x0; x <= way.x1; x += 1) if (idAt(world, x, lvl - 1) === M.WATER) high += 1;
-    const drain = high > (way.x1 - way.x0 + 1) * HIGH_SHARE;
+    const drain = high > (way.x1 - way.x0 + 1) * highShare();
     // (from a different column each pass: the budget goes round the lake, not always to its west shore)
     const len = way.x1 - way.x0 + 1, from = way.cursor || 0;
     let k = 0;
