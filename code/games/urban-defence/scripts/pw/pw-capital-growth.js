@@ -1236,6 +1236,19 @@
     // onto: s3's left lake, PS's round at c8e92f3 - men stood in a gully under a 17-row outcrop at the
     // bridge's foot, its ladder 12 rows short of them: laid before the gully deepened, and out of any
     // town's sweep to be carried down)
+    // (RULE 2, 12-24 - PW.FACE_FEET: the face pass sweeps each kept RANGE way's span too, one range a look, staggered with the bridges' -
+    // a plate's edge, a bank, a ruin's face at a range's foot outside any town gets its ladderway: s11's x14965, plate #118's edge at the
+    // range's east foot, 120 columns short of the crossing. PW.FACE_FEET = false: towns and bridge ends only, as before)
+    let feetIdx = 0;
+    function feetFaceLadders() {
+      // (only in a generated world the crew has walked: a sandbox has no layout and no ways - pw-no-stairs, pw-tank-ramp)
+      if (PW.FACE_FEET === false || !PW.wayCrew || !PW.wayCrew.ways || !world.layout || !world.wayCrew) return 0;
+      const ranges = PW.wayCrew.ways(world).filter((w) => w.kind === 'range');
+      if (!ranges.length) return 0;
+      feetIdx = (feetIdx + 1) % ranges.length;
+      const w = ranges[feetIdx];
+      return faceSweep(w.x0 - Li(60), w.x1 + Li(60));
+    }
     function bridgeFaceLadders() {
       let laid = 0;
       for (const br of bridgeWorks()) {
@@ -5489,6 +5502,7 @@
       if (stepTick % 30 === 0) for (const city of cities) stepBridges(city);   // N56
       if (stepTick % 30 === 15) stepBridgeWorks();   // N136: built and mended by their mini cores
       if (PW.GROWTH && stepTick % 120 === 60) bridgeFaceLadders();
+      if (PW.GROWTH && stepTick % 120 === 90) feetFaceLadders();
       if (stepTick % 30 === 7 && waitingSeeds.length) stepSeeds();   // Q18: seeds waiting for the dust
       if (stepTick % 60 === 17 && !PW.NO_FARM_WATER) stepWells();   // N136
       const storm = stormy();

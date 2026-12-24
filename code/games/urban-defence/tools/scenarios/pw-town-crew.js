@@ -31,7 +31,8 @@ standDown(); steps(2);
 // 1.
 const ways = C.townWays(world);
 const towns = (world.capitalGrowth.cities || []).filter((c) => (!c.faction || c.faction === 'neutral') && c.edge);
-check(towns.length > 0 && ways.length === towns.length, `1. every neutral town has a kept span (${ways.length} of ${towns.length}: ${ways.map((w) => `${w.x0}..${w.x1}`).join(' ')})`);
+const allEdged = (world.capitalGrowth.cities || []).filter((c) => c.edge);   // (rule 3, 12-24: faction cities have ways too)
+check(towns.length > 0 && ways.length === allEdged.length, `1. every city with an edge has a kept span (${ways.length} of ${allEdged.length}, ${towns.length} neutral: ${ways.map((w) => `${w.x0}..${w.x1}`).join(' ')})`);
 // 2. the rules, on real cells of the first town
 const town = towns[0], gt = world.groundTop;
 const ids = new Map((world.buildings || []).filter(Boolean).map((b) => [b.id, b]));
@@ -156,6 +157,22 @@ else {
   let rungs = 0; for (let y = top; y < foot; y += 1) if (PW.getFlags(world, lowX, y) & PW.FLAG.LADDER) rungs += 1;
   pl.ruined = false;
   check(foot - top >= Li(16) && rungs >= (foot - top) * 0.6, `9. a ${foot - top}-row crater cut into RUINED plate #${pl.id}'s deck at x ${lowX}: ${rungs} rungs laid down its wall inside the ruin's box`);
+}
+// 10. RULE 3 (12-24, PW.FACTION_WAYS): a faction's own settlement has a kept way like a neutral town's, and a rise in its street is
+// laid back (s3's left settlement at its gate; the user's answer by the Checklist's recommendation)
+{
+  const all = (world.capitalGrowth.cities || []).filter((c) => c.edge), fac = all.filter((c) => c.faction && c.faction !== 'neutral');
+  const ways10 = C.townWays(world);
+  const fc = fac[0];
+  let fx10 = -1;
+  if (fc) { const w10 = ways10.find((w) => w.id === fc.id); if (w10) for (let x = w10.x0 + Li(20); x < w10.x1 - Li(40) && fx10 < 0; x += Li(4)) { let ok = true; for (let d = -Li(16); d <= Li(24) && ok; d += 1) if (!free(x + d) || Math.abs(gt[x + d] - gt[x]) > 3) ok = false; if (ok) fx10 = x; } }
+  if (!fc || fx10 < 0) check(!!fc && ways10.length === all.length, `10. every city, faction or neutral, has a kept way (${ways10.length} of ${all.length}; faction cities ${fac.length}); no flat street found in faction city ${fc ? fc.id : '-'} for the rise`);
+  else {
+    pile(fx10);
+    const e0 = worst(fx10 - Li(16), fx10 + Li(24));
+    let t = 0; while (t < 120 && worst(fx10 - Li(16), fx10 + Li(24)) > 0) { steps(1); t += 1; }
+    check(ways10.length === all.length && e0 > 0 && worst(fx10 - Li(16), fx10 + Li(24)) <= 0, `10. every city has a kept way (${ways10.length} of ${all.length}, ${fac.length} of a faction); a rise piled in ${fc.faction} city ${fc.id}'s street at x ${fx10} (${e0} rows over) laid back in ${t} s`);
+  }
 }
 info(`crew ${JSON.stringify(world.wayCrew && world.wayCrew.stats).replace(/"/g, '')}`);
 if (CGT && cgStep) CGT.step = cgStep;

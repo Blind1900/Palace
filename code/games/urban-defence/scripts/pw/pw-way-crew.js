@@ -37,6 +37,7 @@
   // 45; water over the rim runs off wherever it stands, at the outflow's own pace. PW.LAKE_OUTFLOW_SHARE sets it back for a test)
   const highShare = () => (Number.isFinite(PW.LAKE_OUTFLOW_SHARE) ? PW.LAKE_OUTFLOW_SHARE : 0);   // (read at each pass, so a test can set it)
   const SKIP_FOR = 20;          // s a step the crew could not move is passed over
+  const HULL_UP = Li(34);       // rows a hull climbs as one step (17 at k2: the faster-tanks limits, PS 12-24) - rule 4's cap on a kept rise
   const DRAIN_X = 3;            // the outflow over a lake's rim runs at this many times the crew's pace, on its own count
   const STANDOFF = 60;          // s of battle at a lake column before its bed silts back regardless (see keepLake)
   let M = null, MOVE = null, JUNK = null;
@@ -122,7 +123,10 @@
       const a = gt[x], b = gt[x + w];
       const rise = Math.abs(b - a);
       if (rise <= base) continue;
-      const allow = Math.max(base, Math.abs(lineOf(world, way, x + w) - lineOf(world, way, x)) + 1);
+      // (RULE 4, 12-24 - PW.HULL_STEPS: the start's own rise is kept only up to the hull's climb, HULL_UP (17 rows at k2); a taller
+      // ledge in a window is graded down like any scar, so a kept way carries hulls as well as men - s3's basin rim, a 13-row war-made
+      // ledge at 4,801, and the basin's 28-row descent. PW.HULL_STEPS = false: the start's rise kept whole, as before)
+      const allow = Math.max(base, Math.min(PW.HULL_STEPS === false ? Infinity : HULL_UP, Math.abs(lineOf(world, way, x + w) - lineOf(world, way, x)) + 1));
       if (rise <= allow) continue;
       const hi = a < b ? x : x + w;
       const until = way.skip.get(hi);
@@ -142,12 +146,17 @@
     if (from < 0 || to < 0 || gt[to] - gt[from] < 2) return false;
     const fy = gt[from], ty = gt[to] - 1;
     const id = idAt(world, from, fy);
-    if (way && way.kind === 'town') {
+    // (RULE 1, 12-24 - PW.RANGE_JUNK: on a range way a JUNK cell is handled as the town crew handles it - taken wherever it lies, on a
+    // standing plate's deck too, hauled off inside a standing building's columns - s7's x4366, a rubble heap on standing plate #86 at the
+    // range's foot, shut both ways. PW.RANGE_JUNK = false: a range's junk by the old rule, loose stuff on open ground only)
+    junkInit();
+    const asTown = (way && way.kind === 'town') || (PW.RANGE_JUNK !== false && JUNK_LOOSE.has(id));
+    if (asTown) {
       if (!townTake(world, from, fy)) return false;
       // (junk lying inside a standing building's columns has no fill spot beside it - townFill refuses the building's own columns - so it is
       // HAULED OFF, as the lake crew hauls: s11 town 1, plate #2's own rubble under population #5 at 5,347-5,363, skipped for ever, 12-23)
       if (!townFill(world, to, ty)) {
-        if (PW.TOWN_HAUL === false || !JUNK_LOOSE.has(id) || !standingOver(world, from)) return false;
+        if (PW.TOWN_HAUL === false || !JUNK_LOOSE.has(id) || !(standingOver(world, from) || overPlate(world, from))) return false;
         PW.setOwner(world, from, fy, 0); PW.set(world, from, fy, M.AIR); PW.setLayer(world, 'deco', from, fy, 0); PW.setLayer(world, 'paint', from, fy, 0);
         if (world.wayCrew) world.wayCrew.stats.hauled += 1;
         return true;
@@ -282,13 +291,17 @@
   // each neutral town's span (its edge, Li(240) past - its approaches: s11's town 2 shut 27 past a Li(60) span - read afresh as it grows) to its streets' line - each column's ground the first time
   // the crew saw it in the town - by the grade keeper's slump, with a town's own rules of what may move.
   const JUNK_LOOSE = new Set();
+  const junkInit = () => { if (!JUNK_LOOSE.size) for (const id of [M.RUBBLE, M.DEBRIS, M.LOOSE_SOIL, M.LOOSE_STONE, M.ASH, M.WRECK, M.RUIN]) if (id !== undefined) JUNK_LOOSE.add(id); };
   function townWays(world) {
     const eng = world.capitalGrowth;
     if (!eng || !eng.cities) return [];
     const map = world.townWays || (world.townWays = new Map());
     const out = [];
     for (const c of eng.cities) {
-      if ((c.faction && c.faction !== 'neutral') || !c.edge) continue;
+      // (RULE 3, 12-24 - PW.FACTION_WAYS: a faction's own settlements get a kept way like a neutral town's - the same rules, never a
+      // standing work, a core or a wall, not where men of both sides stand (the battle rule): s3's left settlement at its gate, ruined,
+      // a basin the right's tanks could not drop into; the user's answer by the Checklist's recommendation, 12-23. = false: neutral only)
+      if (!c.edge || (c.faction && c.faction !== 'neutral' && PW.FACTION_WAYS === false)) continue;
       let way = map.get(c.id);
       if (!way) { way = { kind: 'town', id: c.id, line: new Map(), skip: new Map(), x0: 0, x1: 0 }; map.set(c.id, way); }
       way.x0 = Math.max(10, Math.round(c.edge.left) - Li(240)); way.x1 = Math.min(world.width - 11, Math.round(c.edge.right) + Li(240));
@@ -301,6 +314,8 @@
   const gone = (b) => !!(b && (b.ruined || b.dismantled || b.takenUp));
   // (a standing, non-plate building whose own columns hold x)
   const standingOver = (world, x) => (world.buildings || []).some((b) => b && b.body && !gone(b) && !b.plate && x >= b.body.left && x <= b.body.right);
+  // (the ground under x is a standing PLATE's own cell - junk lying on a deck has no fill spot on the deck either: hauled off, rule 1, 12-24)
+  const overPlate = (world, x) => { let y = world.groundTop[x]; while (y < world.height - 2 && JUNK_LOOSE.has(idAt(world, x, y))) y += 1; const b = recordOf(world, PW.getOwner(world, x, y)); return !!(b && b.plate && !gone(b)); };   // (the first cell under the junk)
   // may the crew TAKE (x, y) in a town: loose junk whatever lies under it (not a line's, not a bore); the cells of a RUINED or dismantled
   // building or plate - its slab, its fill, its steel - but never a core or a pipe; the land's own unowned ground, outside a standing
   // building's columns. Never a standing building's or a standing plate's own cells, a line (60,000+), a road bed, bedrock.

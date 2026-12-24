@@ -243,9 +243,66 @@ else {
   let t = 0; while (t < 200 && over(rx - Li(20), rx + Li(30)) > 0) { steps(1); t += 1; }
   const e1 = over(rx - Li(20), rx + Li(30));
   let owned = 0; for (let x = rx; x < rx + Li(8); x += 1) for (let y = gt()[x] - Li(20); y < gt()[x] + Li(4); y += 1) if (PW.getOwner(world, x, y) === rb.id) owned += 1;
-  world.buildings[rb.id - 1] = null;
+  rb.dismantled = true; rb.takenUp = true;   // (retired, not nulled - a null record breaks pw-structure's step, 12-24)
   // (the grade is the measure - the crew grades a ruin down to the way's line, it does not erase it: what lies within the grade stays)
   check(e0 > 0 && e1 <= 0 && owned < Li(8) * Li(16), `12. a ruin's slab (owner-tagged, ${Li(8)} x ${Li(16)} cells) on the flank at x ${rx} graded back as rubble in ${t} s (${e0} -> ${e1} rows over the crew's grade; ${Li(8) * Li(16) - owned} of its cells taken, ${owned} left within it)`);
+}
+// 13. RULE 1 (12-24, PW.RANGE_JUNK): junk on a STANDING plate's deck on a range flank is the crew's - the rubble goes, the deck stays
+// (a stub plate record with a FOUNDATION deck laid on the flank; s7's x4366, a heap on standing plate #86 at the range's foot)
+{
+  const r13 = ranges[1] || ranges[0];
+  let px = -1; for (let from = r13.x0 + Li(120); from < r13.x1 - Li(120) && px < 0; from += Li(40)) { const c = flankSpot(r13, from); if (c >= 0 && bare(c)) px = c; }
+  if (px < 0) check(false, '13. a bare flank spot for a plate deck');
+  else {
+    world.buildings = world.buildings || [];
+    const deckTop = Math.min(...[...Array(Li(20)).keys()].map((k) => gt()[px + k])) - 1;
+    const pl = { id: world.buildings.length + 1, type: 'plate-stub', kind: 'plate-stub', plate: true, ruined: false, dismantled: false, takenUp: false, body: { left: px, right: px + Li(20) - 1, top: deckTop - 2, bottom: deckTop + 20 }, placed: true, cores: [] };
+    world.buildings.push(pl);
+    for (let x = px; x < px + Li(20); x += 1) { for (let y = deckTop - 2; y < gt()[x] + 2; y += 1) { PW.set(world, x, y, M.FOUNDATION); PW.setOwner(world, x, y, pl.id); } PW.refreshGroundTop && PW.refreshGroundTop(world, x); }
+    const hx = px + Li(6); let laid = 0;
+    for (let x = hx; x < hx + Li(8); x += 1) for (let y = deckTop - 2 - Li(16); y < deckTop - 2; y += 1) { PW.set(world, x, y, M.RUBBLE); laid += 1; }
+    for (let x = hx; x < hx + Li(8); x += 1) PW.refreshGroundTop && PW.refreshGroundTop(world, x);
+    const rub = () => { let n = 0; for (let x = px - Li(10); x < px + Li(30); x += 1) for (let y = deckTop - 2 - Li(24); y < deckTop - 2; y += 1) if ((PW.get(world, x, y) & 63) === M.RUBBLE) n += 1; return n; };
+    const deck = () => { let n = 0; for (let x = px; x < px + Li(20); x += 1) for (let y = deckTop - 2; y < deckTop + 20; y += 1) if (PW.getOwner(world, x, y) === pl.id && (PW.get(world, x, y) & 63) === M.FOUNDATION) n += 1; return n; };
+    const d0 = deck(), r0 = rub();
+    let t = 0; while (t < 120 && rub() > laid * 0.1) { steps(1); t += 1; }
+    const r1 = rub(), d1 = deck();
+    pl.dismantled = true; pl.takenUp = true;   // (retired, not nulled - a null record breaks pw-structure's step)
+    check(r0 > 0 && r1 <= laid * 0.1 && d1 === d0, `13. rubble (${laid} cells) on standing plate-stub #${pl.id}'s deck on the flank at x ${hx}: ${r0} -> ${r1} cells in ${t} s, the deck's ${d0} foundation cells untouched (${d1})`);
+  }
+}
+// 14. RULE 2 (12-24, PW.FACE_FEET): a face at a RANGE's foot, outside any town, gets its ladderway from the feet pass (a bedrock-lined
+// two-column shaft, asphalt-floored, at the range's foot; s11's x14965 - plate #118's edge at the range's east foot)
+{
+  const r14 = ranges[2] || ranges[0];
+  const fx14 = r14.x0 + Li(30), top14 = gt()[fx14], depth14 = Li(24);
+  for (let x = fx14 - 1; x <= fx14; x += 1) { for (let y = top14 - Li(8); y < top14 + depth14; y += 1) if (y >= 0) PW.set(world, x, y, M.AIR); PW.set(world, x, top14 + depth14, M.ASPHALT); PW.refreshGroundTop && PW.refreshGroundTop(world, x); }
+  for (let y = top14 - Li(8); y <= top14 + depth14; y += 1) { if (y >= 0) { PW.set(world, fx14 - 2, y, M.BEDROCK); PW.set(world, fx14 + 1, y, M.BEDROCK); } }
+  PW.refreshGroundTop && PW.refreshGroundTop(world, fx14 - 2); PW.refreshGroundTop && PW.refreshGroundTop(world, fx14 + 1);
+  let t14 = 0; const rungs14 = () => { let n = 0; for (let y = top14; y < top14 + depth14; y += 1) if ((PW.getFlags(world, fx14, y) | PW.getFlags(world, fx14 - 1, y)) & PW.FLAG.LADDER) n += 1; return n; };
+  while (t14 < 20 && rungs14() < depth14 * 0.6) { steps(1); t14 += 1; }
+  check(rungs14() >= depth14 * 0.6, `14. a ${depth14}-row shaft cut at the range's foot (x ${fx14}, outside any town): ${rungs14()} rungs laid by the feet pass within ${t14} s`);
+}
+// 15. RULE 4 (12-24, PW.HULL_STEPS): a kept rise taller than the hull's climb (17 rows at k2) is graded down even where the start's own
+// line allowed it; the flag off, it stays (s3's basin rim, a 13-row ledge; the basin's 28-row descent)
+{
+  const r15 = ranges[3] || ranges[0];
+  const mk = (from) => { let c = -1; for (let f = from; f < r15.x1 - Li(120) && c < 0; f += Li(40)) { const s = flankSpot(r15, f); if (s >= 0 && bare(s)) c = s; } return c; };
+  const ledge = (cx, rows) => { for (let x = cx; x < cx + Li(12); x += 1) { const g = gt()[x]; for (let y = g - rows; y < g; y += 1) PW.set(world, x, y, M.SOIL); PW.refreshGroundTop && PW.refreshGroundTop(world, x); r15.line0[x - r15.x0] = gt()[x]; } for (let x = cx - Li(8); x < cx; x += 1) r15.line0[x - r15.x0] = gt()[x]; };
+  const rise = (cx) => { const w = Li(8); let e = 0; for (let x = cx - Li(12); x + w <= cx + Li(20); x += 1) e = Math.max(e, Math.abs(gt()[x + w] - gt()[x])); return e; };
+  const cx15 = mk(r15.x0 + Li(140));
+  if (cx15 < 0) check(false, '15. a bare flank spot for a ledge');
+  else {
+    ledge(cx15, Li(48)); const e0 = rise(cx15);
+    let t15 = 0; while (t15 < 150 && rise(cx15) > Li(34)) { steps(1); t15 += 1; }
+    const e1 = rise(cx15);
+    PW.HULL_STEPS = false;
+    const cx15b = mk(cx15 + Li(100));
+    let f0 = -1, f1 = -1;
+    if (cx15b >= 0) { ledge(cx15b, Li(48)); f0 = rise(cx15b); steps(30); f1 = rise(cx15b); }
+    PW.HULL_STEPS = undefined;
+    check(e0 > Li(34) && e1 <= Li(34) && f0 > Li(34) && f1 >= f0 - 2, `15. a ${Li(48)}-row rise written into the way's own line at x ${cx15}: graded to ${e1} rows (over ${Li(8)} columns) in ${t15} s, from ${e0}; the flag off, at x ${cx15b} it stays (${f0} -> ${f1} in 30 s)`);
+  }
 }
 info(`crew stats ${JSON.stringify(world.wayCrew && world.wayCrew.stats).replace(/"/g, '')}`);
 return { checks };
