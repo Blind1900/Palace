@@ -39,9 +39,11 @@ else {
   K.free = true;
   // (the helicopter and the men set down within its lift's reach of the core - HELI_REACH - on the core's far side from the left's seat:
   // from its own base on s3 the left's cores lie 13,000 off, out of reach, and it took the men to the centre fortress's pad instead)
-  { const lx = Math.round(K.x + PW.sc(6000)); h.x = lx; h.y = gy(lx) - PW.sc(240); h.vx = 0; h.vy = 0; h.tilt = 0; h.onGround = false; H.land(h, lx); for (let k = 0; k < 60 && !h.onGround; k += 1) step(1); h.rockets = H.ROCKETS; }   // (its pods full: the rockets it fired on the way over are not this part's - empty, it would go home first)   // (set in the air over it and let down: set on the ground, its blades in the slope, it crashed)
+  { PW.HELI_AI = false;   /* (the brain's hands off it while the test sets it down there - else it took it up again on an errand of its own: rockets on armour by it) */ h.rockets = H.ROCKETS; h.game.order.task = null;   /* (its pods full and its errand done before it is moved: seen empty set down away from home, it went home first) */
+    const lx = Math.round(K.x + PW.sc(6000)); h.x = lx; h.y = gy(lx) - PW.sc(240); h.vx = 0; h.vy = 0; h.tilt = 0; h.onGround = false; H.land(h, lx); for (let k = 0; k < 60 && !h.onGround; k += 1) step(1); h.rockets = H.ROCKETS; }   // (its pods full: the rockets it fired on the way over are not this part's - empty, it would go home first)   // (set in the air over it and let down: set on the ground, its blades in the slope, it crashed)
   const men = [];
   for (let i = 0; i < 5; i += 1) { const x = Math.round(h.x + sc(60) + i * sc(10)), u = PW.troops.create(world, { x: x + 0.5, y: gy(x) - 1, side: 'right', style, facing: -1 }); if (u) { u.game = { side: 'right', kind: 'trooper', order: { type: 'gather' }, goal: null, born: m.clock, adopted: true }; u.hp = 1e6; men.push(u); } }   // (gathered by it - as at a rally, standing: a man on 'auto' walks off on the advance before its look)
+  PW.HELI_AI = undefined;
   info(`the open core: #${B.id} ${B.kind || B.type} at ${Math.round(K.x)}; the helicopter at ${Math.round(h.x)}, ${men.length} men by it`);
   let boarded = 0;
   const d0 = brain.heliDrops || 0;

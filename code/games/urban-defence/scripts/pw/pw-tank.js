@@ -1810,7 +1810,7 @@
     if (PW.units && !PW.units.looped) PW.units.step(world, dt);
     if (world.wrecks && world.wrecks.length) stepWrecks(world, dt);
     const list = world.tanks;
-    if (!list) { layHullCols(world); return; }   // (D2: the mechs' and helicopters' decks laid with no tank in the world too)
+    if (!list) { if ((world.mechs && world.mechs.length) || (world.helis && world.helis.length)) layHullCols(world); return; }   // (D2: the mechs' and helicopters' decks laid with no tank in the world too)
     for (const t of list) if (!t.dead) stepOne(world, t, dt);
     // (what falls into its hull caught, its load shaken - see THE HULL'S LOAD; and the columns over each hull laid for the particles)
     for (const t of list) if (!t.dead) stepLoad(world, t, dt);
