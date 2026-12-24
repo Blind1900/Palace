@@ -56,6 +56,17 @@
   // or standoff - the seat only (a core laid open on the way still taken: bare); the missile's pin let go, one it can pay for fired. Ends
   // when the enemy's field army grows past twice the threshold. The person's side plays its own army: nothing of this for it.
   const WIN_FOE_SHARE = 0.2, WIN_FOE_LEAST = 4, WIN_HOLD = 30, WIN_EVERY = 20;
+  // THE BREACH (PW.TANK_BREACH, on - board/TANK-BREACH-NEUTRAL-PLAN-ps.md, the Checklist's go 12-24): s7, town 2 on 7ca73695 - the right's 16 tanks
+  // held 'too steep' at 14,357 by standing neutral capital #109, its steel and core vault across the road 10-11 rows over it, past a
+  // tank's climb on to a building (STEP_BUILT): no crew grades a standing building, men pass it, tanks waited for good. A COMPUTER side's
+  // tank HELD ('too steep' / 'no room') BREACH_WAIT s at a face of a standing NEUTRAL building's cells - not a plate, not ruined, not a
+  // centre-fortress blockhouse, never a side's own nor the enemy's (the sieges' and core rules'), never with a hand-played unit in it -
+  // SHELLS it on its support spot (pw-units' supportSpot: its lowest storey's near-side support) till it is ruined, then drives over the
+  // heap; BREACH_FOR s at most, then let go and the building struck off BREACH_AGAIN s
+  const BREACH_WAIT = 20, BREACH_FOR = 120, BREACH_AGAIN = 300;
+  // (it backs off first to BREACH_BACK from the support it shells: held at the wall its gun could not be laid on it - the suite, s7: 12 cells
+  // off, the order given, not one round fired in 60 s)
+  const BREACH_BACK = PW.sc(160);
   const TANK_SHARE = [0.15, 0.5];   // its tanks' share of its men and tanks (a squad 3 men) against an enemy all armour .. all men
   const WAVE = 6;               // gathered units that make a wave
   const HACK_EVERY = [70, 110]; // s between hack attempts
@@ -292,6 +303,57 @@
       const q = xs.slice(0, Math.ceil(xs.length / 4));
       return q[Math.floor(q.length / 2)] * dir();
     }
+    // (THE BREACH - see BREACH_WAIT: each of its tanks held at a standing neutral building shells it down, or lets it go)
+    function breach() {
+      if (PW.TANK_BREACH === false) return false;
+      const B = world.buildings || [], now = match.clock;
+      const bar = brain.breachBar || (brain.breachBar = {});
+      const posts = new Set(); if (PW.centreFort && PW.centreFort.posts) for (const p of PW.centreFort.posts(world)) { const r = PW.centreFort.record(world, p); if (r) posts.add(r.id); }
+      // (a hand-played unit in it: the person's side's men inside it - never shelled while one is)
+      const handIn = (b) => !!match.human && G.unitsOf(match, match.human).some((u) => !u.dead && u.inside === b.id);
+      const neutralAt = (t) => {
+        // (where it stopped - its stop's column on, or, the stop read anew each step, the ground ahead of its nose to sci(40) on: s7's tanks
+        // stood with the building's footing a few columns past their lead wheel)
+        const d = t.stopAt ? (Math.sign(t.stopAt[0] - t.x) || t.facing || 1) : (t.facing || 1);
+        const sx = t.stopAt ? t.stopAt[0] : t.x + d * PW.sci(10), sy = t.stopAt ? t.stopAt[1] : t.y, span = t.stopAt ? 4 : PW.sci(30);
+        for (let k = 0; k <= span; k += 1) for (let y = Math.round(sy) - PW.sci(24); y <= Math.round(sy) + 2; y += 1) {
+          const o = PW.getOwner(world, Math.round(sx) + d * k, y), b = o > 0 && o < 50000 ? B[o - 1] : null;
+          if (b && b.body && !b.plate && !b.ruined && !b.dismantled && !b.takenUp && (b.faction || b.side) === 'neutral' && !posts.has(b.id)) return b;
+        }
+        return null;
+      };
+      let n = 0;
+      for (const u of G.unitsOf(match, side)) {
+        if (u.dead || u.kind !== 'tank' || !u.game) continue;
+        const br = u.game.breach;
+        if (br) {
+          const b = B[br.b - 1];
+          // (backed off to its spot, or held on the way: now it shells)
+          if (b && !b.ruined && br.stage === 'back' && (Math.abs(u.x - br.fx) <= PW.sc(20) || u.blocked || now - br.at > 20)) { br.stage = 'fire'; G.order(match, [u], { type: 'shell', x: br.sx, y: br.sy }); }
+          if (!b || b.ruined || b.dismantled || now >= br.until || handIn(b)) {
+            if (b && !b.ruined && !b.dismantled) bar[br.b] = now + BREACH_AGAIN;
+            u.game.breach = null; u.heldAt = null;
+            if (u.game.order.type === 'shell' || br.stage === 'back') G.order(match, [u], { type: 'auto' });
+          }
+          continue;
+        }
+        const held = u.blocked === 'too steep' || u.blocked === 'no room' || u.game.stuck === 'too steep' || u.game.stuck === 'no room';
+        if (!held || !(u.game.order.type === 'auto' || u.game.order.type === 'attack')) { u.heldAt = null; continue; }
+        if (u.heldAt == null) { u.heldAt = now; continue; }
+        if (now - u.heldAt < BREACH_WAIT) continue;
+        const b = neutralAt(u);
+        if (!b || now < (bar[b.id] || 0) || handIn(b)) continue;
+        const s = PW.units.supportSpot ? PW.units.supportSpot(b, u.x) : { x: (b.body.left + b.body.right) / 2, y: b.ground - 4 };
+        const away = Math.sign(u.x - s.x) || 1, fx = Math.round(s.x + away * BREACH_BACK);
+        u.game.breach = { b: b.id, until: now + BREACH_FOR, sx: Math.round(s.x), sy: Math.round(s.y), fx, at: now, stage: Math.abs(u.x - fx) > PW.sc(20) ? 'back' : 'fire' };
+        if (u.game.breach.stage === 'back') G.order(match, [u], { type: 'move', x: fx, y: world.groundTop[Math.max(0, Math.min(world.width - 1, fx))] - 1 });
+        else G.order(match, [u], { type: 'shell', x: Math.round(s.x), y: Math.round(s.y) });
+        if (!(brain.breached || (brain.breached = new Set())).has(b.id)) { brain.breached.add(b.id); brain.breaches = (brain.breaches || 0) + 1; }
+        brain.breachShots = (brain.breachShots || 0) + 1; n += 1;
+        brain.last = `breach: #${b.id} (neutral ${b.kind || b.type}) in its tanks' way, shelled`;
+      }
+      return n > 0;
+    }
     // (THE WIN PUSH - see WIN_HOLD: on, off, and the push itself at its beat)
     function winPush() {
       if (PW.WIN_PUSH === false) return false;
@@ -320,7 +382,7 @@
         // (the seat's main core: its main building's living core, else the capital's place)
         const b = cap.main && cap.main.placed ? (world.buildings || [])[cap.main.owner - 1] : null;
         const k = b && (b.cores || []).find((c) => !c.dead && !c.lost);
-        const go = mine.filter((u) => u.game && !u.liftPlan && u.game.order.type !== 'hack');
+        const go = mine.filter((u) => u.game && !u.liftPlan && u.game.order.type !== 'hack' && !u.game.breach);   // (a tank breaching a neutral building in its way keeps at it - see BREACH_WAIT)
         for (const u of go) { u.game.detached = null; u.game.surge = 0; u.pushing = true; }
         if (k) G.order(match, go, { type: 'attack', core: { building: b.id, x: k.x, y: k.y } });
         else G.order(match, go, { type: 'attack', x: Math.round(cap.x), y: world.groundTop[Math.round(cap.x)] - 1 });
@@ -1305,6 +1367,7 @@
       if (offering()) brain.stale = stalled();
       fight();   // (its hands in the fight - every look, beside the one thing it does)
       adopt();   // (and the vehicles its bays have built since, to the rally)
+      breach();   // (its tanks held at a standing neutral building in their way shell it down - see BREACH_WAIT)
       // (one thing a look, the most pressing first - in the order its posture puts them)
       // (N139 exposed: with 11-second builds arm and attack have something to do at EVERY look,
       // and the one-thing-a-look chain starved upgrade for whole matches - a commander sitting on
