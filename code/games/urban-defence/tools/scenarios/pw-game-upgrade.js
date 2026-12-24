@@ -76,6 +76,21 @@ if (base && base.main && base.main.placed) {
     await sleep(150);
     const gb = document.querySelector(`#gm-upg button[data-city="${base.id}"]`);
     check(!!gb && !gb.disabled && /GROWING/.test(gb.textContent) && /UPGRADE LV/.test(gb.textContent), `meanwhile its button reads "${gb ? gb.textContent : 'none'}"${gb && gb.disabled ? ', dimmed' : ', still on offer'}`);
+    // (2c, 12-24: the way crew at work NEXT to the growing lot - a soil rise piled beside the main building, inside the town way's span
+    // and the build hold's reach - must not hold the build: the crew keeps off a lot that is going up (rule 3's hold), and lays the
+    // rise back once the lot stands whole. The faction crew's first gate had the crew's own slumps keeping the work gate shut: 14 s for 11)
+    const Li = (n) => Math.max(1, Math.round(n / ((PW.SCALE && PW.SCALE.k) || 1)));
+    const gtc = world.groundTop, M = PW.M;
+    // (six unowned columns beside the lot, within the hold's reach - s11's first columns beside the base are owned)
+    let px = -1;
+    const bareCol = (x) => { const g = gtc[x]; if (PW.getOwner(world, x, g)) return false; for (let y = g - 3; y < g; y += 1) if ((PW.get(world, x, y) & 63) !== M.AIR) return false; return true; };
+    const cands = []; for (let c = mpb.x1 + Li(12); c < mpb.x1 + Li(120); c += 1) cands.push(c); for (let c = mpb.x0 - Li(12) - Li(6); c > mpb.x0 - Li(120); c -= 1) cands.push(c);
+    for (const c of cands) { let ok = true; for (let x = c; x < c + Li(6); x += 1) if (!bareCol(x)) ok = false; if (ok) { px = c; break; } }
+    if (px < 0) px = mpb.x1 + Li(12);
+    let piled = 0;
+    for (let x = px; x < px + Li(6); x += 1) { const g = gtc[x]; if (PW.getOwner(world, x, g)) continue; for (let y = g - Li(30); y < g; y += 1) if ((PW.get(world, x, y) & 63) === M.AIR) { PW.set(world, x, y, M.SOIL); piled += 1; } PW.refreshGroundTop && PW.refreshGroundTop(world, x); }
+    const riseOver = () => { const w = Li(8), GR = PW.wayCrew ? PW.wayCrew.GRADE : 0.78, base = Math.ceil(w * GR) + 1; let e = 0; for (let x = px - Li(16); x + w <= px + Li(24); x += 1) e = Math.max(e, Math.abs(gtc[x + w] - gtc[x]) - base); return e; };
+    const rise0 = riseOver();
     let t = 1, half = null;
     for (; t < 200 && rec.underConstruction; t += 1) { pwApp.stepWorld(60); if (half === null && t === 60) half = rec.health ?? 0; }
     const want = eng.GROW_SECS.military;
@@ -84,6 +99,8 @@ if (base && base.main && base.main.placed) {
     await sleep(150);
     const gb2 = document.querySelector(`#gm-upg button[data-city="${base.id}"]`);
     check(!!gb2 && !gb2.disabled && /UPGRADE LV/.test(gb2.textContent), `then its next level is on offer again ("${gb2 ? gb2.textContent : 'none'}")`);
+    // (the laid-back half is pw-town-crew 10's and pw-way-crew's; stepping on here would move the clock under the checks that follow)
+    check(piled > 0 && rise0 > 0 && !rec.underConstruction && Math.abs(t - want) <= want * 0.25, `2c. a soil rise (${piled} cells, ${rise0} rows over the grade) piled beside the growing base at x ${px}, inside the crew's span: the build was not held by the crew next to it (whole after ${t} s, wanted ${want})`);
   }
 }
 
