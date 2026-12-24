@@ -50,10 +50,33 @@ if (tpads[0]) await view('centre-fort-townpad', Math.round((tpads[0].x0 + tpads[
 const eng3 = world.capitalGrowth;
 const hpads = (world.helipads || []).filter((h) => h.kind === 'pad' && h.base);
 const seats = ['left', 'right'].map((side) => (eng3 && eng3.cities || []).find((q) => q.kind === 'capital' && q.faction === side && q.start)).filter(Boolean);
-const flat = (h) => { let lo = Infinity, hi = -Infinity; for (let x = h.x0; x <= h.x1; x += 1) { const g = world.groundTop[x]; lo = Math.min(lo, g); hi = Math.max(hi, g); } return hi - lo <= 1 && (PW.get(world, h.x0 + 5, h.y) & 63) === PW.M.ASPHALT; };
+const padProfile = (h) => { let lo = Infinity, hi = -Infinity; const tally = {}; for (let x = h.x0; x <= h.x1; x += 1) { const g = world.groundTop[x]; lo = Math.min(lo, g); hi = Math.max(hi, g); const id = PW.get(world, x, g) & 63; const n = PW.mat.names[id] || String(id); tally[n] = (tally[n] || 0) + 1; } return { lo, hi, tally }; };
+const flat = (h) => { const p = padProfile(h); return p.hi - p.lo <= 1 && (PW.get(world, h.x0 + 5, h.y) & 63) === PW.M.ASPHALT; };
 check(seats.length === 2 && hpads.length === 2 && ['left', 'right'].every((s) => hpads.some((h) => h.side === s)) && hpads.every(flat) && hpads.every((h) => h.live),
-  `3c. a home pad beside each side's seat, level and paved, live (${hpads.map((h) => `${h.side} ${h.x0}-${h.x1}@${h.y} base ${h.base} live ${h.live}`).join('; ') || 'none'}; seats ${seats.length})`);
+  `3c. a home pad beside each side's seat, level and paved, live (${hpads.map((h) => `${h.side} ${h.x0}-${h.x1}@${h.y} base ${h.base} live ${h.live} ground ${padProfile(h).lo}-${padProfile(h).hi} top ${Object.entries(padProfile(h).tally).map(([k, v]) => k + " " + v).join("/")} at x0+5,y ${PW.mat.names[PW.get(world, h.x0 + 5, h.y) & 63]}`).join('; ') || 'none'}; seats ${seats.length})`);
 if (hpads[0]) await view('centre-fort-homepad', Math.round((hpads[0].x0 + hpads[0].x1) / 2), hpads[0].y - Li(20), 4);
+// 3e. PS's H5 spawn wish (12-24): a helicopter built by a side with a live home pad comes out ON the pad, at its middle, on the ground;
+// the flag off, beside the base as before
+{
+  const lp = hpads.find((h) => h.side === 'left');
+  const can = G.canDeploy(m, 'left', 'heli');
+  const base = can.ok && can.from && can.from[0] ? can.from[0] : (world.buildings || []).find((b) => b && b.body && !b.ruined && !b.dismantled && b.type === 'military' && !b.underConstruction);
+  if (!lp || !base || !PW.helis) check(false, `3e. a left home pad (${!!lp}), a left base (${!!base}) and PW.helis (${!!PW.helis}) to spawn from`);
+  else {
+    const mid = Math.round((lp.x0 + lp.x1) / 2);
+    const r1 = G.spawnUnit(m, 'left', 'heli', base);
+    const u1 = r1.ok ? r1.unit : null;
+    const onPad = !!u1 && Math.abs(u1.x - mid) <= Li(8) && u1.x >= lp.x0 && u1.x <= lp.x1;
+    if (u1) { u1.dead = true; const i = (world.helis || []).indexOf(u1); if (i >= 0) world.helis.splice(i, 1); }
+    PW.HOME_PADS = false;
+    const r2 = G.spawnUnit(m, 'left', 'heli', base);
+    const u2 = r2.ok ? r2.unit : null;
+    const beside = !!u2 && (u2.x < lp.x0 || u2.x > lp.x1);
+    if (u2) { u2.dead = true; const i = (world.helis || []).indexOf(u2); if (i >= 0) world.helis.splice(i, 1); }
+    PW.HOME_PADS = undefined;
+    check(onPad && beside, `3e. a left helicopter spawned with the home pad live comes out on the pad at x ${u1 ? Math.round(u1.x) : '-'} (pad ${lp.x0}-${lp.x1}, middle ${mid}); the flag off, beside the base at x ${u2 ? Math.round(u2.x) : '-'} (base ${base.body.left}-${base.body.right}${can.ok ? '' : ', no bay could take it - spawned direct'})`);
+  }
+}
 // 3d. the FORWARD hand-over (plan section 5): the town fallen, its pad lies dead; six right men on its ground make it the right's live
 // forward pad; the town standing again, it is neutral and live by its core
 if (tpads[0] && tpads[0].town) {

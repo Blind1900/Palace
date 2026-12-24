@@ -1060,9 +1060,13 @@
     // (H3: a helicopter comes out beside its base, on the ground on its enemy-ward side - H5's pads to come; it sets down on the flattest
     // ground there - PW.helis' land)
     else if (kind === 'heli' && PW.helis) {
-      const hx = Math.round(dir > 0 ? base.body.right + PW.helis.LENGTH * 0.7 : base.body.left - PW.helis.LENGTH * 0.7);
+      // (S4, 12-24 - PS's H5 wish: a side with a live HOME pad (pw-centre-fort's homePads: kind 'pad', base = the seat's id, live by
+      // the seat) takes its new helicopter out ON the pad, at its middle, on the ground - where H5 fills its pods. No pad: beside
+      // the base, as before. PW.HOME_PADS = false: as before)
+      const home = PW.HOME_PADS !== false ? (world.helipads || []).find((h) => h && h.kind === 'pad' && h.base && h.side === side && h.live !== false) : null;
+      const hx = home ? Math.round((home.x0 + home.x1) / 2) : Math.round(dir > 0 ? base.body.right + PW.helis.LENGTH * 0.7 : base.body.left - PW.helis.LENGTH * 0.7);
       u = PW.helis.create(world, { x: hx, y: world.groundTop[Math.max(0, Math.min(world.width - 1, hx))] - PW.helis.ROTOR, side, style, facing: dir });
-      if (u) PW.helis.land(u, hx);
+      if (u) { PW.helis.land(u, hx); if (home) u.onPad = true; }
     }
     if (!u) return { ok: false, note: `${kind}: no room to deploy` };
     if (opts.group) u.group = opts.group;

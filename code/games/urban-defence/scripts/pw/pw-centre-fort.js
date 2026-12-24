@@ -63,11 +63,34 @@
   // site, not fallen, with a living core: the moment its last core goes the pad is dead, as the town stops feeding the fortress)
   // (the units of a side standing on a pad's ground - the pad with its site, Li(200) either way)
   const unitsOn = (world, h, side) => { let n = 0; const a = Math.min(h.x0, h.site ? h.site.x0 : h.x0) - Li(200), b = Math.max(h.x1, h.site ? h.site.x1 : h.x1) + Li(200); for (const key of ['troops', 'tanks', 'mechs']) for (const u of world[key] || []) if (!u.dead && u.side === side && u.x >= a && u.x <= b) n += 1; return n; };
+  // (a live pad is KEPT: once a look the loose ground, grass and debris lying on its asphalt - dirt slumped off the bank the pad is cut
+  // into, a blast's rubble - is swept off, SWEEP_MAX cells a look, so the deck stays level and paved for the helicopters (S4, 12-24;
+  // s7's left pad had 8 columns under soil and grass by minute 6). Only what lies loose or grows: nothing owned, no unit, no pad cell)
+  const SWEEP_MAX = 40;
+  const sweepPad = (world, h) => {
+    const M = PW.M, P = PW.mat.phase, FL = PW.FLAG;
+    const LOOSE = new Set([M.GRASS, M.TOPSOIL, M.SOIL, M.SAND, M.GRAVEL, M.LOOSE_SOIL, M.LOOSE_STONE, M.DEBRIS, M.RUBBLE, M.DUST, M.ASH]);
+    const loose = (id) => LOOSE.has(id) || P[id] === PW.PHASE.POWDER;
+    let n = 0;
+    for (let x = h.x0; x <= h.x1 && n < SWEEP_MAX; x += 1) {
+      for (let y = h.y - 1; y >= h.y - 4 && n < SWEEP_MAX; y -= 1) {
+        const id = PW.get(world, x, y) & 63;
+        if (id === M.AIR) continue;
+        const fl = PW.getFlags(world, x, y);
+        if (!(loose(id) || (FL.FLORA && (fl & FL.FLORA)) || (FL.WOOD && (fl & FL.WOOD))) || PW.getOwner(world, x, y)) break;
+        PW.set(world, x, y, M.AIR); PW.setLayer(world, 'paint', x, y, 0); n += 1;
+      }
+      if (n && PW.refreshGroundTop) PW.refreshGroundTop(world, x);
+    }
+    if (n) h.swept = (h.swept || 0) + n;
+  };
   function padsLive(world) {
     const pads = (world.helipads || []).filter((h) => h.kind === 'pad' && h.site);
     if (!pads.length) return;
     const eng = world.capitalGrowth, alive = new Set(feeders(world));
+    const sweepNow = PW.HOME_PADS !== false && ((world.tick || 0) % 300) === 0;
     for (const h of pads) {
+      if (sweepNow && h.live) sweepPad(world, h);
       // (a HOME pad - a side's own, beside its seat: live while the seat stands, S4 12-24)
       if (h.base) { const seat = eng && (eng.cities || []).find((q) => q.id === h.base); h.live = !!seat && !seat.fallen; continue; }
       const c = eng && (eng.cities || []).find((q) => q.edge && (!q.faction || q.faction === 'neutral') && q.kind !== 'junction' && q.edge.left <= h.site.x1 + Li(200) && q.edge.right >= h.site.x0 - Li(200));
