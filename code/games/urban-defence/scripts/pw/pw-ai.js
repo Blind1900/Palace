@@ -135,7 +135,7 @@
   const HELI_REACH = PW.sc(7000);   // cells to an open enemy core it lifts men to at most
   const HELI_FIELD = PW.sc(3000);   // cells of its army's body the enemy's armour it rockets lies within
   const HELI_FLARES_SAFE = 6;   // flares it needs to go into an enemy Patriot's reach
-  const HELI_HOME_NEAR = PW.sc(400);   // cells off its home it fills its pods within (PW.helis' REARM_NEAR)
+  const HELI_HOME_NEAR = PW.sc(1300);   // cells off its home it fills its pods within (PW.helis' REARM_NEAR - land()'s widest look: set down further, the flattest it found there, it rose and set down in the same place again, round and round)
   const HELI_BOARD_FOR = 60;    // s a man given to a lift may take to board before he is let go
   const HELI_BACK = PW.sc(300), HELI_THERE = PW.sc(60), HELI_DOWN = PW.sc(240);   // (cells off its drop it begins to let down)   // cells behind its army's body it waits; cells off a mark it is there
 

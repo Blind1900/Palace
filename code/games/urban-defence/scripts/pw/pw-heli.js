@@ -60,7 +60,7 @@
   const PAIR_EVERY = 1.2;       // s between its pairs
   const ROCKET_SPREAD = 0.035;  // rad a rocket leaves its tube within, either side
   const DIVE_MAX = 55 * Math.PI / 180, CLIMB_MAX = 8 * Math.PI / 180;   // its line to the mark: at most this far under the level, or over it
-  const REARM_NEAR = sc(400), REARM_SECS = 20;   // set down this near a military building of its own: its pods full again in this
+  const REARM_NEAR = sc(1300), REARM_SECS = 20;   // set down this near a military building of its own: its pods full again in this (land()'s widest look, 3 x LAND_LOOK, and a little: told to set down by its base, it lands where the ground lets it)
   // Flares, on their own: a guided round coming for IT and FLARE_WARN s or less from it - FLARE_PAIRS pairs, FLARE_GAP apart, then
   // FLARE_WAIT before the next; FLARES in all. A flare: a hot, bright pellet thrown out sideways and down at FLARE_SPEED, slowed by the
   // air, burning FLARE_BURN s as it falls, its smoke on the wind. Each round on it rolls once a salvo: FLARE_DECOY of them take a flare
