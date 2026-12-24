@@ -171,6 +171,9 @@
     // (a building's cells at or under a live plate's deck top are its footing, not passed - see PW.builtPass)
     // (a burnt-out hull in the street he walks round, in the street's depth - see WRECK_PASS)
     if (id === M.WRECK && PW.WRECK_PASS !== false) return false;
+    // (THE ARMY AT THE LAKES: a bridge's LEGS - its piles and their braces, FLAG.BRIDGE - he passes, as he passes poles (N124): in the
+    // street's depth they stand in the water, and boxed between two of them under the deck, s3's 137 had no way out along the bed)
+    if ((id === M.PILLAR || id === M.WOOD) && PW.LAKE_WAIT !== false && (PW.getFlags(world, x, y) & PW.FLAG.BRIDGE)) return false;
     // (the enemy's ruin - a ruined building of the other side's, or a neutral town's, its rubble and debris
     // - he walks through as he does a building of his own; his own side's he walks over: PW.rubbleSide)
     if (passing && PW.RUBBLE_OF && PW.RUBBLE_OF[id]) { const rs = PW.rubbleSide(world, x, y); if (rs && rs !== passing) return false; }
@@ -568,7 +571,9 @@
     if (t.pitDig) { if (pitDigStep(world, t, dt)) return; }
     else if (t.noWay && !t.route) {
       t.noWay.for += dt;
-      if (t.noWay.for >= PIT_WAIT && PW.PIT_DIG !== false && t.onGround && !t.swim && !t.inside && !t.riding && !t.drilling && !t.scramble) startPitDig(world, t);
+      // (THE ARMY AT THE LAKES, item 2: in the water with no way - out of it first, to the nearer bank - see lakeOutStep)
+      if (PW.LAKE_WAIT !== false && !t.inside && !t.riding && (t.lakeOut || ((t.deep || 0) > 0 && t.noWay.for >= LAKE_OUT_WAIT))) lakeOutStep(world, t, dt);
+      else if (t.noWay.for >= PIT_WAIT && PW.PIT_DIG !== false && t.onGround && !t.swim && !t.inside && !t.riding && !t.drilling && !t.scramble) startPitDig(world, t);
     }
     if (t.route) follow(world, t, dt);
     dodgeFall(world, t);
@@ -989,6 +994,44 @@
     }
     return 0;
   }
+  // THE ARMY AT THE LAKES (PW.LAKE_WAIT, on - the Checklist's go 12-24, board/ARMY-AT-THE-LAKES-PLAN-ps.md): s3 on b0239d7e, 137 of the
+  // right's men walked out on a main bridge's half-laid deck, dropped off its end into the gap and stood on the lake bed under the deck,
+  // noWay, to the end of the match. (1) An unfinished bridge's deck is no ground to his planner (see plan's readSeg): his way ends on the
+  // bank, as the lake ruling has him wait for a bridge. (2) A man IN the water with no way - fallen in, or set down there - wades to the
+  // nearer bank, crouched where a deck over him leaves no room standing, and up out of it; then plans again. flags=LAKE_WAIT:0 - as before
+  if (PW.LAKE_WAIT === undefined) PW.LAKE_WAIT = true;
+  const LAKE_OUT_WAIT = 2;      // s in the water with no way before he makes for a bank
+  const LAKE_LOOK = sci(1600);  // cells either way he looks for dry ground
+  const LAKE_OUT_FOR = 120;     // s he keeps at it at most
+  function bankOf(world, t) {
+    const y = Math.round(t.y), W = world.width;
+    for (let d = HALF * 2; d <= LAKE_LOOK; d += 1) for (const s of [-1, 1]) {
+      const x = Math.floor(t.x) + s * d;
+      if (x < 2 || x > W - 3) continue;
+      const gy = world.groundTop[x];
+      if (gy > 0 && (PW.get(world, x, gy) & ID_MASK) !== M.WATER && (PW.get(world, x, gy - 1) & ID_MASK) !== M.WATER && gy <= y + HEIGHT) return { x: x + s * HALF * 2, dir: s };
+    }
+    return null;
+  }
+  function lakeOutStep(world, t, dt) {
+    if (!t.lakeOut) {
+      const b = bankOf(world, t);
+      if (!b) { t.noWay.for = 0; return; }
+      t.lakeOut = { x: b.x, dir: b.dir, for: 0, goalX: t.noWay.goalX };
+      stats.lakeEscapes = (stats.lakeEscapes || 0) + 1;
+    }
+    const o = t.lakeOut;
+    o.for += dt;
+    const dry = !((t.deep || 0) > 0) && t.onGround;
+    if (dry || o.for > LAKE_OUT_FOR || (t.x - o.x) * o.dir > 0) {
+      t.lakeOut = null; t.crouch = false; t.walk = 0;
+      if (dry) { stats.lakeOut = (stats.lakeOut || 0) + 1; t.noWay = null; if (Number.isFinite(o.goalX)) { const gx = Math.max(2, Math.min(world.width - 3, Math.round(o.goalX))); goTo(world, t, gx, world.groundTop[gx] - 1); } }
+      else if (t.noWay) t.noWay.for = 0;
+      return;
+    }
+    t.walk = o.dir; t.facing = o.dir;
+    t.crouch = !clear(world, t.x + o.dir * HALF, t.y, HEIGHT);   // (under a low deck: crouched)
+  }
   function startPitDig(world, t) {
     const goal = t.noWay.goalX ?? t.x, first = Math.sign(goal - t.x) || t.facing || 1;
     for (const dir of [first, -first]) {
@@ -1216,11 +1259,24 @@
     // and bears. Planned as open, his way led west through a riser's bore he could not enter: 68 of
     // the right army stood at one riser all match, round 2 s3 at 1fd9dc1, 13668,899)
     const bores = world.boreBits || null;
+    const legPass = PW.LAKE_WAIT !== false, BRIDGE_F = PW.FLAG.BRIDGE;   // (a bridge's legs passed - see blocks)
+    // (THE ARMY AT THE LAKES, item 1: an UNFINISHED bridge's deck - its bridge record not built - is no ground (never stood on; still a
+    // roof over what is under it): his way ends on the bank.
+    // A man standing on such a deck already keeps it between him and its nearer end, to walk back off it)
+    const unbuilt = PW.LAKE_WAIT !== false ? (world.bridgeWorks || []).filter((w) => w && !w.built && w.x1 >= x0 && w.x0 <= x1) : [];
+    const deckCut = (x) => {
+      for (const w of unbuilt) {
+        if (x < w.x0 || x > w.x1) continue;
+        if (sx >= w.x0 && sx <= w.x1 && Math.abs(sy - (w.y ?? sy)) <= HEIGHT) { const near = sx - w.x0 <= w.x1 - sx ? w.x0 : w.x1; if ((x - near) * (x - sx) <= 0) return false; }
+        return true;
+      }
+      return false;
+    };
     // (one segment of a column: its rows' open run - counted from FREE_CAP rows over it, the most a run is counted - and what each is underfoot)
     const readSeg = (c, s) => {
       const x = x0 + c;
       if (!colSpanAt[c]) { colSpanAt[c] = 1; colSpan[c] = spansAt(world, x); }
-      const span = colSpan[c], mine = passing && (span || barricades);
+      const span = colSpan[c], mine = passing && (span || barricades), cut = unbuilt.length > 0 && deckCut(x);
       const ya = y0 + s * PLAN_SEG, yb = Math.min(y1, ya + PLAN_SEG - 1);
       let run = 0, ck = -1, chunk = null;
       for (let y = Math.max(y0 - FREE_CAP, ya - FREE_CAP); y <= yb; y += 1) {
@@ -1230,6 +1286,7 @@
         const fl = chunk ? chunk[((y & MASK) << SH) | x & MASK] : 0;
         const hard = phase[id] >= POWDER && !passable[id] && id !== M.PLATFORM;
         const solid = hard ? !(id === M.WRECK && passWreck) && !(mine && ownWay(world, x, y, m, span))
+          && !(legPass && (id === M.PILLAR || id === M.WOOD) && (fl & BRIDGE_F))
           && !(built && terrain[id] !== 1 && !(fl & FENCE) && PW.builtPass(world, x, y, m))
           // (the enemy's or a neutral town's ruin he walks through, as blocks() lets him: read as ground here,
           // his way led over its rubble, he sank into it and stood in its hollows for good - s7's 100 right men
@@ -1240,7 +1297,7 @@
         if (y < ya) continue;
         const i = (y - y0) * bw + c;
         free[i] = run;
-        foot[i] = (solid || id === M.PLATFORM ? 1 : 0) | (fl & LADDER ? 2 : 0) | (id === M.WATER ? 4 : 0);
+        foot[i] = ((solid && !(cut && id === M.BRIDGE)) || id === M.PLATFORM ? 1 : 0) | (fl & LADDER ? 2 : 0) | (id === M.WATER ? 4 : 0);
       }
       segReady[s * bw + c] = 1;
       stats.planSegs = (stats.planSegs || 0) + 1; planCells += yb - Math.max(y0 - FREE_CAP, ya - FREE_CAP) + 1;
@@ -1530,6 +1587,12 @@
     // pw-tank's group and pw-civilians' walkers went wrong waiting)
     if (opts && opts.defer && planTickCells >= PLAN_TICK_CELLS) { t.planWant = { x, y }; t.route = null; stats.planDeferred = (stats.planDeferred || 0) + 1; return PLAN_PENDING; }
     t.planWant = null;
+    // (THE ARMY AT THE LAKES: standing on an UNFINISHED bridge's deck - no ground to his planner - he is sent back off it to its nearer
+    // bank first: the furthest he could get toward a goal over the lake was where he stood, and there he stood. On the bank he plans again)
+    if (PW.LAKE_WAIT !== false && t.onGround && (PW.get(world, Math.floor(t.x), Math.round(t.y) + 1) & ID_MASK) === M.BRIDGE) {
+      const w = (world.bridgeWorks || []).find((b) => b && !b.built && t.x >= b.x0 && t.x <= b.x1);
+      if (w) { const end = t.x - w.x0 <= w.x1 - t.x ? w.x0 - HALF * 4 : w.x1 + HALF * 4; if (Math.sign(end - t.x) !== Math.sign(x - t.x) || Math.abs(x - t.x) > Math.abs(end - t.x)) { x = Math.max(2, Math.min(world.width - 3, Math.round(end))); y = world.groundTop[x] - 1; stats.offDeck = (stats.offDeck || 0) + 1; } }
+    }
     planCells = 0;
     // (the side whose way it is - and back to what it was after: in a man's step it is his own side, and set to null here the rest of
     // his step read a neutral town's rubble as solid. #8's deferred way, asked first thing in the step, made that every man with an order
