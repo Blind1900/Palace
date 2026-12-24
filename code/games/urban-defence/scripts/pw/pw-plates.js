@@ -1294,9 +1294,27 @@
       for (let wx = Math.round(cx) - SEED; wx <= Math.round(cx) + SEED; wx += 1) {
         const lx = wx - record.ox;
         if (lx < 0 || lx >= c.width || wx < 2 || wx > world.width - 3) continue;
+        // (PLATE_SEED_GROUNDED, 12-24 - the Checklist's go: the seed is laid only where it STANDS, by the rule the crews already obey -
+        // PS's PW.stability.plateHolds: solid now ("replacing the dirt"), or into the open only when joined to solid or laid cells and
+        // spanned. The slab course seeded in the air over a hollow hung, and the stability dropped it in one tick - plate #58 under a
+        // neutral building on seed 7, 42 cells gone, the fallen course then holding the work gate shut over the plate for good. A column
+        // whose slab cell would hang is seeded at its LOWEST blueprint cell that holds instead - the hollow's floor - and the crews grow
+        // the rest upward from it. = false: the slab course, as before.)
+        const grounded = PW.PLATE_SEED_GROUNDED !== false;
+        // (DIRECT support, the ruling read whole: the cell under it solid or the plate's own - plateHolds' span rule would seed a course
+        // over air that it calls spanned, and the stability drops it all the same)
+        const holds = (x, y) => { if (!grounded) return true; const below = PW.get(world, x, y + 1) & 63; return PW.mat.phase[below] >= PW.PHASE.POWDER || PW.getOwner(world, x, y + 1) === record.id; };
+        let seedLy = -1;
+        if (grounded) {
+          const slabLy = []; for (let ly = 0; ly < c.height; ly += 1) { const i = ly * c.width + lx; if (c.mat[i] && (!R || c.role[i] === R.SLAB)) slabLy.push(ly); }
+          if (slabLy.some((ly) => holds(wx, record.oy + ly))) seedLy = -2;   // (the slab course stands here: seeded as before)
+          else for (let ly = c.height - 1; ly >= 0; ly -= 1) { const i = ly * c.width + lx; if (c.mat[i] && holds(wx, record.oy + ly)) { seedLy = ly; break; } }
+        }
         for (let ly = 0; ly < c.height; ly += 1) {
           const i = ly * c.width + lx, wy = record.oy + ly;
-          if (!c.mat[i] || (R && c.role[i] !== R.SLAB)) continue;
+          if (!c.mat[i]) continue;
+          if (grounded) { if (seedLy === -2 ? ((R && c.role[i] !== R.SLAB) || !holds(wx, wy)) : ly !== seedLy) continue; }
+          else if (R && c.role[i] !== R.SLAB) continue;
           const o = PW.getOwner(world, wx, wy);
           if (o && o !== record.id) continue;   // (the building's own gift there stays its own)
           const now = PW.get(world, wx, wy) & 63;

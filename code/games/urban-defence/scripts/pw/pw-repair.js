@@ -808,7 +808,16 @@
         if (b.accrete && openish && !force && PW.stability && PW.stability.wouldHold && !PW.stability.wouldHold(world, cell.x, cell.y, b.id)) { cell.holdAt = tick; held.set(HK(cell.x, cell.y), cell); return 'held'; }
         // (a GROWING PLATE's cell going into the open stands only where PS's plateHolds says it would - joined
         // to ground or its own laid cells and spanned; a cell replacing ground passes at once - PS's review (b))
-        if (b.plateGrow && !b.plateGrow.done && openish && !force && PW.stability && PW.stability.plateHolds && !PW.stability.plateHolds(world, cell.x, cell.y, b.id)) return 'skip';   // (a plate's refusals are not held: its growth is read cell by cell - pw-plate-grow's 'rise over time' - and plateHolds was never the stall)
+        if (b.plateGrow && !b.plateGrow.done && openish && !force && PW.stability && PW.stability.plateHolds && !PW.stability.plateHolds(world, cell.x, cell.y, b.id)) return 'skip';
+        // (PLATE_SEED_GROUNDED, 12-24 - the Checklist's ruling read whole: a growing plate's cell is laid only OVER solid ground or a cell
+        // the plate already holds - direct support, from the ground up. plateHolds' span rule (joined and spanned within 30) let the
+        // crews lay a course over a hollow that the stability then dropped: s3's plate #50, 37 cells on rows 902-903 gone in one tick,
+        // become air, dust, loose soil and debris. = false: plateHolds alone, as before)
+        if (b.plateGrow && !b.plateGrow.done && openish && !force && PW.PLATE_SEED_GROUNDED !== false) {
+          const g = G(b), below = PW.get(g, cell.x, cell.y + 1) & 63;
+          const held = PW.mat.phase[below] >= PW.PHASE.POWDER || PW.getOwner(g, cell.x, cell.y + 1) === b.id;
+          if (!held) return 'skip';
+        }   // (a plate's refusals are not held: its growth is read cell by cell - pw-plate-grow's 'rise over time' - and plateHolds was never the stall)
         // (nor over the ground its root comes up through to its tap's foot - pw-roots-tap with
         // GROW_ACCRETE on, s3; the lines lay the tap again round the body - see clearAccreted)
         // ('fenced', not 'skip': a fenced cell is never the fallback the forced lap takes - taken as the fallback it skipped again,
