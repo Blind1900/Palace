@@ -110,7 +110,9 @@
     return false;
   }
   const calm = (world, x0, y0, x1, y1) => !PW.workGate || PW.workGate(world, { x0, y0, x1, y1 }).open;
-  const nearGrowing = (world, a, b) => (world.buildings || []).some((q) => q && q.body && (q.growing || q.site || q.siteWanted) && !q.ruined && q.body.right + Li(40) >= a && q.body.left - Li(40) <= b);   // (the build gate's own side margin, GATE_SIDE Li(24), plus the slump's reach Li(8))
+  // (a build IN PROGRESS only - the paced build the work gate protects (underConstruction): a lot merely marked to grow or wanting a site is
+  // nearly always there in a town, and the hold on those idled every town way 97-100% through a match - the held count read, 12-24)
+  const nearGrowing = (world, a, b) => (world.buildings || []).some((q) => q && q.body && q.underConstruction && !q.ruined && q.body.right + Li(40) >= a && q.body.left - Li(40) <= b);   // (the build gate's own side margin, GATE_SIDE Li(24), plus the slump's reach Li(8))
 
   // ---- 1. the grade ----------------------------------------------------------------------------------------------------------
   // (the line kept: a range's ground at the crew's first pass; a TOWN's, each column's ground the first time the crew saw it in the town)
@@ -186,12 +188,14 @@
       const s = steepest(world, way, clock);
       if (!s) break;
       const a = Math.min(s.hi, s.lo) - Li(4), b = Math.max(s.hi, s.lo) + Li(4);
-      if (battle(at, a, b)) { way.skip.set(s.hi, clock + SKIP_FOR); st.held += 1; continue; }
+      // (the holds counted by cause, for the way and the world - the Checklist's question of 12-24: is the crew idle where it should work?)
+      const hb = st.heldBy || (st.heldBy = { battle: 0, calm: 0, growing: 0 }), wb = way.heldBy || (way.heldBy = { battle: 0, calm: 0, growing: 0, refused: 0 });
+      if (battle(at, a, b)) { way.skip.set(s.hi, clock + SKIP_FOR); st.held += 1; hb.battle += 1; wb.battle += 1; continue; }
       // (a town way keeps off a lot that is going up - a building growing or a site wanted: the crew's own moves read as moving debris to
       // the work gate and the build waited for a calm the crew never gave - pw-game-upgrade on rule 3's first gate, 12-24)
-      if (way.kind === 'town' && nearGrowing(world, a, b)) { way.skip.set(s.hi, clock + 5); st.held += 1; continue; }
-      if (!calm(world, a, Math.min(world.groundTop[s.hi], world.groundTop[s.lo]) - Li(8), b, Math.max(world.groundTop[s.hi], world.groundTop[s.lo]))) { way.skip.set(s.hi, clock + 5); st.held += 1; continue; }
-      if (!slump(world, s, way)) { way.skip.set(s.hi, clock + SKIP_FOR); continue; }
+      if (way.kind === 'town' && nearGrowing(world, a, b)) { way.skip.set(s.hi, clock + 5); st.held += 1; hb.growing += 1; wb.growing += 1; continue; }
+      if (!calm(world, a, Math.min(world.groundTop[s.hi], world.groundTop[s.lo]) - Li(8), b, Math.max(world.groundTop[s.hi], world.groundTop[s.lo]))) { way.skip.set(s.hi, clock + 5); st.held += 1; hb.calm += 1; wb.calm += 1; continue; }
+      if (!slump(world, s, way)) { way.skip.set(s.hi, clock + SKIP_FOR); wb.refused += 1; continue; }
       n += 1; moves += 1;
     }
     st.graded += n; way.graded = (way.graded || 0) + n;
