@@ -662,7 +662,11 @@
       if (h < 0 || h - prev > Math.min(STEP, DROP)) {
         if (k > lipK) { const m = lip(world, x, dir, prev, t); lipK = m ? k + m - 1 : -1; }
         if (k <= lipK) h = prev;
-      } else if (h - prev > HOLE_DEEP && (LOOSE[mat[h * W + x] & ID_MASK] || LOOSE[mat[prev * W + x - dir] & ID_MASK])) {
+      // (TANK_TRENCH, the Checklist's 12-23: a NARROW hole in ANY ground is bridged too - s7, town 2, minute 25 on 3467adc: a slot 3 wide
+      // and 14 deep (885 885 899 899 899 885 from its lead wheel) across the road over neutral capital #83's platform, shallower than a STEP so
+      // the trench rule never took it; the tank nosed into it and the climb out on to the building's platform (STEP_BUILT) was refused -
+      // all 24 of the right's tanks stacked there 107-842 s. flags=TANK_TRENCH:0: loose stuff only, as before)
+      } else if (h - prev > HOLE_DEEP && (PW.TANK_TRENCH !== false || LOOSE[mat[h * W + x] & ID_MASK] || LOOSE[mat[prev * W + x - dir] & ID_MASK])) {
         // (a hole in a heap of loose stuff - a gap between its lumps a few cells across, its far side
         // back up at this one's height - its tracks span it, as a trench: no dip in the ground ahead.
         // Read as ground, a fallen building's heap looked jagged - 892 905 898 891 889 890 903 904 902,

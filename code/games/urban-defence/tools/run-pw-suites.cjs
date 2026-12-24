@@ -129,6 +129,7 @@ const SUITES = [
   { name: 'pw-spawn-pad', params: 'mode=game&start=versus&side=left&det=1&towns=1&flags=OFFERS:0' },
   // (bays off for its scene: it tests the groups getting out and on, not the bay building their tanks one at a time - with
   // the bays (stage 6) the assault group came up 6 men and no tank at the count, its two tanks still in the queue, 12-20)
+  { name: 'pw-tank-trench', params: 'det=1' },   // the Checklist's 12-23 (PS): a narrow hole in any ground is bridged by a tank's tracks (s7 town 2's 3-wide slot over a building's platform held 24 tanks); a wide one still ground; off with PW.TANK_TRENCH = false
   { name: 'pw-win-push', params: 'mode=game&start=watch&det=1' },   // the Checklist's 12-23 (PS): the enemy's army gone or small, a computer side pushes every field unit on the enemy seat's main core; a counter-wave ends it; off with PW.WIN_PUSH = false
   { name: 'pw-standoff', params: 'mode=game&start=watch&det=1' },   // the Checklist's 12-23 (PS): a computer army held at the enemy's line past STANDOFF_FOR surges on to the enemy seat as one; once a STANDOFF_AGAIN; off with PW.STANDOFF_BREAK = false
   { name: 'pw-group-advance', params: 'mode=game&start=versus&side=left&det=1&towns=1&flags=VEHICLE_BAYS:0' },
