@@ -39,13 +39,35 @@ if (pad) {
   info(`the maze's middle lift ${lift ? `comes up through the pad at x${lift.x}` : 'does not reach the pad'}`);
 }
 // 3b. the towns' landing pads (plan section 5): one past each neutral town on the massif's side, level, paved, live
-const tpads = (world.helipads || []).filter((h) => h.kind === 'pad');
+const tpads = (world.helipads || []).filter((h) => h.kind === 'pad' && !h.base);   // (the towns' pads; the sides' home pads carry a base - 3c)
 const nTowns = (world.settlements || []).filter((q) => q.side === 'neutral').length;
 check(tpads.length === nTowns && tpads.every((h) => h.x1 - h.x0 + 1 >= Li(190)), `3b. a landing pad past each neutral town (${tpads.length} of ${nTowns}: ${tpads.map((h) => `${h.x0}-${h.x1}@${h.y}`).join(' ')})`);
 check(tpads.every((h) => { let lo = Infinity, hi = -Infinity; for (let x = h.x0; x <= h.x1; x += 1) { const g = world.groundTop[x]; lo = Math.min(lo, g); hi = Math.max(hi, g); } return hi - lo <= 1 && (PW.get(world, h.x0 + 5, h.y) & 63) === PW.M.ASPHALT; }), 'each level and paved');
 step(2);
 check(tpads.length > 0 && tpads.every((h) => h.live && h.town), `each live with its town standing (${tpads.map((h) => `town ${h.town} live ${h.live}`).join('; ')})`);
 if (tpads[0]) await view('centre-fort-townpad', Math.round((tpads[0].x0 + tpads[0].x1) / 2), tpads[0].y - Li(20), 4);
+// 3c. the sides' HOME pads (S4, 12-24): one beside each seat, laid once the seat stands, level and paved like the towns', live by the seat
+const eng3 = world.capitalGrowth;
+const hpads = (world.helipads || []).filter((h) => h.kind === 'pad' && h.base);
+const seats = ['left', 'right'].map((side) => (eng3 && eng3.cities || []).find((q) => q.kind === 'capital' && q.faction === side && q.start)).filter(Boolean);
+const flat = (h) => { let lo = Infinity, hi = -Infinity; for (let x = h.x0; x <= h.x1; x += 1) { const g = world.groundTop[x]; lo = Math.min(lo, g); hi = Math.max(hi, g); } return hi - lo <= 1 && (PW.get(world, h.x0 + 5, h.y) & 63) === PW.M.ASPHALT; };
+check(seats.length === 2 && hpads.length === 2 && ['left', 'right'].every((s) => hpads.some((h) => h.side === s)) && hpads.every(flat) && hpads.every((h) => h.live),
+  `3c. a home pad beside each side's seat, level and paved, live (${hpads.map((h) => `${h.side} ${h.x0}-${h.x1}@${h.y} base ${h.base} live ${h.live}`).join('; ') || 'none'}; seats ${seats.length})`);
+if (hpads[0]) await view('centre-fort-homepad', Math.round((hpads[0].x0 + hpads[0].x1) / 2), hpads[0].y - Li(20), 4);
+// 3d. the FORWARD hand-over (plan section 5): the town fallen, its pad lies dead; six right men on its ground make it the right's live
+// forward pad; the town standing again, it is neutral and live by its core
+if (tpads[0] && tpads[0].town) {
+  const tp = tpads[0], tc = (eng3.cities || []).find((q) => q.id === tp.town);
+  tc.fallen = true; step(2);
+  const dead = !tp.live && tp.side === 'neutral';
+  const men = []; for (let i = 0; i < 6; i += 1) { const x = tp.x0 + Li(20) + i * Li(8); const u = PW.troops.create(world, { x: x + 0.5, y: world.groundTop[x] - 1, side: 'right', style: 'modern', facing: 1 }); if (u) men.push(u); }
+  for (let s = 0; s < 3; s += 1) { for (const u of men) { u.hp = Math.max(u.hp || 0, 1e6); u.dead = false; u.order = { type: 'hold' }; } step(1); }
+  const taken = tp.side === 'right' && tp.live;
+  for (const u of men) { u.dead = true; const i = world.troops.indexOf(u); if (i >= 0) world.troops.splice(i, 1); }
+  tc.fallen = false; step(2);
+  const back = tp.side === 'neutral' && tp.live;
+  check(dead && taken && back, `3d. town ${tp.town}'s pad: fallen town -> dead and nobody's (${dead}); six right men on its ground -> the right's live forward pad (${taken}); the town standing again -> neutral and live (${back})`);
+}
 // 4. the lifts
 const lifts = (lay.labyrinth && lay.labyrinth.lifts) || [];
 const owned = lifts.filter((L) => !L.why && L.owner);

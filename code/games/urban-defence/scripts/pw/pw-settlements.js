@@ -1956,9 +1956,11 @@
   // at its median row - cut and filled with the land's own soil, blended into the land over RAMP cells either side (no step a man
   // or a hull balks at) - and paved. Recorded in world.helipads as kind 'pad' with its town's span; pw-centre-fort keeps its
   // `live` - the town standing - each second. Its use (land, reload, board, a side taking it over) is PS's H5.
-  function townPads(world, summit) {
-    // (the ramp either side blends the level pad into the land over twice the stretch's height range - Li(40) at least, Li(120) at
-    // most - so even a stretch sloping Li(100) rows meets the land at under 30 degrees: no step a man or a hull balks at)
+  // ONE PAD past a site's two edges - the flattest stretch nearest the site, toward first, then the far side - levelled, blended and
+  // paved as the towns' pads are (S1); the record pushed to world.helipads with rec's side, town, base and site. Callable after
+  // generation as PW.helipadLay (the sides' HOME pads, S4 - pw-centre-fort lays one beside each seat once the seat stands, 12-24).
+  function layPad(world, edgeL, edgeR, toward, rec) {
+    rec = rec || {};
     const W = world.width, gt = world.groundTop, PAD_W = Li(200), RAMP_MIN = Li(40), RAMP_MAX = Li(120), FAR = Li(1400);
     const rampOf = (range) => Math.max(RAMP_MIN, Math.min(RAMP_MAX, 2 * range));
     const roads = (world.roadTunnels || []).map((t) => [t.a - Li(120), t.b + Li(120)]);
@@ -1986,15 +1988,11 @@
       }
       return false;
     };
-    for (const st of world.settlements || []) {
-      if (st.side !== 'neutral' || !Number.isFinite(st.streetLeft) || !Number.isFinite(st.streetRight)) continue;
-      // (the massif's side first; where the town's own works fill that side - seeds 3 and 11 - its far side)
-      const toward = Math.sign(summit - (st.streetLeft + st.streetRight) / 2) || 1;
       let best = null;
       const tally = { surface: 0, deep: 0, steep: 0, ok: 0 };
       for (const dir of [toward, -toward]) {
       if (best) break;
-      const edge = dir > 0 ? st.streetRight : st.streetLeft;
+      const edge = dir > 0 ? edgeR : edgeL;
       for (let d = Li(140); d <= FAR; d += 2) {
         const a = edge + dir * d, x0 = dir > 0 ? a : a - PAD_W, x1 = x0 + PAD_W;
         if (x0 - RAMP_MAX < 10 || x1 + RAMP_MAX > W - 10) break;
@@ -2012,7 +2010,7 @@
       }
       }
       // (a town left without a pad says why, for the suites and the helicopters: world.padsMissing)
-      if (!best || best.hi - best.lo > Li(100)) { (world.padsMissing || (world.padsMissing = [])).push({ site: [st.streetLeft, st.streetRight], tally, best: best && { x0: best.x0, range: best.hi - best.lo } }); continue; }
+      if (!best || best.hi - best.lo > Li(100)) { (world.padsMissing || (world.padsMissing = [])).push({ site: [edgeL, edgeR], tally, best: best && { x0: best.x0, range: best.hi - best.lo } }); return null; }
       const rows = []; for (let x = best.x0; x <= best.x1; x += 1) rows.push(gt[x]); rows.sort((p, q) => p - q);
       const Y = rows[rows.length >> 1];
       const dash = PW.abgr(58, 60, 58, 255), yellow = PW.abgr(196, 172, 70, 255);
@@ -2034,7 +2032,18 @@
         }
       }
       refreshTop(world, best.x0 - RAMP, best.x1 + RAMP, Math.min(Y, best.lo) - Li(4));
-      world.helipads.push({ x0: best.x0, x1: best.x1, y: Y, kind: 'pad', side: 'neutral', town: null, site: { x0: st.streetLeft, x1: st.streetRight }, live: true });
+      const pad = { x0: best.x0, x1: best.x1, y: Y, kind: 'pad', side: rec.side || 'neutral', town: rec.town ?? null, base: rec.base ?? null, site: rec.site || { x0: edgeL, x1: edgeR }, live: true };
+      world.helipads = world.helipads || [];
+      world.helipads.push(pad);
+      return pad;
+  }
+  PW.helipadLay = layPad;
+  function townPads(world, summit) {
+    for (const st of world.settlements || []) {
+      if (st.side !== 'neutral' || !Number.isFinite(st.streetLeft) || !Number.isFinite(st.streetRight)) continue;
+      // (the massif's side first; where the town's own works fill that side - seeds 3 and 11 - its far side)
+      const toward = Math.sign(summit - (st.streetLeft + st.streetRight) / 2) || 1;
+      layPad(world, st.streetLeft, st.streetRight, toward, { side: 'neutral', town: null, site: { x0: st.streetLeft, x1: st.streetRight } });
     }
   }
   // C2 (your update): the base is IN the mountain, not perched on it. Under the bench two

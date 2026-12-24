@@ -61,18 +61,45 @@
   // all four stood whole again within 3 s). Fed, a dead blockhouse is the engine's to rebuild: the fortress replenishes)
   // (a neutral town's landing pad lives while its town stands - a city of the neutral towns whose span meets the pad's town
   // site, not fallen, with a living core: the moment its last core goes the pad is dead, as the town stops feeding the fortress)
+  // (the units of a side standing on a pad's ground - the pad with its site, Li(200) either way)
+  const unitsOn = (world, h, side) => { let n = 0; const a = Math.min(h.x0, h.site ? h.site.x0 : h.x0) - Li(200), b = Math.max(h.x1, h.site ? h.site.x1 : h.x1) + Li(200); for (const key of ['troops', 'tanks', 'mechs']) for (const u of world[key] || []) if (!u.dead && u.side === side && u.x >= a && u.x <= b) n += 1; return n; };
   function padsLive(world) {
-    const pads = (world.helipads || []).filter((h) => h.kind === 'pad' && h.side === 'neutral' && h.site);
+    const pads = (world.helipads || []).filter((h) => h.kind === 'pad' && h.site);
     if (!pads.length) return;
     const eng = world.capitalGrowth, alive = new Set(feeders(world));
     for (const h of pads) {
+      // (a HOME pad - a side's own, beside its seat: live while the seat stands, S4 12-24)
+      if (h.base) { const seat = eng && (eng.cities || []).find((q) => q.id === h.base); h.live = !!seat && !seat.fallen; continue; }
       const c = eng && (eng.cities || []).find((q) => q.edge && (!q.faction || q.faction === 'neutral') && q.kind !== 'junction' && q.edge.left <= h.site.x1 + Li(200) && q.edge.right >= h.site.x0 - Li(200));
       h.town = c ? c.id : null;
-      h.live = !!c && alive.has(c);
+      if (c && !c.fallen) { h.side = 'neutral'; h.live = alive.has(c); continue; }
+      // (the FORWARD hand-over, plan section 5 and S4: the town fallen, the pad lies dead until a side's units hold its ground - then it is
+      // that side's forward pad, live, where its helicopters reload and board a day's march nearer the mountain; lost again when the
+      // other side holds the ground, dead when nobody does. PW.HOME_PADS = false: a fallen town's pad stays neutral and dead, as before)
+      if (PW.HOME_PADS === false) { h.live = false; continue; }
+      const L = unitsOn(world, h, 'left'), R = unitsOn(world, h, 'right');
+      const holder = L >= 5 && L > R ? 'left' : R >= 5 && R > L ? 'right' : null;
+      if (holder) { h.side = holder; h.live = true; } else { h.live = false; }
+    }
+  }
+  // HOME PADS (S4, 12-24, PW.HOME_PADS): each side's own landing pad, laid once beside its starting seat the moment the seat stands -
+  // the flattest stretch past the seat's edges, toward the centre massif first - recorded in world.helipads as kind 'pad' with its
+  // side and base (the seat's city id); live while the seat stands. The towns' pads are the forward ones, the drop spot the summit's.
+  function homePads(world) {
+    if (PW.HOME_PADS === false || !PW.helipadLay) return;
+    const eng = world.capitalGrowth; if (!eng || !eng.cities) return;
+    for (const side of ['left', 'right']) {
+      if ((world.helipads || []).some((h) => h.kind === 'pad' && h.base && h.side === side)) continue;
+      const seat = eng.cities.find((q) => q.kind === 'capital' && q.faction === side && q.start && q.edge);
+      if (!seat) continue;
+      const mid = (seat.edge.left + seat.edge.right) / 2, toward = Math.sign(x(world) - mid) || 1;
+      const pad = PW.helipadLay(world, Math.round(seat.edge.left), Math.round(seat.edge.right), toward, { side, base: seat.id, site: { x0: Math.round(seat.edge.left), x1: Math.round(seat.edge.right) } });
+      if (pad) pad.live = !seat.fallen;
     }
   }
   function step(world) {
     if (!on() || !world) return;
+    homePads(world);
     padsLive(world);
     const tick = world.tick || 0, eng = world.capitalGrowth;
     let isFed = null;
