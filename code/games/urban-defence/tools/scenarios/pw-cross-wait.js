@@ -13,18 +13,19 @@ step(60 * 2);
 const brain = m.sides.right.ai && m.sides.right.ai.brain, eng = world.capitalGrowth;
 const wade = Math.floor(PW.troops.WADE_TO * PW.troops.HEIGHT);
 const depth = (x) => { let d = 0; for (let y = world.groundTop[x]; y < world.height && (PW.get(world, x, y) & 63) === M.WATER; y += 1) d += 1; return d; };
-// (the lakes: runs of columns deeper than a man wades, sc(80) wide at least, with no bridge work over them; the one nearest the right's
-// seat of those in the right's half or the middle)
-const lakes = [];
-for (let x = 10, a = -1; x < world.width - 10; x += 1) {
-  const deep = depth(x) > wade;
-  if (deep && a < 0) a = x;
-  if (!deep && a >= 0) { if (x - a >= sc(80)) lakes.push({ a, b: x - 1 }); a = -1; }
-}
-const free = lakes.filter((l) => !(world.bridgeWorks || []).some((w) => w && w.x1 >= l.a && w.x0 <= l.b) && l.a > world.width * 0.3);
-info(`lakes deeper than wading: ${lakes.map((l) => l.a + '..' + l.b).join(', ')}; with no bridge: ${free.map((l) => l.a + '..' + l.b).join(', ')}`);
+// (the lakes: the growth engine's WATER barriers - what requestBridge knows - with no bridge work over them, east of the map's third; the
+// one furthest east. Not deeper than a man wades in this world at minute 2 (s7's are not), its middle is dug down to wading + 3 under
+// its surface - a lake the men must wait at)
+const lakes = (eng && eng.barriers || []).filter((b) => b && b.kind === 'water' && b.x1 - b.x0 >= sc(80));
+const free = lakes.filter((l) => !(world.bridgeWorks || []).some((w) => w && w.x1 >= l.x0 && w.x0 <= l.x1) && l.x0 > world.width * 0.3);
+info(`water barriers: ${lakes.map((l) => Math.round(l.x0) + '..' + Math.round(l.x1)).join(', ')}; with no bridge: ${free.map((l) => Math.round(l.x0) + '..' + Math.round(l.x1)).join(', ')}`);
 if (!brain || !eng || !free.length) { check(false, `the right's computer (${!!brain}), the growth engine (${!!eng}) and a bridgeless lake (${free.length})`); return { checks }; }
-const L = free.sort((p, q) => q.b - p.b)[0];
+const Lb = free.sort((p, q) => q.x1 - p.x1)[0], L = { a: Math.round(Lb.x0), b: Math.round(Lb.x1) };
+for (let x = L.a + sc(10); x <= L.b - sc(10); x += 1) {
+  const top = world.groundTop[x]; let y = top; while (y < world.height - 2 && (PW.get(world, x, y) & 63) === M.WATER) y += 1;
+  for (let yy = y; yy < top + wade + 3 && yy < world.height - 2; yy += 1) PW.set(world, x, yy, M.WATER, { quiet: true });
+}
+info(`the lake ${L.a}..${L.b}: its middle now ${depth(Math.round((L.a + L.b) / 2))} deep (a man wades ${wade})`);
 const trial = (label) => {
   const bank = L.b + sc(50), goal = Math.max(20, L.a - sc(500));
   const men = [];
