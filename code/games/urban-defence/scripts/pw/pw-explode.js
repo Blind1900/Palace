@@ -29,6 +29,7 @@
   // scorch until it is repaired. (It is worked out a quarter round the blast a tick, over the ticks
   // after it - see scorchPart - not in the moment of the blast with everything else.)
   function scorchBuildings(world, cx, cy, r, power) {
+    if (!finite(cx, cy, r, power)) { explodeStats.nanRefused += 1; return; }
     const { width: W, height: H } = world;
     const reach = r * (1.35 + 0.25 * Math.min(1, power)), icx = Math.round(cx), icy = Math.round(cy), R = Math.ceil(reach) + 2;
     const x0 = Math.max(1, icx - R), x1 = Math.min(W - 2, icx + R), y0 = Math.max(1, icy - R), y1 = Math.min(H - 2, Math.ceil(cy + reach * 0.8));
@@ -52,7 +53,8 @@
     job.part += 1;
     const darken = (color, k) => { const c = PW.unpack(color); return PW.abgr(c[0] * k + 4, c[1] * k + 3, c[2] * k + 2); };
     const { CHUNK_SHIFT: CS, CHUNK_MASK: CM } = PW, CX = world.chunksX, backs = world.back;
-    for (let ay = sy > 0 ? 0 : 1; ; ay += 1) {
+    const rows = finite(y0, y1, icy) ? y1 - y0 + 2 : 0;
+    for (let ay = sy > 0 ? 0 : 1; ay <= rows; ay += 1) {
       const dy = ay * sy, y = icy + dy;
       if (y < y0 || y > y1) break;
       // (only the cells of the row within reach: the disc's span of it, a cell to spare)
@@ -160,8 +162,13 @@
   if (PW.CRATER_SATURATE === undefined) PW.CRATER_SATURATE = true;
   const BLAST_STACK = 120;   // ticks a blast's crater counts toward the next's saturation (the blast log keeps 120)
   const SAT_DEPTH = sc(20);  // rows past the first crater's floor a salvo stacked on it digs at most (the user's ~10 at the scale)
+  // (blasts, scorches and smoke bursts refused with a centre or size that is no number - counted: a scorch job laid at NaN never ended its
+  // row walk and hung the match - seed 3 at 16:22, a helicopter gone NaN; PS's hang read, 12-25)
+  const explodeStats = PW.explodeStats || (PW.explodeStats = { nanRefused: 0 });
+  const finite = (...v) => v.every((n) => Number.isFinite(n));
   function explode(world, particles, spec) {
     const { x: cx, y: cy, radius: r, power = 1, owner = 0 } = spec;
+    if (!finite(cx, cy, power) || (r !== undefined && !finite(r))) { explodeStats.nanRefused += 1; return; }
     const random = world.random || PW.createRandom(PW.hash2(cx | 0, cy | 0));
     const F = PW.PARTICLE;
     const { mat, width: W, height: H } = world;
@@ -655,6 +662,7 @@
   const SMOKE_VISITS = Math.round(6000 / (K * K));   // cells a tick the bursts' rings are worked out over, at most (an area's: over k^2)
   const SMOKE_START = sci(4);    // cells round the fireball's middle it looks for an open one to start from
   function smokeBurst(world, cx, cy, r, power, random, open = 0) {
+    if (!finite(cx, cy, r, power, open)) { explodeStats.nanRefused += 1; return; }
     const { mat, width: W, height: H } = world;
     // (the tongues: a few directions in which it carries further)
     const lobes = [];

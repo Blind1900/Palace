@@ -36,7 +36,7 @@
   const HP = 300;
   const DAMAGE = { bullet: 2, cannon: 25, he: 120, ap: 120, missile: 300, rocket: 150, interceptor: 120, patriot: 300, lrm: 400, hrocket: 100 };
   const WRECKED = { radius: sc(18), power: 1.2, ignite: 0.5 };
-  const stats = { created: 0, crashed: 0, shotDown: 0, downwash: 0, roped: 0, ropeDrops: 0 };
+  const stats = { created: 0, crashed: 0, shotDown: 0, downwash: 0, roped: 0, ropeDrops: 0, nanReset: 0, markLost: 0 };
   // ---- H2: the cabin and the fast-rope (the user's 12-21: troops dropped in by a dangling rope, sliding down it) ----
   const METRE = uc(13.9);       // cells a metre at the unit scale (the trooper's 1.8 m in 25 design cells)
   const CARRY = 5;              // ground troopers it carries
@@ -335,7 +335,7 @@
     if (!h || h.dead || h.down || !o) return false;
     if (o.type !== 'attack') h.mark = null;
     if (o.type === 'move' && Number.isFinite(o.x)) { flyTo(h, o.x); return true; }
-    if (o.type === 'attack') { h.mark = { target: o.target && o.target.unit && typeof o.target.unit === 'object' ? o.target.unit : o.target && o.target.side && Number.isFinite(o.target.x) ? o.target : null,   /* (pw-command gives { x, y, unit }; a test or the computer the unit itself) */ x: Number.isFinite(o.x) ? o.x : o.target ? o.target.x : h.x }; h.mode = 'attack'; return true; }
+    if (o.type === 'attack') { h.mark = { target: o.target && o.target.unit && typeof o.target.unit === 'object' ? o.target.unit : o.target && o.target.side && Number.isFinite(o.target.x) ? o.target : null,   /* (pw-command gives { x, y, unit }; a test or the computer the unit itself) */ x: Number.isFinite(o.x) ? o.x : o.target && Number.isFinite(o.target.x) ? o.target.x : o.target && o.target.unit && Number.isFinite(o.target.unit.x) ? o.target.unit.x : h.x }; h.mode = 'attack'; return true; }
     if (o.type === 'land') { land(h, Number.isFinite(o.x) ? o.x : h.x); return true; }
     if (o.type === 'pickUp') return pickUp(h, o.units || []);
     if (o.type === 'unload') return unload(h);
@@ -417,6 +417,12 @@ function land(h, x) {
   function pilot(world, h, dt) {
     // (set down where he meant to: the collective down to idle, the mast upright - it sits)
     if (h.mode === 'land' && h.onGround && Math.abs(h.tx - h.x) < ARRIVE) { const k = Math.min(1, dt / PILOT_LAG); h.cmdTilt += (0 - h.cmdTilt) * k; h.cmdColl += (0.5 - h.cmdColl) * k; return; }
+    // (its mark's unit gone - dead, or its place no number - the attack ends: it hovers where it is. The computer's strike gave a mark with
+    // no x of its own ({ unit }), and when the tank it was on died the stand-off read an undefined x - its pilot's sums went NaN and the
+    // helicopter with them: seed 3 at 16:21.7, the match hung at 16:22 - PS's hang read, 12-25)
+    if (h.mode === 'attack' && (!h.mark || (h.mark.target && (h.mark.target.dead || !Number.isFinite(h.mark.target.x))) || (!h.mark.target && !Number.isFinite(h.mark.x)))) {
+      h.mark = null; hover(h, h.x, h.y); stats.markLost += 1;
+    }
     const g = G(), [wx, wy] = windAt(world, h.x, h.y - HUB_UP);
     let txv = 0, tyv = 0;
     if (h.mode === 'hover') {
@@ -608,7 +614,15 @@ function land(h, x) {
     const list = world.helis;
     if (!list || !list.length) return;
     current = world;
-    for (const h of list) if (!h.dead) stepOne(world, h, dt);
+    for (const h of list) {
+      if (h.dead) continue;
+      stepOne(world, h, dt);
+      // (a guard: its state gone NaN or infinite by any way is set back to its last finite one, counted - stats.nanReset; one that never had
+      // a finite one goes)
+      const ok = Number.isFinite(h.x) && Number.isFinite(h.y) && Number.isFinite(h.vx) && Number.isFinite(h.vy) && Number.isFinite(h.tilt) && Number.isFinite(h.coll);
+      if (ok) h.lastOk = { x: h.x, y: h.y, vx: h.vx, vy: h.vy, tilt: h.tilt, coll: h.coll, cmdTilt: Number.isFinite(h.cmdTilt) ? h.cmdTilt : h.tilt, cmdColl: Number.isFinite(h.cmdColl) ? h.cmdColl : h.coll };
+      else { stats.nanReset += 1; if (h.lastOk) { Object.assign(h, h.lastOk); h.vx = 0; h.vy = 0; } else h.dead = true; }
+    }
     for (let q = list.length - 1; q >= 0; q -= 1) if (list[q].dead) list.splice(q, 1);
   }
 
