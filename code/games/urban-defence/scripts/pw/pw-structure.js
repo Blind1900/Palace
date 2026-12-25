@@ -109,7 +109,7 @@
     const { mat, width: W, height: H } = world;
     const due = new Map();
     // (and those kept only once something happens, on it from the start - see pw-core's createWorld)
-    const stats = { analysed: 0, collapses: 0, detached: 0, crumbled: 0, orphans: 0, ms: 0, maxMs: 0, last: null,
+    const stats = { analysed: 0, collapses: 0, detached: 0, crumbled: 0, orphans: 0, ms: 0, maxMs: 0, last: null, noCanvas: 0,
       clearFound: undefined, clearMaxMs: undefined, clearMs: undefined, clearRound: undefined, clearRoundAt: undefined,
       lastDetached: undefined, scaffolded: undefined, swept: undefined, unchanged: undefined };
     let tick = 0;
@@ -166,7 +166,10 @@
     const under = world.isBackGrid ? Object.getPrototypeOf(world) : null;
     if (under && !Object.prototype.hasOwnProperty.call(world, 'held')) world.held = new Set();
     if (under && !Object.prototype.hasOwnProperty.call(world, 'clearing')) world.clearing = undefined;   // (its own clearing state, not the world's by delegation)
-    const mine = (b) => !!b && (under ? world.held.has(b.id) : !(world.backGrid && world.backGrid.held && world.backGrid.held.has(b.id)));
+    // (a building with no canvas - a tee junction of the roots' and pipes', FLOW_TEES: a node, no body of cells to bear - is none of the
+    // structure's: skipped and counted, stats.noCanvas. FLOW_TEES on, its junction threw at areaOf's canvas.width and stopped the match:
+    // the 12-25 test-fix batch, s7/s3/s11, confirmed with flags=FLOW_TEES:0)
+    const mine = (b) => !!b && (b.canvas ? true : (stats.noCanvas += 1, false)) && (under ? world.held.has(b.id) : !(world.backGrid && world.backGrid.held && world.backGrid.held.has(b.id)));
     // (and a town plate's cells there - the user's 12-12: plates are the middle's engineered ground, as a
     // road is: what stands on one stands on ground. Any other building's middle cell holds nothing up)
     const groundUnder = (i) => {
@@ -185,8 +188,11 @@
       // (where it stands now: re-founded on its heap - see PW.cores - it stands higher or lower)
       if (b.area && b.area.oy === b.oy && b.area.ground === b.ground) return b.area;
       // (below its floor: its cores, and the stage, piers and walls of a base on a slope)
-      const works = b.works || [b.body.left, b.body.right];
-      b.area = { x0: Math.max(0, Math.min(b.ox, works[0]) - AREA_PAD), x1: Math.min(W - 1, Math.max(b.ox + b.canvas.width, works[1]) + AREA_PAD),
+      // (no canvas - see mine: its body's span alone, or the node's column - a junction has no body either - so a path round mine never throws)
+      const span = b.body ? [b.body.left, b.body.right] : [b.nodeX || 0, b.nodeX || 0];
+      const works = b.works || span;
+      const cw = b.canvas ? b.canvas.width : (stats.noCanvas += 1, span[1] - span[0] + 1), ox = Number.isFinite(b.ox) ? b.ox : span[0];
+      b.area = { x0: Math.max(0, Math.min(ox, works[0]) - AREA_PAD), x1: Math.min(W - 1, Math.max(ox + cw, works[1]) + AREA_PAD),
         y0: Math.max(0, b.oy - AREA_PAD), y1: Math.min(H - 1, b.ground + (b.base ? BASE_BELOW : FOOT_BELOW)), oy: b.oy, ground: b.ground };
       return b.area;
     }
