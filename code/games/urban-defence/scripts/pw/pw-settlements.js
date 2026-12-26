@@ -97,6 +97,60 @@
   // it grass. Water is left alone (no soil laid on water, no bed cut out from under it), and so is
   // anything built, paved or sown: nothing is dug out from under (or buried) that already stands
   // there, like a pump's plinth, and a street, a runway or a field is not re-levelled.
+  // THE APPROACHES (the user's 12-25, via the Checklist; PW.PAD_APPROACHES, on): from a pad's end outward, a way at the tank's grade -
+  // APPROACH_GRADE rows a column, an absolute grade - cut or filled column by column until it meets the land (within the grade's cone),
+  // water (the ford's shore) or a column that is owned, paved or sown (shapeColumn's own refusals). terracePad's batter ADDS 0.9 a
+  // column to the land's own slope, so a pad end against a mountain foot came out at 40-50 degrees; the s11 seat stood on a plateau
+  // over a 1:1.3 bank 71 rows down to a lake - both above armour's limit (gradeLane's 0.58). Returns the columns shaped.
+  // (APPROACH_MAX, APPROACH_CUT_MAX in full-scale cells: Li is declared later in this module, so it is applied at call time)
+  const APPROACH_GRADE = 0.45, APPROACH_MAX = 1200, APPROACH_CUT_MAX = 120;
+  function approachPad(world, edgeX, dir, padY) {
+    if (PW.PAD_APPROACHES === false) return 0;
+    const W = world.width, reach = Li(APPROACH_MAX), cutMax = Li(APPROACH_CUT_MAX);
+    const water = (x) => (world.mat[world.groundTop[x] * W + x] & 63) === M.WATER;
+    // A dry read first: the first water within the way's reach, if any (the shore the ford or the bridge starts from).
+    let shore = 0;
+    for (let d = 1; d <= reach; d += 1) { const x = edgeX + dir * d; if (x < 2 || x > W - 3) break; if (water(x)) { shore = x; break; } }
+    let shaped = 0, flat = 0;
+    // The way out: cut or filled column by column at the grade from the pad's end till the land is met within the grade's cone.
+    for (let d = 1; d <= reach; d += 1) {
+      const x = edgeX + dir * d;
+      if (x < 2 || x > W - 3 || x === shore) break;
+      const natural = world.groundTop[x];
+      const lo = Math.round(padY - APPROACH_GRADE * d), hi = Math.round(padY + APPROACH_GRADE * d);   // the grade cone from the pad end
+      if (natural >= lo && natural <= hi) { flat += 1; if (flat >= Li(6)) break; continue; }   // (the land is within the grade: met)
+      flat = 0;
+      if (natural < lo && lo - natural > cutMax) break;   // (a wall it will not cut through - a mountain's flank, the rim: the way ends at its foot)
+      if (shore && natural > hi) break;   // (the land falls away toward the water: the shore's ramp below takes the descent, no fill cone to a wall)
+      const goal = natural < lo ? lo : hi;   // (land above the cone: cut down to it; below: fill up to it)
+      if (!shapeColumn(world, x, goal, false)) break;   // (owned, paved, sown or water: the approach stops there, honest)
+      shaped += 1;
+    }
+    if (shore) {
+      // THE SEAT CUT: where the way reaches water, the bank is a ramp CUT BACK from the shore at the grade into the land behind it, till
+      // it meets the ground (s11's left seat: the plateau's 1:1.3 bank, 71 rows over 90 columns down to the lake 460 columns past the
+      // site's end; at 1:2.2 the ramp runs ~158 columns back from the shore into the plateau). The ford or the bridge starts at the
+      // water's level, so the ramp lands there.
+      const ys = world.groundTop[shore], ripple = Li(20);
+      // (the ramp's span first, nothing written: back from the shore to the last column standing over the line before the land falls
+      // away under it - a shallow ripple under the line is part of the ramp, a drop of more than ripple rows (10 at k=2) ends it, the land met)
+      let kEnd = 0;
+      for (let k = 1; k <= reach; k += 1) {
+        const x = shore - dir * k; if (x < 2 || x > W - 3 || (dir > 0 ? x < edgeX : x > edgeX)) break;   // (back to the pad's end at the most)
+        const cone = Math.round(ys - APPROACH_GRADE * k), n = world.groundTop[x];
+        if (n > cone) { if (n - cone > ripple) break; continue; }
+        if (cone - n > cutMax) break;   // (a wall over the line it will not cut through)
+        if (n < cone) kEnd = k;
+      }
+      for (let k = 1; k <= kEnd; k += 1) {
+        const x = shore - dir * k, cone = Math.round(ys - APPROACH_GRADE * k);
+        if (world.groundTop[x] === cone) continue;
+        if (!shapeColumn(world, x, cone, false)) break;   // (owned, paved, sown or water: the cut stops there, honest; above the line cut, a ripple under it filled)
+        shaped += 1;
+      }
+    }
+    return shaped;
+  }
   function shapeColumn(world, x, goal, pad) {
     const { mat, width: W } = world;
     const natural = world.groundTop[x];
@@ -1166,7 +1220,12 @@
       const style = styles[side];
       const padY = Math.round(site.level);
       const neutral = side === 'neutral';
-      if (opts.homes === false && !neutral) continue;
+      if (opts.homes === false && !neutral) {
+        // (no home town: the side's SEAT is the site itself - its starting capital drops on it at match start, pw-game's placeStart -
+        // and the site's two flanks get their approaches now, from the land's own level at each end: the user's 12-25, the seats included)
+        site.approaches = [approachPad(world, site.x0, -1, world.groundTop[site.x0]), approachPad(world, site.x1, 1, world.groundTop[site.x1])];
+        continue;
+      }
       const dir = side === 'left' ? 1 : side === 'right' ? -1 : 0;
       const plan = neutral ? neutralPlan(random) : basePlan(random);
       // A neutral farm leads its town at the end with more ploughable land beyond it, where its
@@ -1321,6 +1380,8 @@
       // Each building placed with its own base (without the foundations, on one pad).
       const settlement = { side, style, padY, buildings: [], site };
       if (!relief) terracePad(world, placed[0].left - Li(50), placed[placed.length - 1].right + Li(50), padY);   // (the town's pad is engineered ground - the user's 12-12 plates rule)
+      // (the pad's two approaches at the tank's grade, both ends, every settlement - the towns' and the bases': the user's 12-25)
+      settlement.approaches = [approachPad(world, placed[0].left - Li(50), -1, padY), approachPad(world, placed[placed.length - 1].right + Li(50), 1, padY)];
       // THE FOUNDATIONAL GROUND LAYER (Q14, behind PW.PLATES): on relief, each run of
       // consecutive non-farm lots stands on ONE compound plate - flat decks per level, built
       // joints between, the root gallery under - and every building seats on its deck. Farms

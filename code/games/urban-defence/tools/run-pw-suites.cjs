@@ -153,7 +153,8 @@ const SUITES = [
   { name: 'pw-size-steps', params: 'det=1' },   // the user's 12-21 report 2: level-up size steps - every level a clear jump, the top under the sky, the price with it
   { name: 'pw-road-bed-repair', params: 'mode=game&start=watch&det=1' },   // a blast's crater in a road tunnel's bed is laid back by the crews (WGM's reach trace 12-18)
   { name: 'pw-tunnel-mouths', params: 'det=1' },   // the user's 12-19 turn 302: every mountain tunnel mouth flush with its slope, faced, walked into
-  { name: 'pw-centre-fort', params: 'mode=game&start=watch&det=1', limit: 400 },   // the centre mountain's fortress, S1 (WGM): four blockhouses, crest guns facing out, the drop zone behind them, fed by the towns, taken when the last core dies
+  { name: 'pw-centre-fort', params: 'mode=game&start=watch&det=1', limit: 400 },
+  { name: 'pw-approaches', params: 'mode=game&start=watch&det=1' },   // the user's 12-25: every pad's two approaches at the tank's grade, the seats' flanks included   // the centre mountain's fortress, S1 (WGM): four blockhouses, crest guns facing out, the drop zone behind them, fed by the towns, taken when the last core dies
   { name: 'pw-way-crew', params: 'mode=game&start=watch&det=1', limit: 600 },   // W1 of the passages plan (12-22): the neutral way crew lays scars and pits on the side ranges back to grade and puts the lakes back as they began - not in a battle
   { name: 'pw-lake-ford', params: 'mode=game&start=watch&det=1', limit: 900 },   // the Checklist's lake decision (12-22): every lake's bed a FORD over bedrock; a town mends its bridge where its crews work
   { name: 'pw-town-crew', params: 'mode=game&start=watch&det=1', limit: 600 },   // the town crew (12-23): the way crew keeps the neutral towns' streets - war rubble and ruins' slabs cleared, nothing standing moved
