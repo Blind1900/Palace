@@ -481,6 +481,34 @@
           }
         }
       }
+      // A one-row wobble in the line shorter than a read window - a dip, or a bump the smoothing's rounding left - is set to its nearer
+      // shoulder where the rows are clear (the approaches step, 12-25: the right base's east approach shaved the hill crest over its
+      // bundle at 17,374-17,540 on seed 7, and the line laid after it carried two single-row bumps over the rounded top - the smooth-curve
+      // read at k=2 counts one row over 8 columns as a notch, and the base already had three such bumps; three passes, never past a
+      // core's span and its eased cone, never into a blocked cell).
+      for (let pass = 0; pass < 3; pass += 1) {
+        let moved = false;
+        for (let k = 1; k < ys.length - 1; k += 1) {
+          const v = ys[k], L = ys[k - 1];
+          if (v === L) continue;
+          let j = k; while (j + 1 < ys.length && ys[j + 1] === v) j += 1;
+          if (j + 1 >= ys.length || j - k + 1 > Li(32)) { k = j; continue; }
+          const R = ys[j + 1];
+          const dip = v > L && v > R, bump = v < L && v < R;
+          if (!dip && !bump) { k = j; continue; }
+          const to = dip ? Math.max(L, R) : Math.min(L, R);
+          if (Math.abs(v - to) > Li(4)) { k = j; continue; }
+          let ok = true;
+          for (let q = k; q <= j && ok; q += 1) {
+            const x = x0 + q;
+            if (cores.some((c) => Math.abs(x - c.x) <= SPAN + RAMP)) ok = false;
+            for (let yy = Math.min(v, to) - 1; yy <= Math.max(v, to) + BORE && ok; yy += 1) if (blocked(x, yy)) ok = false;
+          }
+          if (ok) { for (let q = k; q <= j; q += 1) ys[q] = to; moved = true; }
+          k = j;
+        }
+        if (!moved) break;
+      }
     }
 
     // ---- The bundle itself -----------------------------------------------------------------------------
