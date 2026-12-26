@@ -4,6 +4,7 @@
 // the match hung at 16:22. Now:
 //   1. a helicopter on an { attack, target: { unit } } order whose tank dies stays finite and hovers where it is (the attack ended);
 //   2. a helicopter whose state is put to NaN is set back to its last finite one (PW.helis.stats.nanReset);
+//   4. a man who dies aboard leaves the cabin (PW.helis.stats.deadAboard);
 //   3. a blast at NaN is refused (PW.explodeStats.nanRefused): no scorch job, no smoke burst, and the world steps on.
 const { world } = pwApp;
 const checks = [];
@@ -48,5 +49,19 @@ const a = performance.now(); run(1); const ms = performance.now() - a;
 check((PW.explodeStats.nanRefused || 0) > n0 && sj1 === sj && sb1 === sb && ms < 20000, `3. a blast at NaN is refused (${(PW.explodeStats.nanRefused || 0) - n0} refused; scorch jobs ${sj} -> ${sj1}, smoke bursts ${sb} -> ${sb1}); the world steps on (1 s in ${Math.round(ms)} ms)`);
 const i = world.helis.indexOf(h); if (i >= 0) world.helis.splice(i, 1);
 if (t) { const j = world.tanks.indexOf(t); if (j >= 0) world.tanks.splice(j, 1); }
+// 4. (PS's read (c), 12-25: a man who dies aboard leaves the cabin - kept, it read full and the helicopter never lifted again)
+{
+  const hx4 = X + sc(500), h4 = H.create(world, { x: hx4, y: gAt(hx4) - sc(200), side: 'right', facing: 1 }); h4.hp = 1e6; H.hover(h4, hx4, gAt(hx4) - sc(200));
+  const men4 = [];
+  for (let k = 0; k < 3; k += 1) { const u = PW.troops.create(world, { x: hx4 + 0.5, y: gAt(hx4) - 1, side: 'right', facing: 1 }); if (u && H.board(h4, u)) men4.push(u); }
+  run(0.5);
+  const d0 = H.stats.deadAboard || 0, had = (h4.cabin || []).length;
+  if (men4[0]) { men4[0].hp = 0; men4[0].dead = true; }
+  run(0.5);
+  check(had === 3 && (h4.cabin || []).length === 2 && (H.stats.deadAboard || 0) - d0 === 1 && (h4.cabin || []).every((u) => !u.dead),
+    `4. a man who dies aboard leaves the cabin: ${had} aboard, one killed, ${(h4.cabin || []).length} left aboard, all living (deadAboard ${(H.stats.deadAboard || 0) - d0})`);
+  for (const u of men4) { u.dead = true; const j = world.troops.indexOf(u); if (j >= 0) world.troops.splice(j, 1); }
+  const i4 = world.helis.indexOf(h4); if (i4 >= 0) world.helis.splice(i4, 1);
+}
 pwApp.setPaused(false);
 return { checks, shots: [] };

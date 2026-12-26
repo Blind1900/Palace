@@ -143,6 +143,9 @@
   }
   // (its cabin's men carried with it - for the rounds and the eyes that look for them, where it is; the door gunners at its door)
   function carry(h) {
+    // (a man who died aboard - shot through the cabin, a blast's wave - leaves it: kept, the cabin read full and the helicopter flew
+    // home "with 5 aboard" and never lifted again - PS's read (c), s7, 12-25; stats.deadAboard)
+    if (h.cabin && h.cabin.some((u) => u.dead)) { const n = h.cabin.length; h.cabin = h.cabin.filter((u) => !u.dead); stats.deadAboard = (stats.deadAboard || 0) + n - h.cabin.length; }
     const [dx, dy] = door(h), guns = new Set(h.doorMen || []);
     for (const u of h.cabin || []) if (!u.dead) { if (guns.has(u)) { u.x = dx; u.y = Math.round(dy); } else { u.x = h.x; u.y = Math.round(h.y - uc(16)); } }
   }
